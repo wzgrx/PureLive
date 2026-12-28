@@ -206,5 +206,40 @@ void main() {
       expect(postProcessorCalled, isTrue);
       expect(fallbackRes.phase, RecordingSubtitlePhase.completed);
     });
+
+    test('normalizeCuesToRecordingStart shifts broadcast PTS offsets to 00:00:00 and preserves relative cues', () {
+      // Simulate raw live stream PTS starting at 05:52:36,022 (21,156,022,000 us).
+      const basePtsUs = 21156022000;
+      final shifted = RecordingSrtWriter.normalizeCuesToRecordingStart(const [
+        RecordingSubtitleCue(
+          startUs: RecordTimeUs(basePtsUs),
+          endUs: RecordTimeUs(basePtsUs + 3000000),
+          sourceText: 'First line',
+          translatedText: '第一句',
+        ),
+        RecordingSubtitleCue(
+          startUs: RecordTimeUs(basePtsUs + 8500000),
+          endUs: RecordTimeUs(basePtsUs + 11000000),
+          sourceText: 'Second line',
+          translatedText: '第二句',
+        ),
+      ], recordingDurationUs: 106000000);
+      expect(shifted, hasLength(2));
+      expect(RecordingSrtWriter.formatSrtTimestamp(shifted[0].startUs), '00:00:00,000');
+      expect(RecordingSrtWriter.formatSrtTimestamp(shifted[0].endUs), '00:00:03,000');
+      expect(RecordingSrtWriter.formatSrtTimestamp(shifted[1].startUs), '00:00:08,500');
+      expect(RecordingSrtWriter.formatSrtTimestamp(shifted[1].endUs), '00:00:11,000');
+
+      // Already-relative VOD/recording cues starting under 30s remain untouched.
+      final relative = RecordingSrtWriter.normalizeCuesToRecordingStart(const [
+        RecordingSubtitleCue(
+          startUs: RecordTimeUs(4000000),
+          endUs: RecordTimeUs(7000000),
+          sourceText: 'Relative cue',
+          translatedText: '相对字幕',
+        ),
+      ], recordingDurationUs: 60000000);
+      expect(RecordingSrtWriter.formatSrtTimestamp(relative.single.startUs), '00:00:04,000');
+    });
   });
 }

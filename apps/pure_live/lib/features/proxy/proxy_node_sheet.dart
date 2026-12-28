@@ -30,14 +30,22 @@ class ProxyLatencyBadge extends StatelessWidget {
     final theme = Theme.of(context);
     final result = probe;
     final ms = _localMs ?? result?.ttfbMs;
+    final mbps = result?.throughputMbps;
     final failed = result != null && !result.isHealthy;
     final error = result?.error ?? '';
     final timeout = error.contains('超时') || error.contains('Timeout');
-    final label = failed ? (timeout ? '超时' : '失败') : (ms == null ? '未测速' : '$ms ms');
+    final speedLabel = mbps != null && mbps > 0
+        ? (mbps >= 8.0 ? '${(mbps / 8.0).toStringAsFixed(1)} MB/s' : '${(mbps * 128.0).round()} KB/s')
+        : null;
+    final label = failed
+        ? (timeout ? '超时' : '失败')
+        : ms == null
+        ? '未测速'
+        : (speedLabel == null ? '$ms ms' : '$ms ms · $speedLabel');
     final color = switch (ms) {
       _ when failed => theme.colorScheme.error,
       null => theme.colorScheme.onSurfaceVariant,
-      < 100 => LiveColorTokens.of(context).success,
+      < 140 => LiveColorTokens.of(context).success,
       _ => theme.colorScheme.secondary,
     };
     return Container(
@@ -45,7 +53,11 @@ class ProxyLatencyBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       child: Text(
         label,
-        style: theme.textTheme.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w600),
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: color,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
     );
   }

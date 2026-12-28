@@ -10,6 +10,48 @@ import 'package:meta/meta.dart';
 
 part 'clash_api_bridge_driver.dart';
 
+/// Serializes ownership of a process-wide native core, including its readiness check.
+final class ProxyCoreLifecycle {
+  Future<void> _opChain = Future.value();
+  Object? _session;
+  void Function()? _close;
+
+  /// A disposed driver cannot stop a newer session.
+  bool owns(Object session) => identical(_session, session);
+
+  Future<T> _enqueue<T>(Future<T> Function() action) {
+    final next = _opChain.then((_) => action());
+    _opChain = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
+  }
+
+  void _release() {
+    final close = _close;
+    _close = null;
+    _session = null;
+    close?.call();
+  }
+
+  /// Release a previous core first and roll back any partially started core.
+  Future<T> start<T>(Future<T> Function(Object) open, void Function() close) => _enqueue(() async {
+    _release();
+    final session = Object();
+    _session = session;
+    _close = close;
+    try {
+      return await open(session);
+    } on Object {
+      _release();
+      rethrow;
+    }
+  });
+
+  /// Queue shutdown behind any in-flight startup.
+  Future<void> stop([Object? session]) => _enqueue(() async {
+    if (session == null || owns(session)) _release();
+  });
+}
+
 /// Pluggable execution backend turning selected [ProxyNode]s into loopback [HttpProxyRoute]s.
 abstract interface class ProxyCoreDriver {
   /// Backend kind.
@@ -24,6 +66,16 @@ abstract interface class ProxyCoreDriver {
     required Uri probeUrl,
     String? site,
     Duration timeout = const Duration(milliseconds: 2500),
+  });
+
+  /// Real HTTP status through an isolated selector, or null if unavailable.
+  Future<int?> verifyNodeUnlock(String nodeName, Uri probeUrl, {Duration timeout = const Duration(seconds: 3)});
+
+  /// Returns sustained download Mbps, or null for an unsupported or invalid sample.
+  Future<double?> measureNodeThroughputMbps(
+    ProxyNode node, {
+    Uri? speedUrl,
+    Duration timeout = const Duration(seconds: 5),
   });
 
   /// Activates [node] for [bucket] (returns true when switch succeeded).
@@ -198,6 +250,17 @@ final class LocalRelayDriver implements ProxyCoreDriver {
   @override
   HttpProxyRoute? routeForBucket(SiteRoutingBucket bucket) =>
       _disposed || bucket == SiteRoutingBucket.domesticDirect ? null : route;
+
+  @override
+  Future<int?> verifyNodeUnlock(String nodeName, Uri probeUrl, {Duration timeout = const Duration(seconds: 3)}) async =>
+      null;
+
+  @override
+  Future<double?> measureNodeThroughputMbps(
+    ProxyNode node, {
+    Uri? speedUrl,
+    Duration timeout = const Duration(seconds: 5),
+  }) async => null;
 
   @override
   Future<bool> selectNodeForBucket(SiteRoutingBucket bucket, ProxyNode node) async => !_disposed;

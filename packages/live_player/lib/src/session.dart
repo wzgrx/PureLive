@@ -68,7 +68,9 @@ final class PlaybackSession {
     DecoderFallback? decoders,
     this.timings = const SessionTimings(),
   }) : _createEngine = engine,
-       _decoders = decoders ?? DecoderFallback();
+       _decoders = decoders ?? DecoderFallback() {
+    _bindTransport(_transport);
+  }
 
   /// Deadlines.
   final SessionTimings timings;
@@ -94,10 +96,13 @@ final class PlaybackSession {
   final LineFallback _lines = LineFallback();
   final SourceEventFence _fence = SourceEventFence();
   final StreamController<PlaybackState> _states = StreamController.broadcast(sync: true);
+  final StreamController<MediaInput?> _inputChanges = StreamController.broadcast(sync: true);
   final _SessionTimers _timers = _SessionTimers();
 
   // Engine, transport, and teardown ownership.
   PlaybackTransport _transport = PlaybackTransport();
+  StreamSubscription<MediaInput?>? _transportInputSub;
+  int _inputCommitGeneration = 0;
   PlayerEngine? _engine;
   Duration? _rewindPosition;
   _EngineCreation? _engineCreating;
@@ -217,6 +222,12 @@ final class PlaybackSession {
 
   /// The input the engine plays.
   MediaInput? get input => _transport.active;
+
+  /// Broadcast stream emitting whenever [input] is committed or cleared.
+  Stream<MediaInput?> get inputChanges => _inputChanges.stream;
+
+  /// Monotonically incremented on every committed or cleared input change.
+  int get inputCommitGeneration => _inputCommitGeneration;
 
   /// Conservative external-handoff gate: a configured audio callback may attach
   /// a separate track. This getter never invokes it or exposes the request.
@@ -659,6 +670,29 @@ final class PlaybackSession {
     _timingPlaying = false;
     _timingFirstPosition = null;
     return _session;
+  }
+
+  void _bindTransport(PlaybackTransport transport) {
+    unawaited(_transportInputSub?.cancel());
+    _transportInputSub = transport.activeChanges.listen((next) {
+      if (_disposed || !identical(_transport, transport)) return;
+      _emitInputChange(next);
+    });
+  }
+
+  PlaybackTransport _swapTransport() {
+    final previous = _transport;
+    final next = PlaybackTransport();
+    _transport = next;
+    _bindTransport(next);
+    _emitInputChange(null);
+    return previous;
+  }
+
+  void _emitInputChange(MediaInput? next) {
+    if (_disposed || _inputChanges.isClosed) return;
+    _inputCommitGeneration++;
+    _inputChanges.add(next);
   }
 
   void _emit(PlaybackState next) {

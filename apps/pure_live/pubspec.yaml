@@ -2,7 +2,7 @@ name: pure_live
 description: Pure Live, a third-party live stream aggregator (docs/specs/ENGINEERING.md). The app shell (M12) - entry, routes, home, languages, Android and Windows.
 publish_to: none
 # 3.x's version until the first v4 release (AGENTS.md: changed only when releasing).
-version: 6.1.0+6100
+version: 6.1.1+6101
 
 environment:
   sdk: ^3.14.4
@@ -161,6 +161,8 @@ flutter:
     - assets/emo/images/xiaohongshu/
     # The emoji font's licence and origin (U.2k), shown on the licences page.
     - assets/fonts/emoji/OFL.txt
+    # Bundled MIT Silero VAD v5 (629 KB) for noise-immune live speech endpointing.
+    - assets/models/silero_vad.onnx
   fonts:
     # The local interaction's gift and badge emoji (U.2k choice K4): a Noto
     # Color Emoji subset, so they look the same everywhere and never fall to

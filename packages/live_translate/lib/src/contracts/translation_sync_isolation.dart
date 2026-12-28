@@ -135,6 +135,7 @@ abstract final class TranslationSyncIsolation {
     'translationCompanionToken',
     'translationCompanionPairCode',
     'translationCompanionTlsFingerprint',
+    'translationCustomFontPath',
     'translationOfflineModelDir',
     'translationOfflineModelManifest',
     'translationOfflineModelPaths',
@@ -157,13 +158,32 @@ abstract final class TranslationSyncIsolation {
     'translationSourceLanguage',
     'translationTargetLanguage',
     'translationDisplayMode',
+    'translationLandscapeDisplayMode',
+    'translationChatDisplayMode',
+    'translationDanmakuDisplayMode',
+    'translationTargetTextColor',
+    'translationSourceTextColor',
+    'translationScrimColor',
+    'translationStrokeColor',
+    'translationStrokeWidth',
+    'translationGlowEnabled',
+    'translationGlowColor',
+    'translationGlowRadius',
+    'translationFontFamily',
+    'translationFontWeightIndex',
+    'translationCaptionMaxLines',
+    'translationCaptionHoldSeconds',
+    'translationCaptionHorizontalAlign',
+    'translationCaptionCornerRadius',
     'translationAppearancePreset',
     'translationTargetFontSize',
     'translationSourceFontSize',
     'translationScrimOpacity',
     'translationStrokeEnabled',
     'translationTargetOnTop',
+    'translationLandscapeCaptionTargetOnTop',
     'translationChatTargetOnTop',
+    'translationDanmakuTargetOnTop',
     'translationPreferLetterboxBottom',
     'translationSubtitleOffsetMs',
     'translationSpeechOffsetMs',
@@ -178,6 +198,8 @@ abstract final class TranslationSyncIsolation {
     'translationSpeakCommittedCaptions',
     'translationGlossaryRevision',
     'translationGlossary',
+    'translationBuiltInSlangEnabled',
+    'translationEnabledSlangPacks',
     'translationCaptionAnchors',
   };
 
@@ -276,6 +298,16 @@ abstract final class TranslationSyncIsolation {
         if (validated != null) out[key] = validated;
         continue;
       }
+      if (key == 'translationEnabledSlangPacks') {
+        if (value is List) {
+          final safePacks = <String>[
+            for (final item in value.take(16))
+              if (item is String && RegExp(r'^[a-z0-9_]{2,32}$').hasMatch(item.trim())) item.trim(),
+          ];
+          out[key] = safePacks;
+        }
+        continue;
+      }
       if (value is Map || value is List) continue;
       if (isBlockedValue(value)) continue;
       final normalized = normalizeScalarPortablePreference(key, value);
@@ -286,6 +318,12 @@ abstract final class TranslationSyncIsolation {
     }
     return out;
   }
+
+  /// Portable font choices without local paths.
+  static const fontFamilies = {'', 'sans', 'serif', 'mono', 'rounded', 'custom'};
+
+  /// Supported caption alignments.
+  static const horizontalAlignments = {'left', 'center', 'right'};
 
   /// Strictly normalizes a scalar portable translation preference value by [key].
   static Object? normalizeScalarPortablePreference(String key, Object? raw) {
@@ -309,17 +347,39 @@ abstract final class TranslationSyncIsolation {
     return switch (key) {
       'translationEnabled' ||
       'translationShowLatencyHud' ||
+      'translationGlowEnabled' ||
+      'translationChatTargetOnTop' ||
+      'translationDanmakuTargetOnTop' ||
       'translationStrokeEnabled' ||
       'translationTargetOnTop' ||
+      'translationLandscapeCaptionTargetOnTop' ||
       'translationPreferLetterboxBottom' ||
       'translationTranslateSuperChat' ||
       'translationTranslateVisibleChat' ||
       'translationPreferExistingSubtitles' ||
       'translationIncludeRoomMetadata' ||
-      'translationSpeakCommittedCaptions' => readBool(),
+      'translationSpeakCommittedCaptions' ||
+      'translationBuiltInSlangEnabled' => readBool(),
       'translationLatencyProfile' => readEnum(TranslationLatencyProfile.values.map((e) => e.name)),
       'translationMode' => readEnum(TranslationMode.values.map((e) => e.name)),
       'translationInputSource' => readEnum(TranslationInputSource.values.map((e) => e.name)),
+      'translationStrokeWidth' => readDouble(0, 6),
+      'translationGlowRadius' => readDouble(0, 24),
+      'translationFontFamily' => readEnum(fontFamilies),
+      'translationFontWeightIndex' => readInt(0, 2),
+      'translationCaptionMaxLines' => readInt(2, 4),
+      'translationCaptionHoldSeconds' => readInt(0, 15),
+      'translationCaptionHorizontalAlign' => readEnum(horizontalAlignments),
+      'translationCaptionCornerRadius' => readDouble(0, 20),
+      'translationTargetTextColor' ||
+      'translationSourceTextColor' ||
+      'translationScrimColor' ||
+      'translationStrokeColor' ||
+      'translationGlowColor' => readInt(0, 0xFFFFFFFF),
+      'translationLandscapeDisplayMode' when raw == 'follow' => 'follow',
+      'translationLandscapeDisplayMode' ||
+      'translationChatDisplayMode' ||
+      'translationDanmakuDisplayMode' ||
       'translationDisplayMode' => readEnum(TranslationDisplayMode.values.map((e) => e.name)),
       'translationAppearancePreset' => readEnum(TranslationAppearancePreset.values.map((e) => e.name)),
       'translationSilenceGateLevel' => readEnum(SilenceGateLevel.values.map((e) => e.name)),

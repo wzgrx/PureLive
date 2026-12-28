@@ -157,6 +157,7 @@ final class LoopbackRelay {
     HlsLineRenewer? renew,
     HlsPrefetchOptions? prefetch,
     HlsSegmentObserver? onSegment,
+    int Function()? routeEpochProvider,
     int maxEntries = 2048,
     int maxPlaylistBytes = 4 << 20,
   }) {
@@ -176,6 +177,7 @@ final class LoopbackRelay {
         recipe: recipe,
         renew: renew,
         prefetch: prefetch ?? hlsPrefetch,
+        routeEpochProvider: routeEpochProvider,
         maxEntries: maxEntries,
         maxPlaylistBytes: maxPlaylistBytes,
       )..setSegmentObserver(onSegment),

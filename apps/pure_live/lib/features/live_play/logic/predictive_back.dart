@@ -61,7 +61,7 @@ final class RoomBackChannel {
   bool claimKeyBack() {
     final now = clock();
     final lastNative = _lastNativeBackAt;
-    if (lastNative != null && now - lastNative < duplicateWindow) return false;
+    if (lastNative != null && now >= lastNative && now - lastNative < duplicateWindow) return false;
     _lastKeyBackAt = now;
     return true;
   }
@@ -71,9 +71,9 @@ final class RoomBackChannel {
   bool claimNativeBack() {
     final now = clock();
     final lastKey = _lastKeyBackAt;
-    if (lastKey != null && now - lastKey < duplicateWindow) return false;
+    if (lastKey != null && now >= lastKey && now - lastKey < duplicateWindow) return false;
     final lastNative = _lastNativeBackAt;
-    if (lastNative != null && now - lastNative < duplicateWindow) return false;
+    if (lastNative != null && now >= lastNative && now - lastNative < duplicateWindow) return false;
     _lastNativeBackAt = now;
     return true;
   }
@@ -94,6 +94,10 @@ final class RoomBackChannel {
 
   /// [holder] takes the back: [onBack] runs for each one.
   Future<void> hold(Object holder, Future<void> Function() onBack) async {
+    if (!identical(_holder, holder)) {
+      _lastKeyBackAt = null;
+      _lastNativeBackAt = null;
+    }
     _holder = holder;
     _onBack = onBack;
     if (!_listening) {

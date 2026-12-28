@@ -77,14 +77,14 @@ void main() {
     expect(find.byType(StretchingOverscrollIndicator), findsWidgets);
   });
 
-  group('4-Group × 12-Entry Settings IA & 248px + 820px two-pane layout', () {
-    testWidgets('mobile overview shows 4 clean SettingsGroup cards totaling 12 entries with status/version', (
+  group('4-Group × 14-Entry Settings IA & 248px + 820px two-pane layout', () {
+    testWidgets('mobile overview shows 4 clean SettingsGroup cards totaling 14 entries with status/version', (
       tester,
     ) async {
-      await pumpSettings(tester, width: 393, height: 2400);
+      await pumpSettings(tester, width: 393, height: 2800);
       expect(find.widgetWithText(AppBar, '设置'), findsOneWidget);
       expect(SettingsNavGroup.values.length, 4);
-      expect(SettingsCategory.values.length, 12);
+      expect(SettingsCategory.values.length, 14);
       expectInOrder(tester, [
         for (final group in SettingsNavGroup.values) find.byKey(ValueKey('settings-nav-group-${group.name}')),
       ]);
@@ -92,6 +92,21 @@ void main() {
       for (final category in SettingsCategory.values) {
         expect(find.descendant(of: settingsCategory(category), matching: find.byIcon(category.icon)), findsOneWidget);
       }
+      // Flagship Live Translation & Built-in VPN entries carry live status/new pills.
+      expect(
+        find.descendant(
+          of: settingsCategory(SettingsCategory.liveTranslation),
+          matching: find.byKey(const ValueKey('settings-live-translation-status-pill')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: settingsCategory(SettingsCategory.proxyVpn),
+          matching: find.byKey(const ValueKey('settings-proxy-vpn-status-pill')),
+        ),
+        findsOneWidget,
+      );
       // Login status summary on accounts row; version label on about row.
       expect(
         find.descendant(

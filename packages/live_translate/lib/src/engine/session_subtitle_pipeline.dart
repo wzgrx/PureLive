@@ -66,6 +66,7 @@ extension TranslationSessionSubtitlePipeline on TranslationSessionController {
       unstableTail: '',
       isPreview: !normalized.isFinal,
       isFromExistingSubtitle: true,
+      detectedSourceLanguage: cue.language,
     );
   }
 }
@@ -80,7 +81,10 @@ extension _SessionSubtitleInternal on TranslationSessionController {
 
     try {
       source.updateSubtitleEpoch(timeline.epoch);
-      final tracks = await source.listSubtitleTracks();
+      final tracks = await source.listSubtitleTracks().timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => const <SubtitleTrackInfo>[],
+      );
       if (_disposed ||
           gen != _subtitleStartupGen ||
           !_prefs.enabled ||

@@ -25,6 +25,8 @@ import java.nio.charset.CodingErrorAction
 import java.security.KeyStore
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -45,6 +47,7 @@ import javax.crypto.spec.GCMParameterSpec
 internal class AppChannelsPlugin : FlutterPlugin, ActivityAware {
     private val channels = mutableListOf<MethodChannel>()
     private var executor: ExecutorService? = null
+    private var aacExecutor: ExecutorService? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var xiaohongshuGuest: XiaohongshuGuestChannel? = null
     private var offlineTranslate: OfflineTranslateChannel? = null
@@ -54,18 +57,22 @@ internal class AppChannelsPlugin : FlutterPlugin, ActivityAware {
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         val pool = Executors.newFixedThreadPool(2)
         executor = pool
+        val audioPool = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "purelive-aac-pcm").apply { isDaemon = true }
+        }
+        aacExecutor = audioPool
         val context = binding.applicationContext
         val messenger = binding.binaryMessenger
         val visitor = XiaohongshuGuestChannel { activity }
         xiaohongshuGuest = visitor
         channel(messenger, "pure_live/xiaohongshu_guest", visitor::handle)
-        val offline = OfflineTranslateChannel()
+        val offline = OfflineTranslateChannel(context)
         offlineTranslate = offline
         channel(messenger, "pure_live/offline_translate", offline::handle)
         val aacDecoder = AacPcmDecoderChannel()
         aacPcmDecoder = aacDecoder
         channel(messenger, "pure_live/aac_pcm_decoder") { call, result ->
-            background(pool, result) { aacDecoder.handle(call) }
+            background(audioPool, result) { aacDecoder.handle(call) }
         }
         channel(messenger, "pure_live/secret_cipher") { call, result ->
             background(pool, result) { SecretCipherChannel.handle(call) }
@@ -96,14 +103,38 @@ internal class AppChannelsPlugin : FlutterPlugin, ActivityAware {
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        // 1. Detach all Flutter handlers first so no new Dart calls can be enqueued.
+        channels.forEach { it.setMethodCallHandler(null) }
+        channels.clear()
+
         xiaohongshuGuest?.dispose()
         xiaohongshuGuest = null
         offlineTranslate?.dispose()
         offlineTranslate = null
-        aacPcmDecoder?.dispose()
+
+        // 2. Non-blocking dispose signal for AAC decoder: immediately short-circuits any queued
+        // decode calls, then schedules native release onto the daemon audio executor and shuts down
+        // gracefully without dropping the queued release task or stalling the UI detach thread.
+        val decoder = aacPcmDecoder
         aacPcmDecoder = null
-        channels.forEach { it.setMethodCallHandler(null) }
-        channels.clear()
+        val audioPool = aacExecutor
+        aacExecutor = null
+        if (decoder != null) {
+            decoder.beginDispose()
+            if (audioPool != null && !audioPool.isShutdown) {
+                try {
+                    audioPool.execute { decoder.dispose() }
+                } catch (_: RejectedExecutionException) {
+                    decoder.dispose()
+                }
+                audioPool.shutdown()
+            } else {
+                decoder.dispose()
+            }
+        } else {
+            audioPool?.shutdown()
+        }
+
         executor?.shutdownNow()
         executor = null
         releaseMulticastLock()
@@ -123,15 +154,19 @@ internal class AppChannelsPlugin : FlutterPlugin, ActivityAware {
 
     private fun background(pool: ExecutorService, result: MethodChannel.Result, work: () -> Any?) {
         val main = Handler(Looper.getMainLooper())
-        pool.execute {
-            try {
-                val value = work()
-                main.post {
-                    if (value === NotImplemented) result.notImplemented() else result.success(value)
+        try {
+            pool.execute {
+                try {
+                    val value = work()
+                    main.post {
+                        if (value === NotImplemented) result.notImplemented() else result.success(value)
+                    }
+                } catch (error: Throwable) {
+                    main.post { result.error("failed", error.message ?: error.javaClass.simpleName, null) }
                 }
-            } catch (error: Throwable) {
-                main.post { result.error("failed", error.message ?: error.javaClass.simpleName, null) }
             }
+        } catch (_: RejectedExecutionException) {
+            main.post { result.error("disposed", "Channel executor has been shut down", null) }
         }
     }
 

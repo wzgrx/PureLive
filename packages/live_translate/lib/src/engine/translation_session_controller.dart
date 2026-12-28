@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:live_translate/src/contracts/audio_contracts.dart';
 import 'package:live_translate/src/contracts/provider_contracts.dart';
@@ -8,6 +10,7 @@ import 'package:live_translate/src/contracts/subtitle_contracts.dart';
 import 'package:live_translate/src/contracts/translation_enums_and_catalog.dart';
 import 'package:live_translate/src/contracts/translation_preferences.dart';
 import 'package:live_translate/src/contracts/translation_time.dart';
+import 'package:live_translate/src/engine/asr_text_post_processor.dart';
 import 'package:live_translate/src/engine/glossary_resolver.dart';
 import 'package:live_translate/src/engine/hypothesis_stabilizer.dart';
 import 'package:live_translate/src/engine/media_resource_arbiter.dart';
@@ -16,6 +19,7 @@ import 'package:live_translate/src/engine/message_translation_store.dart';
 import 'package:live_translate/src/engine/multiview_lease_resolver.dart';
 import 'package:live_translate/src/engine/serial_audio_sender.dart';
 import 'package:live_translate/src/engine/silence_hallucination_gate.dart';
+import 'package:live_translate/src/engine/slang_glossary_catalog.dart';
 import 'package:live_translate/src/engine/subtitle_normalizer.dart';
 import 'package:live_translate/src/engine/translation_budget_guard.dart';
 import 'package:live_translate/src/engine/translation_timeline.dart';
@@ -55,14 +59,24 @@ final class _PendingOfflineMtJob {
     required this.isFromExistingSubtitle,
     required this.dispatchGen,
     required this.textEpoch,
+    required this.displaySeq,
+    this.unstableTail = '',
+    this.previewText,
+    this.isPreview = false,
+    this.detectedSourceLanguage = '',
   });
 
   final CaptionIdentity identity;
   final String sourceText;
   final String stablePrefix;
+  final String unstableTail;
+  final String? previewText;
+  final bool isPreview;
   final bool isFromExistingSubtitle;
   final int dispatchGen;
   final int textEpoch;
+  final int displaySeq;
+  final String detectedSourceLanguage;
 }
 
 /// Session timing shared with one-off translations even when speech is inactive.
@@ -121,6 +135,7 @@ final class TranslationSessionController {
     String? Function(String sourceText, String targetLanguage)? instantResolver,
     TranslationTimingStats? timingStats,
     void Function()? onChatTiming,
+    void Function(List<String> presentationIds, String reason)? onChatSettledWithoutTranslation,
     this._vadEvaluator,
   }) : _prefs = initialPreferences,
        resourceArbiter = resourceArbiter ?? MediaResourceArbiter(),
@@ -144,6 +159,7 @@ final class TranslationSessionController {
         recordLatencySample(ms, fastPath: fastPath);
         onChatTiming?.call();
       },
+      onItemsSettledWithoutTranslation: onChatSettledWithoutTranslation,
     );
     _leaseResolver = MultiViewLeaseResolver(acquireDebounce: leaseDebounce, onLeaseChanged: _handleLeaseChanged);
     _silenceGate = SilenceHallucinationGate(level: _prefs.silenceGateLevel);
@@ -200,7 +216,7 @@ final class TranslationSessionController {
   /// Rolling TTFT, end-to-end latency, and zero-latency fast-path metrics tracker.
   final TranslationLatencyTracker _latencyTracker = TranslationLatencyTracker();
 
-  final Map<String, ({String sourceText, String translatedText})> _previewTranslations = {};
+  final Map<String, ({String sourceText, String translatedText, String contextSig})> _previewTranslations = {};
 
   /// Shared cloud session & daily budget guard.
   late final TranslationBudgetGuard budgetGuard;
@@ -214,9 +230,34 @@ final class TranslationSessionController {
 
   TranslationPreferences _prefs;
   Map<String, String>? _resolvedGlossary;
-  final DeviceTranslationProfile _deviceProfile;
+  List<GlossaryEntry>? _resolvedGlossaryEntries;
+  DeviceTranslationProfile _deviceProfile;
   TranslationRuntimeSnapshot _snapshot = const TranslationRuntimeSnapshot();
-  LiveCaptionEntry? _activeCaption;
+  LiveCaptionEntry? _currentCaption;
+  Timer? _captionHoldTimer;
+
+  LiveCaptionEntry? get _activeCaption => _currentCaption;
+
+  // All caption publications, including subtitle cues and seek restores, go through this setter.
+  set _activeCaption(LiveCaptionEntry? entry) {
+    _cancelCaptionHold();
+    _currentCaption = entry;
+    if (entry != null && _prefs.captionHoldSeconds > 0) {
+      // Committed captions use exact user hold time; in-progress previews also auto-clear
+      // if the speaker goes silent without emitting an endpoint so captions never freeze.
+      final holdSeconds = entry.phase == CaptionPhase.committed
+          ? _prefs.captionHoldSeconds
+          : math.max<int>(_prefs.captionHoldSeconds, 6);
+      _captionHoldTimer = Timer(Duration(seconds: holdSeconds), () {
+        if (!_disposed && identical(_activeCaption, entry)) _setActiveCaption(null);
+      });
+    }
+  }
+
+  void _cancelCaptionHold() {
+    _captionHoldTimer?.cancel();
+    _captionHoldTimer = null;
+  }
 
   String _roomKey = '';
   String _roomTitle = '';
@@ -248,7 +289,24 @@ final class TranslationSessionController {
   // Cancelled in `_teardownSpeechPipeline` and `dispose`.
   // ignore: cancel_subscriptions
   StreamSubscription<SpeechEvent>? _speechSub;
-  SpeechSession? _speechSession;
+  SpeechSession? _runningSpeechSession;
+  SpeechSession? get _speechSession => _runningSpeechSession;
+
+  set _speechSession(SpeechSession? session) {
+    if (session == null && _runningSpeechSession != null && _activeCaption?.isFromExistingSubtitle == false) {
+      if (_disposed) {
+        _cancelCaptionHold();
+      } else if (_activeCaption?.phase != CaptionPhase.committed) {
+        // Never leave a partial/draft speech token (e.g. "I") frozen on screen
+        // when the speech session tears down on pause or reconnect.
+        _setActiveCaption(null);
+      }
+      // Keep the hold timer alive for committed speech captions so they expire
+      // cleanly after `captionHoldSeconds` rather than sticking permanently.
+    }
+    _runningSpeechSession = session;
+  }
+
   SerialAudioSender? _audioSender;
   MediaResourcePermit? _speechPermit;
   OfflineThreadPermit? _offlineAsrPermit;
@@ -273,6 +331,8 @@ final class TranslationSessionController {
   bool _offlineAsrWaitingForBudget = false;
   bool _evidenceConsumeScheduled = false;
   MediaTimeUs? _pendingConsumeEndUs;
+  int _consecutiveUnsupportedAudioGaps = 0;
+  String _unsupportedAudioReason = '';
 
   int _dispatchGeneration = 0;
   int _textProviderEpoch = 0;
@@ -284,8 +344,14 @@ final class TranslationSessionController {
   int _endpointTransitionGen = 0;
   final Set<_InFlightCaptionTranslation> _inFlightCaptionTranslations = {};
   final Queue<_PendingOfflineMtJob> _pendingOfflineMtQueue = Queue();
-  static const int _maxPendingOfflineMtJobs = 4;
+  _PendingOfflineMtJob? _pendingOfflinePreviewJob;
+  static const int _maxPendingOfflineMtJobs = 8;
   final Set<OfflineThreadPermit> _ownedOfflinePermits = {};
+  bool _offlineDrainScheduled = false;
+  int _inFlightNativePreviewCount = 0;
+  String? _latestSpeechUtteranceId;
+  TranslationEpoch? _latestSpeechEpoch;
+  bool _latestSpeechCommitted = false;
 
   bool _reconciling = false;
   bool _reconcilePending = false;
@@ -299,13 +365,19 @@ final class TranslationSessionController {
   bool _localMtDisabledByGuardrail = false;
   bool _localAsrDisabledByGuardrail = false;
   double _currentRtf = 0;
+  MonotonicTimeUs? _lastRtfSampleAtUs;
   MonotonicTimeUs? _rtfOverloadSinceUs;
+  final Queue<({int timeUs, int inferUs, int audioUs})> _rtfWindow = Queue();
+  static const int _rtfWindowSpanUs = 10 * 1000000;
   int _estimatedAiMemoryBytes = 0;
+  bool _deviceLowMemory = false;
   ThermalSeverity _thermalSeverity = ThermalSeverity.nominal;
   int _consecutiveTranslationFailures = 0;
   int _requestSeq = 0;
   int _latestDisplaySeq = 0;
   int _activeOverlayDisplaySeq = 0;
+  int _activeCommittedDisplaySeq = 0;
+  final Set<String> _activeStreamingCommittedIds = {};
   bool _disposed = false;
 
   final List<CommittedSentence> _contextWindow = [];
@@ -318,6 +390,18 @@ final class TranslationSessionController {
 
   /// Latest runtime snapshot.
   TranslationRuntimeSnapshot get snapshot => _snapshot;
+
+  /// Synchronizes the controller's room input generation with host input transitions
+  /// so MultiView leases always match the live input epoch.
+  void syncRoomInputGeneration(int generation) {
+    if (generation > 0) _roomInputGeneration = generation;
+  }
+
+  /// Updates the live device capability profile (RAM, ABI, hardware video decoder status).
+  // ignore: use_setters_to_change_properties
+  void updateDeviceProfile(DeviceTranslationProfile profile) {
+    _deviceProfile = profile;
+  }
 
   /// Current active user preferences.
   TranslationPreferences get preferences => _prefs;
@@ -425,6 +509,7 @@ final class TranslationSessionController {
   /// Releases all pipelines, timers, permits, and stream controllers owned by this controller.
   Future<void> dispose() async {
     _disposed = true;
+    _cancelCaptionHold();
     _dispatchGeneration++;
     _speechStartupGen++;
     _subtitleStartupGen++;

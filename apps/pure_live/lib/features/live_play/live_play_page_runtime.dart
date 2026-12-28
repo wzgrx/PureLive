@@ -13,7 +13,14 @@ extension _LivePlayPageRuntime on _LivePlayPageState {
     final store = ref.read(storeProvider);
     final danmaku = ref.read(danmakuProvider);
     final sites = ref.read(sitesProvider);
+    final proxyHost = ref.read(appServicesProvider).proxyHost;
+    if (initialArchive == null && proxyHost != null && proxyHost.siteUsesProxy(site.id)) {
+      unawaited(proxyHost.ensureBestNodeForSite(site.id));
+    }
     final controller = LiveRoomController(
+      onProxyFailover: proxyHost == null
+          ? null
+          : (siteId, reason) async => await proxyHost.reportPlaybackStall(siteId, reason: reason) != null,
       room: room,
       site: site,
       archiveSiteOf: sites.maybeOf,

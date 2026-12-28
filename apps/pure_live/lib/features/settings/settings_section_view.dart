@@ -262,9 +262,11 @@ class _SettingsCategoryPageState extends ConsumerState<SettingsCategoryPage> {
         advancedToggleKey: const ValueKey('settings-advanced-general'),
       ),
       SettingsCategory.danmaku ||
+      SettingsCategory.liveTranslation ||
       SettingsCategory.recording ||
       SettingsCategory.accounts ||
       SettingsCategory.iptv ||
+      SettingsCategory.proxyVpn ||
       SettingsCategory.backupSync ||
       SettingsCategory.remoteCast ||
       SettingsCategory.about => const SizedBox.shrink(),

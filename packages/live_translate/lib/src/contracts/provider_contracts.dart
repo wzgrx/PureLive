@@ -1,6 +1,7 @@
 import 'package:live_translate/src/contracts/audio_contracts.dart';
 import 'package:live_translate/src/contracts/translation_enums_and_catalog.dart';
 import 'package:live_translate/src/contracts/translation_time.dart';
+import 'package:live_translate/src/engine/slang_glossary_catalog.dart';
 
 /// Operating mode of a [SpeechProvider].
 enum SpeechMode {
@@ -522,6 +523,20 @@ abstract interface class SpeechSession {
   Future<void> cancel();
 }
 
+/// Optional extension for speech sessions that support resetting decoder/recognizer state
+/// across upstream audio gaps or discontinuities without tearing down the session.
+abstract interface class ResettableSpeechSession implements SpeechSession {
+  /// Flushes/resets recognizer and decoder state cleanly with bounded confirmation.
+  Future<void> reset();
+}
+
+/// Optional extension for speech providers that support mid-stream audio format
+/// renegotiation (for example 44.1 kHz / 48 kHz mono/stereo AAC with explicit ASC).
+abstract interface class DynamicAudioFormatSpeechProvider implements SpeechProvider {
+  /// Whether [format] can be handled dynamically by an already-open session.
+  bool supportsDynamicAudioFormat(AudioFormat format);
+}
+
 /// Speech provider contract covering streaming ASR, chunked ASR, and E2E translation.
 abstract interface class SpeechProvider {
   /// Stable provider identifier.
@@ -558,6 +573,8 @@ final class TextCapabilities {
     this.supportsContextWindow = false,
     this.supportsGlossary = false,
     this.supportsSourceLanguageDetection = true,
+    this.usesDraftPreviewTier = false,
+    this.usesLightweightNativeChatExecutor = false,
     this.maxBatchItems = 16,
     this.maxBatchChars = 2000,
     this.maxContextSentences = 5,
@@ -579,6 +596,16 @@ final class TextCapabilities {
 
   /// Whether automatic source language detection is supported.
   final bool supportsSourceLanguageDetection;
+
+  /// When true, previews use a lightweight instant draft model (e.g. ML Kit) while
+  /// committed finals upgrade to a higher-quality model (e.g. HY-MT1.5-1.8B), so
+  /// finals must NOT skip neural refinement just because preview source text matched.
+  final bool usesDraftPreviewTier;
+
+  /// When true, regular chat/danmaku and lightweight speech previews execute on a
+  /// non-blocking OS-managed native NMT executor (Android ML Kit) rather than the
+  /// local C++ LLM isolate, avoiding permit starvation behind HY-MT1.5 speech finals.
+  final bool usesLightweightNativeChatExecutor;
 
   /// Maximum items per single batch request.
   final int maxBatchItems;
@@ -629,7 +656,10 @@ final class TranslationContext {
     this.streamerName = '',
     this.recentSentences = const [],
     this.glossary = const {},
+    this.glossaryEntries = const [],
     this.glossaryRevision = 0,
+    this.builtInSlangEnabled = true,
+    this.enabledSlangPacks = SlangPackCategory.defaultEnabledIds,
   });
 
   /// Room identifier.
@@ -650,8 +680,17 @@ final class TranslationContext {
   /// Resolved glossary map (`source -> target`).
   final Map<String, String> glossary;
 
+  /// Rich resolved [GlossaryEntry] rules preserving `matchMode` (`contains`, `exact`, `regex`, `keepOriginal`).
+  final List<GlossaryEntry> glossaryEntries;
+
   /// Monotonic glossary revision.
   final int glossaryRevision;
+
+  /// Whether curated built-in live-streaming/gaming slang conversion is enabled.
+  final bool builtInSlangEnabled;
+
+  /// Active built-in [SlangPackCategory.id] list when [builtInSlangEnabled] is true.
+  final List<String> enabledSlangPacks;
 }
 
 /// Structured item with explicit ID for batch translation.
@@ -678,6 +717,7 @@ final class TranslationRequest {
     this.context = const TranslationContext(),
     this.isPreview = false,
     this.isSuperChat = false,
+    this.isChat = false,
     this.maxTokens,
     this.maxThreads = OfflineGuardrailSpec.maxSharedThreads,
     this.cancelToken,
@@ -706,6 +746,9 @@ final class TranslationRequest {
 
   /// Whether this request is a high-priority SuperChat translation.
   final bool isSuperChat;
+
+  /// Whether this request is regular live chat / danmaku (routes to fast Tier-1 on two-tier engines).
+  final bool isChat;
 
   /// Optional output token ceiling.
   final int? maxTokens;
@@ -746,6 +789,8 @@ final class TranslationResult extends TranslationEvent {
     required this.itemId,
     required this.translatedText,
     this.detectedSourceLanguage = '',
+    this.isSameLanguage = false,
+    this.isFallbackTier = false,
   });
 
   /// Originating request ID.
@@ -759,6 +804,13 @@ final class TranslationResult extends TranslationEvent {
 
   /// Optional detected source language code.
   final String detectedSourceLanguage;
+
+  /// Whether the source text is already in the target language (benign source-only success, never a failure).
+  final bool isSameLanguage;
+
+  /// Whether a high-tier translator fell back to a lighter tier (e.g. HY-MT -> ML Kit),
+  /// signaling outer caches not to poison higher-tier cache entries with fallback output.
+  final bool isFallbackTier;
 }
 
 /// Token/character usage and cost telemetry for a text translation call.

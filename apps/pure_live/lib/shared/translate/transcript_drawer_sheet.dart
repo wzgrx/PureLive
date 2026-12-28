@@ -6,17 +6,49 @@ import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/panels/room_panel.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/shared/translate/translation_models.dart';
 
-/// Opens the Sheet 02 bounded room transcript drawer (`<= 2,000` entries / `8 MiB`).
-Future<void> showTranscriptDrawerSheet(BuildContext context) => showLiveFluidSheet<void>(
-  context,
-  title: '字幕记录',
-  scrollableBody: false,
-  forcedDark: Theme.of(context).brightness == Brightness.dark,
-  body: (sheetContext) => TranscriptDrawerSheet(onClose: () => Navigator.of(sheetContext).maybePop()),
-);
+/// Opens the Sheet 02 bounded room transcript panel (`<= 2,000` entries / `8 MiB`)
+/// inside PureLive's unified [RoomPanelScope] when inside a live room.
+Future<void> showTranscriptDrawerSheet(BuildContext context) {
+  final panels = RoomPanelScope.maybeOf(context);
+  if (panels != null) {
+    panels.open(RoomPanelKind.transcript);
+    return Future<void>.value();
+  }
+  return showRoomPanelSheet(
+    context,
+    builder: (sheetContext, close) =>
+        RoomTranscriptPanel(onClose: close, dragToClose: MediaQuery.sizeOf(sheetContext).width < sidePanelBreakpoint),
+  );
+}
+
+/// Unified [RoomSidePanel] wrapper for [TranscriptDrawerSheet].
+class RoomTranscriptPanel extends StatelessWidget {
+  /// Creates the unified room transcript panel.
+  const new({required this.onClose, this.onBack, this.dragToClose = false, super.key});
+
+  /// Closes the panel.
+  final VoidCallback onClose;
+
+  /// Optional back callback returning to the translation control panel.
+  final VoidCallback? onBack;
+
+  /// A downward drag on the header closes the panel (portrait).
+  final bool dragToClose;
+
+  @override
+  Widget build(BuildContext context) => RoomSidePanel(
+    key: const ValueKey('live-play-transcript-panel'),
+    title: '字幕记录',
+    leading: onBack == null ? null : IconButton(tooltip: '返回', icon: const Icon(AppIcons.back), onPressed: onBack),
+    onClose: onClose,
+    dragToClose: dragToClose,
+    child: TranscriptDrawerSheet(onClose: onClose),
+  );
+}
 
 /// Sheet 02 Transcript drawer with search, adaptive timestamps, `.txt`/`.srt`
 /// export menu, bounded memory notice, and floating jump-to-latest pill.

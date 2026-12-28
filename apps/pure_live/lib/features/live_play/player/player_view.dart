@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
@@ -296,6 +297,10 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   /// The platform's bundled emoticons, flown as pictures (U.2h c1).
   EmoteTable _emotes = EmoteTable.empty;
   TranslationHost? _translationHost;
+  StreamController<LiveMessage>? _translatedFlyingCtrl;
+  Stream<LiveMessage>? _translatedFlyingStream;
+  StreamSubscription<LiveMessage>? _translatedFlyingSub;
+  Stream<LiveMessage>? _translatedFlyingSource;
 
   LiveRoomController get _room => widget.controller;
 
@@ -355,7 +360,11 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     }
     if (!identical(oldWidget.controller, widget.controller)) {
       oldWidget.controller.removeListener(_syncReplayScrub);
+      unawaited(_playback?.cancel());
       unawaited(_translationHost?.detachRoom(oldWidget.controller));
+      _paused = _room.session.state.status == PlaybackStatus.paused;
+      _volume = _room.session.state.volume;
+      _playback = _room.session.states.listen(_onPlayback);
       _room.addListener(_syncReplayScrub);
       unawaited(_translationHost?.attachRoom(_room));
       _replayScrub.syncOwner();
@@ -465,7 +474,6 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
 
   void _syncReplayScrub() {
     _replayScrub.syncOwner();
-    unawaited(_translationHost?.syncRoomInput());
     final identity = _room.room.identityKey;
     if (_zoomRoomKey != identity) {
       _zoomRoomKey = identity;
@@ -517,6 +525,12 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     _zoom.dispose();
     _statusWidth.dispose();
     _room.removeListener(_syncReplayScrub);
+    unawaited(_translatedFlyingSub?.cancel());
+    unawaited(_translatedFlyingCtrl?.close());
+    _translatedFlyingSub = null;
+    _translatedFlyingCtrl = null;
+    _translatedFlyingStream = null;
+    _translatedFlyingSource = null;
     unawaited(_translationHost?.detachRoom(_room));
     _replayScrub.dispose();
     _hide?.cancel();
@@ -541,6 +555,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     final paused = state.status == PlaybackStatus.paused;
     if (paused == _paused || !mounted) return;
     _paused = paused;
+    unawaited(_translationHost?.setPlaybackPaused(paused: paused));
     if (widget.pip) return;
     if (paused) {
       _hide?.cancel();
@@ -918,6 +933,90 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     }
   }
 
+  Stream<LiveMessage> _flyingStreamFor(TranslationHost host) {
+    final prefs = host.preferences;
+    if (!prefs.enabled || prefs.danmakuDisplayMode == TranslationDisplayMode.sourceOnly) {
+      return _room.flying;
+    }
+    if (_translatedFlyingCtrl == null ||
+        _translatedFlyingStream == null ||
+        !identical(_translatedFlyingSource, _room.flying)) {
+      unawaited(_translatedFlyingSub?.cancel());
+      unawaited(_translatedFlyingCtrl?.close());
+      final ctrl = StreamController<LiveMessage>.broadcast();
+      _translatedFlyingCtrl = ctrl;
+      // Cache `.stream` once: calling `StreamController.stream` allocates a fresh `_ControllerStream`
+      // wrapper each build, which would make `StyledDanmakuOverlay.didUpdateWidget` wipe live danmaku.
+      _translatedFlyingStream = ctrl.stream;
+      _translatedFlyingSource = _room.flying;
+      _translatedFlyingSub = _room.flying.listen((msg) {
+        if (ctrl.isClosed) return;
+        final currentHost = _translationHost;
+        final p = currentHost?.preferences;
+        if (currentHost == null ||
+            p == null ||
+            !p.enabled ||
+            p.danmakuDisplayMode == TranslationDisplayMode.sourceOnly ||
+            msg.type != LiveMessageType.chat ||
+            msg.isLocal ||
+            msg.gift != null ||
+            msg.message.trim().isEmpty) {
+          ctrl.add(msg);
+          return;
+        }
+        unawaited(() async {
+          final translated = await currentHost.resolveDanmakuTranslation(msg, roomKey: _room.room.identityKey);
+          if (ctrl.isClosed) return;
+          final latestPrefs = currentHost.preferences;
+          if (translated != null &&
+              translated.isNotEmpty &&
+              latestPrefs.enabled &&
+              latestPrefs.danmakuDisplayMode != TranslationDisplayMode.sourceOnly) {
+            ctrl.add(_formatTranslatedFlying(msg, translated, latestPrefs));
+          } else {
+            ctrl.add(msg);
+          }
+        }());
+      });
+    }
+    return _translatedFlyingStream!;
+  }
+
+  LiveMessage _formatTranslatedFlying(LiveMessage msg, String translated, TranslationPreferences prefs) {
+    final text = switch (prefs.danmakuDisplayMode) {
+      TranslationDisplayMode.sourceOnly => msg.message,
+      TranslationDisplayMode.targetOnly => translated,
+      TranslationDisplayMode.bilingual =>
+        prefs.effectiveDanmakuTargetOnTop ? '$translated\n${msg.message}' : '${msg.message}\n$translated',
+    };
+    if (text == msg.message) return msg;
+    return LiveMessage(
+      type: msg.type,
+      userName: msg.userName,
+      userId: msg.userId,
+      message: text,
+      color: msg.color,
+      data: msg.data,
+      userLevel: msg.userLevel,
+      fansLevel: msg.fansLevel,
+      userLevelValue: msg.userLevelValue,
+      fansLevelValue: msg.fansLevelValue,
+      suspectedAutomated: msg.suspectedAutomated,
+      fansName: msg.fansName,
+      fansColors: msg.fansColors,
+      isLocal: msg.isLocal,
+      messageId: msg.messageId,
+      sentAt: msg.sentAt,
+      style: msg.style,
+      replayed: msg.replayed,
+      lateLiveDelivery: msg.lateLiveDelivery,
+      emotes: msg.emotes,
+      sourceRoomId: msg.sourceRoomId,
+      nameColor: msg.nameColor,
+      badges: msg.badges,
+    );
+  }
+
   /// The flying danmaku, kept inside the picture: they enter from beyond its
   /// right edge, which in the wide room is the chat column. They stand while
   /// the video does not play (U.2h c10; paused, as "暂停时的弹幕" says, B02 c3)
@@ -948,26 +1047,35 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
             initialData: _room.session.state,
             builder: (context, snapshot) {
               final running = danmakuRunning((snapshot.data ?? _room.session.state).status, pausedBehavior);
-              return StyledDanmakuOverlay(
-                key: _flying,
-                legacyStacked: stacked,
-                messages: _room.flying,
-                markedUserColor: watchMarkedVideoUsers(ref, _room.room.platform, Theme.of(context).colorScheme),
-                retractions: _room.retractions,
-                look: look,
-                visible: visible,
-                // D05.2: "同屏最大弹幕条数" (3.x's 48 by default).
-                maxVisible: maxVisible,
-                fps: rate.fps,
-                refreshRate: rate.refreshRate,
-                // B02 c3: paused, as "暂停时的弹幕" says.
-                running: running,
-                held: _danmakuHeld,
-                emotes: _emotes,
-                // A08.12: gifts fly clear of the bars (fullscreen, landscape).
-                giftClearance: _giftClearance(),
-                // RM-088: keep flying danmaku clear of fullscreen top bar icons.
-                topClearance: topClearance,
+              final translationHost = ref.watch(translationHostProvider);
+              return ListenableSelector<(bool, TranslationDisplayMode, bool)>(
+                listenable: translationHost,
+                selector: () => (
+                  translationHost.preferences.enabled,
+                  translationHost.preferences.danmakuDisplayMode,
+                  translationHost.preferences.effectiveDanmakuTargetOnTop,
+                ),
+                builder: (context, _, _) => StyledDanmakuOverlay(
+                  key: _flying,
+                  legacyStacked: stacked,
+                  messages: _flyingStreamFor(translationHost),
+                  markedUserColor: watchMarkedVideoUsers(ref, _room.room.platform, Theme.of(context).colorScheme),
+                  retractions: _room.retractions,
+                  look: look,
+                  visible: visible,
+                  // D05.2: "同屏最大弹幕条数" (3.x's 48 by default).
+                  maxVisible: maxVisible,
+                  fps: rate.fps,
+                  refreshRate: rate.refreshRate,
+                  // B02 c3: paused, as "暂停时的弹幕" says.
+                  running: running,
+                  held: _danmakuHeld,
+                  emotes: _emotes,
+                  // A08.12: gifts fly clear of the bars (fullscreen, landscape).
+                  giftClearance: _giftClearance(),
+                  // RM-088: keep flying danmaku clear of fullscreen top bar icons.
+                  topClearance: topClearance,
+                ),
               );
             },
           );
@@ -1493,14 +1601,19 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                 top: 0,
                 right: 0,
                 bottom: widget.overlayBottom,
-                child: RoomCaptionLayer(
-                  layoutKey: captionLayoutKey,
-                  isDouyinVertical: isDouyinVertical,
-                  controlsVisible: _controls,
-                  locked: _locked,
-                  topObstruction: _controls && !_locked ? topBarH : 0,
-                  bottomObstruction: _controls && !_locked ? bottomBarH : 0,
-                  onOpenTranscript: () => unawaited(showTranscriptDrawerSheet(context)),
+                child: ListenableSelector<bool>(
+                  listenable: _statusSources,
+                  selector: () => widget.reconnect.reconnecting || !pictureHasControls(_room.stage),
+                  builder: (context, suppressed, _) => RoomCaptionLayer(
+                    layoutKey: captionLayoutKey,
+                    isDouyinVertical: isDouyinVertical,
+                    controlsVisible: _controls,
+                    locked: _locked,
+                    suppressed: suppressed,
+                    topObstruction: _controls && !_locked ? topBarH : 0,
+                    bottomObstruction: _controls && !_locked ? bottomBarH : 0,
+                    onOpenTranscript: () => unawaited(showTranscriptDrawerSheet(context)),
+                  ),
                 ),
               ),
           ],

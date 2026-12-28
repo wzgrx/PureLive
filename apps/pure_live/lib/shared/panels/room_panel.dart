@@ -69,6 +69,22 @@ enum RoomPanelKind {
   /// Fullscreen chat list drawer (v6.0 Sheet 16: unified under RoomPanelKind
   /// instead of a divergent modal sheet route).
   chatList,
+
+  /// Live-room VPN / proxy control panel (unified under RoomPanelKind so
+  /// portrait opens cleanly beneath the video identically to Danmaku settings).
+  proxy,
+
+  /// Live-room real-time subtitle & translation control panel.
+  translation,
+
+  /// Room live subtitle transcript log panel.
+  transcript,
+
+  /// Scoped glossary & built-in slang dictionary panel.
+  glossary,
+
+  /// Chat-header customizable quick-tools dock editor panel.
+  quickDock,
 }
 
 /// The panel open in the room, or null.

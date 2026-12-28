@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -6,9 +7,71 @@ import 'package:crypto/crypto.dart';
 import 'package:live_translate/live_translate.dart';
 import 'package:test/test.dart';
 
+Uint8List _buildAdtsFrame({int sampleRateIndex = 3, int channels = 2, int payloadBytes = 16}) {
+  final frameLen = 7 + payloadBytes;
+  final out = Uint8List(frameLen)
+    ..[0] = 0xFF
+    ..[1] = 0xF1
+    ..[2] = (1 << 6) | ((sampleRateIndex & 0x0F) << 2) | ((channels >> 2) & 0x01)
+    ..[3] = ((channels & 0x03) << 6) | ((frameLen >> 11) & 0x03)
+    ..[4] = (frameLen >> 3) & 0xFF
+    ..[5] = ((frameLen & 0x07) << 5) | 0x1F
+    ..[6] = 0xFC;
+  for (var i = 7; i < frameLen; i++) {
+    out[i] = (i * 13) & 0xFF;
+  }
+  return out;
+}
+
+final class _FakeSameLangAndMissingTranslator implements TextTranslator {
+  new({this.modeToReturn = 'same'});
+
+  String modeToReturn;
+  int calls = 0;
+
+  @override
+  String get id => 'fake_offline_tx';
+
+  @override
+  String get displayName => 'Fake Offline TX';
+
+  @override
+  TranslationMode get mode => TranslationMode.localOffline;
+
+  @override
+  TextCapabilities get capabilities => const TextCapabilities();
+
+  @override
+  Future<ProviderHealthResult> testConnection() async =>
+      const ProviderHealthResult(ok: true, authenticated: true, latencyMs: 1);
+
+  @override
+  Stream<TranslationEvent> translate(TranslationRequest request) async* {
+    calls++;
+    for (final item in request.items) {
+      if (modeToReturn == 'same') {
+        yield TranslationResult(
+          requestId: request.requestId,
+          itemId: item.id,
+          translatedText: item.text,
+          detectedSourceLanguage: 'zh',
+          isSameLanguage: true,
+        );
+      } else if (modeToReturn == 'missing') {
+        yield TranslationFailure(
+          requestId: request.requestId,
+          error: const TranslationError(TranslationErrorKind.modelUnavailable, '缺少离线语言包：ja'),
+        );
+      } else {
+        yield TranslationResult(requestId: request.requestId, itemId: item.id, translatedText: '译:${item.text}');
+      }
+    }
+  }
+}
+
 void main() {
   group('OfflineModelPackManager & AAC ADTS Whisper pipeline', () {
-    test('downloads, verifies SHA-256, tracks disk usage, rejects mismatch, and deletes packs', () async {
+    test('downloads, verifies SHA-256, tracks disk usage, rejects mismatch, and blocks unrunnable packs', () async {
       final dir = await Directory.systemTemp.createTemp('purelive_offline_pack_');
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() async {
@@ -17,7 +80,14 @@ void main() {
       });
 
       final payload = Uint8List.fromList(List<int>.generate(4096, (i) => i % 251));
-      final goodSha = sha256.convert(payload).toString();
+      final fileDigest = sha256.convert(payload);
+      // Multi-file runnable bundle hash = sha256(concat(4 component digests)).
+      final goodBundleSha = sha256.convert([
+        ...fileDigest.bytes,
+        ...fileDigest.bytes,
+        ...fileDigest.bytes,
+        ...fileDigest.bytes,
+      ]).toString();
       server.listen((req) async {
         req.response
           ..statusCode = 200
@@ -27,27 +97,41 @@ void main() {
       });
 
       final mgr = OfflineModelPackManager(dir);
-      const spec = OfflineModelCatalog.sileroVad;
-      final before = await mgr.scanAll();
-      expect(before[spec.modelId]!.state, OfflinePackInstallState.notInstalled);
-
-      // SHA-256 mismatch must fail cleanly and leave no corrupt target file.
+      // Production download unconditionally refuses dead unrunnable models with zero bypasses (P0-09, B21).
+      await expectLater(() => mgr.download(OfflineModelCatalog.sileroVad), throwsA(isA<UnsupportedError>()));
       await expectLater(
-        () =>
-            mgr.download(spec, overrideUri: Uri.parse('http://127.0.0.1:${server.port}/m'), expectedSha256: 'deadbeef'),
+        () => mgr.download(OfflineModelCatalog.sileroVad, overrideUri: Uri.parse('http://127.0.0.1:${server.port}/m')),
+        throwsA(isA<UnsupportedError>()),
+      );
+      await expectLater(() => mgr.download(OfflineModelCatalog.marianEnZhInt8), throwsA(isA<UnsupportedError>()));
+
+      // Default scanAll scans only runnable ASR models.
+      final defaultScan = await mgr.scanAll();
+      expect(defaultScan.keys, containsAll(['streaming-zipformer-en-20m', 'streaming-zipformer-int8']));
+      expect(defaultScan.containsKey('silero-vad-v5'), isFalse);
+
+      // SHA-256 mismatch on runnable Zipformer bundle fails cleanly and leaves no corrupt files.
+      const spec = OfflineModelCatalog.streamingZipformerEn20m;
+      await expectLater(
+        () => mgr.download(
+          spec,
+          overrideUri: Uri.parse('http://127.0.0.1:${server.port}/zipformer/'),
+          expectedSha256: 'deadbeef',
+        ),
         throwsA(isA<FormatException>()),
       );
-      expect(mgr.fileFor(spec.modelId).existsSync(), isFalse);
+      expect(mgr.resolveZipformerBundle(spec.modelId), isNull);
 
-      // Valid download commits atomically and tracks disk bytes.
+      // Valid runnable Zipformer bundle download commits atomically and tracks disk bytes.
       final res = await mgr.download(
         spec,
-        overrideUri: Uri.parse('http://127.0.0.1:${server.port}/m'),
-        expectedSha256: goodSha,
+        overrideUri: Uri.parse('http://127.0.0.1:${server.port}/zipformer/'),
+        expectedSha256: goodBundleSha,
       );
       expect(res.status.state, OfflinePackInstallState.installed);
-      expect(res.sha256Hex, goodSha);
-      expect(await mgr.totalDiskBytes(), payload.length);
+      expect(res.sha256Hex, goodBundleSha);
+      expect(mgr.resolveZipformerBundle(spec.modelId), isNotNull);
+      expect(await mgr.totalDiskBytes(), payload.length * 4);
 
       await mgr.delete(spec.modelId);
       expect(await mgr.totalDiskBytes(), 0);
@@ -123,5 +207,606 @@ void main() {
         expect(finals.first.text, 'こんにちは');
       },
     );
+
+    test('HlsSegmentFeed enforces byte/duration caps & HlsAudioSubscriber recovers on 1000->1 reset both live and across stopCapture->open (B03, B12)', () async {
+      final feed = HlsSegmentFeed(maxRetainedSegments: 8, maxRetainedBytes: 100, maxRetainedDurationUs: 10 * 1000000);
+      // Single segment exceeding maxRetainedBytes is rejected BEFORE breaching memory cap.
+      expect(
+        feed.publish(
+          HlsSegmentRecord(sequence: 9, bytes: Uint8List(150), mediaStartUs: const MediaTimeUs(0), durationUs: 2000000),
+        ),
+        isFalse,
+      );
+      // Single segment exceeding maxRetainedDurationUs is ALSO rejected upfront (B12).
+      expect(
+        feed.publish(
+          HlsSegmentRecord(
+            sequence: 10,
+            bytes: Uint8List(32),
+            mediaStartUs: const MediaTimeUs(0),
+            durationUs: 15 * 1000000,
+          ),
+        ),
+        isFalse,
+      );
+      expect(feed.retainedBytes, 0);
+      expect(feed.rejectedOversizedCount, 2);
+
+      final adts = _buildAdtsFrame();
+      final sub = HlsAudioSubscriber(feed, evictConsumedSegments: true);
+      final frames = <TimedAudioFrame>[];
+      var streamSub = sub.open(const AudioRequest(epoch: TranslationEpoch())).listen((ev) {
+        if (ev is AudioFrameEvent) frames.add(ev.frame);
+      });
+      addTearDown(() async {
+        await streamSub.cancel();
+        await sub.close();
+        await feed.close();
+      });
+
+      // Publish sequence 1000 -> subscriber advances cursor to 1001.
+      expect(
+        feed.publish(
+          HlsSegmentRecord(sequence: 1000, bytes: adts, mediaStartUs: const MediaTimeUs(0), durationUs: 2000000),
+        ),
+        isTrue,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(frames, hasLength(1));
+      expect(sub.nextSequence, 1001);
+
+      // Live lease renewal resets HLS media sequence from 1000 -> 1.
+      final genBefore = feed.resetGeneration;
+      expect(
+        feed.publish(
+          HlsSegmentRecord(
+            sequence: 1,
+            bytes: adts,
+            mediaStartUs: const MediaTimeUs(2000000),
+            durationUs: 2000000,
+            discontinuity: true,
+          ),
+        ),
+        isTrue,
+      );
+      expect(feed.resetGeneration, greaterThan(genBefore));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // Subscriber must IMMEDIATELY resync cursor and emit the post-reset audio frame with discontinuity=true!
+      expect(frames, hasLength(2));
+      expect(frames.last.discontinuity, isTrue);
+      expect(sub.nextSequence, 2);
+
+      // B03: stopCapture -> Feed publishes 500 then rewinds to 1 while stopped -> open with SAME epoch must NOT stall!
+      expect(
+        feed.publish(
+          HlsSegmentRecord(sequence: 500, bytes: adts, mediaStartUs: const MediaTimeUs(4000000), durationUs: 2000000),
+        ),
+        isTrue,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(sub.nextSequence, 501);
+
+      await streamSub.cancel();
+      sub.stopCapture();
+
+      // Feed rewinds 500 -> 1 while subscriber is stopped.
+      expect(
+        feed.publish(
+          HlsSegmentRecord(sequence: 1, bytes: adts, mediaStartUs: const MediaTimeUs(6000000), durationUs: 2000000),
+        ),
+        isTrue,
+      );
+
+      // Re-open with the EXACT SAME epoch: must detect resetGeneration drift and emit sequence 1 with discontinuity!
+      streamSub = sub.open(const AudioRequest(epoch: TranslationEpoch())).listen((ev) {
+        if (ev is AudioFrameEvent) frames.add(ev.frame);
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      expect(frames, hasLength(4));
+      expect(frames.last.discontinuity, isTrue);
+      expect(sub.nextSequence, 2);
+    });
+
+    test(
+      'FlvAudioTagTap enforces pre-ASC gate, rejects truncated AOT 5, and preserves valid 4-byte HE-AAC ASC (B07, B09)',
+      () async {
+        final tap = FlvAudioTagTap();
+        final frames = <TimedAudioFrame>[];
+        final gaps = <AudioGap>[];
+        final sub = tap.open(const AudioRequest(epoch: TranslationEpoch())).listen((ev) {
+          if (ev is AudioFrameEvent) frames.add(ev.frame);
+          if (ev is AudioGap) gaps.add(ev);
+        });
+        addTearDown(() async {
+          await sub.cancel();
+          await tap.close();
+        });
+
+        // Raw AAC frames arriving BEFORE AudioSpecificConfig must be dropped cleanly and surface missing_aac_config gap after threshold.
+        for (var i = 0; i < 10; i++) {
+          expect(
+            tap.offerAudioTag(FlvAudioTag(timestampMs: i * 20, payload: Uint8List.fromList([0xAF, 0x01, 0xDE, 0xAD]))),
+            isFalse,
+          );
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(tap.droppedPreAscFrames, 10);
+        expect(frames, isEmpty);
+        expect(gaps.any((g) => g.reason == 'missing_aac_config'), isTrue);
+
+        // Truncated 2-byte explicit AOT 5 ASC (missing extensionSamplingFrequencyIndex & base AOT) must be REJECTED!
+        expect(
+          tap.offerAudioTag(FlvAudioTag(timestampMs: 220, payload: Uint8List.fromList([0xAF, 0x00, 0x2B, 0x08]))),
+          isFalse,
+        );
+        expect(tap.hasValidAacConfig, isFalse);
+
+        // Valid 4-byte explicit HE-AAC (AOT=5), base 24000 Hz (idx 6), mono (1), ext 48000 Hz (idx 3), base AOT=2 (AAC-LC):
+        // 00101 0110 0001 0011 00010 00 + 00000000 -> 0x2B, 0x09, 0x88, 0x00
+        final heAsc = Uint8List.fromList([0x2B, 0x09, 0x88, 0x00]);
+        tap
+          ..offerAudioTag(FlvAudioTag(timestampMs: 240, payload: Uint8List.fromList([0xAF, 0x00, ...heAsc])))
+          ..offerAudioTag(FlvAudioTag(timestampMs: 261, payload: Uint8List.fromList([0xAF, 0x01, 0x11, 0x22, 0x33])));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(tap.hasValidAacConfig, isTrue);
+        expect(tap.aacAudioObjectType, 5);
+        expect(tap.sampleRate, 24000);
+        expect(tap.channels, 1);
+        expect(frames, hasLength(1));
+        expect(frames.first.isRawAac, isTrue);
+        expect(frames.first.audioObjectType, 5);
+        expect(frames.first.audioSpecificConfig, heAsc);
+      },
+    );
+
+    test('Default preferences with zero subtitle/ASR input report unavailable, NEVER active (P0-02)', () async {
+      final ctrl = TranslationSessionController(
+        initialPreferences: const TranslationPreferences(enabled: true, mode: TranslationMode.localOffline),
+        deviceProfile: const DeviceTranslationProfile(buildFlavor: TranslationBuildFlavor.pureLiveAi),
+      );
+      addTearDown(ctrl.dispose);
+
+      // Default prefs have translateSuperChat == true and translateVisibleChat == false.
+      expect(ctrl.preferences.translateSuperChat, isTrue);
+      expect(ctrl.preferences.translateVisibleChat, isFalse);
+
+      await ctrl.enterRoom(roomKey: 'twitch:shroud');
+      expect(ctrl.snapshot.state, TranslationRuntimeState.unavailable);
+      expect(ctrl.snapshot.reason, TranslationStateReason.modelLoadFailed);
+    });
+
+    test('Same-language Chinese passthrough is success (0 errors) and missing pack maps to modelLoadFailed (NEW-P0-03, P0-08)', () async {
+      final tx = _FakeSameLangAndMissingTranslator();
+      final ctrl = TranslationSessionController(
+        initialPreferences: const TranslationPreferences(enabled: true, mode: TranslationMode.localOffline),
+        deviceProfile: const DeviceTranslationProfile(buildFlavor: TranslationBuildFlavor.pureLiveAi),
+      );
+      addTearDown(ctrl.dispose);
+
+      await ctrl.configureEndpoints(textTranslator: tx);
+      await ctrl.enterRoom(roomKey: 'bilibili:100');
+
+      // Feed 5 consecutive same-language Chinese subtitle cues -> must NEVER trigger networkError!
+      final subSource = _FakeSubtitleSource();
+      await ctrl.configureEndpoints(textTranslator: tx, subtitleSource: subSource);
+      for (var i = 0; i < 5; i++) {
+        subSource.emitCue('你好世界第$i句', i * 1000000);
+        await Future<void>.delayed(const Duration(milliseconds: 15));
+      }
+      expect(ctrl.snapshot.state, isNot(TranslationRuntimeState.failed));
+      expect(ctrl.snapshot.reason, isNot(TranslationStateReason.networkError));
+
+      // Missing offline language pack must surface modelLoadFailed, NOT networkError.
+      tx.modeToReturn = 'missing';
+      subSource.emitCue('こんにちは世界', 6000000);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(ctrl.snapshot.state, TranslationRuntimeState.failed);
+      expect(ctrl.snapshot.reason, TranslationStateReason.modelLoadFailed);
+    });
+
+    test(
+      'MessageBatcher auto-retries regular & SuperChat permits and auto-expires TTL without manual flush (B20)',
+      () async {
+        var now = DateTime(2026, 12, 27, 12);
+        final store = MessageTranslationStore();
+        final tx = _FakeSameLangAndMissingTranslator(modeToReturn: 'translate');
+        final batcher = MessageBatcher(
+          store: store,
+          batchWindow: Duration.zero,
+          maxPendingWait: const Duration(milliseconds: 80),
+          clock: () => now,
+        );
+        addTearDown(() async {
+          batcher.dispose();
+          await store.dispose();
+        });
+
+        var allowPermit = false;
+        final budget = OfflineExecutionBudget();
+        const auth = TranslationAuthorization(
+          effectiveCaption: false,
+          effectiveSpeech: false,
+          effectiveSuperChat: true,
+          effectiveVisibleChat: true,
+        );
+
+        // 1. Regular chat message denied offline permit -> stays pending, then auto-retries WITHOUT manual flush()!
+        await batcher.enqueue(
+          message: const TranslatableChatMessage(kind: TranslatableChatKind.text, plainText: 'hello world'),
+          presentationId: 'p1',
+          roomKey: 'r1',
+          epoch: const TranslationEpoch(),
+          authorization: auth,
+          translator: tx,
+          targetLanguage: 'zh-CN',
+          acquireOfflinePermit: () => allowPermit ? budget.acquirePermit('chat') : null,
+          releaseOfflinePermit: (p) => p.release(),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(batcher.pendingCount, 1);
+
+        allowPermit = true;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(store.lookup('r1', 'p1')?.translatedText, '译:hello world');
+
+        // 2. SuperChat denied offline permit -> auto-retries WITHOUT manual flush()!
+        allowPermit = false;
+        await batcher.enqueue(
+          message: const TranslatableChatMessage(kind: TranslatableChatKind.superChat, plainText: 'super chat hi'),
+          presentationId: 'sc1',
+          roomKey: 'r1',
+          epoch: const TranslationEpoch(),
+          authorization: auth,
+          translator: tx,
+          targetLanguage: 'zh-CN',
+          acquireOfflinePermit: () => allowPermit ? budget.acquirePermit('sc') : null,
+          releaseOfflinePermit: (p) => p.release(),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(batcher.pendingCount, 1);
+
+        allowPermit = true;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        expect(store.lookup('r1', 'sc1')?.translatedText, '译:super chat hi');
+
+        // 3. Stale waiting item beyond maxPendingWait expires AUTOMATICALLY without any new message or flush()!
+        allowPermit = false;
+        await batcher.enqueue(
+          message: const TranslatableChatMessage(kind: TranslatableChatKind.text, plainText: 'expired msg'),
+          presentationId: 'p2',
+          roomKey: 'r1',
+          epoch: const TranslationEpoch(),
+          authorization: auth,
+          translator: tx,
+          targetLanguage: 'zh-CN',
+          acquireOfflinePermit: () => null,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        now = now.add(const Duration(milliseconds: 120));
+        await Future<void>.delayed(const Duration(milliseconds: 160));
+        expect(batcher.pendingCount, 0);
+        expect(batcher.droppedPendingCount, greaterThanOrEqualTo(1));
+      },
+    );
+
+    test('Windowed RTF ignores zero-work chunks and sustains overload detection accurately (NEW-P1-05)', () async {
+      var monoUs = 1000000;
+      final ctrl = TranslationSessionController(
+        initialPreferences: const TranslationPreferences(enabled: true, mode: TranslationMode.localOffline),
+        deviceProfile: const DeviceTranslationProfile(buildFlavor: TranslationBuildFlavor.pureLiveAi),
+        monotonicClockUs: () => monoUs,
+      );
+      addTearDown(ctrl.dispose);
+
+      // Sustain RTF = 1.5 across > 30s (`OfflineGuardrailSpec.rtfSustainWindow`), interleaved with zero-work chunks.
+      await ctrl.reportOfflineTelemetry(inferenceDurationUs: 150000, audioDurationUs: 100000);
+      monoUs += 15 * 1000000;
+      await ctrl.reportOfflineTelemetry(inferenceDurationUs: 0, audioDurationUs: 0);
+      monoUs += 16 * 1000000;
+      await ctrl.reportOfflineTelemetry(inferenceDurationUs: 150000, audioDurationUs: 100000);
+
+      expect(ctrl.snapshot.previewDisabledByGuardrail, isTrue);
+      expect(ctrl.snapshot.currentRtf, closeTo(1.5, 0.05));
+    });
+
+    test('every runnable ASR source has pinned digests and a matching bundle SHA-256', () {
+      final digest = matches(RegExp(r'^[a-f0-9]{64}$'));
+      for (final spec in OfflineModelCatalog.runnableAsrModels) {
+        expect(spec.kind, OfflineModelKind.streamingAsr);
+        expect(spec.source, contains('sherpa-onnx-'));
+        final hashes = OfflineModelPackManager.bundleChecksums(spec.modelId);
+        final expectedCount = spec.modelId == OfflineModelCatalog.senseVoiceSmallInt8.modelId ? 2 : 4;
+        expect(hashes, hasLength(expectedCount), reason: spec.modelId);
+        expect(hashes, everyElement(digest));
+        expect(spec.sha256, digest);
+        final bytes = [
+          for (final hash in hashes)
+            for (var i = 0; i < hash.length; i += 2) int.parse(hash.substring(i, i + 2), radix: 16),
+        ];
+        expect(spec.sha256, sha256.convert(bytes).toString(), reason: spec.modelId);
+      }
+    });
+
+    test('all curated & legacy ASR packs resolve only complete committed files and their own model type', () async {
+      final root = await Directory.systemTemp.createTemp('asr-bundles-');
+      addTearDown(() => root.delete(recursive: true));
+      final manager = OfflineModelPackManager(root, useChinaMirror: false);
+      const legacy = '-epoch-99-avg-1';
+      const multi = '-epoch-75-avg-11-chunk-16-left-128';
+      const layouts = <String, (List<String> files, String modelType)>{
+        'parakeet-tdt-110m-en-int8': (
+          ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'],
+          'nemo_transducer',
+        ),
+        'sensevoice-small-int8-2025': (['model.int8.onnx', 'tokens.txt'], 'sense_voice'),
+        'nemotron-streaming-en-0.6b-int8': (
+          ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'],
+          'online_nemo_transducer',
+        ),
+        'parakeet-tdt-0.6b-v3-int8': (
+          ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'],
+          'nemo_transducer',
+        ),
+        'streaming-zipformer-en-kroko-2025-08-06': (
+          ['encoder.onnx', 'decoder.onnx', 'joiner.onnx', 'tokens.txt'],
+          'zipformer2',
+        ),
+        'streaming-zipformer-zh-int8-2025': (
+          ['encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt'],
+          'zipformer2',
+        ),
+        'streaming-zipformer-ko-2024': (
+          ['encoder$legacy.int8.onnx', 'decoder$legacy.int8.onnx', 'joiner$legacy.int8.onnx', 'tokens.txt'],
+          'zipformer',
+        ),
+        'streaming-zipformer-multilingual-8lang': (
+          ['encoder$multi.int8.onnx', 'decoder$multi.onnx', 'joiner$multi.int8.onnx', 'tokens.txt'],
+          'zipformer2',
+        ),
+        'streaming-zipformer-en-20m': (
+          ['encoder$legacy.int8.onnx', 'decoder$legacy.int8.onnx', 'joiner$legacy.int8.onnx', 'tokens.txt'],
+          'zipformer',
+        ),
+        'streaming-zipformer-int8': (
+          ['encoder$legacy.int8.onnx', 'decoder$legacy.int8.onnx', 'joiner$legacy.int8.onnx', 'tokens.txt'],
+          'zipformer',
+        ),
+      };
+      for (final spec in OfflineModelCatalog.runnableAsrModels) {
+        final (files, modelType) = layouts[spec.modelId]!;
+        final dir = await Directory('${root.path}/${spec.modelId}').create();
+        expect(manager.downloadUriFor(spec).path, '/${spec.source}/resolve/main/${files.first}');
+        for (final file in files) {
+          await File('${dir.path}/$file').writeAsString('x');
+        }
+        expect(manager.resolveZipformerBundle(spec.modelId), isNull);
+        await File('${dir.path}/.ready').writeAsString('fixture');
+        final expected = modelType == 'sense_voice'
+            ? (
+                encoder: '${dir.absolute.path}/${files[0]}',
+                decoder: '',
+                joiner: '',
+                tokens: '${dir.absolute.path}/${files[1]}',
+                modelType: modelType,
+              )
+            : (
+                encoder: '${dir.absolute.path}/${files[0]}',
+                decoder: '${dir.absolute.path}/${files[1]}',
+                joiner: '${dir.absolute.path}/${files[2]}',
+                tokens: '${dir.absolute.path}/${files[3]}',
+                modelType: modelType,
+              );
+        expect(manager.resolveZipformerBundle(spec.modelId), expected);
+        expect((await manager.scanAll())[spec.modelId]!.downloadedBytes, files.length);
+        await File('${dir.path}/${files[1]}').writeAsString('');
+        expect(manager.resolveZipformerBundle(spec.modelId), isNull);
+      }
+    });
+
+    test('OfflineModelCatalog curates 3 mobile ASR winners, desktop powerhouse, and RAM tier mapping', () {
+      expect(OfflineModelCatalog.curatedMobileAsrModels.map((m) => m.modelId), [
+        'parakeet-tdt-110m-en-int8',
+        'sensevoice-small-int8-2025',
+        'nemotron-streaming-en-0.6b-int8',
+      ]);
+      expect(OfflineModelCatalog.curatedDesktopAsrModels.map((m) => m.modelId), [
+        'parakeet-tdt-0.6b-v3-int8',
+        'sensevoice-small-int8-2025',
+        'nemotron-streaming-en-0.6b-int8',
+      ]);
+      expect(OfflineModelCatalog.senseVoiceSmallInt8.downloadBytes, 239549735);
+      expect(OfflineModelCatalog.parakeetTdt06bV3Int8.downloadBytes, 671607391);
+      expect(OfflineModelCatalog.nemotronStreamingEn06bInt8.downloadBytes, 661919397);
+      expect(OfflineModelCatalog.parakeetTdt110mEnInt8.downloadBytes, 136490421);
+      expect(OfflineModelCatalog.hyMt15_18bQ4Km.downloadBytes, 1133080512);
+      expect(OfflineModelCatalog.hyMt15_7bQ4Km.downloadBytes, 4624649312);
+
+      const gib = 1024 * 1024 * 1024;
+      expect(OfflinePerformanceTier.recommendForRamBytes(4 * gib), OfflinePerformanceTier.lowEnd);
+      expect(OfflinePerformanceTier.recommendForRamBytes(6 * gib), OfflinePerformanceTier.lowEnd);
+      expect(OfflinePerformanceTier.recommendForRamBytes(8 * gib), OfflinePerformanceTier.midRange);
+      expect(OfflinePerformanceTier.recommendForRamBytes(12 * gib), OfflinePerformanceTier.flagship);
+      expect(OfflinePerformanceTier.recommendForRamBytes(16 * gib), OfflinePerformanceTier.flagship);
+
+      // All 8 client form factors (Android Phone/Tablet/TV, iPhone, iPad, macOS, Windows, Linux) expose 3 tailored tiers.
+      expect(OfflineClientFormFactor.values, hasLength(8));
+      for (final client in OfflineClientFormFactor.values) {
+        expect(client.tiers, hasLength(3), reason: client.name);
+        expect(client.tiers.map((t) => t.tier).toList(), OfflinePerformanceTier.values, reason: client.name);
+      }
+      expect(OfflineClientFormFactor.androidTv.recommendTier(totalRamBytes: 4 * gib), OfflinePerformanceTier.lowEnd);
+      expect(OfflineClientFormFactor.macos.recommendTier(totalRamBytes: 16 * gib), OfflinePerformanceTier.midRange);
+      expect(
+        OfflineClientFormFactor.linux.recommendTier(totalRamBytes: 32 * gib, cpuCores: 16, hasDiscreteGpu: true),
+        OfflinePerformanceTier.flagship,
+      );
+
+      // Glossary resolver preserves `:Kappa:` tokens & coexisting case-sensitive/insensitive rules.
+      final resolved = GlossaryResolver.resolveEntries(
+        entries: const [
+          GlossaryEntry(
+            id: 'k1',
+            sourceTerm: ':Kappa:',
+            targetTerm: '滑稽',
+            sourceLanguage: 'auto',
+            targetLanguage: 'zh-CN',
+            matchMode: GlossaryMatchMode.contains,
+          ),
+          GlossaryEntry(
+            id: 'a1',
+            sourceTerm: 'apple',
+            targetTerm: '苹果(小写)',
+            sourceLanguage: 'en',
+            targetLanguage: 'zh-CN',
+            caseSensitive: true,
+          ),
+          GlossaryEntry(
+            id: 'a2',
+            sourceTerm: 'Apple',
+            targetTerm: '苹果公司',
+            sourceLanguage: 'en',
+            targetLanguage: 'zh-CN',
+          ),
+        ],
+        sourceLanguage: 'en',
+        targetLanguage: 'zh-CN',
+      );
+      expect(resolved.map((e) => e.id), containsAll(['k1', 'a1', 'a2']));
+    });
+
+    test('MpegTsAudioDemuxer reassembles cross-segment split raw ADTS frames including 1-byte carry (B13)', () {
+      const demuxer = MpegTsAudioDemuxer();
+      final state = MpegTsDemuxState();
+      final frame1 = _buildAdtsFrame(payloadBytes: 20);
+      final frame2 = _buildAdtsFrame(payloadBytes: 24);
+      final combined = Uint8List.fromList([...frame1, ...frame2]);
+      // Split right after the first byte (0xFF) of frame2 across segment boundary!
+      final splitAt = frame1.length + 1;
+      final seg1 = combined.sublist(0, splitAt);
+      final seg2 = combined.sublist(splitAt);
+
+      final r1 = demuxer.demuxStateful(seg1, state: state);
+      expect(r1.supported, isTrue);
+      expect(r1.units, hasLength(1));
+      expect(state.adtsRemainder, hasLength(1));
+
+      final r2 = demuxer.demuxStateful(seg2, state: state);
+      expect(r2.supported, isTrue);
+      expect(r2.units, hasLength(1));
+      expect(r2.units.first.data, frame2);
+      expect(state.adtsRemainder, isEmpty);
+    });
+
+    test('Repeated unsupported HLS fMP4 audio gaps transition runtime to unavailable/noAudioSource (B07)', () async {
+      final feed = HlsSegmentFeed();
+      final audioSub = HlsAudioSubscriber(feed, evictConsumedSegments: true);
+      final speech = _FakeAacSpeechProvider();
+      final tx = _FakeSameLangAndMissingTranslator(modeToReturn: 'translate');
+      final ctrl = TranslationSessionController(
+        initialPreferences: const TranslationPreferences(enabled: true, mode: TranslationMode.localOffline),
+        deviceProfile: const DeviceTranslationProfile(buildFlavor: TranslationBuildFlavor.pureLiveAi),
+      );
+      addTearDown(() async {
+        await ctrl.dispose();
+        await audioSub.close();
+        await feed.close();
+      });
+
+      await ctrl.configureEndpoints(textTranslator: tx, speechProvider: speech, audioSource: audioSub);
+      await ctrl.enterRoom(roomKey: 'twitch:fmp4');
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+
+      final fmp4 = Uint8List.fromList([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D]);
+      for (var seq = 1; seq <= 3; seq++) {
+        feed.publish(
+          HlsSegmentRecord(sequence: seq, bytes: fmp4, mediaStartUs: MediaTimeUs(seq * 2000000), durationUs: 2000000),
+        );
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      expect(ctrl.snapshot.state, TranslationRuntimeState.unavailable);
+      expect(ctrl.snapshot.reason, TranslationStateReason.noAudioSource);
+    });
   });
+}
+
+final class _FakeAacSpeechProvider implements SpeechProvider {
+  @override
+  String get id => 'fake_aac_asr';
+
+  @override
+  String get displayName => 'Fake AAC ASR';
+
+  @override
+  TranslationMode get mode => TranslationMode.localOffline;
+
+  @override
+  SpeechCapabilities get capabilities => const SpeechCapabilities(
+    modes: {SpeechMode.streamingAsr},
+    acceptedFormats: [AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 2)],
+  );
+
+  @override
+  Future<ProviderHealthResult> testConnection() async =>
+      const ProviderHealthResult(ok: true, authenticated: true, latencyMs: 1);
+
+  @override
+  Future<SpeechSession> open(SpeechRequest request) async => _NoopSpeechSession();
+}
+
+final class _NoopSpeechSession implements SpeechSession {
+  final _events = StreamController<SpeechEvent>.broadcast();
+
+  @override
+  Stream<SpeechEvent> get events => _events.stream;
+
+  @override
+  Future<void> send(TimedAudioFrame frame) async {}
+
+  @override
+  Future<void> finishInput() async {}
+
+  @override
+  Future<void> cancel() async {
+    if (!_events.isClosed) await _events.close();
+  }
+}
+
+final class _FakeSubtitleSource implements SubtitleTrackSource {
+  final _tracks = StreamController<List<SubtitleTrackInfo>>.broadcast();
+  final _cues = StreamController<SubtitleCueEvent>.broadcast();
+  TranslationEpoch _epoch = const TranslationEpoch();
+
+  @override
+  Stream<List<SubtitleTrackInfo>> get subtitleTracks => _tracks.stream;
+
+  @override
+  Stream<SubtitleCueEvent> get subtitleCues => _cues.stream;
+
+  @override
+  Future<List<SubtitleTrackInfo>> listSubtitleTracks() async => const [
+    SubtitleTrackInfo(id: 'sub1', language: 'auto', isSelected: true),
+  ];
+
+  @override
+  Future<bool> selectSubtitleTrack(String? trackId) async => true;
+
+  @override
+  Future<bool> setNativeSubtitleVisible(bool visible) async => true;
+
+  @override
+  void updateSubtitleEpoch(TranslationEpoch epoch) => _epoch = epoch;
+
+  void emitCue(String text, int startUs) {
+    _cues.add(
+      SubtitleCueEvent(
+        epoch: _epoch,
+        trackId: 'sub1',
+        text: text,
+        startUs: MediaTimeUs(startUs),
+        endUs: MediaTimeUs(startUs + 1500000),
+      ),
+    );
+  }
 }

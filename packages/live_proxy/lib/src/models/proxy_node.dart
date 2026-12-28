@@ -30,6 +30,18 @@ enum ProxyProtocol {
   socks5,
 }
 
+/// Weighting of latency and sustained throughput in live node selection.
+enum NodeSelectionStrategy {
+  /// Give latency and bandwidth equal weight.
+  balanced,
+
+  /// Favor short time to first byte.
+  lowestLatency,
+
+  /// Favor sustained download bandwidth.
+  highestSpeed,
+}
+
 /// Global routing mode stored in user preferences.
 enum ProxyRoutingMode {
   /// Legacy manual global/playback proxy settings (`enableAppProxy` / `enableProxy`).
@@ -488,6 +500,19 @@ final class NodeProbeResult {
 
   /// Short diagnostic summary on failure.
   final String? error;
+
+  /// Enriches a latency probe without extending its lifetime.
+  NodeProbeResult copyWith({double? throughputMbps}) => NodeProbeResult(
+    nodeId: nodeId,
+    site: site,
+    reachable: reachable,
+    unlocked: unlocked,
+    ttfbMs: ttfbMs,
+    throughputMbps: throughputMbps ?? this.throughputMbps,
+    httpStatus: httpStatus,
+    probedAt: probedAt,
+    error: error,
+  );
 
   /// Whether the node passed reachability and platform unlock checks.
   bool get isHealthy => reachable && unlocked && ttfbMs != null && ttfbMs! > 0;

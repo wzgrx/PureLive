@@ -11,6 +11,7 @@ void main() {
     test('discovers local client, probes real Clash API /delay, enforces geo-affinity & failover', () async {
       final selectedCalls = <String>[];
       final probedUrls = <String, List<String>>{};
+      var currentProxy = 'US-01';
       var jp1Broken = false;
 
       // Real OS loopback HTTP server acting as Clash / Mihomo External Controller API.
@@ -34,7 +35,7 @@ void main() {
             ..write(
               jsonEncode({
                 'proxies': {
-                  'PROXY': {'type': 'Selector', 'now': 'US-01'},
+                  'PROXY': {'type': 'Selector', 'now': currentProxy},
                   'JP-Tokyo-01': {'type': 'VLESS'},
                   'JP-Osaka-02': {'type': 'Hysteria2'},
                   'KR-Seoul-01': {'type': 'VMess'},
@@ -81,10 +82,19 @@ void main() {
           await req.response.close();
           return;
         }
+        if (req.method == 'GET' && path == '/proxies/PROXY') {
+          req.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode({'name': 'PROXY', 'type': 'Selector', 'now': currentProxy}));
+          await req.response.close();
+          return;
+        }
         if (req.method == 'PUT' && path == '/proxies/PROXY') {
           final body = await utf8.decoder.bind(req).join();
           final parsed = jsonDecode(body) as Map<String, Object?>;
-          selectedCalls.add(parsed['name']! as String);
+          currentProxy = parsed['name']! as String;
+          selectedCalls.add(currentProxy);
           req.response.statusCode = 204;
           await req.response.close();
           return;
@@ -161,7 +171,9 @@ void main() {
       );
       expect(policy.routeFor(SiteIds.twitch, Uri.parse('http://127.0.0.1:8080/local')), const DirectRoute());
 
-      // 6. Auto-failover on Niconico playback stall demotes JP-Tokyo-01 -> promotes JP-Osaka-02!
+      // 6. Re-entering Niconico selects JP-Tokyo-01 on the shared selector, then stall failover promotes JP-Osaka-02!
+      await selector.selectBestNodeForSite(SiteIds.niconico);
+      expect(selector.activeNodeFor(SiteIds.niconico)?.name, 'JP-Tokyo-01');
       jp1Broken = true;
       final event = await selector.reportPlaybackEvent(SiteIds.niconico, failedOrStalled: true);
       expect(event, isNotNull);
@@ -241,11 +253,23 @@ void main() {
 
         final api = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
         addTearDown(() => api.close(force: true));
+        var active = 'SG-01';
         api.listen((req) async {
-          req.response
-            ..statusCode = 200
-            ..headers.contentType = ContentType.json
-            ..write(jsonEncode({'delay': 42}));
+          if (req.method == 'GET' && req.uri.path == '/proxies/PROXY') {
+            req.response
+              ..statusCode = 200
+              ..headers.contentType = ContentType.json
+              ..write(jsonEncode({'now': active}));
+          } else if (req.method == 'PUT' && req.uri.path == '/proxies/PROXY') {
+            final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, Object?>;
+            active = body['name']! as String;
+            req.response.statusCode = 204;
+          } else {
+            req.response
+              ..statusCode = 200
+              ..headers.contentType = ContentType.json
+              ..write(jsonEncode({'delay': 42}));
+          }
           await req.response.close();
         });
         final bridge = ClashApiBridgeDriver(

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:live_translate/live_translate.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 export 'package:pure_live/shared/translate/translation_palette.dart';
@@ -222,20 +223,68 @@ final class CaptionAppearanceConfig {
     this.strokeEnabled = true,
     this.targetFirst = true,
     this.highContrast = false,
+    this.targetTextColor,
+    this.sourceTextColor,
+    this.scrimColor,
+    this.strokeColor = CaptionOverlayColors.strokeDefault,
+    this.strokeWidth = 2.0,
+    this.glowEnabled = false,
+    this.glowColor = CaptionOverlayColors.glowDefault,
+    this.glowRadius = 10.0,
+    this.fontFamily,
+    this.fontWeight = FontWeight.w600,
+    this.maxLines = 3,
+    this.horizontalAlign = TextAlign.center,
+    this.cornerRadius = 10.0,
   });
 
   /// Constructs an appearance config directly from [TranslationPreferences].
-  factory fromPreferences(TranslationPreferences prefs) => CaptionAppearanceConfig(
-    displayMode: prefs.displayMode,
-    targetFontSize: prefs.targetFontSize,
-    sourceFontSize: prefs.sourceFontSize,
-    scrimOpacity: prefs.scrimOpacity,
-    strokeEnabled: prefs.strokeEnabled,
-    targetFirst: prefs.targetOnTop,
-    highContrast: prefs.appearancePreset == TranslationAppearancePreset.highContrast,
-  );
+  factory fromPreferences(TranslationPreferences prefs, {bool isLandscape = false, bool hasCustomFont = false}) {
+    final effectiveDisplay = isLandscape ? prefs.effectiveLandscapeCaptionDisplayMode : prefs.displayMode;
+    final effectiveTargetFirst = isLandscape ? prefs.effectiveLandscapeCaptionTargetOnTop : prefs.targetOnTop;
+    final resolvedFamily = switch (prefs.fontFamily) {
+      'sans' => 'sans-serif',
+      'serif' => 'serif',
+      'mono' => 'monospace',
+      'rounded' => 'sans-serif-medium',
+      'custom' => hasCustomFont ? 'PureLiveCustomSubtitle' : null,
+      _ => null,
+    };
+    final resolvedWeight = switch (prefs.fontWeightIndex) {
+      0 => FontWeight.w400,
+      2 => FontWeight.values[6],
+      _ => FontWeight.w600,
+    };
+    final resolvedAlign = switch (prefs.captionHorizontalAlign) {
+      'left' => TextAlign.left,
+      'right' => TextAlign.right,
+      _ => TextAlign.center,
+    };
+    return CaptionAppearanceConfig(
+      displayMode: effectiveDisplay,
+      targetFontSize: prefs.targetFontSize,
+      sourceFontSize: prefs.sourceFontSize,
+      scrimOpacity: prefs.scrimOpacity,
+      strokeEnabled: prefs.strokeEnabled,
+      targetFirst: effectiveTargetFirst,
+      highContrast: prefs.appearancePreset == TranslationAppearancePreset.highContrast,
+      targetTextColor: Color(prefs.targetTextColor),
+      sourceTextColor: Color(prefs.sourceTextColor),
+      scrimColor: Color(prefs.scrimColor),
+      strokeColor: Color(prefs.strokeColor),
+      strokeWidth: prefs.strokeWidth,
+      glowEnabled: prefs.glowEnabled,
+      glowColor: Color(prefs.glowColor),
+      glowRadius: prefs.glowRadius,
+      fontFamily: resolvedFamily,
+      fontWeight: resolvedWeight,
+      maxLines: prefs.captionMaxLines,
+      horizontalAlign: resolvedAlign,
+      cornerRadius: prefs.captionCornerRadius,
+    );
+  }
 
-  /// Active bilingual / targetOnly / sourceOnly mode.
+  /// Active bilingual / targetOnly / sourceOnly mode (after landscape override).
   final TranslationDisplayMode displayMode;
 
   /// Translated line font size in sp.
@@ -244,10 +293,10 @@ final class CaptionAppearanceConfig {
   /// Original line font size in sp.
   final double sourceFontSize;
 
-  /// Backdrop opacity `[0.0 .. 0.96]`.
+  /// Backdrop opacity `[0.0 .. 1.0]`.
   final double scrimOpacity;
 
-  /// Whether text stroke/shadow is drawn.
+  /// Whether text stroke/outline is drawn.
   final bool strokeEnabled;
 
   /// Whether translated text renders above original text.
@@ -255,6 +304,45 @@ final class CaptionAppearanceConfig {
 
   /// Whether high-contrast scrim styling is enabled.
   final bool highContrast;
+
+  /// Custom translated text color (falls back to palette when null).
+  final Color? targetTextColor;
+
+  /// Custom original text color (falls back to palette when null).
+  final Color? sourceTextColor;
+
+  /// Custom scrim background base color (falls back to palette when null).
+  final Color? scrimColor;
+
+  /// Text outline stroke color.
+  final Color strokeColor;
+
+  /// Text outline stroke width in logical pixels.
+  final double strokeWidth;
+
+  /// Whether neon/soft bloom glow is enabled behind text.
+  final bool glowEnabled;
+
+  /// Glow bloom color.
+  final Color glowColor;
+
+  /// Glow blur radius in logical pixels.
+  final double glowRadius;
+
+  /// Resolved font family (`null` for system default).
+  final String? fontFamily;
+
+  /// Primary text weight (`w400 / w600 / w700`).
+  final FontWeight fontWeight;
+
+  /// Maximum display lines for the primary caption line (`2..4`).
+  final int maxLines;
+
+  /// Horizontal text alignment inside the caption card.
+  final TextAlign horizontalAlign;
+
+  /// Caption backdrop corner radius (`0..20`).
+  final double cornerRadius;
 }
 
 /// View model representing a single utterance; `draft` strictly never exposes target text.

@@ -23,6 +23,15 @@ final class HlsObservedSegment {
     required this.bytes,
     this.durationUs = 0,
     this.discontinuity = false,
+    this.isPart = false,
+    this.isInitSegment = false,
+    this.parentSequence = 0,
+    this.playlistKey,
+    this.initUri,
+    this.downloadDurationMs = 0,
+    this.downloadStartedAt,
+    this.downloadCompletedAt,
+    this.downloadRouteEpoch,
   });
 
   /// Media sequence number of the segment (from `#EXT-X-MEDIA-SEQUENCE` or monotonic fallback).
@@ -34,11 +43,38 @@ final class HlsObservedSegment {
   /// Raw (or descrambled) segment bytes.
   final Uint8List bytes;
 
-  /// Parsed `#EXTINF` duration in microseconds, or `0` when unknown.
+  /// Parsed `#EXTINF` or `#EXT-X-PART:DURATION` duration in microseconds, or `0` when unknown.
   final int durationUs;
 
   /// Whether `#EXT-X-DISCONTINUITY` preceded this segment.
   final bool discontinuity;
+
+  /// Whether this observation came from an LL-HLS `#EXT-X-PART` partial segment.
+  final bool isPart;
+
+  /// Whether this observation came from an `#EXT-X-MAP` CMAF initialization segment.
+  final bool isInitSegment;
+
+  /// Parent full-segment sequence number for LL-HLS partial segments (`0` for regular segments).
+  final int parentSequence;
+
+  /// Local relay playlist identifier (`index.m3u8`, `p0.m3u8`, etc.) that listed this segment.
+  final String? playlistKey;
+
+  /// Upstream URI of the active `#EXT-X-MAP` initialization segment governing this media segment, if any.
+  final Uri? initUri;
+
+  /// Measured upstream body download duration in milliseconds (`0` if served from prefetch buffer).
+  final int downloadDurationMs;
+
+  /// Wall-clock timestamp when upstream download began (used to discard samples predating route switches).
+  final DateTime? downloadStartedAt;
+
+  /// Wall-clock timestamp when upstream download completed (prevents cached retries from renewing TTL).
+  final DateTime? downloadCompletedAt;
+
+  /// Proxy route epoch captured at upstream download start (deterministic isolation even under fixed clocks).
+  final int? downloadRouteEpoch;
 }
 
 /// Passive read-only HLS segment observer invoked after segment delivery bytes are ready.
@@ -160,9 +196,12 @@ final class _Entry {
   Uri url;
   final _Kind kind;
   SegmentRestore? restore;
-  int sequence = 0;
+  int sequence = -1;
+  int parentSequence = 0;
   int durationUs = 0;
   bool discontinuity = false;
+  String? playlistKey;
+  Uri? initUri;
 }
 
 /// Resolves a fresh line for the same quality and line as [current].
@@ -200,6 +239,7 @@ final class HlsRoute {
     this.maxRestoredBytes = 64 << 20,
     this.prefetch,
     this._onSegment,
+    this._routeEpochProvider,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now,
        _cookies = HlsSessionCookies(now: now) {
@@ -240,6 +280,9 @@ final class HlsRoute {
   final DateTime Function() _now;
   final HlsSessionCookies _cookies;
   HlsSegmentObserver? _onSegment;
+  final _recentInitSegments = <String, ({_Entry entry, Uint8List bytes})>{};
+  static const int _maxCachedInitSegments = 4;
+  final int Function()? _routeEpochProvider;
   LivePlayLine _line;
   final _index = _Entry(Uri(), _Kind.playlist, null);
   final _playlists = <String, _Entry>{};
@@ -253,15 +296,27 @@ final class HlsRoute {
   var _renewals = 0;
   Timer? _renewTimer;
 
+  static const int _maxCachedInitBytes = 256 << 10;
+
   /// Attaches or clears the passive read-only segment observer (`null` = zero overhead).
-  // ignore: use_setters_to_change_properties
-  void setSegmentObserver(HlsSegmentObserver? observer) => _onSegment = observer;
+  ///
+  /// When a CMAF `#EXT-X-MAP` initialization segment was already served earlier in this
+  /// session, it is replayed immediately so mid-stream observers can demux fMP4 segments.
+  void setSegmentObserver(HlsSegmentObserver? observer) {
+    _onSegment = observer;
+    if (observer != null && !_closed && _recentInitSegments.isNotEmpty) {
+      for (final cached in _recentInitSegments.values.toList(growable: false)) {
+        _notifySegmentObserver(cached.entry, cached.bytes, isInitSegment: true);
+      }
+    }
+  }
 
   /// Whether a passive segment observer is currently attached.
   bool get hasSegmentObserver => _onSegment != null;
 
   static const _indexName = 'index.m3u8';
   static final _uriAttribute = RegExp('URI="([^"]*)"');
+  static final _durationAttribute = RegExp(r'DURATION=([0-9]+(?:\.[0-9]+)?)');
 
   /// The line served (changes on each renewal).
   LivePlayLine get line => _line;
@@ -331,24 +386,43 @@ final class HlsRoute {
   /// [text] with its references pointing back to this route; [base] is the
   /// playlist's upstream address. Child playlists of a master are listed in
   /// order for renewal.
-  String rewrite(String text, Uri base, {SegmentRestore? restore, bool index = false}) {
+  String rewrite(String text, Uri base, {SegmentRestore? restore, bool index = false, String? playlistKey}) {
     final master = text.contains('#EXT-X-STREAM-INF');
     final children = <String>[];
     int? mediaSequence;
     var segmentOffset = 0;
+    var partOffset = 0;
     var pendingDurationUs = 0;
     var pendingDiscontinuity = false;
+    Uri? activeMapUri;
 
-    String? local(String reference, _Kind kind, {int? sequence, int durationUs = 0, bool discontinuity = false}) {
+    String? local(
+      String reference,
+      _Kind kind, {
+      int? sequence,
+      int? parentSequence,
+      int durationUs = 0,
+      bool discontinuity = false,
+      Uri? initUri,
+    }) {
       final url = _resolve(base, reference);
       if (url == null) return null;
-      final name = _name(url, kind, kind == _Kind.segment ? restore : null);
-      if (kind == _Kind.segment) {
+      final name = _name(url, kind, (kind == _Kind.segment || kind == _Kind.part) ? restore : null);
+      if (kind == _Kind.map) {
+        activeMapUri = url;
+        final entry = _media[name];
+        if (entry != null && playlistKey != null) {
+          entry.playlistKey = playlistKey;
+        }
+      } else if (kind == _Kind.segment || kind == _Kind.part) {
         final entry = _media[name];
         if (entry != null) {
           if (sequence != null) entry.sequence = sequence;
+          if (parentSequence != null) entry.parentSequence = parentSequence;
           if (durationUs > 0) entry.durationUs = durationUs;
           if (discontinuity) entry.discontinuity = true;
+          if (playlistKey != null) entry.playlistKey = playlistKey;
+          entry.initUri = initUri;
         }
       }
       if (kind == _Kind.playlist) children.add(name);
@@ -366,6 +440,7 @@ final class HlsRoute {
         } else {
           final seq = mediaSequence == null ? null : mediaSequence + segmentOffset;
           segmentOffset++;
+          partOffset = 0;
           out.writeln(
             local(
                   line,
@@ -373,6 +448,7 @@ final class HlsRoute {
                   sequence: seq,
                   durationUs: pendingDurationUs,
                   discontinuity: pendingDiscontinuity,
+                  initUri: activeMapUri,
                 ) ??
                 raw,
           );
@@ -400,11 +476,37 @@ final class HlsRoute {
           '#EXT-X-PART' || '#EXT-X-PRELOAD-HINT' => _Kind.part,
           _ => null,
         };
+        var partDurationUs = 0;
+        int? partParentSeq;
+        int? partSeq;
+        var partDiscontinuity = false;
+        if (tag == '#EXT-X-PART') {
+          final durMatch = _durationAttribute.firstMatch(line);
+          final sec = durMatch == null ? null : double.tryParse(durMatch.group(1)!);
+          if (sec != null && sec.isFinite && sec > 0) {
+            partDurationUs = (sec * 1000000).round();
+          }
+          if (mediaSequence != null) {
+            partParentSeq = mediaSequence + segmentOffset;
+            partSeq = (partParentSeq * 100) + partOffset;
+          }
+          partOffset++;
+          partDiscontinuity = pendingDiscontinuity;
+          pendingDiscontinuity = false;
+        }
         out.writeln(
           kind == null
               ? raw
               : line.replaceFirstMapped(_uriAttribute, (match) {
-                  final to = local(match.group(1)!, kind);
+                  final to = local(
+                    match.group(1)!,
+                    kind,
+                    sequence: partSeq,
+                    parentSequence: partParentSeq,
+                    durationUs: partDurationUs,
+                    discontinuity: partDiscontinuity,
+                    initUri: kind == _Kind.part ? activeMapUri : null,
+                  );
                   return to == null ? match.group(0)! : 'URI="$to"';
                 }),
         );
@@ -433,6 +535,7 @@ final class HlsRoute {
       options: prefetch!,
       source: () => identical(entry, _index) ? Uri.parse(_line.url) : entry.url,
       resolve: _resolve,
+      routeEpochProvider: _routeEpochProvider,
       fetch: (url) async {
         final answer = await upstream.get(url, _headersFor(url));
         _cookies.receive(answer.url, answer.setCookies);
@@ -454,6 +557,8 @@ final class HlsRoute {
     }
     final url = entry.url;
     if (entry.kind == _Kind.segment && await _serveHeld(response, entry)) return;
+    final dlStartedAt = _now();
+    final dlRouteEpoch = _routeEpochProvider?.call();
     HlsUpstreamResponse answer;
     try {
       final playlist = identical(entry, _index) ? recipe.vodPlaylist : null;
@@ -483,7 +588,7 @@ final class HlsRoute {
         }
         final restore = text.contains('#EXT-X-STREAM-INF') ? null : recipe.restore?.call(text);
         if (prefetch != null && !text.contains('#EXT-X-STREAM-INF')) text = _windowOf(entry).serve(text, answer.url);
-        final body = utf8.encode(rewrite(text, answer.url, restore: restore, index: isIndex));
+        final body = utf8.encode(rewrite(text, answer.url, restore: restore, index: isIndex, playlistKey: name));
         response
           ..statusCode = HttpStatus.ok
           ..headers.contentType = ContentType('application', 'vnd.apple.mpegurl')
@@ -491,20 +596,60 @@ final class HlsRoute {
           ..contentLength = body.length
           ..add(body);
       } else if (entry.restore case final restore?) {
+        final dlSw = Stopwatch()..start();
         final body = restore(await _read(answer.body, maxRestoredBytes));
+        dlSw.stop();
         response
           ..statusCode = HttpStatus.ok
           ..contentLength = body.length
           ..add(body);
-        if (entry.kind == _Kind.segment) _notifySegmentObserver(entry, body);
+        if (entry.kind == _Kind.segment || entry.kind == _Kind.part) {
+          _notifySegmentObserver(
+            entry,
+            body,
+            downloadDurationMs: dlSw.elapsedMilliseconds,
+            downloadStartedAt: dlStartedAt,
+            downloadCompletedAt: _now(),
+            downloadRouteEpoch: dlRouteEpoch,
+          );
+        }
       } else {
         response
           ..statusCode = HttpStatus.ok
           ..bufferOutput = false;
         if (answer.contentLength >= 0) response.contentLength = answer.contentLength;
-        if (entry.kind == _Kind.segment && _onSegment != null) {
+        if (entry.kind == _Kind.map) {
           final tee = BytesBuilder(copy: false);
           var withinLimit = true;
+          await for (final chunk in answer.body) {
+            response.add(chunk);
+            if (withinLimit) {
+              if (tee.length + chunk.length <= _maxCachedInitBytes) {
+                tee.add(chunk);
+              } else {
+                withinLimit = false;
+                tee.clear();
+              }
+            }
+          }
+          if (withinLimit && tee.isNotEmpty) {
+            final initBytes = tee.takeBytes();
+            final mapKey = '${entry.url}';
+            _recentInitSegments.remove(mapKey);
+            _recentInitSegments[mapKey] = (entry: entry, bytes: initBytes);
+            while (_recentInitSegments.length > _maxCachedInitSegments) {
+              _recentInitSegments.remove(_recentInitSegments.keys.first);
+            }
+            if (_onSegment != null) {
+              _notifySegmentObserver(entry, initBytes, isInitSegment: true);
+            }
+          } else if (!withinLimit) {
+            _recentInitSegments.remove('${entry.url}');
+          }
+        } else if ((entry.kind == _Kind.segment || entry.kind == _Kind.part) && _onSegment != null) {
+          final tee = BytesBuilder(copy: false);
+          var withinLimit = true;
+          final dlSw = Stopwatch()..start();
           await for (final chunk in answer.body) {
             response.add(chunk);
             if (withinLimit) {
@@ -516,8 +661,16 @@ final class HlsRoute {
               }
             }
           }
+          dlSw.stop();
           if (withinLimit && tee.isNotEmpty) {
-            _notifySegmentObserver(entry, tee.takeBytes());
+            _notifySegmentObserver(
+              entry,
+              tee.takeBytes(),
+              downloadDurationMs: dlSw.elapsedMilliseconds,
+              downloadStartedAt: dlStartedAt,
+              downloadCompletedAt: _now(),
+              downloadRouteEpoch: dlRouteEpoch,
+            );
           }
         } else {
           await response.addStream(answer.body);
@@ -550,7 +703,14 @@ final class HlsRoute {
         ..statusCode = HttpStatus.ok
         ..contentLength = body.length
         ..add(body);
-      _notifySegmentObserver(entry, body);
+      _notifySegmentObserver(
+        entry,
+        body,
+        downloadDurationMs: window?.downloadDurationMsFor(entry.url) ?? 0,
+        downloadStartedAt: window?.downloadStartedAtFor(entry.url),
+        downloadCompletedAt: window?.downloadCompletedAtFor(entry.url),
+        downloadRouteEpoch: window?.downloadRouteEpochFor(entry.url),
+      );
     } on Object {
       try {
         response.statusCode = HttpStatus.badGateway;
@@ -589,7 +749,10 @@ final class HlsRoute {
         final source = Uri.parse(next.url);
         final answer = await upstream.get(source, {...next.headers, ..._headersFor(source)});
         _cookies.receive(answer.url, answer.setCookies);
-        if (answer.status != HttpStatus.ok) throw UpstreamStatusException(answer.status, source);
+        if (answer.status != HttpStatus.ok) {
+          await answer.body.drain<void>().catchError((Object _) {});
+          throw UpstreamStatusException(answer.status, source);
+        }
         var text = utf8.decode(await _read(answer.body, maxPlaylistBytes), allowMalformed: true);
         if (recipe.master != null && text.contains('#EXT-X-STREAM-INF')) text = recipe.master!(source, text);
         final urls = <Uri>[
@@ -642,18 +805,35 @@ final class HlsRoute {
     }
   }
 
-  void _notifySegmentObserver(_Entry entry, Uint8List bytes) {
+  void _notifySegmentObserver(
+    _Entry entry,
+    Uint8List bytes, {
+    bool isInitSegment = false,
+    int downloadDurationMs = 0,
+    DateTime? downloadStartedAt,
+    DateTime? downloadCompletedAt,
+    int? downloadRouteEpoch,
+  }) {
     final observer = _onSegment;
     if (observer == null || _closed) return;
-    final sequence = entry.sequence > 0 ? entry.sequence : ++_observedSequence;
+    final sequence = isInitSegment ? 0 : (entry.sequence >= 0 ? entry.sequence : ++_observedSequence);
     try {
       observer(
         HlsObservedSegment(
           sequence: sequence,
           uri: entry.url,
           bytes: bytes,
-          durationUs: entry.durationUs,
-          discontinuity: entry.discontinuity,
+          durationUs: isInitSegment ? 0 : entry.durationUs,
+          discontinuity: !isInitSegment && entry.discontinuity,
+          isPart: !isInitSegment && entry.kind == _Kind.part,
+          isInitSegment: isInitSegment,
+          parentSequence: isInitSegment ? 0 : entry.parentSequence,
+          playlistKey: entry.playlistKey,
+          initUri: isInitSegment ? null : entry.initUri,
+          downloadDurationMs: downloadDurationMs,
+          downloadStartedAt: downloadStartedAt,
+          downloadCompletedAt: downloadCompletedAt,
+          downloadRouteEpoch: downloadRouteEpoch,
         ),
       );
     } on Object {
@@ -665,6 +845,7 @@ final class HlsRoute {
   void close() {
     _closed = true;
     _onSegment = null;
+    _recentInitSegments.clear();
     _renewTimer?.cancel();
     for (final window in _windows.values) {
       window.close();

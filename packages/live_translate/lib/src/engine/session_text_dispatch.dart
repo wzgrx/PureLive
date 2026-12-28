@@ -9,6 +9,7 @@ extension TranslationSessionChatDispatch on TranslationSessionController {
     if (translator == null) return Future.syncValue(false);
     final capturedTextEpoch = _textProviderEpoch;
     final glossary = _resolveCurrentGlossary();
+    final glossaryEntries = _resolveCurrentGlossaryEntries();
     return _messageBatcher.enqueue(
       message: message,
       presentationId: presentationId,
@@ -20,7 +21,10 @@ extension TranslationSessionChatDispatch on TranslationSessionController {
       targetLanguage: _prefs.targetLanguage,
       model: _activeTextModel,
       glossary: glossary,
+      glossaryEntries: glossaryEntries,
       glossaryRevision: _prefs.glossaryRevision,
+      builtInSlangEnabled: _prefs.builtInSlangEnabled,
+      enabledSlangPacks: _prefs.enabledSlangPacks,
       isEpochCurrent: timeline.isCurrentEpoch,
       isAuthorized: () =>
           !_disposed &&
@@ -40,18 +44,22 @@ extension TranslationSessionChatDispatch on TranslationSessionController {
         );
         if (!_isBudgetGranted()) unawaited(_requestReconcile());
       },
-      acquireOfflinePermit: translator.mode == TranslationMode.localOffline
+      acquireOfflinePermit:
+          translator.mode == TranslationMode.localOffline &&
+              !(message.kind == TranslatableChatKind.text && translator.capabilities.usesLightweightNativeChatExecutor)
           ? () {
               final permit = offlineExecutionBudget.acquirePermit('offline_chat');
               if (permit != null) _ownedOfflinePermits.add(permit);
               return permit;
             }
           : null,
-      releaseOfflinePermit: translator.mode == TranslationMode.localOffline
+      releaseOfflinePermit:
+          translator.mode == TranslationMode.localOffline &&
+              !(message.kind == TranslatableChatKind.text && translator.capabilities.usesLightweightNativeChatExecutor)
           ? (permit) {
               _ownedOfflinePermits.remove(permit);
               permit.release();
-              _drainNextPendingOfflineMt();
+              _scheduleOfflineBudgetDrain();
             }
           : null,
     );
@@ -68,8 +76,10 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     required MonotonicTimeUs now,
     required MediaTimeUs fallbackMediaUs,
   }) async {
+    final text = AsrTextPostProcessor.cleanSpeechText(event.text);
+    if (text.isEmpty) return;
     final textGate = _silenceGate.evaluateTranscript(
-      text: event.text,
+      text: text,
       capabilities: caps,
       isFinal: false,
       noSpeechProb: event.noSpeechProb,
@@ -86,7 +96,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     final namespaced = SpeechPartial(
       utteranceId: 's$sessionGen:${event.utteranceId}',
       revision: event.revision,
-      text: event.text,
+      text: text,
       startUs: event.startUs,
       endUs: event.endUs,
       noSpeechProb: event.noSpeechProb,
@@ -103,6 +113,9 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     if (stabilized == null) return;
 
     final id = stabilized.identity.utteranceId;
+    _latestSpeechUtteranceId = id;
+    _latestSpeechEpoch = epoch;
+    _latestSpeechCommitted = false;
     final previous = _activeCaption;
     final priorTranslation = previous?.identity.utteranceId == id && previous?.identity.epoch == epoch
         ? previous?.translatedText
@@ -180,8 +193,9 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
             if (generation == _speechStartupGen &&
                 _canPreview &&
                 timeline.isCurrentEpoch(identity.epoch) &&
-                _activeCaption?.identity == identity &&
-                _activeCaption?.phase != CaptionPhase.committed) {
+                _latestSpeechUtteranceId == identity.utteranceId &&
+                _latestSpeechEpoch == identity.epoch &&
+                !_latestSpeechCommitted) {
               unawaited(dispatch());
             }
           });
@@ -216,6 +230,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     _previewTimer = null;
     _lastSpeculation = null;
     _latestPreviewSeq = 0;
+    _pendingOfflinePreviewJob = null;
   }
 
   Future<void> _handleSpeechFinal(
@@ -227,8 +242,10 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     required MonotonicTimeUs now,
     required MediaTimeUs fallbackMediaUs,
   }) async {
+    final text = AsrTextPostProcessor.cleanSpeechText(event.text, isFinal: true);
+    if (text.isEmpty) return;
     final textGate = _silenceGate.evaluateTranscript(
-      text: event.text,
+      text: text,
       capabilities: caps,
       consumeEvidence: false,
       noSpeechProb: event.noSpeechProb,
@@ -247,7 +264,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     }
     final namespaced = SpeechFinal(
       utteranceId: 's$sessionGen:${event.utteranceId}',
-      text: event.text,
+      text: text,
       startUs: event.startUs,
       endUs: event.endUs,
       isNativeFinal: event.isNativeFinal,
@@ -258,7 +275,13 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     );
     final finalized = stabilizer.onFinal(epoch: epoch, event: namespaced, fallbackMediaStartUs: fallbackMediaUs);
     if (finalized == null) return;
-    if (_activeCaption?.identity.utteranceId == finalized.identity.utteranceId) _resetSpeculation();
+    if (_latestSpeechUtteranceId == finalized.identity.utteranceId) {
+      _latestSpeechCommitted = true;
+    }
+    if (_activeCaption?.identity.utteranceId == finalized.identity.utteranceId ||
+        _latestSpeechUtteranceId == finalized.identity.utteranceId) {
+      _resetSpeculation();
+    }
 
     if (speechMode == SpeechMode.directTranslation) {
       _pendingDirectSpeechSource[finalized.identity.utteranceId] = finalized.sourceText;
@@ -281,6 +304,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
         unstableTail: '',
         isPreview: false,
         isFromExistingSubtitle: false,
+        detectedSourceLanguage: event.detectedLanguage,
       );
     } else {
       final existingTarget = _activeCaption?.identity.utteranceId == finalized.identity.utteranceId
@@ -373,6 +397,9 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
         final oldestKey = _directTranslationState.keys.first;
         final evicted = _directTranslationState.remove(oldestKey);
         _evictedDirectTranslationIds.add(oldestKey);
+        while (_evictedDirectTranslationIds.length > 4096) {
+          _evictedDirectTranslationIds.remove(_evictedDirectTranslationIds.first);
+        }
         if (evicted != null && evicted.displaySeq > _evictedDirectTranslationMaxSeq) {
           _evictedDirectTranslationMaxSeq = evicted.displaySeq;
         }
@@ -437,14 +464,24 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     required bool isPreview,
     required bool isFromExistingSubtitle,
     String? previewText,
+    String? detectedSourceLanguage,
+    int? overrideDisplaySeq,
+    bool fromOfflineDrain = false,
   }) async {
     final translator = _compatibleTextTranslator;
     if (translator == null) return;
+    final effectiveSourceLang =
+        (_prefs.sourceLanguage == 'auto' &&
+            detectedSourceLanguage != null &&
+            detectedSourceLanguage.isNotEmpty &&
+            detectedSourceLanguage != 'auto')
+        ? detectedSourceLanguage
+        : _prefs.sourceLanguage;
     final epoch = identity.epoch;
     final dispatchGen = _dispatchGeneration;
     final textEpoch = _textProviderEpoch;
     final subSourceEpoch = _subtitleSourceEpoch;
-    final displaySeq = ++_latestDisplaySeq;
+    final displaySeq = overrideDisplaySeq ?? ++_latestDisplaySeq;
     final now = _nowMonotonic();
 
     final speechPreview = isPreview && !isFromExistingSubtitle;
@@ -453,21 +490,47 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     // Never roll the source back to an older partial or overwrite a final with a late preview.
     void publish(LiveCaptionEntry entry) {
       if (!speechPreview) {
+        if (_pendingOfflinePreviewJob?.identity.utteranceId == entry.identity.utteranceId) {
+          _pendingOfflinePreviewJob = null;
+        }
         _setOverlayCaptionIfNewer(entry, displaySeq);
         return;
       }
       final current = _activeCaption;
-      if (_latestPreviewSeq != displaySeq ||
-          current == null ||
-          current.identity.epoch != epoch ||
-          current.identity.utteranceId != identity.utteranceId ||
-          current.phase == CaptionPhase.committed ||
-          !current.sourceText.startsWith(textToSend) ||
-          !_canPreview) {
+      final isLatestSpeech =
+          _latestSpeechUtteranceId == identity.utteranceId && _latestSpeechEpoch == epoch && !_latestSpeechCommitted;
+      if (_latestPreviewSeq != displaySeq || !isLatestSpeech || !_canPreview) {
         return;
       }
+      if (_isActivelyStreamingCommitted(current) && current!.identity.utteranceId != identity.utteranceId) {
+        return;
+      }
+      if (current != null &&
+          current.identity.utteranceId == identity.utteranceId &&
+          (current.phase == CaptionPhase.committed || !current.sourceText.startsWith(textToSend))) {
+        return;
+      }
+      final pendingPreview = _pendingOfflinePreviewJob;
+      if (pendingPreview != null &&
+          pendingPreview.identity.utteranceId == identity.utteranceId &&
+          pendingPreview.displaySeq <= displaySeq) {
+        _pendingOfflinePreviewJob = null;
+      }
+      final base = (current != null && current.identity.utteranceId == identity.utteranceId)
+          ? current
+          : LiveCaptionEntry(
+              identity: identity,
+              phase: CaptionPhase.stabilized,
+              translationStatus: CaptionTranslationStatus.preview,
+              sourceText: sourceText,
+              stableSourcePrefix: stablePrefix,
+              unstableSourceTail: unstableTail,
+              sourceLanguage: effectiveSourceLang,
+              targetLanguage: _prefs.targetLanguage,
+              updatedAtMonotonicUs: entry.updatedAtMonotonicUs,
+            );
       _setActiveCaption(
-        current.copyWith(
+        base.copyWith(
           phase: CaptionPhase.stabilized,
           translationStatus: CaptionTranslationStatus.preview,
           translatedText: entry.translatedText,
@@ -477,10 +540,31 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     }
 
     final glossary = _resolveCurrentGlossary();
-    final glossaryFingerprint = GlossaryResolver.fingerprint(glossary);
+    final glossaryEntries = _resolveCurrentGlossaryEntries();
+    final slangSig = _prefs.builtInSlangEnabled ? _prefs.enabledSlangPacks.join(',') : 'off';
+    final isDraftTierPreview = isPreview && translator.capabilities.usesDraftPreviewTier;
+    final normSelf = UtteranceTranslationCache.normalizeText(textToSend);
+    final skipOfflineUltraLowContext =
+        _prefs.mode == TranslationMode.localOffline && _prefs.latencyProfile == TranslationLatencyProfile.ultraLow;
+    final contextSnapshot = skipOfflineUltraLowContext
+        ? const <CommittedSentence>[]
+        : List<CommittedSentence>.unmodifiable([
+            for (final s in _contextWindow)
+              if (UtteranceTranslationCache.normalizeText(s.sourceText) != normSelf) s,
+          ]);
+    final contextSig =
+        (!isDraftTierPreview && translator.capabilities.supportsContextWindow && contextSnapshot.isNotEmpty)
+        ? jsonEncode([
+            for (final s in contextSnapshot) [s.sourceText, s.translatedText],
+          ])
+        : '';
+    final rawGlossaryFp = glossaryEntries.isNotEmpty
+        ? GlossaryResolver.fingerprintEntries(glossaryEntries)
+        : GlossaryResolver.fingerprint(glossary);
+    final glossaryFingerprint = jsonEncode([rawGlossaryFp, slangSig, isDraftTierPreview, contextSig]);
     final cacheKey = UtteranceTranslationCache.buildKey(
       text: textToSend,
-      sourceLanguage: _prefs.sourceLanguage,
+      sourceLanguage: effectiveSourceLang,
       targetLanguage: _prefs.targetLanguage,
       providerId: translator.id,
       model: _activeTextModel,
@@ -490,7 +574,15 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     );
 
     void commitInstantTranslation(String instantText) {
-      if (speechPreview) _latestPreviewSeq = displaySeq;
+      if (speechPreview) {
+        _latestPreviewSeq = displaySeq;
+        final pendingPreview = _pendingOfflinePreviewJob;
+        if (pendingPreview != null &&
+            pendingPreview.identity.utteranceId == identity.utteranceId &&
+            pendingPreview.displaySeq <= displaySeq) {
+          _pendingOfflinePreviewJob = null;
+        }
+      }
       recordLatencySample(0, fastPath: true);
       final entry = LiveCaptionEntry(
         identity: identity,
@@ -502,7 +594,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
         stableSourcePrefix: stablePrefix,
         unstableSourceTail: unstableTail,
         translatedText: instantText,
-        sourceLanguage: _prefs.sourceLanguage,
+        sourceLanguage: effectiveSourceLang,
         targetLanguage: _prefs.targetLanguage,
         updatedAtMonotonicUs: now,
         isFromExistingSubtitle: isFromExistingSubtitle,
@@ -529,23 +621,37 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       }
     }
 
-    // 0 ms fast-path 1: exact single-term glossary match.
-    final exactGlossaryHit = UtteranceTranslationCache.matchExactGlossary(textToSend, glossary);
+    // 0 ms fast-path 1: exact single-term or regex/keepOriginal user glossary match.
+    // When rich `glossaryEntries` exist, never fall back to the case-insensitive legacy map.
+    final exactGlossaryHit = glossaryEntries.isNotEmpty
+        ? GlossaryTermProtector.matchExact(
+            cleanedText: textToSend,
+            userGlossary: const {},
+            userGlossaryEntries: glossaryEntries,
+            sourceLanguage: effectiveSourceLang,
+            targetLanguage: _prefs.targetLanguage,
+            builtInSlangEnabled: false,
+          )
+        : UtteranceTranslationCache.matchExactGlossary(textToSend, glossary);
     if (exactGlossaryHit != null) {
       _latencyTracker.recordGlossaryFastPath();
       commitInstantTranslation(exactGlossaryHit);
+      if (fromOfflineDrain) _scheduleOfflineBudgetDrain();
       return;
     }
 
-    // 0 ms fast-path 2: committed utterance matches already-translated preview text verbatim.
-    if (!isPreview) {
+    // 0 ms fast-path 2: committed utterance matches already-translated preview text verbatim
+    // (skipped when the active translator uses a lighter preview tier and upgrades finals).
+    if (!isPreview && !translator.capabilities.usesDraftPreviewTier) {
       final previewHit = _previewTranslations[identity.utteranceId];
       if (previewHit != null &&
+          previewHit.contextSig == contextSig &&
           UtteranceTranslationCache.normalizeText(previewHit.sourceText) ==
               UtteranceTranslationCache.normalizeText(textToSend)) {
         _latencyTracker.recordPreviewReuse();
         utteranceCache.put(cacheKey, previewHit.translatedText);
         commitInstantTranslation(previewHit.translatedText);
+        if (fromOfflineDrain) _scheduleOfflineBudgetDrain();
         return;
       }
     }
@@ -555,10 +661,11 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     if (cachedHit != null) {
       _latencyTracker.recordCacheHit();
       commitInstantTranslation(cachedHit);
+      if (fromOfflineDrain) _scheduleOfflineBudgetDrain();
       return;
     }
 
-    void commitSourceOnly() {
+    void commitSourceOnly({String? sourceLanguageOverride, bool updateOverlay = true}) {
       _previewTranslations.remove(identity.utteranceId);
       final entry = LiveCaptionEntry(
         identity: identity,
@@ -566,25 +673,29 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
         translationStatus: CaptionTranslationStatus.empty,
         sourceText: sourceText,
         stableSourcePrefix: sourceText,
-        sourceLanguage: _prefs.sourceLanguage,
+        sourceLanguage: sourceLanguageOverride ?? effectiveSourceLang,
         targetLanguage: _prefs.targetLanguage,
         updatedAtMonotonicUs: now,
         isFromExistingSubtitle: isFromExistingSubtitle,
       );
-      publish(entry);
+      if (updateOverlay) publish(entry);
       transcriptStore.upsertCommitted(_roomKey, entry);
     }
 
     // Reuse the on-device dictionary and ML Kit cache before acquiring an inference permit.
-    final instant = _messageBatcher.instantResolver?.call(textToSend, _prefs.targetLanguage);
-    if (instant != null) {
-      if (instant.isNotEmpty) {
-        _latencyTracker.recordCacheHit();
-        commitInstantTranslation(instant);
-      } else if (!isPreview) {
-        commitSourceOnly();
+    // Skip ML Kit draft cache on committed finals when a two-tier high-quality engine (e.g. HY-MT1.5) is active.
+    if (isPreview || !translator.capabilities.usesDraftPreviewTier) {
+      final instant = _messageBatcher.instantResolver?.call(textToSend, _prefs.targetLanguage);
+      if (instant != null) {
+        if (instant.isNotEmpty) {
+          _latencyTracker.recordCacheHit();
+          commitInstantTranslation(instant);
+        } else if (!isPreview) {
+          commitSourceOnly();
+        }
+        if (fromOfflineDrain) _scheduleOfflineBudgetDrain();
+        return;
       }
-      return;
     }
 
     final reservedCents = _tryReserveTextCost(textToSend.runes.length, translator: translator);
@@ -596,81 +707,135 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
           overrideReason: TranslationStateReason.budgetExhausted,
         ),
       );
+      if (fromOfflineDrain) _scheduleOfflineBudgetDrain();
       return;
     }
 
     OfflineThreadPermit? offlineMtToken;
+    var usedLightweightNativePreviewSlot = false;
     var offlineThreads = OfflineGuardrailSpec.maxSharedThreads;
     if (_prefs.mode == TranslationMode.localOffline) {
-      offlineMtToken = offlineExecutionBudget.acquirePermit('$_playerId:offline_mt');
-      if (offlineMtToken == null) {
-        budgetGuard.settleUsage(costCents: 0, isServerConfirmed: false, reservedCents: reservedCents);
-        if (phase == CaptionPhase.committed) {
-          commitSourceOnly();
-          if (_pendingOfflineMtQueue.length >= TranslationSessionController._maxPendingOfflineMtJobs) {
-            _pendingOfflineMtQueue.removeFirst();
-          }
-          _pendingOfflineMtQueue.add(
-            _PendingOfflineMtJob(
+      final useLightweightPreview =
+          isPreview && !isFromExistingSubtitle && translator.capabilities.usesLightweightNativeChatExecutor;
+      if (useLightweightPreview) {
+        if (_inFlightNativePreviewCount >= 1) {
+          budgetGuard.settleUsage(costCents: 0, isServerConfirmed: false, reservedCents: reservedCents);
+          _pendingOfflinePreviewJob = _PendingOfflineMtJob(
+            identity: identity,
+            sourceText: sourceText,
+            stablePrefix: stablePrefix,
+            unstableTail: unstableTail,
+            previewText: textToSend,
+            isPreview: true,
+            isFromExistingSubtitle: false,
+            dispatchGen: dispatchGen,
+            textEpoch: textEpoch,
+            displaySeq: displaySeq,
+            detectedSourceLanguage: effectiveSourceLang,
+          );
+          return;
+        }
+        _inFlightNativePreviewCount++;
+        usedLightweightNativePreviewSlot = true;
+        final pendingPreview = _pendingOfflinePreviewJob;
+        if (pendingPreview != null &&
+            pendingPreview.identity.utteranceId == identity.utteranceId &&
+            pendingPreview.displaySeq <= displaySeq) {
+          _pendingOfflinePreviewJob = null;
+        }
+      } else {
+        offlineMtToken = offlineExecutionBudget.acquirePermit('$_playerId:offline_mt');
+        if (offlineMtToken == null) {
+          budgetGuard.settleUsage(costCents: 0, isServerConfirmed: false, reservedCents: reservedCents);
+          if (phase == CaptionPhase.committed) {
+            final activeHasTranslation =
+                _activeCaption != null &&
+                _activeCaption!.identity.utteranceId != identity.utteranceId &&
+                _activeCaption!.phase == CaptionPhase.committed &&
+                (_activeCaption!.translatedText?.isNotEmpty ?? false);
+            // Always record committed source text in transcript history immediately, while
+            // preserving an already-translated caption on screen until this queued translation completes.
+            commitSourceOnly(updateOverlay: !activeHasTranslation || isFromExistingSubtitle);
+            if (_pendingOfflineMtQueue.length >= TranslationSessionController._maxPendingOfflineMtJobs) {
+              _pendingOfflineMtQueue.removeFirst();
+            }
+            _pendingOfflineMtQueue.add(
+              _PendingOfflineMtJob(
+                identity: identity,
+                sourceText: sourceText,
+                stablePrefix: stablePrefix,
+                isFromExistingSubtitle: isFromExistingSubtitle,
+                dispatchGen: dispatchGen,
+                textEpoch: textEpoch,
+                displaySeq: displaySeq,
+                detectedSourceLanguage: effectiveSourceLang,
+              ),
+            );
+          } else if (isPreview && !isFromExistingSubtitle) {
+            // Keep the latest live speech preview queued so busy chat translation never freezes subtitles.
+            _pendingOfflinePreviewJob = _PendingOfflineMtJob(
               identity: identity,
               sourceText: sourceText,
               stablePrefix: stablePrefix,
-              isFromExistingSubtitle: isFromExistingSubtitle,
+              unstableTail: unstableTail,
+              previewText: textToSend,
+              isPreview: true,
+              isFromExistingSubtitle: false,
               dispatchGen: dispatchGen,
               textEpoch: textEpoch,
-            ),
-          );
+              displaySeq: displaySeq,
+              detectedSourceLanguage: effectiveSourceLang,
+            );
+          }
+          return;
         }
-        return;
+        offlineThreads = offlineMtToken.threads;
+        _ownedOfflinePermits.add(offlineMtToken);
+        final pendingPreview = _pendingOfflinePreviewJob;
+        if (isPreview &&
+            pendingPreview != null &&
+            pendingPreview.identity.utteranceId == identity.utteranceId &&
+            pendingPreview.displaySeq <= displaySeq) {
+          _pendingOfflinePreviewJob = null;
+        }
       }
-      offlineThreads = offlineMtToken.threads;
-      _ownedOfflinePermits.add(offlineMtToken);
     }
 
     if (phase == CaptionPhase.committed) {
       final sameUtterancePreview = _activeCaption?.identity.utteranceId == identity.utteranceId
           ? _activeCaption?.translatedText
           : null;
-      _setOverlayCaptionIfNewer(
-        LiveCaptionEntry(
-          identity: identity,
-          phase: CaptionPhase.committed,
-          translationStatus: CaptionTranslationStatus.pending,
-          sourceText: sourceText,
-          stableSourcePrefix: sourceText,
-          translatedText: sameUtterancePreview,
-          sourceLanguage: _prefs.sourceLanguage,
-          targetLanguage: _prefs.targetLanguage,
-          updatedAtMonotonicUs: now,
-          isFromExistingSubtitle: isFromExistingSubtitle,
-        ),
-        displaySeq,
-      );
+      final activeHasOtherTranslation =
+          _activeCaption != null &&
+          _activeCaption!.identity.utteranceId != identity.utteranceId &&
+          _activeCaption!.phase == CaptionPhase.committed &&
+          (_activeCaption!.translatedText?.isNotEmpty ?? false);
+      if (!activeHasOtherTranslation || sameUtterancePreview != null || isFromExistingSubtitle) {
+        _setOverlayCaptionIfNewer(
+          LiveCaptionEntry(
+            identity: identity,
+            phase: CaptionPhase.committed,
+            translationStatus: CaptionTranslationStatus.pending,
+            sourceText: sourceText,
+            stableSourcePrefix: sourceText,
+            translatedText: sameUtterancePreview,
+            sourceLanguage: _prefs.sourceLanguage,
+            targetLanguage: _prefs.targetLanguage,
+            updatedAtMonotonicUs: now,
+            isFromExistingSubtitle: isFromExistingSubtitle,
+          ),
+          displaySeq,
+        );
+      }
     }
 
     final cancelToken = TranslationCancelToken();
-    final req = TranslationRequest(
-      requestId: 'cap_${++_requestSeq}',
-      epoch: epoch,
-      items: [TranslationItem(id: identity.utteranceId, text: textToSend)],
-      sourceLanguage: _prefs.sourceLanguage,
-      targetLanguage: _prefs.targetLanguage,
-      context: TranslationContext(
-        roomId: _roomKey,
-        roomTitle: _prefs.includeRoomMetadata ? _roomTitle : '',
-        category: _prefs.includeRoomMetadata ? _category : '',
-        streamerName: _prefs.includeRoomMetadata ? _streamerName : '',
-        recentSentences: List.unmodifiable(_contextWindow),
-        glossary: glossary,
-        glossaryRevision: _prefs.glossaryRevision,
-      ),
-      isPreview: isPreview,
-      maxThreads: offlineThreads,
-      cancelToken: cancelToken,
-    );
-
     String? translated;
+    String? resultDetectedLang;
+    var sameLanguage = false;
+    var resultIsFallbackTier = false;
     var failed = false;
+    TranslationError? lastFailure;
     var usageSettled = false;
     var usedStreaming = false;
     int? firstTokenMs;
@@ -678,98 +843,157 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     final latencySw = Stopwatch()..start();
 
     final completer = Completer<void>();
-    late final _InFlightCaptionTranslation handle;
-    // Cancelled via `handle.cancelSynchronously()` on teardown, epoch change, or stream done.
-    // ignore: cancel_subscriptions
-    late final StreamSubscription<TranslationEvent> sub;
+    _InFlightCaptionTranslation? handle;
 
-    sub = translator
-        .translate(req)
-        .listen(
-          (ev) {
-            if (ev is TranslationUsage) {
-              usageSettled = true;
-              budgetGuard.settleUsage(
-                costCents: ev.estimatedCostCents,
-                isServerConfirmed: ev.isServerConfirmed,
-                reservedCents: reservedCents,
-              );
-              return;
-            }
-            if (_disposed ||
-                dispatchGen != _dispatchGeneration ||
-                textEpoch != _textProviderEpoch ||
-                (isFromExistingSubtitle && subSourceEpoch != _subtitleSourceEpoch) ||
-                !timeline.isCurrentEpoch(epoch) ||
-                !_prefs.enabled ||
-                _isSuspended()) {
-              _inFlightCaptionTranslations.remove(handle);
-              handle.cancelSynchronously();
-              return;
-            }
-            switch (ev) {
-              case TranslationPartial():
-                if (ev.itemId == identity.utteranceId) {
-                  final partial = ev.text.trim();
-                  if (partial.isNotEmpty) {
-                    usedStreaming = true;
-                    firstTokenMs ??= latencySw.elapsedMilliseconds;
-                    final partialEntry = LiveCaptionEntry(
-                      identity: identity,
-                      phase: phase,
-                      translationStatus: CaptionTranslationStatus.preview,
-                      sourceText: sourceText,
-                      stableSourcePrefix: stablePrefix,
-                      unstableSourceTail: unstableTail,
-                      translatedText: partial,
-                      sourceLanguage: _prefs.sourceLanguage,
-                      targetLanguage: _prefs.targetLanguage,
-                      updatedAtMonotonicUs: _nowMonotonic(),
-                      isFromExistingSubtitle: isFromExistingSubtitle,
-                    );
-                    publish(partialEntry);
-                  }
-                }
-              case TranslationResult():
-                if (ev.itemId == identity.utteranceId) {
-                  firstTokenMs ??= latencySw.elapsedMilliseconds;
-                  translated = ev.translatedText.trim();
-                }
-              case TranslationFailure():
-                failed = true;
-              case TranslationUsage():
-                break;
-            }
-          },
-          onError: (Object _) {
-            failed = true;
-            _inFlightCaptionTranslations.remove(handle);
-            if (!completer.isCompleted) completer.complete();
-          },
-          onDone: () {
-            _inFlightCaptionTranslations.remove(handle);
-            if (!completer.isCompleted) completer.complete();
-          },
-          cancelOnError: true,
-        );
-
-    handle = _InFlightCaptionTranslation(
-      subscription: sub,
-      completer: completer,
-      cancelToken: cancelToken,
-      isFromExistingSubtitle: isFromExistingSubtitle,
-    );
-    _inFlightCaptionTranslations.add(handle);
-
+    var releasedOfflineMt = false;
     try {
+      final req = TranslationRequest(
+        requestId: 'cap_${++_requestSeq}',
+        epoch: epoch,
+        items: [TranslationItem(id: identity.utteranceId, text: textToSend)],
+        sourceLanguage: effectiveSourceLang,
+        targetLanguage: _prefs.targetLanguage,
+        context: TranslationContext(
+          roomId: _roomKey,
+          roomTitle: _prefs.includeRoomMetadata ? _roomTitle : '',
+          category: _prefs.includeRoomMetadata ? _category : '',
+          streamerName: _prefs.includeRoomMetadata ? _streamerName : '',
+          recentSentences: contextSnapshot,
+          glossary: glossary,
+          glossaryEntries: glossaryEntries,
+          glossaryRevision: _prefs.glossaryRevision,
+          builtInSlangEnabled: _prefs.builtInSlangEnabled,
+          enabledSlangPacks: _prefs.enabledSlangPacks,
+        ),
+        isPreview: isPreview,
+        maxThreads: offlineThreads,
+        cancelToken: cancelToken,
+      );
+
+      // Cancelled via `handle.cancelSynchronously()` on teardown, epoch change, or stream done.
+      final sub = translator
+          .translate(req)
+          .listen(
+            (ev) {
+              if (ev is TranslationUsage) {
+                usageSettled = true;
+                budgetGuard.settleUsage(
+                  costCents: ev.estimatedCostCents,
+                  isServerConfirmed: ev.isServerConfirmed,
+                  reservedCents: reservedCents,
+                );
+                return;
+              }
+              if (_disposed ||
+                  dispatchGen != _dispatchGeneration ||
+                  textEpoch != _textProviderEpoch ||
+                  (isFromExistingSubtitle && subSourceEpoch != _subtitleSourceEpoch) ||
+                  !timeline.isCurrentEpoch(epoch) ||
+                  !_prefs.enabled ||
+                  _isSuspended()) {
+                if (handle != null) {
+                  _inFlightCaptionTranslations.remove(handle);
+                  handle.cancelSynchronously();
+                } else {
+                  cancelToken.cancel();
+                }
+                return;
+              }
+              switch (ev) {
+                case TranslationPartial():
+                  if (ev.itemId == identity.utteranceId) {
+                    final partial = ev.text.trim();
+                    if (partial.isNotEmpty) {
+                      usedStreaming = true;
+                      firstTokenMs ??= latencySw.elapsedMilliseconds;
+                      if (phase == CaptionPhase.committed) {
+                        _activeStreamingCommittedIds.add(identity.utteranceId);
+                      }
+                      final partialEntry = LiveCaptionEntry(
+                        identity: identity,
+                        phase: phase,
+                        translationStatus: CaptionTranslationStatus.preview,
+                        sourceText: sourceText,
+                        stableSourcePrefix: stablePrefix,
+                        unstableSourceTail: unstableTail,
+                        translatedText: partial,
+                        sourceLanguage: effectiveSourceLang,
+                        targetLanguage: _prefs.targetLanguage,
+                        updatedAtMonotonicUs: _nowMonotonic(),
+                        isFromExistingSubtitle: isFromExistingSubtitle,
+                      );
+                      publish(partialEntry);
+                    }
+                  }
+                case TranslationResult():
+                  if (ev.itemId == identity.utteranceId) {
+                    firstTokenMs ??= latencySw.elapsedMilliseconds;
+                    if (ev.detectedSourceLanguage.isNotEmpty && ev.detectedSourceLanguage != 'auto') {
+                      resultDetectedLang = ev.detectedSourceLanguage;
+                    }
+                    resultIsFallbackTier = ev.isFallbackTier;
+                    if (ev.isSameLanguage) {
+                      sameLanguage = true;
+                      translated = ev.translatedText.trim();
+                    } else {
+                      translated = ev.translatedText.trim();
+                    }
+                  }
+                case TranslationFailure():
+                  failed = true;
+                  lastFailure = ev.error;
+                case TranslationUsage():
+                  break;
+              }
+            },
+            onError: (Object err) {
+              failed = true;
+              if (err is TranslationError) lastFailure = err;
+              if (handle != null) _inFlightCaptionTranslations.remove(handle);
+              if (!completer.isCompleted) completer.complete();
+            },
+            onDone: () {
+              if (handle != null) _inFlightCaptionTranslations.remove(handle);
+              if (!completer.isCompleted) completer.complete();
+            },
+            cancelOnError: true,
+          );
+
+      handle = _InFlightCaptionTranslation(
+        subscription: sub,
+        completer: completer,
+        cancelToken: cancelToken,
+        isFromExistingSubtitle: isFromExistingSubtitle,
+      );
+      _inFlightCaptionTranslations.add(handle);
+      if (cancelToken.isCancelled) {
+        _inFlightCaptionTranslations.remove(handle);
+        handle.cancelSynchronously();
+      }
+
       await completer.future;
       latencySw.stop();
+    } on Object catch (err) {
+      failed = true;
+      if (err is TranslationError) {
+        lastFailure = err;
+      } else {
+        lastFailure = TranslationError(TranslationErrorKind.protocol, err.toString());
+      }
+      latencySw.stop();
     } finally {
-      _inFlightCaptionTranslations.remove(handle);
+      if (phase == CaptionPhase.committed) {
+        _activeStreamingCommittedIds.remove(identity.utteranceId);
+      }
+      if (handle != null) _inFlightCaptionTranslations.remove(handle);
+      if (usedLightweightNativePreviewSlot) {
+        _inFlightNativePreviewCount = (_inFlightNativePreviewCount - 1).clamp(0, 1 << 20);
+        releasedOfflineMt = true;
+      }
       if (offlineMtToken != null) {
         _ownedOfflinePermits.remove(offlineMtToken);
         offlineMtToken.release();
-        _drainNextPendingOfflineMt();
+        releasedOfflineMt = true;
       }
       if (!usageSettled) {
         budgetGuard.settleUsage(
@@ -780,109 +1004,167 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       }
     }
 
-    if (_disposed ||
-        dispatchGen != _dispatchGeneration ||
-        textEpoch != _textProviderEpoch ||
-        (isFromExistingSubtitle && subSourceEpoch != _subtitleSourceEpoch) ||
-        !timeline.isCurrentEpoch(epoch) ||
-        !_prefs.enabled ||
-        _isSuspended()) {
-      return;
-    }
-
-    if (speechPreview && (_latestPreviewSeq != displaySeq || !_canPreview)) return;
-    final current = _activeCaption;
-    if (!speechPreview &&
-        current != null &&
-        current.identity.utteranceId == identity.utteranceId &&
-        current.identity.translationRevision > identity.translationRevision) {
-      return;
-    }
-
-    if (failed || translated == null || translated!.isEmpty) {
-      _consecutiveTranslationFailures++;
-      if (phase == CaptionPhase.committed) {
-        final fallback = LiveCaptionEntry(
-          identity: identity,
-          phase: CaptionPhase.committed,
-          translationStatus: CaptionTranslationStatus.failed,
-          sourceText: sourceText,
-          stableSourcePrefix: sourceText,
-          sourceLanguage: _prefs.sourceLanguage,
-          targetLanguage: _prefs.targetLanguage,
-          updatedAtMonotonicUs: _nowMonotonic(),
-          isFromExistingSubtitle: isFromExistingSubtitle,
-        );
-        _setOverlayCaptionIfNewer(fallback, displaySeq);
-        transcriptStore.upsertCommitted(_roomKey, fallback);
+    try {
+      if (_disposed ||
+          dispatchGen != _dispatchGeneration ||
+          textEpoch != _textProviderEpoch ||
+          (isFromExistingSubtitle && subSourceEpoch != _subtitleSourceEpoch) ||
+          !timeline.isCurrentEpoch(epoch) ||
+          !_prefs.enabled ||
+          _isSuspended()) {
+        return;
       }
-      if (_consecutiveTranslationFailures >= 3) {
-        _emitSnapshot(
-          _computeSnapshot(
-            overrideState: TranslationRuntimeState.failed,
-            overrideReason: TranslationStateReason.networkError,
-          ),
-        );
+
+      if (speechPreview && (_latestPreviewSeq != displaySeq || !_canPreview)) return;
+      final current = _activeCaption;
+      if (!speechPreview &&
+          current != null &&
+          current.identity.utteranceId == identity.utteranceId &&
+          current.identity.translationRevision > identity.translationRevision) {
+        return;
       }
-      return;
-    }
 
-    _consecutiveTranslationFailures = 0;
-    recordLatencySample(latencySw.elapsedMilliseconds, fastPath: false);
-    final resolvedTranslation = translated!;
-    _latencyTracker.recordNetworkTranslation(
-      ttftMs: firstTokenMs ?? latencySw.elapsedMilliseconds,
-      totalMs: latencySw.elapsedMilliseconds,
-      usedStreaming: usedStreaming,
-    );
-    utteranceCache.put(cacheKey, resolvedTranslation);
-    if (isPreview) {
-      _previewTranslations[identity.utteranceId] = (sourceText: textToSend, translatedText: resolvedTranslation);
-      if (_previewTranslations.length > 32) {
-        _previewTranslations.remove(_previewTranslations.keys.first);
+      final committedSourceLang = (effectiveSourceLang == 'auto' && resultDetectedLang != null)
+          ? resultDetectedLang!
+          : effectiveSourceLang;
+
+      if (sameLanguage && !failed) {
+        // Source text is already in target language: benign source-only success, never a failure.
+        _consecutiveTranslationFailures = 0;
+        if (phase == CaptionPhase.committed) {
+          commitSourceOnly(sourceLanguageOverride: committedSourceLang);
+        }
+        if (releasedOfflineMt) {
+          releasedOfflineMt = false;
+          _scheduleOfflineBudgetDrain();
+        }
+        if (!_isBudgetGranted()) await _requestReconcile();
+        return;
       }
-    } else {
-      _previewTranslations.remove(identity.utteranceId);
-    }
 
-    final entry = LiveCaptionEntry(
-      identity: identity,
-      phase: phase,
-      translationStatus: phase == CaptionPhase.committed
-          ? CaptionTranslationStatus.ready
-          : CaptionTranslationStatus.preview,
-      sourceText: sourceText,
-      stableSourcePrefix: stablePrefix,
-      unstableSourceTail: unstableTail,
-      translatedText: resolvedTranslation,
-      sourceLanguage: _prefs.sourceLanguage,
-      targetLanguage: _prefs.targetLanguage,
-      updatedAtMonotonicUs: _nowMonotonic(),
-      isFromExistingSubtitle: isFromExistingSubtitle,
-    );
-
-    publish(entry);
-
-    if (phase == CaptionPhase.committed) {
-      transcriptStore.upsertCommitted(_roomKey, entry);
-      if (_prefs.contextWindowSize > 0) {
-        _contextWindow
-          ..add(
-            CommittedSentence(
-              utteranceId: identity.utteranceId,
-              sourceText: sourceText,
-              translatedText: resolvedTranslation,
-              mediaStartUs: identity.mediaStartUs,
+      if (failed || translated == null || translated!.isEmpty) {
+        final errKind = lastFailure?.kind;
+        if (errKind == TranslationErrorKind.modelUnavailable) {
+          if (phase == CaptionPhase.committed) commitSourceOnly();
+          _emitSnapshot(
+            _computeSnapshot(
+              overrideState: TranslationRuntimeState.failed,
+              overrideReason: TranslationStateReason.modelLoadFailed,
+              overrideMessage: lastFailure!.message,
             ),
-          )
-          ..sort((a, b) => a.mediaStartUs.us.compareTo(b.mediaStartUs.us));
-        while (_contextWindow.length > _prefs.contextWindowSize) {
-          _contextWindow.removeAt(0);
+          );
+          return;
+        }
+        if (errKind == TranslationErrorKind.authentication) {
+          if (phase == CaptionPhase.committed) commitSourceOnly();
+          _emitSnapshot(
+            _computeSnapshot(
+              overrideState: TranslationRuntimeState.failed,
+              overrideReason: TranslationStateReason.authFailed,
+              overrideMessage: lastFailure!.message,
+            ),
+          );
+          return;
+        }
+        _consecutiveTranslationFailures++;
+        if (phase == CaptionPhase.committed) {
+          final fallback = LiveCaptionEntry(
+            identity: identity,
+            phase: CaptionPhase.committed,
+            translationStatus: CaptionTranslationStatus.failed,
+            sourceText: sourceText,
+            stableSourcePrefix: sourceText,
+            sourceLanguage: effectiveSourceLang,
+            targetLanguage: _prefs.targetLanguage,
+            updatedAtMonotonicUs: _nowMonotonic(),
+            isFromExistingSubtitle: isFromExistingSubtitle,
+          );
+          _setOverlayCaptionIfNewer(fallback, displaySeq);
+          transcriptStore.upsertCommitted(_roomKey, fallback);
+        }
+        if (_consecutiveTranslationFailures >= 3) {
+          _emitSnapshot(
+            _computeSnapshot(
+              overrideState: TranslationRuntimeState.failed,
+              overrideReason: TranslationStateReason.networkError,
+              overrideMessage: lastFailure?.message,
+            ),
+          );
+        }
+        return;
+      }
+
+      _consecutiveTranslationFailures = 0;
+      recordLatencySample(latencySw.elapsedMilliseconds, fastPath: false);
+      final resolvedTranslation = translated!;
+      _latencyTracker.recordNetworkTranslation(
+        ttftMs: firstTokenMs ?? latencySw.elapsedMilliseconds,
+        totalMs: latencySw.elapsedMilliseconds,
+        usedStreaming: usedStreaming,
+      );
+      // Do not store lightweight draft previews or degraded fallback outputs in the committed utterance cache.
+      if (!isDraftTierPreview && !resultIsFallbackTier) {
+        utteranceCache.put(cacheKey, resolvedTranslation);
+      }
+      if (isPreview) {
+        _previewTranslations[identity.utteranceId] = (
+          sourceText: textToSend,
+          translatedText: resolvedTranslation,
+          contextSig: contextSig,
+        );
+        if (_previewTranslations.length > 32) {
+          _previewTranslations.remove(_previewTranslations.keys.first);
+        }
+      } else {
+        _previewTranslations.remove(identity.utteranceId);
+      }
+
+      final entry = LiveCaptionEntry(
+        identity: identity,
+        phase: phase,
+        translationStatus: phase == CaptionPhase.committed
+            ? CaptionTranslationStatus.ready
+            : CaptionTranslationStatus.preview,
+        sourceText: sourceText,
+        stableSourcePrefix: stablePrefix,
+        unstableSourceTail: unstableTail,
+        translatedText: resolvedTranslation,
+        sourceLanguage: committedSourceLang,
+        targetLanguage: _prefs.targetLanguage,
+        updatedAtMonotonicUs: _nowMonotonic(),
+        isFromExistingSubtitle: isFromExistingSubtitle,
+      );
+
+      publish(entry);
+
+      if (phase == CaptionPhase.committed) {
+        transcriptStore.upsertCommitted(_roomKey, entry);
+        if (_prefs.contextWindowSize > 0) {
+          _contextWindow
+            ..add(
+              CommittedSentence(
+                utteranceId: identity.utteranceId,
+                sourceText: sourceText,
+                translatedText: resolvedTranslation,
+                mediaStartUs: identity.mediaStartUs,
+              ),
+            )
+            ..sort((a, b) => a.mediaStartUs.us.compareTo(b.mediaStartUs.us));
+          while (_contextWindow.length > _prefs.contextWindowSize) {
+            _contextWindow.removeAt(0);
+          }
         }
       }
-    }
 
-    if (!_isBudgetGranted()) await _requestReconcile();
+      if (releasedOfflineMt) {
+        releasedOfflineMt = false;
+        _scheduleOfflineBudgetDrain();
+      }
+      if (!_isBudgetGranted()) await _requestReconcile();
+    } finally {
+      // Drain the next queued offline translation via microtask strictly AFTER `_contextWindow` reflects this final.
+      if (releasedOfflineMt) _scheduleOfflineBudgetDrain();
+    }
   }
 
   double? _tryReserveTextCost(int charCount, {int itemCount = 1, TextTranslator? translator}) {
@@ -914,6 +1196,15 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     });
   }
 
+  void _scheduleOfflineBudgetDrain() {
+    if (_disposed || _offlineDrainScheduled) return;
+    _offlineDrainScheduled = true;
+    scheduleMicrotask(() {
+      _offlineDrainScheduled = false;
+      if (!_disposed) _drainNextPendingOfflineMt();
+    });
+  }
+
   void _drainNextPendingOfflineMt() {
     if (_disposed ||
         !_prefs.enabled ||
@@ -921,34 +1212,91 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
         _prefs.mode != TranslationMode.localOffline ||
         _localMtDisabledByGuardrail ||
         _compatibleTextTranslator == null ||
-        !_snapshot.capabilities.supportsTextTranslation ||
-        _snapshot.activeDisplayMode == TranslationDisplayMode.sourceOnly) {
+        !_snapshot.capabilities.supportsTextTranslation) {
       _pendingOfflineMtQueue.clear();
+      _pendingOfflinePreviewJob = null;
       return;
     }
-    while (_pendingOfflineMtQueue.isNotEmpty) {
-      final job = _pendingOfflineMtQueue.removeFirst();
-      if (job.dispatchGen != _dispatchGeneration ||
-          job.textEpoch != _textProviderEpoch ||
-          !timeline.isCurrentEpoch(job.identity.epoch)) {
-        continue;
+    final translator = _compatibleTextTranslator!;
+    final canOverlayTranslate = _snapshot.activeDisplayMode != TranslationDisplayMode.sourceOnly;
+
+    if (canOverlayTranslate) {
+      // Check permit capacity BEFORE dequeuing to guarantee strict FIFO ordering.
+      while (_pendingOfflineMtQueue.isNotEmpty) {
+        final peek = _pendingOfflineMtQueue.first;
+        if (peek.dispatchGen != _dispatchGeneration ||
+            peek.textEpoch != _textProviderEpoch ||
+            !timeline.isCurrentEpoch(peek.identity.epoch)) {
+          _pendingOfflineMtQueue.removeFirst();
+          continue;
+        }
+        if (offlineExecutionBudget.remainingThreads <= 0) break;
+        final job = _pendingOfflineMtQueue.removeFirst();
+        unawaited(
+          _translateUtterance(
+            identity: job.identity,
+            phase: CaptionPhase.committed,
+            sourceText: job.sourceText,
+            stablePrefix: job.stablePrefix,
+            unstableTail: '',
+            isPreview: false,
+            isFromExistingSubtitle: job.isFromExistingSubtitle,
+            detectedSourceLanguage: job.detectedSourceLanguage,
+            overrideDisplaySeq: job.displaySeq,
+            fromOfflineDrain: true,
+          ),
+        );
+        break;
       }
-      unawaited(
-        _translateUtterance(
-          identity: job.identity,
-          phase: CaptionPhase.committed,
-          sourceText: job.sourceText,
-          stablePrefix: job.stablePrefix,
-          unstableTail: '',
-          isPreview: false,
-          isFromExistingSubtitle: job.isFromExistingSubtitle,
-        ),
-      );
-      break;
+
+      final previewJob = _pendingOfflinePreviewJob;
+      if (previewJob != null) {
+        final useLightweight = translator.capabilities.usesLightweightNativeChatExecutor;
+        final previewHasSlot = useLightweight
+            ? _inFlightNativePreviewCount < 1
+            : offlineExecutionBudget.remainingThreads > 0;
+        if (previewHasSlot) {
+          _pendingOfflinePreviewJob = null;
+          if (_canPreview &&
+              previewJob.dispatchGen == _dispatchGeneration &&
+              previewJob.textEpoch == _textProviderEpoch &&
+              timeline.isCurrentEpoch(previewJob.identity.epoch) &&
+              _latestSpeechUtteranceId == previewJob.identity.utteranceId &&
+              _latestSpeechEpoch == previewJob.identity.epoch &&
+              !_latestSpeechCommitted) {
+            unawaited(
+              _translateUtterance(
+                identity: previewJob.identity,
+                phase: CaptionPhase.stabilized,
+                sourceText: previewJob.sourceText,
+                stablePrefix: previewJob.stablePrefix,
+                unstableTail: previewJob.unstableTail,
+                previewText: previewJob.previewText,
+                isPreview: true,
+                isFromExistingSubtitle: false,
+                detectedSourceLanguage: previewJob.detectedSourceLanguage,
+                overrideDisplaySeq: previewJob.displaySeq,
+                fromOfflineDrain: true,
+              ),
+            );
+          }
+        }
+      }
+    } else {
+      _pendingOfflineMtQueue.clear();
+      _pendingOfflinePreviewJob = null;
+    }
+
+    if (offlineExecutionBudget.remainingThreads > 0 || translator.capabilities.usesLightweightNativeChatExecutor) {
+      _messageBatcher.notifyPermitAvailable();
     }
   }
 
   void _cancelInFlightSubtitleCaptionTranslations() {
+    if (_activeCaption?.isFromExistingSubtitle ?? false) {
+      _activeStreamingCommittedIds.remove(_activeCaption!.identity.utteranceId);
+      _cancelCaptionHold();
+    }
     _pendingOfflineMtQueue.removeWhere((j) => j.isFromExistingSubtitle);
     final subtitleJobs = _inFlightCaptionTranslations.where((h) => h.isFromExistingSubtitle).toList(growable: false);
     for (final h in subtitleJobs) {
@@ -958,9 +1306,12 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
   }
 
   void _cancelInFlightCaptionTranslations() {
+    _cancelCaptionHold();
     _resetSpeculation();
+    _activeStreamingCommittedIds.clear();
     _previewTranslations.clear();
     _pendingOfflineMtQueue.clear();
+    _pendingOfflinePreviewJob = null;
     final active = _inFlightCaptionTranslations.toList(growable: false);
     _inFlightCaptionTranslations.clear();
     for (final h in active) {

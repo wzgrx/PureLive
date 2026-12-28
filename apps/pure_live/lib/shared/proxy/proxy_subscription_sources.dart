@@ -1,6 +1,8 @@
 part of 'proxy_subscription_host.dart';
 
 extension _SubscriptionSources on ProxySubscriptionHost {
+  static const _credentialsRef = 'proxy/node_credentials';
+
   void _hydrateFromStore() {
     try {
       final settings = _store.settings;
@@ -10,14 +12,26 @@ extension _SubscriptionSources on ProxySubscriptionHost {
       );
       _clashApiUrl = settings.get(Settings.proxyClashApiUrl);
       _clashGroup = settings.get(Settings.proxyClashGroup);
-      _localRelayPort = settings.get(Settings.proxyLocalRelayPort);
+      _configuredRelayPort = settings.get(Settings.proxyLocalRelayPort);
+      _selector.strategy = _selectionStrategy = NodeSelectionStrategy.values.firstWhere(
+        (strategy) => strategy.name == settings.get(Settings.proxySelectionStrategy),
+        orElse: () => NodeSelectionStrategy.balanced,
+      );
+      _autoSelectBest = settings.get(Settings.proxyAutoSelectBest);
       _routeTranslation = settings.get(Settings.proxyRouteTranslation);
       _showRoomVpnBadge = settings.get(Settings.proxyShowRoomBadge);
       _subscriptions = _decodeSubscriptions(settings.get(Settings.proxySubscriptionsJson));
-      _nodes = _decodeNodes(settings.get(Settings.proxyNodesMetaJson));
+      _nodes = _decodeNodes(settings.get(Settings.proxyNodesMetaJson), _store.secrets.read(_credentialsRef));
       _siteRules = _decodeRules(settings.get(Settings.proxySiteRulesJson));
       _rebuildDriver();
       _syncSelectorState();
+      if (_routingMode == ProxyRoutingMode.localBridge) {
+        if (_clashApiUrl.trim().isNotEmpty) {
+          unawaited(_syncController());
+        } else if (_selector.initialSelections.isNotEmpty) {
+          unawaited(_selector.applyPinnedSelections());
+        }
+      }
     } on Object {
       // Closed or uninitialized test stores safely default to manual mode.
     }
@@ -56,12 +70,17 @@ extension _SubscriptionSources on ProxySubscriptionHost {
     );
     _subscriptions = [..._subscriptions, sub];
     _nodes = [..._nodes, ...result.nodes];
+    var routeChanged = false;
     if (_routingMode == ProxyRoutingMode.manual) {
       _routingMode = ProxyRoutingMode.subscription;
       _rebuildDriver();
-      await _persistSetting(Settings.proxyRoutingMode, _routingMode.name);
+      routeChanged = true;
     }
     _syncSelectorState();
+    if (routeChanged) {
+      _invalidateRouteMetrics();
+      await _persistSetting(Settings.proxyRoutingMode, _routingMode.name);
+    }
     await _persistSubscriptionsAndNodes();
     _statusIsError = false;
     _statusMessage = '已导入「$title」：${result.nodes.length} 个节点，可点击「一键测速」检查连通性';
@@ -70,10 +89,7 @@ extension _SubscriptionSources on ProxySubscriptionHost {
   }
 
   Future<FetchedSubscription> _importFromUrl(String rawUrl, {String? name, bool viaLocalRelay = false}) async {
-    _busy = true;
-    _statusIsError = false;
-    _statusMessage = '正在获取订阅...';
-    _safeNotify();
+    _begin('正在获取订阅...');
     try {
       final extracted = SubscriptionParser.extractSubscriptionUrl(rawUrl);
       final targetUrl = extracted?.url ?? rawUrl.replaceFirst('\uFEFF', '').trim();
@@ -102,18 +118,26 @@ extension _SubscriptionSources on ProxySubscriptionHost {
       );
       _subscriptions = [..._subscriptions, sub];
       _nodes = [..._nodes, ...fetched.parseResult.nodes];
+      var routeChanged = false;
+      var portChanged = false;
+      var modeChanged = false;
       if (usedPort != null && _routingMode != ProxyRoutingMode.localBridge && usedPort != _localRelayPort) {
-        _localRelayPort = usedPort;
+        _configuredRelayPort = usedPort;
         if (_routingMode == ProxyRoutingMode.subscription) _rebuildDriver();
-        await _persistSetting(Settings.proxyLocalRelayPort, _localRelayPort);
+        routeChanged = true;
+        portChanged = true;
       }
       if (_routingMode == ProxyRoutingMode.manual) {
         _routingMode = ProxyRoutingMode.subscription;
         _rebuildDriver();
-        await _persistSetting(Settings.proxyRoutingMode, _routingMode.name);
+        routeChanged = true;
+        modeChanged = true;
       }
       if (usedPort != null && usedPort == _localRelayPort) _localRelayAlive = true;
       _syncSelectorState();
+      if (routeChanged) _invalidateRouteMetrics();
+      if (portChanged) await _persistSetting(Settings.proxyLocalRelayPort, _configuredRelayPort);
+      if (modeChanged) await _persistSetting(Settings.proxyRoutingMode, _routingMode.name);
       await _persistSubscriptionsAndNodes();
       _statusIsError = false;
       final viaNote = usedPort == null ? '' : '（已自动经本机代理 :$usedPort 拉取）';
@@ -124,8 +148,7 @@ extension _SubscriptionSources on ProxySubscriptionHost {
       _statusMessage = _formatImportError(err);
       rethrow;
     } finally {
-      _busy = false;
-      _safeNotify();
+      _finish();
     }
   }
 
@@ -225,6 +248,7 @@ extension _SubscriptionSources on ProxySubscriptionHost {
       _subscriptions = [..._subscriptions]..[idx] = updated;
       _nodes = [..._nodes.where((n) => n.subscriptionId != subId), ...fetched.parseResult.nodes];
       _syncSelectorState();
+      _invalidateRouteMetrics();
       await _persistSubscriptionsAndNodes();
       _statusMessage = '已更新「${updated.name}」 · ${updated.nodeCount} 节点';
     } on Object {
@@ -238,12 +262,13 @@ extension _SubscriptionSources on ProxySubscriptionHost {
   Future<void> _removeSubscription(String subId) async {
     _subscriptions = _subscriptions.where((s) => s.id != subId).toList();
     _nodes = _nodes.where((n) => n.subscriptionId != subId).toList();
+    _syncSelectorState();
+    _invalidateRouteMetrics();
     try {
       await _store.secrets.write(SecretRefs.proxySubscriptionUrl(subId), null);
     } on Object {
       // Ignore if secret was absent.
     }
-    _syncSelectorState();
     await _persistSubscriptionsAndNodes();
     _statusIsError = false;
     _statusMessage = '订阅已删除';
@@ -259,6 +284,12 @@ extension _SubscriptionSources on ProxySubscriptionHost {
   }
 
   Future<void> _persistSubscriptionsAndNodes() async {
+    // The core needs authentication after restart. Keep it out of settings and WebDAV.
+    final credentials = {
+      for (final node in _nodes)
+        if (node.credentials.isNotEmpty) node.id: node.credentials,
+    };
+    await _store.secrets.write(_credentialsRef, credentials.isEmpty ? null : jsonEncode(credentials));
     await _persistSetting(Settings.proxySubscriptionsJson, jsonEncode([for (final s in _subscriptions) s.toJson()]));
     await _persistSetting(Settings.proxyNodesMetaJson, jsonEncode([for (final n in _nodes) n.toJson()]));
   }
@@ -276,13 +307,14 @@ extension _SubscriptionSources on ProxySubscriptionHost {
     }
   }
 
-  static List<ProxyNode> _decodeNodes(String raw) {
+  static List<ProxyNode> _decodeNodes(String raw, String? sealedCredentials) {
     try {
+      final credentials = jsonDecode(sealedCredentials ?? '{}') as Map<String, Object?>;
       final list = jsonDecode(raw);
       if (list is! List<Object?>) return const [];
       return [
         for (final item in list)
-          if (item is Map<Object?, Object?>) ProxyNode.fromJson(item.map((k, v) => MapEntry(k.toString(), v))),
+          if (item is Map<String, Object?>) ProxyNode.fromJson({...item, 'credentials': credentials[item['id']]}),
       ];
     } on Object {
       return const [];

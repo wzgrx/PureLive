@@ -178,8 +178,21 @@ final class FlvSplicer {
   FlvAudioTagObserver? _onAudioTag;
 
   /// Attaches or clears the passive read-only audio tag observer (`null` = zero overhead).
-  // ignore: use_setters_to_change_properties
-  void setAudioTagObserver(FlvAudioTagObserver? observer) => _onAudioTag = observer;
+  ///
+  /// When attaching mid-stream after an AAC AudioSpecificConfig has already passed,
+  /// replays the cached config tag immediately so late-bound observers decode real
+  /// sample rate, channels, and profile instead of assuming defaults.
+  void setAudioTagObserver(FlvAudioTagObserver? observer) {
+    _onAudioTag = observer;
+    final config = _audioConfig;
+    if (observer != null && config != null) {
+      try {
+        observer(_lastAudio ?? 0, FlvTag.payloadView(config));
+      } on Object {
+        // Passive audio observer must never disrupt playback forwarding.
+      }
+    }
+  }
 
   /// Limits.
   final SpliceTimings timings;

@@ -232,6 +232,24 @@ final class CaptionTranscriptStore {
     return null;
   }
 
+  /// Migrates stored transcript entries when a room's canonical identity key
+  /// resolves after initial entry without discarding already-committed captions.
+  void migrateRoom(String fromRoomKey, String toRoomKey) {
+    if (fromRoomKey.isEmpty || toRoomKey.isEmpty || fromRoomKey == toRoomKey) return;
+    final moved = _rooms.remove(fromRoomKey);
+    if (moved == null || moved.entries.isEmpty) return;
+    final existing = _rooms[toRoomKey];
+    if (existing == null) {
+      _rooms[toRoomKey] = moved;
+      return;
+    }
+    for (final entry in moved.entries) {
+      if (!existing.indexByUtteranceId.containsKey(entry.identity.utteranceId)) {
+        upsertCommitted(toRoomKey, entry);
+      }
+    }
+  }
+
   /// Clears stored transcript entries for [roomKey].
   void clearRoom(String roomKey) => _rooms.remove(roomKey);
 

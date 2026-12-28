@@ -141,6 +141,7 @@ extension _SessionSpeechInternal on TranslationSessionController {
         onDropGap: (_) {
           _silenceGate.reset();
           stabilizer.reset();
+          unawaited(localSender?.enqueueReset());
         },
         onError: (_) {
           if (!_disposed && startupGen == _speechStartupGen) {
@@ -286,10 +287,14 @@ extension _SessionSpeechInternal on TranslationSessionController {
     final idleCompleter = Completer<void>();
     _gracefulIdleCompleter = idleCompleter;
     try {
-      await sender.enqueueFinishInput().timeout(const Duration(seconds: 2));
+      await sender.enqueueFinishInput().timeout(const Duration(seconds: 8));
       await idleCompleter.future.timeout(const Duration(milliseconds: 500));
+    } on TimeoutException {
+      if (!_disposed && startupGen == _speechStartupGen) {
+        _emitSnapshot(_computeSnapshot(overrideMessage: '尾音排空超时，已结束当前语音片段'));
+      }
     } on Object {
-      // Deadline elapsed or session closed; proceed to teardown.
+      // Session closed; proceed to teardown.
     } finally {
       if (identical(_gracefulIdleCompleter, idleCompleter)) _gracefulIdleCompleter = null;
       if (_gracefulFinishingStartupGen == startupGen) _gracefulFinishingStartupGen = null;
@@ -329,6 +334,22 @@ extension _SessionSpeechInternal on TranslationSessionController {
       case AudioGap():
         _silenceGate.reset();
         stabilizer.reset();
+        unawaited(sender.enqueueReset());
+        final isUnsupportedOrEmptyGap =
+            event.reason.startsWith('unsupported_') ||
+            event.reason == 'missing_aac_config' ||
+            event.reason == 'no_audio_track_in_ts' ||
+            event.reason == 'no_adts_frames_in_ts' ||
+            event.reason == 'invalid_adts_stream' ||
+            event.reason == 'empty_segment';
+        if (isUnsupportedOrEmptyGap) {
+          final wasBelow = _consecutiveUnsupportedAudioGaps < 3;
+          _consecutiveUnsupportedAudioGaps += event.droppedFrames > 0 ? event.droppedFrames : 1;
+          _unsupportedAudioReason = event.reason;
+          if (wasBelow && _consecutiveUnsupportedAudioGaps >= 3) {
+            _emitSnapshot(_computeSnapshot());
+          }
+        }
       case AudioSourceEnded():
         if (!event.unexpected) {
           unawaited(_gracefulFinishSpeech(startupGen, sender));
@@ -344,16 +365,32 @@ extension _SessionSpeechInternal on TranslationSessionController {
       case AudioFrameEvent():
         final frame = event.frame;
         if (!timeline.isCurrentEpoch(frame.epoch)) return;
-        if (frame.format != expectedFormat) {
-          unawaited(_teardownSpeechPipeline());
-          _emitSnapshot(
-            _computeSnapshot(
-              overrideState: TranslationRuntimeState.unavailable,
-              overrideReason: TranslationStateReason.noAudioSource,
-              overrideMessage: '音频帧格式与当前语音会话不匹配',
-            ),
-          );
-          return;
+        if (_consecutiveUnsupportedAudioGaps > 0) {
+          final wasDegraded = _consecutiveUnsupportedAudioGaps >= 3;
+          _consecutiveUnsupportedAudioGaps = 0;
+          _unsupportedAudioReason = '';
+          if (wasDegraded) _emitSnapshot(_computeSnapshot());
+        }
+        final activeExpected = _negotiatedAudioFormat ?? expectedFormat;
+        if (frame.format != activeExpected) {
+          final provider = _compatibleSpeechProvider;
+          final dynamicSupported =
+              provider is DynamicAudioFormatSpeechProvider && provider.supportsDynamicAudioFormat(frame.format);
+          final explicitlyAccepted = caps.acceptedFormats.contains(frame.format);
+          if (dynamicSupported || explicitlyAccepted) {
+            _negotiatedAudioFormat = frame.format;
+          } else {
+            unawaited(_teardownSpeechPipeline());
+            _emitSnapshot(
+              _computeSnapshot(
+                overrideState: TranslationRuntimeState.unavailable,
+                overrideReason: TranslationStateReason.noAudioSource,
+                overrideMessage:
+                    '音频帧格式 (${frame.format.encoding.name} ${frame.format.sampleRate}Hz ${frame.format.channels}ch) 与当前语音会话不匹配',
+              ),
+            );
+            return;
+          }
         }
         if (timeline.anchor == null && frame.anchor != null && timeline.isCurrentEpoch(frame.anchor!.epoch)) {
           timeline.establishAnchor(
@@ -467,6 +504,11 @@ extension _SessionSpeechInternal on TranslationSessionController {
             ? TranslationStateReason.authFailed
             : event.error.kind == TranslationErrorKind.quotaExceeded
             ? TranslationStateReason.budgetExhausted
+            : event.error.kind == TranslationErrorKind.modelUnavailable
+            ? TranslationStateReason.modelLoadFailed
+            : event.error.kind == TranslationErrorKind.audioSourceLost ||
+                  event.error.kind == TranslationErrorKind.unsupportedFormat
+            ? TranslationStateReason.noAudioSource
             : TranslationStateReason.networkError;
         _emitSnapshot(
           _computeSnapshot(
@@ -541,6 +583,8 @@ extension _SessionSpeechInternal on TranslationSessionController {
     _activeSpeechReservedCents = 0;
     _activeSpeechUnbilledAudioUs = 0;
     _offlineAsrWaitingForBudget = false;
+    _consecutiveUnsupportedAudioGaps = 0;
+    _unsupportedAudioReason = '';
     _pendingDirectSpeechSource.clear();
     _directTranslationState.clear();
     _evictedDirectTranslationIds.clear();

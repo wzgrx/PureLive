@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -6,7 +7,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_player/live_player.dart';
+import 'package:live_proxy/live_proxy.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
@@ -17,6 +20,7 @@ import 'package:pure_live/features/live_play/buttons/stream_menu.dart';
 import 'package:pure_live/features/live_play/danmaku/danmaku_settings_panel.dart';
 import 'package:pure_live/features/live_play/dialogs/iptv_guide.dart';
 import 'package:pure_live/features/live_play/dialogs/player_dialogs.dart';
+import 'package:pure_live/features/live_play/dialogs/room_proxy_sheet.dart';
 import 'package:pure_live/features/live_play/dialogs/stream_dialogs.dart';
 import 'package:pure_live/features/live_play/layout/room_info_bar.dart';
 import 'package:pure_live/features/live_play/layout/room_panel.dart';
@@ -32,6 +36,7 @@ import 'package:pure_live/features/live_play/player/replay_control_focus.dart';
 import 'package:pure_live/features/live_play/switch_room/room_switch_panel.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 import 'package:pure_live/shared/rooms/playback_hud.dart';
 import 'package:pure_live/shared/rooms/playback_hud_config.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
@@ -828,30 +833,6 @@ class PlayerBottomBar extends ConsumerWidget {
       },
       icon: DanmakuIcon(actions.showDanmaku ? DanmakuIconKind.on : DanmakuIconKind.off),
     );
-    final trHost = ref.watch(translationHostProvider);
-    final showCcInBar =
-        arrangement == ControlsArrangement.landscape || actions.platform.desktop || actions.wide != null;
-    final ccButton = showCcInBar
-        ? ListenableBuilder(
-            listenable: trHost,
-            builder: (context, _) {
-              final on = trHost.preferences.enabled;
-              return VideoIconButton(
-                key: const ValueKey('live-play-cc-toggle'),
-                tooltip: on ? '字幕翻译（已开启 · 长按调节）' : '字幕翻译（点击开启 · 长按调节）',
-                onPressed: () {
-                  actions.onInteract();
-                  unawaited(trHost.setEnabled(enabled: !on));
-                },
-                onLongPress: () {
-                  actions.onInteract();
-                  unawaited(showTranslationControlSheet(context));
-                },
-                icon: Icon(AppIcons.localOverlay, color: on ? Theme.of(context).colorScheme.primary : null),
-              );
-            },
-          )
-        : null;
     final danmaku = [
       if (display) ...[
         danmakuToggle,
@@ -861,9 +842,34 @@ class PlayerBottomBar extends ConsumerWidget {
           onPressed: () => showRoomDanmakuSettings(context, controller),
           icon: const DanmakuIcon(DanmakuIconKind.settings),
         ),
-        ?ccButton,
       ],
     ];
+    final liveQuickToolsAvailable = !controller.isArchive && controller.site.id != SiteIds.iptv;
+    List<Widget> liveQuickIcons(double width, {bool compact = false}) {
+      // Reserve ultra-narrow portrait rows (<370dp inner width = <=378dp viewport) for
+      // pinned playback/quality/mode controls without horizontal scroll; translation &
+      // VPN stay 1-tap reachable in RoomMenuButton there. Normal phones (>=380dp, e.g.
+      // 393dp iPhone & 400dp Redmi), landscape bars, tablets & desktops render the
+      // compact CC & VPN micro-icons right beside StreamPickers.
+      if (!liveQuickToolsAvailable || width < 370) return const [];
+      final showMs = !compact && width >= 400;
+      return [
+        _PlayerTranslateMicroButton(
+          onInteract: actions.onInteract,
+          onMenu: actions.onMenu,
+          showLatencyText: showMs,
+          compact: compact,
+        ),
+        _PlayerProxyMicroButton(
+          controller: controller,
+          onInteract: actions.onInteract,
+          onMenu: actions.onMenu,
+          showLatencyText: showMs,
+          compact: compact,
+        ),
+      ];
+    }
+
     final hasLocalComposer = LocalRoomScope.maybeOf(context) != null && localInteractionAvailable(ref);
     final follow = ListenableSelector<String>(
       listenable: controller,
@@ -900,6 +906,7 @@ class PlayerBottomBar extends ConsumerWidget {
             final pinThree = constraints.maxWidth >= 360;
             final pinTwo = constraints.maxWidth >= 200;
             final compactMobileInline = volume == null && constraints.maxWidth < 380;
+            final compactQuickIcons = volume == null && constraints.maxWidth < 400;
             final pinStreams =
                 actions.pickersInBar && volume == null && constraints.maxWidth < 360 && constraints.maxWidth >= 240;
             final streams = actions.pickersInBar
@@ -911,6 +918,7 @@ class PlayerBottomBar extends ConsumerWidget {
               pinnedLeft: pinnedLeft,
               left: scrollLeft,
               right: [
+                ...liveQuickIcons(constraints.maxWidth, compact: compactQuickIcons),
                 if (streams != null && !pinStreams) streams,
                 ?orientation,
                 ?volume,
@@ -950,7 +958,7 @@ class PlayerBottomBar extends ConsumerWidget {
                   compact: true,
                 ),
               );
-              final pinStreams = constraints.maxWidth >= 320;
+              final pinStreams = constraints.maxWidth >= 400;
               return _InlineRow(
                 pinnedLeft: [playPause, refresh],
                 left: [
@@ -958,7 +966,11 @@ class PlayerBottomBar extends ConsumerWidget {
                   ...danmaku,
                   if (hasLocalComposer) SizedBox(width: 48, child: composer),
                 ],
-                right: [if (!pinStreams) streams, ?volume],
+                right: [
+                  ...liveQuickIcons(constraints.maxWidth, compact: constraints.maxWidth < 460),
+                  if (!pinStreams) streams,
+                  ?volume,
+                ],
                 pinnedRight: [if (pinStreams) streams, exitButton],
               );
             }
@@ -976,6 +988,7 @@ class PlayerBottomBar extends ConsumerWidget {
                     ),
                   ),
                 ),
+                ...liveQuickIcons(constraints.maxWidth),
                 streams,
                 ?volume,
                 exitButton,
@@ -998,7 +1011,10 @@ class PlayerBottomBar extends ConsumerWidget {
                 if (display) danmakuToggle,
                 if (hasLocalComposer) SizedBox(width: 48, child: LocalDanmakuComposer.onVideo(onHold: actions.onMenu)),
               ],
-              right: [streamsFor(constraints.maxWidth, compactLabel: true)],
+              right: [
+                ...liveQuickIcons(constraints.maxWidth, compact: constraints.maxWidth < 400),
+                streamsFor(constraints.maxWidth, compactLabel: true),
+              ],
               pinnedRight: [
                 if (actions.portraitStream) PortraitModeButton(onMenu: actions.onMenu),
                 fullscreen,
@@ -1347,5 +1363,241 @@ class _RenderStatusMeasureBox extends RenderProxyBox {
   void performLayout() {
     super.performLayout();
     onLayout(size);
+  }
+}
+
+/// Compact on-video CC small-icon control positioned directly beside [StreamPickers]
+/// (画质/线路) with crisp tabular latency feedback (`0ms` / `18ms`) and one-tap sheet access.
+class _PlayerTranslateMicroButton extends ConsumerWidget {
+  const new({required this.onInteract, required this.onMenu, this.showLatencyText = true, this.compact = false});
+
+  final VoidCallback onInteract;
+  final ValueChanged<bool> onMenu;
+  final bool showLatencyText;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final host = ref.watch(translationHostProvider);
+    const palette = LiveColorTokens.darkTheater;
+    return ListenableBuilder(
+      listenable: host,
+      builder: (context, _) {
+        final prefs = host.preferences;
+        final enabled = prefs.enabled;
+        final failed = enabled && host.snapshot.state == TranslationRuntimeState.failed;
+        final ms = host.lastTranslateLatencyMs;
+        final showText = enabled && prefs.showLatencyHud && showLatencyText;
+        final accent = !enabled
+            ? OnVideoColors.foreground
+            : failed
+            ? palette.error
+            : ms == null
+            ? palette.brand
+            : (ms <= 120 ? palette.success : (ms <= 450 ? palette.warning : palette.error));
+        final label = failed ? '异常' : (ms != null ? '${ms}ms' : '译');
+        final tooltip = enabled ? '实时翻译 (${host.activeLatencyBadgeText}) · 点击调节 · 长按关闭' : '实时字幕与翻译 · 点击设置 · 长按开启';
+        return Padding(
+          padding: EdgeInsets.only(right: compact ? 2 : 4),
+          child: Tooltip(
+            message: tooltip,
+            child: InkWell(
+              key: const ValueKey('live-play-cc-toggle'),
+              borderRadius: AppRadii.chip,
+              onTap: () async {
+                onInteract();
+                onMenu(true);
+                await showTranslationControlSheet(context);
+                onMenu(false);
+              },
+              onLongPress: () {
+                onInteract();
+                unawaited(host.setEnabled(enabled: !enabled));
+              },
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: kMinInteractiveDimension, minWidth: compact ? 30 : 34),
+                child: Center(
+                  child: Container(
+                    height: compact ? 28 : 30,
+                    padding: EdgeInsets.symmetric(horizontal: showText ? 7 : (compact ? 5 : 6)),
+                    decoration: BoxDecoration(
+                      color: enabled ? accent.withValues(alpha: 0.22) : OnVideoColors.surfaceChip,
+                      borderRadius: AppRadii.chip,
+                      border: Border.all(color: enabled ? accent.withValues(alpha: 0.65) : OnVideoColors.borderSubtle),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(AppIcons.localOverlay, size: compact ? 15 : 16, color: accent),
+                        if (showText) ...[
+                          const SizedBox(width: 4),
+                          Text(
+                            label,
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: OnVideoColors.foreground,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                              shadows: OnVideoColors.shadows,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Compact on-video VPN/Proxy small-icon control positioned directly beside [StreamPickers]
+/// (画质/线路) showing live platform latency (`48ms` / `直连`) with one-tap node switching.
+class _PlayerProxyMicroButton extends ConsumerStatefulWidget {
+  const new({
+    required this.controller,
+    required this.onInteract,
+    required this.onMenu,
+    this.showLatencyText = true,
+    this.compact = false,
+  });
+
+  final LiveRoomController controller;
+  final VoidCallback onInteract;
+  final ValueChanged<bool> onMenu;
+  final bool showLatencyText;
+  final bool compact;
+
+  @override
+  ConsumerState<_PlayerProxyMicroButton> createState() => _PlayerProxyMicroButtonState();
+}
+
+class _PlayerProxyMicroButtonState extends ConsumerState<_PlayerProxyMicroButton> {
+  Timer? _probeTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleProbe());
+  }
+
+  @override
+  void didUpdateWidget(_PlayerProxyMicroButton old) {
+    super.didUpdateWidget(old);
+    if (old.controller.site.id != widget.controller.site.id) _scheduleProbe();
+  }
+
+  bool _shouldShow(ProxySubscriptionHost host, String site) =>
+      host.showRoomVpnBadge &&
+      (host.siteUsesProxy(site) ||
+          SiteRoutingDefaults.requiresProxyByDefault(site) ||
+          host.routingMode != ProxyRoutingMode.manual);
+
+  void _scheduleProbe() {
+    _probeTimer?.cancel();
+    _probeTimer = null;
+    if (!mounted) return;
+    final host = ref.read(proxySubscriptionHostProvider);
+    final site = widget.controller.site.id;
+    if (!_shouldShow(host, site)) return;
+    if (Platform.environment.containsKey('FLUTTER_TEST') && host.liveProbeOverride == null) return;
+    unawaited(host.probeLiveSiteLatency(site));
+    _probeTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      if (!mounted) return;
+      final h = ref.read(proxySubscriptionHostProvider);
+      if (_shouldShow(h, widget.controller.site.id)) {
+        unawaited(h.probeLiveSiteLatency(widget.controller.site.id));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _probeTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final host = ref.watch(proxySubscriptionHostProvider);
+    final site = widget.controller.site.id;
+    return ListenableBuilder(
+      listenable: host,
+      builder: (context, _) {
+        if (!_shouldShow(host, site)) return const SizedBox.shrink();
+        final usesProxy = host.siteUsesProxy(site);
+        final ms = host.liveLatencyMsFor(site);
+        final failed = host.liveProbeFailed(site);
+        const palette = LiveColorTokens.darkTheater;
+        final accent = failed
+            ? palette.error
+            : ms != null
+            ? (ms <= 160 ? palette.success : (ms <= 360 ? palette.warning : palette.error))
+            : (usesProxy && host.localRelayAlive ? palette.success : OnVideoColors.foreground);
+        final label = ms != null ? '${ms}ms' : (failed ? '超时' : (usesProxy ? 'VPN' : '直连'));
+        final tooltip = ms != null
+            ? '${usesProxy ? '代理 / VPN' : '直连'} 延迟 $ms ms · 点击调节与换节点'
+            : '${usesProxy ? '代理 / VPN' : '直连模式'} · 点击调节与测速';
+        return Padding(
+          padding: EdgeInsets.only(right: widget.compact ? 2 : 4),
+          child: Tooltip(
+            message: tooltip,
+            child: InkWell(
+              key: const ValueKey('live-play-vpn-badge'),
+              borderRadius: AppRadii.chip,
+              onTap: () async {
+                widget.onInteract();
+                widget.onMenu(true);
+                await showLiveRoomProxySheet(
+                  context,
+                  site: site,
+                  onReconnect: () => unawaited(widget.controller.retry()),
+                );
+                widget.onMenu(false);
+              },
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: kMinInteractiveDimension, minWidth: widget.compact ? 30 : 34),
+                child: Center(
+                  child: Container(
+                    height: widget.compact ? 28 : 30,
+                    padding: EdgeInsets.symmetric(horizontal: widget.showLatencyText ? 7 : (widget.compact ? 5 : 6)),
+                    decoration: BoxDecoration(
+                      color: OnVideoColors.surfaceChip,
+                      borderRadius: AppRadii.chip,
+                      border: Border.all(
+                        color: failed || ms != null ? accent.withValues(alpha: 0.55) : OnVideoColors.borderSubtle,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(AppIcons.settingsAppProxy, size: widget.compact ? 14 : 15, color: accent),
+                        if (widget.showLatencyText) ...[
+                          const SizedBox(width: 4),
+                          Text(
+                            label,
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: OnVideoColors.foreground,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                              shadows: OnVideoColors.shadows,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 }

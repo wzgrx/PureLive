@@ -106,6 +106,11 @@ void main() {
           RoomPanelKind.menu,
           RoomPanelKind.qualityLine,
           RoomPanelKind.chatList,
+          RoomPanelKind.proxy,
+          RoomPanelKind.translation,
+          RoomPanelKind.transcript,
+          RoomPanelKind.glossary,
+          RoomPanelKind.quickDock,
         ]),
       );
     });

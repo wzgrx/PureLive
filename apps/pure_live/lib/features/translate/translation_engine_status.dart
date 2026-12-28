@@ -3,6 +3,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/shared/translate/translation_models.dart';
+import 'package:pure_live/shared/translate/translation_offline_controller.dart';
 
 /// Friendly name of the engine selected for this session.
 String translationEngineLabel(TranslationHost host) => switch (host.preferences.mode) {
@@ -17,7 +18,7 @@ bool translationNeedsSpeechSetup(TranslationHost host) {
   return cloud.useDeepL || !{'openai', 'groq'}.contains(cloud.textPreset.name);
 }
 
-/// Configuration diagnostics derived from real host and native pack state.
+/// Configuration and runtime diagnostics derived from real host, native pack, and audio state.
 String? translationConfigurationIssue(TranslationHost host) {
   final prefs = host.preferences;
   if (prefs.mode == TranslationMode.companion) {
@@ -36,16 +37,40 @@ String? translationConfigurationIssue(TranslationHost host) {
     return null;
   }
   if (!host.offline.nativeSupported) return '离线神经翻译适用于 Android；桌面端可配置本机服务或局域网主机。';
-  String normalize(String code) => code.toLowerCase().split(RegExp('[-_]')).first;
-  final installed = host.offline.installedLanguages;
+  if (host.offline.lastListError != null) return '查询本机 ML Kit 语言包失败：${host.offline.lastListError}';
+  String normalize(String code) => code.trim().toLowerCase().split(RegExp('[-_]')).first;
+  final installed = {...host.offline.installedLanguages, 'en'};
   final target = normalize(prefs.targetLanguage);
   final source = normalize(prefs.sourceLanguage);
-  if (!installed.contains(target)) return '请先下载目标语言包与直播源语言包。';
-  if (source == 'auto' ? !installed.any((code) => code != target) : !installed.contains(source)) {
-    return '目标包已安装，请继续下载直播源语言包。';
+  if (target.isNotEmpty && !installed.contains(target)) {
+    return '缺少目标语言包（$target），请前往离线模型管理下载后才能译为目标语言。';
   }
-  if (prefs.inputSource == TranslationInputSource.speechOnly && !host.offline.hasInstalledAsrBundle) {
-    return '本机文字翻译已就绪；下载 Streaming Zipformer EN 20M 即可离线听语音出双语字幕。';
+  if (source != 'auto' && source.isNotEmpty && !installed.contains(source)) {
+    return '缺少直播源语言包（$source），请前往离线模型管理下载。';
+  }
+  if (prefs.inputSource != TranslationInputSource.existingSubtitleOnly) {
+    if (!TranslationOfflineController.supportsLocalAsrForLanguage(prefs.sourceLanguage)) {
+      return '本机离线语音识别当前仅支持中文 / 英语（Zipformer）；日/韩语请使用弹幕翻译、已有字幕或云端 Whisper。';
+    }
+    final bundle = host.offline.resolveInstalledAsrBundle(sourceLanguage: prefs.sourceLanguage);
+    if (bundle == null) {
+      if (source == 'zh') {
+        return '尚未下载中文流式语音模型：请下载「Streaming Zipformer 中英双语 INT8」以识别中文主播说话。';
+      }
+      return '尚未下载离线语音识别模型：请下载「Streaming Zipformer EN 20M」或中英双语包以离线听声出字幕。';
+    }
+  }
+  if (prefs.enabled && host.activeRoomKey.isNotEmpty) {
+    final snap = host.snapshot;
+    if (snap.state == TranslationRuntimeState.failed) {
+      return snap.message.isNotEmpty ? '离线引擎异常：${snap.message}' : '离线语音或翻译引擎运行失败，请查看设置或重试。';
+    }
+    if (snap.state == TranslationRuntimeState.unavailable &&
+        prefs.inputSource != TranslationInputSource.existingSubtitleOnly) {
+      if (snap.message.isNotEmpty) return snap.message;
+      if (host.audioObservationUnavailable) return '当前直连流协议暂不支持被动音频采集，请切换 FLV/HLS 线路或启用弹幕翻译。';
+      if (!host.hasObservableAudioInput) return '正在切换到可采集音频的中继线路以启用离线语音字幕…';
+    }
   }
   return null;
 }
@@ -67,12 +92,15 @@ class TranslationEngineStatusStrip extends StatelessWidget {
     final prefs = host.preferences;
     final issue = translationConfigurationIssue(host);
     final preempted = host.snapshot.reason == TranslationStateReason.recordPreempted;
+    final failed = prefs.enabled && host.snapshot.state == TranslationRuntimeState.failed;
     final needsSetup = prefs.enabled && issue != null;
     final guard = host.activeGuardBanner;
     final state = !prefs.enabled
         ? '已关闭'
         : preempted
         ? '录制让渡'
+        : failed
+        ? '运行异常'
         : needsSetup
         ? '待配置'
         : guard != null
@@ -83,7 +111,7 @@ class TranslationEngineStatusStrip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: needsSetup ? Theme.of(context).colorScheme.errorContainer : pal.soft,
+        color: needsSetup || failed ? Theme.of(context).colorScheme.errorContainer : pal.soft,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -93,7 +121,7 @@ class TranslationEngineStatusStrip extends StatelessWidget {
           Row(
             spacing: 10,
             children: [
-              Icon(AppIcons.settingsHardwareDecoding, color: needsSetup ? pal.red : pal.brand),
+              Icon(AppIcons.settingsHardwareDecoding, color: needsSetup || failed ? pal.red : pal.brand),
               Expanded(child: Text(translationEngineLabel(host), style: Theme.of(context).textTheme.titleSmall)),
               Text(state, style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600)),
             ],
@@ -102,7 +130,7 @@ class TranslationEngineStatusStrip extends StatelessWidget {
             !prefs.enabled ? '开启后按当前引擎运行' : issue ?? guard?.message ?? host.latencyMetrics.summary,
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          if (needsSetup)
+          if (needsSetup || failed)
             FilledButton.icon(
               onPressed: onOpenSettings,
               icon: const Icon(AppIcons.settings),

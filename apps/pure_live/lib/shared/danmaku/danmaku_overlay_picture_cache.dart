@@ -21,7 +21,212 @@ extension _DanmakuRecording on DanmakuOverlayState {
         .join();
   }
 
+  /// Splits [segments] on the first newline into top & bottom rows for stacked
+  /// bilingual flying danmaku, or returns null for normal single-line danmaku.
+  static (List<ChatSegment>, List<ChatSegment>)? _splitStackedBilingual(List<ChatSegment> segments) {
+    for (var i = 0; i < segments.length; i++) {
+      final seg = segments[i];
+      if (seg is ChatTextSegment) {
+        final nl = seg.text.indexOf('\n');
+        if (nl >= 0) {
+          final before = seg.text.substring(0, nl);
+          final after = seg.text.substring(nl + 1).replaceAll('\n', ' ');
+          final top = <ChatSegment>[...segments.sublist(0, i), if (before.isNotEmpty) ChatTextSegment(before)];
+          final bottom = <ChatSegment>[if (after.isNotEmpty) ChatTextSegment(after), ...segments.sublist(i + 1)];
+          if (top.isNotEmpty && bottom.isNotEmpty) return (top, bottom);
+          return null;
+        }
+      }
+    }
+    return null;
+  }
+
   _Rendered _record(List<ChatSegment> segments, _Ink ink, double emoteSize, double opacity) {
+    final stacked = _splitStackedBilingual(segments);
+    if (stacked != null) {
+      return _recordStacked(stacked.$1, stacked.$2, ink, emoteSize);
+    }
+    return _recordSingleLine(segments, ink, emoteSize, opacity);
+  }
+
+  _Rendered _recordStacked(
+    List<ChatSegment> topSegments,
+    List<ChatSegment> bottomSegments,
+    _Ink ink,
+    double emoteSize,
+  ) {
+    _records++;
+    final topStyle = ink.style();
+    _lastStyle = topStyle;
+    final topOutline = ink.strokeWidth > 0 && ink.strokeColor != null
+        ? ink.style(
+            outline: Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = ink.strokeWidth
+              ..strokeJoin = StrokeJoin.round
+              ..color = Color(ink.strokeColor!),
+          )
+        : null;
+    final secondarySize = (ink.fontSize * 0.80).clamp(11.0, 26.0);
+    final secondaryColor = Color(ink.color).withValues(alpha: (Color(ink.color).a * 0.88).clamp(0.0, 1.0)).toARGB32();
+    final secondaryInk = _Ink(
+      fontSize: secondarySize,
+      fontWeight: math.min(ink.fontWeight, 500),
+      fontFamily: ink.fontFamily,
+      italic: ink.italic,
+      letterSpacing: ink.letterSpacing,
+      color: secondaryColor,
+      strokeColor: ink.strokeColor,
+      strokeWidth: ink.strokeWidth > 0 ? math.max(1, ink.strokeWidth * 0.85) : 0,
+      shadowColor: ink.shadowColor,
+      shadowBlur: ink.shadowBlur,
+      shadowOffset: ink.shadowOffset,
+      emoteAlpha: ink.emoteAlpha * 0.9,
+    );
+    final bottomStyle = secondaryInk.style();
+    final bottomOutline = secondaryInk.strokeWidth > 0 && secondaryInk.strokeColor != null
+        ? secondaryInk.style(
+            outline: Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = secondaryInk.strokeWidth
+              ..strokeJoin = StrokeJoin.round
+              ..color = Color(secondaryInk.strokeColor!),
+          )
+        : null;
+
+    TextPainter layout(String text, TextStyle style) => TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+
+    final retained = <_EmoteFrames>{};
+    final slots = <_AnimatedSlot>[];
+
+    ({
+      double width,
+      double height,
+      List<(TextPainter, TextPainter?)?> pieces,
+      List<ui.Image?> images,
+      List<int> slotIndices,
+      double emoteSz,
+    })
+    measureRow(List<ChatSegment> rowSegs, TextStyle fillSt, TextStyle? strokeSt, double rowEmoteSz, double alpha) {
+      final pieces = <(TextPainter, TextPainter?)?>[];
+      final images = <ui.Image?>[];
+      final slotIndices = <int>[];
+      var w = 0.0;
+      var th = 0.0;
+      var hasEmote = false;
+      for (final seg in rowSegs) {
+        final frames = seg is ChatEmoteSegment ? _images.framesOf(seg) : null;
+        if (frames != null) retained.add(frames);
+        final image = frames == null ? null : (frames.animated ? null : frames.first);
+        if (frames != null && frames.animated) {
+          hasEmote = true;
+          slotIndices.add(slots.length);
+          slots.add(_AnimatedSlot(w, rowEmoteSz, frames, alpha));
+          pieces.add(null);
+          images.add(null);
+          w += _animatedWidth(frames, rowEmoteSz);
+          continue;
+        }
+        if (image != null) {
+          hasEmote = true;
+          pieces.add(null);
+          images.add(image);
+          w += rowEmoteSz * image.width / math.max(1, image.height);
+          continue;
+        }
+        final text = switch (seg) {
+          ChatTextSegment(:final text) => text,
+          ChatEmoteSegment(:final alt) => alt,
+        };
+        final fill = layout(text, fillSt);
+        pieces.add((fill, strokeSt == null ? null : layout(text, strokeSt)));
+        images.add(null);
+        w += fill.width;
+        th = math.max(th, fill.height);
+      }
+      return (
+        width: w,
+        height: math.max(th, hasEmote ? rowEmoteSz : 0.0),
+        pieces: pieces,
+        images: images,
+        slotIndices: slotIndices,
+        emoteSz: rowEmoteSz,
+      );
+    }
+
+    final topRow = measureRow(topSegments, topStyle, topOutline, emoteSize, ink.emoteAlpha);
+    final bottomRow = measureRow(
+      bottomSegments,
+      bottomStyle,
+      bottomOutline,
+      (emoteSize * 0.80).clamp(13.0, 36.0),
+      secondaryInk.emoteAlpha,
+    );
+    const rowGap = 2.0;
+    final totalW = math.max(topRow.width, bottomRow.width);
+    final totalH = topRow.height + rowGap + bottomRow.height;
+    for (final idx in topRow.slotIndices) {
+      slots[idx] = slots[idx].withYOffset((topRow.height - topRow.emoteSz) / 2);
+    }
+    for (final idx in bottomRow.slotIndices) {
+      slots[idx] = slots[idx].withYOffset(topRow.height + rowGap + (bottomRow.height - bottomRow.emoteSz) / 2);
+    }
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+
+    void paintRow(
+      ({
+        double width,
+        double height,
+        List<(TextPainter, TextPainter?)?> pieces,
+        List<ui.Image?> images,
+        List<int> slotIndices,
+        double emoteSz,
+      })
+      row,
+      double yOrigin,
+      double alpha,
+    ) {
+      final imagePaint = Paint()
+        ..filterQuality = FilterQuality.medium
+        ..color = Color.fromRGBO(0, 0, 0, alpha);
+      var x = 0.0;
+      var slotCursor = 0;
+      for (var i = 0; i < row.pieces.length; i++) {
+        if (row.pieces[i] case (final fill, final stroke)) {
+          final offset = Offset(x, yOrigin + (row.height - fill.height) / 2);
+          stroke?.paint(canvas, offset);
+          fill.paint(canvas, offset);
+          x += fill.width;
+          fill.dispose();
+          stroke?.dispose();
+        } else if (row.images[i] case final image?) {
+          final w = row.emoteSz * image.width / math.max(1, image.height);
+          canvas.drawImageRect(
+            image,
+            Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+            Rect.fromLTWH(x, yOrigin + (row.height - row.emoteSz) / 2, w, row.emoteSz),
+            imagePaint,
+          );
+          x += w;
+        } else {
+          final slot = slots[row.slotIndices[slotCursor++]];
+          x += _animatedWidth(slot.frames, row.emoteSz);
+        }
+      }
+    }
+
+    paintRow(topRow, 0, ink.emoteAlpha);
+    paintRow(bottomRow, topRow.height + rowGap, secondaryInk.emoteAlpha);
+    return _Rendered(recorder.endRecording(), totalW, totalH, animatedSlots: slots, retained: retained.toList());
+  }
+
+  _Rendered _recordSingleLine(List<ChatSegment> segments, _Ink ink, double emoteSize, double opacity) {
     _records++;
     final style = ink.style();
     _lastStyle = style;
@@ -378,7 +583,7 @@ final class _Ink {
 /// The frames are owned by [_EmoteImages] (shared per address, LRU); a
 /// message only references them.
 final class _AnimatedSlot {
-  new(this.xOffset, this.emoteSize, this.frames, double emoteAlpha)
+  new(this.xOffset, this.emoteSize, this.frames, double emoteAlpha, {this.yOffset})
     : width = emoteSize * frames.first.width / math.max(1, frames.first.height),
       color = Color.fromRGBO(0, 0, 0, emoteAlpha),
       // Every frame of one picture is the same size, so the source rect is
@@ -386,8 +591,11 @@ final class _AnimatedSlot {
       source = Rect.fromLTWH(0, 0, frames.first.width.toDouble(), frames.first.height.toDouble());
 
   final double xOffset;
+  final double? yOffset;
   final double emoteSize;
   final _EmoteFrames frames;
+
+  _AnimatedSlot withYOffset(double y) => _AnimatedSlot(xOffset, emoteSize, frames, color.a, yOffset: y);
 
   /// The alpha it draws at, and its width ([emoteSize] high): worked out
   /// once instead of on every painted frame.

@@ -19,7 +19,8 @@ val hasReleaseSigning = listOf("keyAlias", "keyPassword", "storePassword").all {
     !keystoreProperties.getProperty(it).isNullOrBlank()
 } && releaseStoreFile?.isFile == true
 val requireReleaseSigning =
-    providers.gradleProperty("pureLive.requireReleaseSigning").orNull.toBoolean()
+    providers.gradleProperty("pureLive.requireReleaseSigning").orNull.toBoolean() ||
+        System.getenv("PURELIVE_REQUIRE_RELEASE_SIGNING").equals("true", ignoreCase = true)
 if (requireReleaseSigning && !hasReleaseSigning) {
     throw GradleException("Release signing is required but android/key.properties is incomplete.")
 }

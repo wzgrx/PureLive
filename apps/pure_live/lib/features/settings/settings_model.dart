@@ -31,7 +31,7 @@ enum SettingsNavGroup {
   ];
 }
 
-/// The twelve top-level entries of the v6.0 4-Group × 12-Entry Settings IA.
+/// The fourteen top-level entries of the v6.1 4-Group × 14-Entry Settings IA.
 enum SettingsCategory {
   /// 1. Theme, pure-black OLED, colors, fonts, cards, custom bg, native loaders.
   appearance(
@@ -60,7 +60,16 @@ enum SettingsCategory {
     AppIcons.settingsDanmakuStyle,
   ),
 
-  /// 5. Recording settings (22/22 controls, Basic + collapsible Advanced).
+  /// 5. Live bilingual captions, danmaku/chat translation, tiered offline & cloud engines.
+  liveTranslation(
+    SettingsNavGroup.playback,
+    'settings_cat_live_translation',
+    'settings_cat_live_translation_desc',
+    AppIcons.settingsLanguage,
+    rootRoute: RoutePath.kLiveTranslation,
+  ),
+
+  /// 6. Recording settings (22/22 controls, Basic + collapsible Advanced).
   recording(
     SettingsNavGroup.playback,
     'settings_cat_recording',
@@ -69,7 +78,7 @@ enum SettingsCategory {
     rootRoute: RoutePath.kRecordSettings,
   ),
 
-  /// 6. Platform accounts (Bilibili QR/multi-account, Douyu, Huya, etc.).
+  /// 7. Platform accounts (Bilibili QR/multi-account, Douyu, Huya, etc.).
   accounts(
     SettingsNavGroup.sources,
     'settings_cat_accounts',
@@ -78,7 +87,7 @@ enum SettingsCategory {
     rootRoute: RoutePath.kSettingsAccount,
   ),
 
-  /// 7. Platform display/order, preferred platform, refresh, live alerts, tags, audience.
+  /// 8. Platform display/order, preferred platform, refresh, live alerts, tags, audience.
   platforms(
     SettingsNavGroup.sources,
     'settings_cat_platforms',
@@ -86,7 +95,7 @@ enum SettingsCategory {
     AppIcons.settingsPlatforms,
   ),
 
-  /// 8. IPTV playlists, EPG guides, and source synchronization.
+  /// 9. IPTV playlists, EPG guides, and source synchronization.
   iptv(
     SettingsNavGroup.sources,
     'settings_cat_iptv',
@@ -95,7 +104,16 @@ enum SettingsCategory {
     rootRoute: RoutePath.kIptv,
   ),
 
-  /// 9. Unified WebDAV cloud sync, LAN device sync, TV sync, local backup/restore.
+  /// 10. Built-in zero-TUN VPN subscriptions (V2Ray/Clash/sing-box) & auto best-node routing.
+  proxyVpn(
+    SettingsNavGroup.system,
+    'settings_cat_proxy_vpn',
+    'settings_cat_proxy_vpn_desc',
+    AppIcons.settingsAppProxy,
+    rootRoute: RoutePath.kProxySubscriptions,
+  ),
+
+  /// 11. Unified WebDAV cloud sync, LAN device sync, TV sync, local backup/restore.
   backupSync(
     SettingsNavGroup.system,
     'settings_cat_backup_sync',
@@ -104,7 +122,7 @@ enum SettingsCategory {
     rootRoute: RoutePath.kBackup,
   ),
 
-  /// 10. Rebuilt 3×3 LAN playback remote & screen mirroring.
+  /// 12. Rebuilt 3×3 LAN playback remote & screen mirroring.
   remoteCast(
     SettingsNavGroup.system,
     'settings_cat_remote_cast',
@@ -113,10 +131,10 @@ enum SettingsCategory {
     rootRoute: RoutePath.kPlaybackRemote,
   ),
 
-  /// 11. Refresh rate, network proxy, timer, clipboard, cache, diagnostics.
+  /// 13. Refresh rate, manual proxy, timer, clipboard, cache, diagnostics.
   general(SettingsNavGroup.system, 'settings_cat_general', 'settings_cat_general_desc', AppIcons.settingsGeneral),
 
-  /// 12. Current version, auto/manual online update, release history, licences.
+  /// 14. Current version, auto/manual online update, release history, licences.
   about(
     SettingsNavGroup.system,
     'settings_cat_about',

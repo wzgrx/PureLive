@@ -301,6 +301,67 @@ void main() {
       }
       expect(gate.evaluateTranscript(text: '今天我们来打Boss战！', capabilities: caps, noSpeechProb: 0.05).accepted, isTrue);
     });
+
+    test('compressed AAC tracks speech window so back-to-back long finals are never falsely rejected', () {
+      final gate = SilenceHallucinationGate();
+      const caps = SpeechCapabilities(
+        modes: {SpeechMode.streamingAsr},
+        acceptedFormats: [AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 2)],
+        supportsInterim: true,
+        supportsNativeFinal: true,
+        requiresContinuousAudio: true,
+        silencePolicy: SilenceHandlingPolicy.preserveSilenceContext,
+      );
+      const fmt = AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 2);
+      // Feed 2.0s of 21.3ms AAC frames (matching a Twitch HLS segment).
+      for (var i = 0; i < 94; i++) {
+        gate.evaluateAudio(
+          TimedAudioFrame(
+            epoch: const TranslationEpoch(),
+            sequence: i + 1,
+            mediaStartUs: MediaTimeUs(i * 21333),
+            durationUs: 21333,
+            format: fmt,
+            data: Uint8List.fromList([0xFF, 0xF1, 0x50, 0x80]),
+          ),
+          capabilities: caps,
+        );
+      }
+      expect(
+        gate
+            .evaluateTranscript(
+              text: 'First committed sentence from the streamer.',
+              capabilities: caps,
+              consumeEvidence: false,
+              segmentStartUs: const MediaTimeUs(0),
+              segmentEndUs: const MediaTimeUs(1000000),
+            )
+            .accepted,
+        isTrue,
+      );
+      gate
+        ..consumeSpeechEvidence(upToEndUs: const MediaTimeUs(1000000))
+        // One fresh 21.3ms AAC frame arrives before a delayed second committed sentence > 32 chars.
+        ..evaluateAudio(
+          TimedAudioFrame(
+            epoch: const TranslationEpoch(),
+            sequence: 95,
+            mediaStartUs: const MediaTimeUs(2005302),
+            durationUs: 21333,
+            format: fmt,
+            data: Uint8List.fromList([0xFF, 0xF1, 0x50, 0x80]),
+          ),
+          capabilities: caps,
+        );
+      final second = gate.evaluateTranscript(
+        text: 'Second back-to-back sentence over thirty-two characters long.',
+        capabilities: caps,
+        consumeEvidence: false,
+        segmentStartUs: const MediaTimeUs(1000000),
+        segmentEndUs: const MediaTimeUs(2000000),
+      );
+      expect(second.accepted, isTrue, reason: 'unexpected rejection: ${second.rejectionReason}');
+    });
   });
 
   group('MessageBatcher', () {

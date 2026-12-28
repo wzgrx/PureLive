@@ -649,6 +649,47 @@ void _addUniversalSearchEntries(_Catalog c) {
       route: RoutePath.kLocalInteraction,
       keywords: ['本地互动', '体验币', '昵称', '礼物特效', '常用语', 'local interaction'],
     )
+    // ---- Entry 5: Live Translation & Subtitles ----
+    ..section = SettingsSection.danmaku
+    ..tier = SettingsTier.basic
+    ..group = 'settings_cat_live_translation'
+    ..searchItem(
+      'live_translation_entry',
+      'settings_cat_live_translation',
+      AppIcons.settingsLanguage,
+      desc: 'settings_cat_live_translation_desc',
+      category: SettingsCategory.liveTranslation,
+      route: RoutePath.kLiveTranslation,
+      keywords: [
+        '实时字幕',
+        '翻译',
+        '字幕翻译',
+        '弹幕翻译',
+        '离线模型',
+        '混元',
+        'SenseVoice',
+        'Nemotron',
+        'Parakeet',
+        '术语表',
+        '黑话',
+        'subtitle',
+        'translate',
+        'ASR',
+      ],
+    )
+    // ---- Entry 10: Built-in VPN & Proxy Subscriptions ----
+    ..section = SettingsSection.network
+    ..tier = SettingsTier.basic
+    ..group = 'settings_cat_proxy_vpn'
+    ..searchItem(
+      'proxy_vpn_entry',
+      'settings_cat_proxy_vpn',
+      AppIcons.settingsAppProxy,
+      desc: 'settings_cat_proxy_vpn_desc',
+      category: SettingsCategory.proxyVpn,
+      route: RoutePath.kProxySubscriptions,
+      keywords: ['VPN', '内置VPN', '订阅', '机场', 'v2ray', 'Clash', 'sing-box', '自动选优', '节点', 'proxy'],
+    )
     // ---- Entry 9: Backup & Sync (WebDAV, LAN Sync, TV Sync, Local Backup) & Entry 10: Remote & Cast ----
     ..section = SettingsSection.backup
     ..tier = SettingsTier.basic

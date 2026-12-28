@@ -13,32 +13,30 @@ abstract final class SingBoxConfigBuilder {
     required Map<SiteRoutingBucket, int> bucketPorts,
     required int clashApiPort,
     required String clashApiSecret,
+    int? probePort,
     Map<SiteRoutingBucket, String> initialSelections = const {},
   }) {
     final outbounds = <Map<String, Object?>>[
       {'type': 'direct', 'tag': 'direct'},
     ];
-    final nodeTags = <String>[];
+    final nodeTags = <String>{};
     for (final node in nodes) {
       final converted = convertNodeToOutbound(node);
-      if (converted != null) {
+      if (converted != null && nodeTags.add(node.id)) {
         outbounds.add(converted);
-        nodeTags.add(node.id);
       }
     }
 
     final inbounds = <Map<String, Object?>>[];
     final routeRules = <Map<String, Object?>>[];
-    for (final entry in bucketPorts.entries) {
-      if (entry.key == SiteRoutingBucket.domesticDirect) continue;
-      final inboundTag = 'in-${entry.key.name}';
-      final selectorTag = 'sel-${entry.key.name}';
-      final defaultNode = initialSelections[entry.key];
-      inbounds.add({'type': 'mixed', 'tag': inboundTag, 'listen': '127.0.0.1', 'listen_port': entry.value});
+    void addSelector(String name, int port, [String? defaultNode]) {
+      final inboundTag = 'in-$name';
+      final selectorTag = 'sel-$name';
+      inbounds.add({'type': 'mixed', 'tag': inboundTag, 'listen': '127.0.0.1', 'listen_port': port});
       outbounds.add({
         'type': 'selector',
         'tag': selectorTag,
-        'outbounds': nodeTags.isEmpty ? ['direct'] : [...nodeTags, 'direct'],
+        'outbounds': [...nodeTags, 'direct'],
         if (defaultNode != null && nodeTags.contains(defaultNode)) 'default': defaultNode,
       });
       routeRules.add({
@@ -47,7 +45,20 @@ abstract final class SingBoxConfigBuilder {
       });
     }
 
+    for (final entry in bucketPorts.entries) {
+      if (entry.key == SiteRoutingBucket.domesticDirect) continue;
+      addSelector(entry.key.name, entry.value, initialSelections[entry.key]);
+    }
+    if (probePort != null) addSelector('probe', probePort);
+
     return {
+      'dns': {
+        'servers': [
+          {'tag': 'dns-direct', 'address': '223.5.5.5', 'detour': 'direct'},
+          {'tag': 'dns-fallback', 'address': '1.1.1.1', 'detour': 'direct'},
+        ],
+        'final': 'dns-direct',
+      },
       'log': {'level': 'warn', 'timestamp': false},
       'experimental': {
         'clash_api': {'external_controller': '127.0.0.1:$clashApiPort', 'secret': clashApiSecret},

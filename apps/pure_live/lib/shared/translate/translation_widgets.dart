@@ -86,6 +86,7 @@ class RoomCaptionLayer extends ConsumerWidget {
     this.isTelevision = false,
     this.controlsVisible = true,
     this.locked = false,
+    this.suppressed = false,
     this.topObstruction = 0,
     this.bottomObstruction = 0,
     this.onOpenTranscript,
@@ -107,6 +108,9 @@ class RoomCaptionLayer extends ConsumerWidget {
   /// Whether screen lock is engaged.
   final bool locked;
 
+  /// Suppresses live caption display while reconnecting, loading, offline, or failed.
+  final bool suppressed;
+
   /// Measured top control bar height when visible.
   final double topObstruction;
 
@@ -123,6 +127,7 @@ class RoomCaptionLayer extends ConsumerWidget {
       listenable: host,
       builder: (context, _) {
         if (!host.preferences.enabled && !host.positionEditing) return const SizedBox.shrink();
+        if (suppressed && !host.positionEditing) return const SizedBox.shrink();
         final entry = host.activeCaption;
         if (entry == null && !host.positionEditing) return const SizedBox.shrink();
         return LayoutBuilder(
@@ -136,10 +141,15 @@ class RoomCaptionLayer extends ConsumerWidget {
                   ? Rect.fromLTWH(0, viewport.height - bottomObstruction, viewport.width, bottomObstruction)
                   : null,
             );
+            final isLandscape = layoutKey == 'landscape' || MediaQuery.orientationOf(context) == Orientation.landscape;
             return LiveCaptionOverlay(
               enabled: true,
               geometry: geometry,
-              appearance: CaptionAppearanceConfig.fromPreferences(host.preferences),
+              appearance: CaptionAppearanceConfig.fromPreferences(
+                host.preferences,
+                isLandscape: isLandscape,
+                hasCustomFont: host.customFontPath.isNotEmpty,
+              ),
               caption: entry == null ? null : CaptionLineModel.fromEntry(entry),
               isDouyinVertical: isDouyinVertical,
               isTelevision: isTelevision,
@@ -274,8 +284,7 @@ class ChatTranslationNote extends StatelessWidget {
             Expanded(
               child: Text(
                 text,
-                maxLines: emphasized ? 3 : 2,
-                overflow: TextOverflow.ellipsis,
+                softWrap: true,
                 style: TextStyle(
                   fontSize: fontSize,
                   height: 1.38,

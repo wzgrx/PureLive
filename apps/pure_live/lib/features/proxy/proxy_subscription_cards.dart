@@ -7,14 +7,35 @@ class _ConnectionCard extends StatelessWidget {
   final int total;
   final int healthy;
 
+  String _strategyLabel(NodeSelectionStrategy strategy) => switch (strategy) {
+    NodeSelectionStrategy.balanced => '智能综合',
+    NodeSelectionStrategy.lowestLatency => '最佳延迟',
+    NodeSelectionStrategy.highestSpeed => '最佳速度',
+  };
+
   @override
   Widget build(BuildContext context) {
     final tokens = LiveColorTokens.of(context);
     final theme = Theme.of(context);
-    final alive = host.localRelayAlive;
-    final color = alive ? tokens.success : theme.colorScheme.onSurfaceVariant;
-    final port = host.localRelayPort;
-    final label = host.activeRelayLabel ?? '未连接本机代理';
+    final cs = theme.colorScheme;
+    final embedded = host.embeddedCoreActive;
+    final alive = embedded || host.localRelayAlive;
+    final isManual = host.routingMode == ProxyRoutingMode.manual;
+    final color = isManual ? cs.onSurfaceVariant : (alive ? tokens.success : cs.tertiary);
+
+    final headline = switch (host.routingMode) {
+      ProxyRoutingMode.manual => '代理未开启（全部直连）',
+      ProxyRoutingMode.subscription => embedded ? '内置 VPN 运行中（无需外部软件）' : (total > 0 ? '内置 VPN 正在就绪…' : '内置 VPN 待导入订阅'),
+      ProxyRoutingMode.localBridge =>
+        alive
+            ? '已接管外部软件 · ${host.activeRelayLabel ?? ':${host.localRelayPort}'}'
+            : '等待接管本机 VPN 软件（:${host.localRelayPort}）',
+    };
+    final activeTwitch = host.activeNodeFor('twitch');
+    final subtitle = activeTwitch != null
+        ? '当前优选：${activeTwitch.name} · 共 $total 节点（$healthy 可用）'
+        : '共 $total 节点 · $healthy 可用 · 策略：${_strategyLabel(host.selectionStrategy)}';
+
     return PanelCard(
       children: [
         Padding(
@@ -26,31 +47,42 @@ class _ConnectionCard extends StatelessWidget {
                 children: [
                   Container(
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: color.withValues(alpha: 0.12)),
-                    child: Icon(alive ? AppIcons.checkPassed : AppIcons.lanAddress, color: color),
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: color.withValues(alpha: 0.14)),
+                    child: Icon(
+                      isManual ? AppIcons.networkSource : (alive ? AppIcons.checkPassed : AppIcons.lanAddress),
+                      color: color,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          alive ? label : '$label · :$port',
-                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                        ),
+                        Text(headline, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                         const SizedBox(height: 4),
                         Text(
-                          '共 $total 节点 · $healthy 可用',
-                          style: theme.textTheme.bodyMedium?.copyWith(color: tokens.inkSecondary),
+                          subtitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(color: tokens.inkSecondary),
                         ),
                       ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               _status(context),
               const SizedBox(height: 14),
+              if (total > 0 && !isManual) ...[
+                FilledButton.icon(
+                  key: const ValueKey('proxy-btn-auto-best'),
+                  onPressed: host.busy ? null : () => unawaited(host.selectBestForSite('twitch', forceReprobe: true)),
+                  icon: const Icon(AppIcons.playbackInfo, size: 18),
+                  label: Text('一键自动选择最佳节点（${_strategyLabel(host.selectionStrategy)}）'),
+                ),
+                const SizedBox(height: 10),
+              ],
               Row(
                 children: [
                   Expanded(
@@ -59,7 +91,7 @@ class _ConnectionCard extends StatelessWidget {
                       style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12)),
                       onPressed: host.busy ? null : () => unawaited(showImportSubscriptionUrlDialog(context, host)),
                       icon: const Icon(AppIcons.openLink, size: 18),
-                      label: const Text('导入链接'),
+                      label: const Text('导入订阅链接'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -74,12 +106,12 @@ class _ConnectionCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               OutlinedButton.icon(
                 key: const ValueKey('proxy-btn-discover'),
                 onPressed: host.busy ? null : () => unawaited(host.discoverLocalClients()),
                 icon: const Icon(AppIcons.search, size: 18),
-                label: const Text('探测本机 v2ray / Clash'),
+                label: const Text('扫描本机已开启的 v2rayNG / Clash / FlClash'),
               ),
             ],
           ),
@@ -95,10 +127,14 @@ class _ConnectionCard extends StatelessWidget {
     final error = host.statusIsError;
     final message =
         host.statusMessage ??
+        host.embeddedCoreError ??
         switch (host.routingMode) {
-          ProxyRoutingMode.manual => '当前使用手动代理设置，导入订阅后将开启智能分流。',
-          ProxyRoutingMode.subscription => '测速检查节点连通性，播放时请保持本机代理开启。',
-          ProxyRoutingMode.localBridge => '请确认客户端已开启 HTTP 或 Mixed 端口。',
+          ProxyRoutingMode.manual => '当前为直连模式。粘贴订阅链接后将自动切换至「内置 VPN」，无需开启其他 VPN 软件。',
+          ProxyRoutingMode.subscription =>
+            host.embeddedCoreActive
+                ? '内置 sing-box 核心已在后台独立运行，可直接关闭手机其他 VPN 软件并观看海外直播。'
+                : '导入订阅链接或节点后，内置 sing-box 核心将自动启动并为您选出最快节点。',
+          ProxyRoutingMode.localBridge => '当前复用手机已开启的外部 VPN 客户端，点击下方「扫描本机」即可自动识别端口。',
         };
     return Container(
       key: const ValueKey('proxy-status-banner'),
@@ -133,28 +169,45 @@ class _LocalClientsCard extends StatelessWidget {
   final ProxySubscriptionHost host;
 
   @override
-  Widget build(BuildContext context) => PanelCard(
-    children: [
-      for (final client in host.discoveredClients)
-        ListTile(
-          title: Text(client.name),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Row(
-              children: [
-                ProxyLatencyBadge.local(client.latencyMs),
-                const SizedBox(width: 8),
-                Expanded(child: Text(':${client.httpPort}${client.clashApiUrl == null ? '' : ' · API'}')),
-              ],
+  Widget build(BuildContext context) {
+    if (host.discoveredClients.isEmpty) {
+      return PanelCard(
+        children: [
+          ListTile(
+            leading: const Icon(AppIcons.lanAddress),
+            title: const Text('尚未扫描到运行中的外部 VPN 客户端'),
+            subtitle: const Text('若希望接管外部软件，请先开启 v2rayNG / Clash / FlClash，再点击上方扫描按钮。'),
+            trailing: FilledButton.tonal(
+              onPressed: host.busy ? null : () => unawaited(host.discoverLocalClients()),
+              child: const Text('立即扫描'),
             ),
           ),
-          trailing: FilledButton(
-            onPressed: host.busy ? null : () => unawaited(host.connectLocalClient(client)),
-            child: const Text('一键接管'),
+        ],
+      );
+    }
+    return PanelCard(
+      children: [
+        for (final client in host.discoveredClients)
+          ListTile(
+            title: Text(client.name),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  ProxyLatencyBadge.local(client.latencyMs),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(':${client.httpPort}${client.clashApiUrl == null ? '' : ' · API 已发现'}')),
+                ],
+              ),
+            ),
+            trailing: FilledButton(
+              onPressed: host.busy ? null : () => unawaited(host.connectLocalClient(client)),
+              child: const Text('一键接管'),
+            ),
           ),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class _SubscriptionsCard extends StatelessWidget {
@@ -174,11 +227,11 @@ class _SubscriptionsCard extends StatelessWidget {
   }
 
   static String _format(SubscriptionFormat format) => switch (format) {
-    SubscriptionFormat.v2rayBase64 => 'Base64',
+    SubscriptionFormat.v2rayBase64 => 'V2Ray',
     SubscriptionFormat.clashYaml => 'Clash',
-    SubscriptionFormat.singBoxJson => 'JSON',
+    SubscriptionFormat.singBoxJson => 'sing-box',
     SubscriptionFormat.sip008Json => 'SIP008',
-    SubscriptionFormat.uriList => 'URI',
+    SubscriptionFormat.uriList => '分享链接',
     SubscriptionFormat.unknown => '其他',
   };
 
@@ -190,13 +243,8 @@ class _SubscriptionsCard extends StatelessWidget {
         children: [
           ListTile(
             leading: Icon(AppIcons.openLink),
-            title: Text('尚未导入订阅'),
-            subtitle: Text('导入 v2rayNG 订阅链接，或从剪贴板粘贴节点、Base64、Clash YAML 与 JSON 配置。'),
-          ),
-          ListTile(
-            leading: Icon(AppIcons.lanAddress),
-            title: Text('已有本机代理客户端？'),
-            subtitle: Text('开启 v2rayNG 的 10808 / 10809 或 Clash 的 7897 端口，点击上方的「探测本机」即可接管。'),
+            title: Text('还没有导入订阅'),
+            subtitle: Text('支持 V2Ray / Clash / sing-box 订阅链接或分享节点。导入后纯应用独立运行，无需再打开其他 VPN 软件。'),
           ),
         ],
       );

@@ -21,13 +21,21 @@ final class PlaybackTransport {
   final Set<_Creation> _creating = {};
   final Set<MediaInput> _pending = {};
   final Set<MediaInput> _retiring = {};
+  final StreamController<MediaInput?> _activeChanges = StreamController.broadcast(sync: true);
   MediaInput? _active;
   int _generation = 0;
+  int _activeCommitGeneration = 0;
   bool _closed = false;
   Future<void>? _closing;
 
   /// The input the engine plays, if any.
   MediaInput? get active => _active;
+
+  /// Broadcast stream emitting every committed [active] input change (`null` on close).
+  Stream<MediaInput?> get activeChanges => _activeChanges.stream;
+
+  /// Monotonically incremented each time [active] is committed or cleared.
+  int get activeCommitGeneration => _activeCommitGeneration;
 
   /// Whether the active input can still serve: a closed grant (niconico
   /// seat, FC2 control) means the source must be opened again rather than
@@ -51,8 +59,10 @@ final class PlaybackTransport {
       if (!current() || !input.isUsable) throw StateError('Playback input transaction was retired');
       final previous = _active;
       _active = input;
+      _activeCommitGeneration++;
       _pending.remove(input);
       input = null;
+      if (!_activeChanges.isClosed) _activeChanges.add(_active);
       if (previous != null) await _retire(previous);
     } on Object {
       _pending.remove(input);
@@ -126,9 +136,14 @@ final class PlaybackTransport {
     _closed = true;
     final active = _active;
     _active = null;
+    if (active != null) {
+      _activeCommitGeneration++;
+      if (!_activeChanges.isClosed) _activeChanges.add(null);
+    }
     final pending = cancelPending();
     final activeClose = active == null ? Future<void>.value() : _retire(active);
     await Future.wait([pending, activeClose, ..._retiring.map((input) => input.close())]);
+    await _activeChanges.close();
   }
 }
 

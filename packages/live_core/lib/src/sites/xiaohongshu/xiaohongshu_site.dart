@@ -95,7 +95,7 @@ final class XiaohongshuSite extends LiveSite
   /// 3.x's `xiaohongshu_directory_scope` (text: [XiaohongshuApi.directoryScope]).
   @override
   String get directoryNoticeKey =>
-      roomApi == null && guest != null ? 'xiaohongshu_guest_directory_scope' : 'xiaohongshu_directory_scope';
+      roomApi != null || guest != null ? 'xiaohongshu_guest_directory_scope' : 'xiaohongshu_directory_scope';
 
   @override
   bool supportsSearchPaginationFor(String keyword) {

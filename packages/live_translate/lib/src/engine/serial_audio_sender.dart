@@ -95,16 +95,29 @@ final class SerialAudioSender {
     _pump();
   }
 
+  /// Enqueues an ordered stream reset barrier on [ResettableSpeechSession] instances.
+  Future<void> enqueueReset() {
+    if (_closed) return Future.value();
+    if (_queue.isNotEmpty && _queue.last.kind == _AudioSendTaskKind.reset) {
+      return _queue.last.done!.future;
+    }
+    final done = Completer<void>();
+    _queue.add(_AudioSendTask.reset(done));
+    _pendingControlTasks++;
+    _pump();
+    return done.future;
+  }
+
   /// Coalesces consecutive trailing `finishInput` barriers; always preserves the trailing barrier.
   Future<void> enqueueFinishInput() {
     if (_closed) return Future.value();
-    if (_queue.isNotEmpty && _queue.last.frame == null) {
+    if (_queue.isNotEmpty && _queue.last.kind == _AudioSendTaskKind.finish) {
       return _queue.last.done!.future;
     }
     while (_pendingControlTasks >= maxPendingControlTasks) {
       _AudioSendTask? oldestBarrier;
       for (final t in _queue) {
-        if (t.frame == null) {
+        if (t.kind != _AudioSendTaskKind.frame) {
           oldestBarrier = t;
           break;
         }
@@ -159,11 +172,16 @@ final class SerialAudioSender {
           _pendingControlTasks--;
         }
         try {
-          if (task.frame != null) {
-            await session.send(task.frame!);
-            onFrameDispatched(task.frame!);
-          } else {
-            await session.finishInput();
+          switch (task.kind) {
+            case _AudioSendTaskKind.frame:
+              await session.send(task.frame!);
+              onFrameDispatched(task.frame!);
+            case _AudioSendTaskKind.reset:
+              if (session is ResettableSpeechSession) {
+                await (session as ResettableSpeechSession).reset();
+              }
+            case _AudioSendTaskKind.finish:
+              await session.finishInput();
           }
         } on Object catch (e) {
           if (!_closed) onError(e);
@@ -180,9 +198,13 @@ final class SerialAudioSender {
   }
 }
 
+enum _AudioSendTaskKind { frame, reset, finish }
+
 final class _AudioSendTask {
-  const new frame(this.frame) : done = null;
-  const new finish(this.done) : frame = null;
+  const new frame(this.frame) : kind = _AudioSendTaskKind.frame, done = null;
+  const new reset(this.done) : kind = _AudioSendTaskKind.reset, frame = null;
+  const new finish(this.done) : kind = _AudioSendTaskKind.finish, frame = null;
+  final _AudioSendTaskKind kind;
   final TimedAudioFrame? frame;
   final Completer<void>? done;
 }

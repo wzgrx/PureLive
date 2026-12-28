@@ -29,6 +29,7 @@ import 'package:pure_live/features/live_play/danmaku/super_chat_panel.dart';
 import 'package:pure_live/features/live_play/dialogs/iptv_guide.dart';
 import 'package:pure_live/features/live_play/dialogs/playback_info_panel.dart';
 import 'package:pure_live/features/live_play/dialogs/room_dialogs.dart';
+import 'package:pure_live/features/live_play/dialogs/room_proxy_sheet.dart';
 import 'package:pure_live/features/live_play/dialogs/stream_dialogs.dart';
 import 'package:pure_live/features/live_play/layout/edge_swipe_back.dart';
 import 'package:pure_live/features/live_play/layout/portrait_panel.dart';
@@ -82,6 +83,8 @@ import 'package:pure_live/shared/rooms/auto_room_switch.dart';
 import 'package:pure_live/shared/rooms/playback_interruption.dart';
 import 'package:pure_live/shared/rooms/room_rotation_dialog.dart';
 import 'package:pure_live/shared/rooms/timed_room_rotation.dart';
+import 'package:pure_live/shared/translate/glossary_manager_sheet.dart';
+import 'package:pure_live/shared/translate/translation_control_sheet.dart';
 
 part 'live_play_page_runtime.dart';
 part 'live_play_page_display.dart';

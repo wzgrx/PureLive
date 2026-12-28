@@ -33,8 +33,19 @@ void main() {
   group('phone (one column)', () {
     testWidgets('4-group × 12-entry overview scrolls cleanly and preserves position after back', (tester) async {
       await pumpSettings(tester, width: 393, height: 852);
-      final before = await _scroll(tester, 'settings-overview', 300);
-      await tapSettings(tester, settingsCategory(SettingsCategory.general));
+      await _scroll(tester, 'settings-overview', 300);
+      final target = settingsCategory(SettingsCategory.general);
+      if (target.evaluate().isEmpty) {
+        final list = find
+            .descendant(of: find.byKey(const ValueKey('settings-overview')), matching: find.byType(Scrollable))
+            .first;
+        await tester.scrollUntilVisible(target, 120, scrollable: list);
+      }
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      final before = _position(tester, 'settings-overview').pixels;
+      expect(before, greaterThan(0));
+      await tapSettings(tester, target);
       expect(find.byKey(const ValueKey('settings-page-general')), findsOneWidget);
       await tester.binding.handlePopRoute();
       await settleSettings(tester);

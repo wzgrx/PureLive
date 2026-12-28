@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:live_core/live_core.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
@@ -37,6 +38,7 @@ class SuperChatList extends StatefulWidget {
     this.platformHasSuperChats = true,
     this.translationOf,
     this.translationOnTop = false,
+    this.displayMode = TranslationDisplayMode.bilingual,
     super.key,
   });
 
@@ -66,6 +68,9 @@ class SuperChatList extends StatefulWidget {
 
   /// Whether translated SuperChat text renders above the original message.
   final bool translationOnTop;
+
+  /// Zone 2 display mode (`bilingual`, `targetOnly`, `sourceOnly`).
+  final TranslationDisplayMode displayMode;
 
   @override
   State<SuperChatList> createState() => _SuperChatListState();
@@ -190,8 +195,11 @@ class _SuperChatListState extends State<SuperChatList> {
               superChat: superChat,
               clock: _clock,
               historical: _showHistory,
-              translatedText: widget.translationOf?.call(superChat),
+              translatedText: widget.displayMode == TranslationDisplayMode.sourceOnly
+                  ? null
+                  : widget.translationOf?.call(superChat),
               translationOnTop: widget.translationOnTop,
+              displayMode: widget.displayMode,
             ),
           );
         },
@@ -536,6 +544,7 @@ class SuperChatCard extends StatelessWidget {
     this.historical = false,
     this.translatedText,
     this.translationOnTop = false,
+    this.displayMode = TranslationDisplayMode.bilingual,
     super.key,
   });
 
@@ -553,6 +562,9 @@ class SuperChatCard extends StatelessWidget {
 
   /// Whether translated text renders above the original SuperChat message.
   final bool translationOnTop;
+
+  /// Zone 2 display mode (`bilingual`, `targetOnly`, `sourceOnly`).
+  final TranslationDisplayMode displayMode;
 
   /// The side of a paid picture ([LiveSuperChatMessage.image]).
   static const double stickerSize = 56;
@@ -705,7 +717,12 @@ class SuperChatCard extends StatelessWidget {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
-                      children: (translatedText?.isNotEmpty ?? false) && translationOnTop
+                      children:
+                          (translatedText?.isNotEmpty ?? false) && displayMode == TranslationDisplayMode.targetOnly
+                          ? [ChatTranslationNote(text: translatedText!, ink: bodyInk, fontSize: 14, emphasized: true)]
+                          : (translatedText?.isNotEmpty ?? false) &&
+                                displayMode != TranslationDisplayMode.sourceOnly &&
+                                translationOnTop
                           ? [
                               ChatTranslationNote(text: translatedText!, ink: bodyInk, fontSize: 14, emphasized: true),
                               ChatOriginalNote(
@@ -735,7 +752,8 @@ class SuperChatCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              if (translatedText?.isNotEmpty ?? false)
+                              if ((translatedText?.isNotEmpty ?? false) &&
+                                  displayMode != TranslationDisplayMode.sourceOnly)
                                 ChatTranslationNote(text: translatedText!, ink: bodyInk, fontSize: 13),
                             ],
                     ),

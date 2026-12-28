@@ -38,6 +38,34 @@ final class MessageTranslationStore {
     }
   }
 
+  /// Migrates stored translations when a room's canonical identity key resolves
+  /// after initial entry (e.g. YouTube video ID -> channel ID, Bilibili short ID).
+  void migrateRoom(String fromRoomKey, String toRoomKey) {
+    if (fromRoomKey.isEmpty || toRoomKey.isEmpty || fromRoomKey == toRoomKey) return;
+    final moved = _byRoom.remove(fromRoomKey);
+    if (moved == null || moved.isEmpty) return;
+    final dest = _byRoom.putIfAbsent(toRoomKey, LinkedHashMap<String, MessageTranslation>.new);
+    for (final entry in moved.entries) {
+      final item = entry.value;
+      dest.putIfAbsent(
+        entry.key,
+        () => MessageTranslation(
+          presentationId: item.presentationId,
+          roomKey: toRoomKey,
+          translatedText: item.translatedText,
+          targetLanguage: item.targetLanguage,
+          sourceText: item.sourceText,
+          phase: item.phase,
+          isSuperChat: item.isSuperChat,
+          cacheKey: item.cacheKey,
+        ),
+      );
+    }
+    while (dest.length > maxEntriesPerRoom) {
+      dest.remove(dest.keys.first);
+    }
+  }
+
   /// Clears stored translations for [roomKey].
   void clearRoom(String roomKey) => _byRoom.remove(roomKey);
 

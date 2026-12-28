@@ -68,6 +68,10 @@ final class _Segment {
 
   Future<Uint8List?>? body;
   int bytes = 0;
+  int downloadDurationMs = 0;
+  DateTime? downloadStartedAt;
+  DateTime? downloadCompletedAt;
+  int? downloadRouteEpoch;
   bool failed = false;
 
   bool get starts => tags.contains('#EXT-X-DISCONTINUITY');
@@ -119,7 +123,13 @@ final class HlsMediaWindow {
   /// Creates the window; `source` is the playlist's current upstream
   /// address (it changes on renewal), `resolve` turns a reference into the
   /// absolute URL the relay requests (token propagation included).
-  new({required this.options, required this._source, required this._resolve, required this._fetch});
+  new({
+    required this.options,
+    required this._source,
+    required this._resolve,
+    required this._fetch,
+    this._routeEpochProvider,
+  });
 
   /// Limits.
   final HlsPrefetchOptions options;
@@ -127,6 +137,7 @@ final class HlsMediaWindow {
   final Uri Function() _source;
   final Uri? Function(Uri base, String reference) _resolve;
   final HlsWindowFetch _fetch;
+  final int Function()? _routeEpochProvider;
   final _known = <int, _Segment>{};
   final _byUrl = <String, _Segment>{};
   final _downloadsInFlight = <StreamSubscription<List<int>>, Completer<void>>{};
@@ -167,6 +178,18 @@ final class HlsMediaWindow {
 
   /// Whether [url] is a segment of this playlist.
   bool owns(Uri url) => _byUrl.containsKey('$url');
+
+  /// Measured upstream body download duration (ms) for a prefetched [url], or `0` if unknown.
+  int downloadDurationMsFor(Uri url) => _byUrl['$url']?.downloadDurationMs ?? 0;
+
+  /// Wall-clock timestamp when the upstream prefetch for [url] began, or `null` if unknown.
+  DateTime? downloadStartedAtFor(Uri url) => _byUrl['$url']?.downloadStartedAt;
+
+  /// Wall-clock timestamp when the upstream prefetch for [url] completed, or `null` if unknown.
+  DateTime? downloadCompletedAtFor(Uri url) => _byUrl['$url']?.downloadCompletedAt;
+
+  /// Proxy route epoch captured when the upstream prefetch for [url] began, or `null` if unknown.
+  int? downloadRouteEpochFor(Uri url) => _byUrl['$url']?.downloadRouteEpoch;
 
   /// The held body of the segment at [url] (waiting for its download), or
   /// null when the reader should fetch it upstream. Marks it delivered.
@@ -393,12 +416,16 @@ final class HlsMediaWindow {
 
   Future<Uint8List?> _get(_Segment segment) async {
     try {
+      segment
+        ..downloadStartedAt = DateTime.now()
+        ..downloadRouteEpoch = _routeEpochProvider?.call();
       final answer = await _fetch(segment.url);
       if (answer.status != 200) {
         unawaited(answer.body.drain<void>().catchError((Object _) {}));
         throw StateError('upstream ${answer.status}');
       }
       final builder = BytesBuilder(copy: false);
+      final dlSw = Stopwatch()..start();
       final done = Completer<void>();
       late final StreamSubscription<List<int>> subscription;
       subscription = answer.body.listen(
@@ -423,9 +450,13 @@ final class HlsMediaWindow {
       } finally {
         _downloadsInFlight.remove(subscription);
       }
+      dlSw.stop();
       if (_closed) return null;
       final bytes = builder.takeBytes();
-      segment.bytes = bytes.length;
+      segment
+        ..bytes = bytes.length
+        ..downloadDurationMs = dlSw.elapsedMilliseconds
+        ..downloadCompletedAt = DateTime.now();
       return bytes;
     } on Object {
       segment

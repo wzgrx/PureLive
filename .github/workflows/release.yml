@@ -87,11 +87,59 @@ jobs:
           flutter pub get --enforce-lockfile
           bash tools/ffmpeg_kit/fetch.sh android
 
+      - name: Configure unified Android release signing (compatible with 5.8/5.9/6.0 installs)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_STORE_PASSWORD; do
+            if [[ -z "${!var:-}" ]]; then
+              echo "::error::Required signing secret $var is missing; refusing to fall back to debug signing."
+              exit 1
+            fi
+          done
+          keystore_path="$RUNNER_TEMP/purelive-release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          chmod 600 "$keystore_path"
+          cat > apps/pure_live/android/key.properties <<EOF
+          storePassword=${ANDROID_STORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=${keystore_path}
+          EOF
+          chmod 600 apps/pure_live/android/key.properties
+
       - name: Build Android split APKs
         working-directory: apps/pure_live
+        env:
+          PURELIVE_REQUIRE_RELEASE_SIGNING: "true"
         run: |
           set -euo pipefail
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm
+
+      - name: Verify APK signing certificate matches canonical 5.8/5.9/6.0 signature
+        run: |
+          set -euo pipefail
+          apksigner=$(ls -1 "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/build-tools/*/apksigner | sort -V | tail -n 1)
+          expected_sha="1e832295a696cf8210bca063e458bad0be12dfa64939d3362ff11b8f237ff7b9"
+          for apk in \
+            apps/pure_live/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+            apps/pure_live/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk; do
+            actual_sha=$("$apksigner" verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/ {print tolower($NF); exit}')
+            echo "Verified $apk SHA-256 cert: $actual_sha"
+            if [[ "$actual_sha" != "$expected_sha" ]]; then
+              echo "::error::Signing mismatch on $apk: got=$actual_sha expected=$expected_sha"
+              exit 1
+            fi
+          done
+
+      - name: Cleanup temporary signing material
+        if: always()
+        run: |
+          rm -f apps/pure_live/android/key.properties "$RUNNER_TEMP/purelive-release.keystore"
 
       - name: Collect Android artifacts
         run: |

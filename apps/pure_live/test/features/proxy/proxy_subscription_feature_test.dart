@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,6 +14,7 @@ import 'package:pure_live/app/launch_args.dart';
 import 'package:pure_live/app/platforms.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/proxy/proxy_subscription_page.dart';
+import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 
 import '../../support.dart';
 
@@ -172,6 +174,12 @@ void main() {
           playbackPolicy.routeFor(SiteIds.twitch, Uri.parse('https://video.ttvnw.net/hls.m3u8')),
           HttpProxyRoute('127.0.0.1', dataPort.port),
         );
+        // P1-19: siteUsesProxy matches exact playback routing (domestic auto = DIRECT, overseas auto = PROXY).
+        expect(host.siteUsesProxy(SiteIds.huya), isFalse);
+        expect(host.siteUsesProxy(SiteIds.bilibili), isFalse);
+        expect(host.siteUsesProxy(SiteIds.douyu), isFalse);
+        expect(host.siteUsesProxy(SiteIds.twitch), isTrue);
+        expect(host.siteUsesProxy(SiteIds.youtube), isTrue);
       },
     );
   });
@@ -230,6 +238,183 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(services.proxyHost!.routeTranslation, isTrue);
+    });
+  });
+
+  group('VPN probe integrity (VPN-01, VPN-02, VPN-03, VPN-04)', () {
+    test('rejects HTTP 403/407, isolates route-epoch switches, expires speed after 90s across 4h HEAD loop, and records live CDN speed', () async {
+      final dir = await Directory.systemTemp.createTemp('purelive_vpn_probe_');
+      final store = await _openTempStore(dir);
+      var fakeNow = DateTime(2026, 12, 27, 12);
+      final gateCompleter = Completer<void>();
+      var probeCalls = 0;
+      var nextStatus = 200;
+      var nextSpeed = 850;
+      var blockFirstProbe = false;
+
+      final host = ProxySubscriptionHost(
+        store: store,
+        clock: () => fakeNow,
+        liveProbeOverride: (site, {required measureSpeed, required route}) async {
+          probeCalls++;
+          if (blockFirstProbe && probeCalls == 1) {
+            await gateCompleter.future;
+          }
+          return (
+            latencyMs: nextStatus < 400 ? 45 : null,
+            speedKbps: measureSpeed ? nextSpeed : null,
+            ok: true,
+            httpStatus: nextStatus,
+          );
+        },
+      );
+      addTearDown(() async {
+        host.dispose();
+        await store.close();
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+
+      // VPN-01: HTTP 403 & 407 must be recorded as failure even if transport answered.
+      nextStatus = 403;
+      expect(await host.probeLiveSiteLatency(SiteIds.twitch), isNull);
+      expect(host.liveProbeFailed(SiteIds.twitch), isTrue);
+      expect(host.liveProbeHttpStatusFor(SiteIds.twitch), 403);
+
+      nextStatus = 407;
+      expect(await host.probeLiveSiteLatency(SiteIds.twitch), isNull);
+      expect(host.liveProbeFailed(SiteIds.twitch), isTrue);
+
+      // VPN-03: Initial speed measurement at T=0; periodic HEAD probes every 20s for 4 hours
+      // must keep latency fresh while expiring speed after 90s (never infinitely renewed!).
+      nextStatus = 200;
+      nextSpeed = 1200;
+      expect(await host.probeLiveSiteLatency(SiteIds.twitch, measureSpeed: true), 45);
+      expect(host.liveSpeedKbpsFor(SiteIds.twitch), 1200);
+
+      for (var sec = 20; sec <= 4 * 3600; sec += 20) {
+        fakeNow = DateTime(2026, 12, 27, 12).add(Duration(seconds: sec));
+        expect(await host.probeLiveSiteLatency(SiteIds.twitch), 45);
+        if (sec <= 90) {
+          expect(host.liveSpeedKbpsFor(SiteIds.twitch), 1200);
+        } else {
+          expect(host.liveSpeedKbpsFor(SiteIds.twitch), isNull);
+        }
+      }
+
+      // VPN-02: Route switch while a probe is in flight starts a fresh epoch Future and discards stale result.
+      probeCalls = 0;
+      blockFirstProbe = true;
+      final staleFuture = host.probeLiveSiteLatency(SiteIds.twitch);
+      await host.setSiteRule(const SiteProxyRule(site: SiteIds.twitch, mode: SiteRouteMode.direct));
+      final freshFuture = host.probeLiveSiteLatency(SiteIds.twitch);
+      expect(identical(staleFuture, freshFuture), isFalse);
+      expect(await freshFuture, 45);
+      gateCompleter.complete();
+      expect(await staleFuture, isNull);
+
+      // VPN-04: Passive live stream CDN throughput updates speed directly with live-stream provenance,
+      // and active synthetic probes must NOT overwrite fresh live-stream CDN speed (B24).
+      host.recordLiveStreamThroughput(
+        site: SiteIds.twitch,
+        bytes: 512 * 1024,
+        elapsedMs: 250,
+        viaProxy: false,
+        expectedRouteEpoch: host.routeEpoch,
+        downloadCompletedAt: fakeNow,
+        sampleKey: 'S:0:https://cdn.example/seg0.ts',
+      );
+      expect(host.liveSpeedKbpsFor(SiteIds.twitch), 2048);
+      expect(host.isThroughputFromLiveStream(SiteIds.twitch), isTrue);
+
+      // B24: Cached re-delivery of the exact same sampleKey must NOT refresh TTL!
+      fakeNow = fakeNow.add(const Duration(seconds: 50));
+      host.recordLiveStreamThroughput(
+        site: SiteIds.twitch,
+        bytes: 512 * 1024,
+        elapsedMs: 100,
+        viaProxy: false,
+        expectedRouteEpoch: host.routeEpoch,
+        downloadCompletedAt: fakeNow,
+        sampleKey: 'S:0:https://cdn.example/seg0.ts',
+      );
+      expect(host.liveSpeedKbpsFor(SiteIds.twitch), 2048);
+
+      // B24: Out-of-order older completion (completed 5s earlier) must NOT overwrite newer live CDN sample!
+      final newerCompletedAt = fakeNow;
+      host
+        ..recordLiveStreamThroughput(
+          site: SiteIds.twitch,
+          bytes: 1000 * 1024,
+          elapsedMs: 200,
+          viaProxy: false,
+          expectedRouteEpoch: host.routeEpoch,
+          downloadCompletedAt: newerCompletedAt,
+          sampleKey: 'S:2:https://cdn.example/seg2.ts',
+        )
+        ..recordLiveStreamThroughput(
+          site: SiteIds.twitch,
+          bytes: 160 * 1024,
+          elapsedMs: 200,
+          viaProxy: false,
+          expectedRouteEpoch: host.routeEpoch,
+          downloadCompletedAt: newerCompletedAt.subtract(const Duration(seconds: 5)),
+          sampleKey: 'S:1:https://cdn.example/seg1.ts',
+        );
+      expect(host.liveSpeedKbpsFor(SiteIds.twitch), 5000);
+
+      nextSpeed = 400;
+      expect(await host.probeLiveSiteLatency(SiteIds.twitch, measureSpeed: true), 45);
+      expect(host.liveSpeedKbpsFor(SiteIds.twitch), 5000);
+      expect(host.isThroughputFromLiveStream(SiteIds.twitch), isTrue);
+
+      // B24: Advance past 90s TTL of newerCompletedAt -> live CDN speed expires cleanly.
+      fakeNow = newerCompletedAt.add(const Duration(seconds: 95));
+      nextSpeed = 750;
+      expect(await host.probeLiveSiteLatency(SiteIds.twitch, measureSpeed: true), 45);
+      expect(host.liveSpeedKbpsFor(SiteIds.twitch), 750);
+      expect(host.liveSpeedProbeFailed(SiteIds.twitch), isFalse);
+
+      nextSpeed = 0;
+      expect(await host.probeLiveSiteLatency(SiteIds.twitch, measureSpeed: true), 45);
+      expect(host.liveSpeedKbpsFor(SiteIds.twitch), isNull);
+      expect(host.liveSpeedProbeFailed(SiteIds.twitch), isTrue);
+
+      // B24: Subsequent ordinary HEAD probe must NOT wipe the fresh speedtest failure flag.
+      expect(await host.probeLiveSiteLatency(SiteIds.twitch), 45);
+      expect(host.liveSpeedProbeFailed(SiteIds.twitch), isTrue);
+
+      // B23: Passive CDN download started under old routeEpoch OR at identical timestamp T==T
+      // OR with null timestamp after route switch must all be discarded cleanly!
+      final oldEpoch = host.routeEpoch;
+      final sameClockT = fakeNow;
+      await host.setSiteRule(const SiteProxyRule(site: SiteIds.twitch, mode: SiteRouteMode.direct));
+      host
+        ..recordLiveStreamThroughput(
+          site: SiteIds.twitch,
+          bytes: 512 * 1024,
+          elapsedMs: 250,
+          viaProxy: false,
+          expectedRouteEpoch: oldEpoch,
+          downloadStartedAt: sameClockT,
+        )
+        ..recordLiveStreamThroughput(
+          site: SiteIds.twitch,
+          bytes: 512 * 1024,
+          elapsedMs: 250,
+          viaProxy: false,
+          downloadStartedAt: sameClockT,
+        )
+        ..recordLiveStreamThroughput(site: SiteIds.twitch, bytes: 512 * 1024, elapsedMs: 250, viaProxy: false);
+      expect(host.liveSpeedKbpsFor(SiteIds.twitch), isNull);
+
+      // B23: Changing manual proxy settings invalidates cached direct metrics immediately via routeId check.
+      await host.probeLiveSiteLatency(SiteIds.twitch);
+      expect(host.liveLatencyMsFor(SiteIds.twitch), 45);
+      await store.settings.set(Settings.enableProxy, true);
+      await store.settings.set(Settings.proxyHost, '127.0.0.1');
+      await store.settings.set(Settings.proxyPort, 18080);
+      expect(host.liveLatencyMsFor(SiteIds.twitch), isNull);
+      expect(host.liveSpeedKbpsFor(SiteIds.twitch), isNull);
     });
   });
 }

@@ -287,6 +287,71 @@ void main() {
       expect(openedSettings, 1);
     });
 
+    testWidgets('ChatPanel portrait header dynamically adapts font size and never clips or occludes super-chat badge', (
+      tester,
+    ) async {
+      final services = (await tester.runAsync(testServices))!;
+      addTearDown(() => tester.runAsync(services.close));
+      final strings = (await tester.runAsync(loadStrings))!;
+      final now = DateTime.now();
+      final site = FakeSite(liveRoom())
+        ..superChats = [
+          for (var i = 0; i < 12; i++)
+            LiveSuperChatMessage(
+              userName: '观众$i',
+              face: '',
+              message: '加油 $i',
+              price: 30,
+              startTime: now.subtract(const Duration(seconds: 5)),
+              endTime: now.add(const Duration(minutes: 5)),
+              backgroundColor: '#EDF5FF',
+              backgroundBottomColor: '#2A60B2',
+            ),
+        ];
+      final controller = _roomController(services, site: site);
+      addTearDown(controller.dispose);
+      await tester.runAsync(controller.load);
+
+      for (final (width, textScale) in const [(360.0, 1.0), (393.0, 1.0), (393.0, 1.3)]) {
+        tester.view
+          ..physicalSize = Size(width, 640)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [appServicesProvider.overrideWithValue(services)],
+            child: LiveUiScope(
+              config: LiveUiConfig(strings: strings.ui),
+              child: MaterialApp(
+                theme: const LiveTheme().light,
+                home: MediaQuery(
+                  data: MediaQueryData(size: Size(width, 640), textScaler: TextScaler.linear(textScale)),
+                  child: Scaffold(body: ChatPanel(controller: controller)),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _settle(tester);
+
+        expect(tester.takeException(), isNull, reason: 'width=$width scale=$textScale must not overflow');
+        final tabsRect = tester.getRect(find.byKey(const ValueKey('live-play-tabs')));
+        final dockRect = tester.getRect(find.byKey(const ValueKey('chat-panel-quick-dock')));
+        final scTabFinder = find.byKey(const ValueKey('live-play-super-chat-count'));
+        final badgeFinder = find.descendant(of: scTabFinder, matching: find.text('12'));
+        expect(badgeFinder, findsOneWidget);
+
+        final scTabRect = tester.getRect(scTabFinder);
+        final badgeRect = tester.getRect(badgeFinder);
+        expect(scTabRect.right, lessThanOrEqualTo(tabsRect.right + 0.5), reason: 'width=$width scale=$textScale');
+        expect(badgeRect.right, lessThanOrEqualTo(tabsRect.right + 0.5), reason: 'width=$width scale=$textScale');
+        expect(badgeRect.right, lessThanOrEqualTo(dockRect.left + 0.5), reason: 'badge must not touch quick dock');
+        expect(tester.widget<TabLabel>(scTabFinder).labelFontSize, lessThan(14.0));
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('RM-060: RoomNoticeState hides expand button on 1-line notice and shows it only on overflow', (
       tester,
     ) async {
