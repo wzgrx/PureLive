@@ -40,6 +40,7 @@ final class FakeTextTranslator implements CostEstimatingTextTranslator {
     this.estimatedCostPerCharCents = 0.0,
     this.fail = false,
     this.translateGate,
+    this.capabilitiesOverride,
   });
 
   @override
@@ -53,13 +54,15 @@ final class FakeTextTranslator implements CostEstimatingTextTranslator {
 
   final double costPerRequestCents;
   final double estimatedCostPerCharCents;
+  final TextCapabilities? capabilitiesOverride;
   bool fail;
   Completer<void>? translateGate;
   int cancelCount = 0;
   final List<TranslationRequest> requests = [];
 
   @override
-  TextCapabilities get capabilities => const TextCapabilities(supportsContextWindow: true, supportsGlossary: true);
+  TextCapabilities get capabilities =>
+      capabilitiesOverride ?? const TextCapabilities(supportsContextWindow: true, supportsGlossary: true);
 
   @override
   double estimateRequestCostCents({required int inputChars, int itemCount = 1}) => mode == TranslationMode.cloudByok

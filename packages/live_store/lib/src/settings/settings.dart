@@ -808,6 +808,15 @@ abstract final class Settings {
   /// Global proxy routing mode (`manual`, `subscription`, `localBridge`).
   static const StringSetting proxyRoutingMode = _SourcesWindowSettings.proxyRoutingMode;
 
+  /// Scoring preference for subscription nodes.
+  static const StringSetting proxySelectionStrategy = _SourcesWindowSettings.proxySelectionStrategy;
+
+  /// Automatically select a healthy proxy on room entry.
+  static const BoolSetting proxyAutoSelectBest = _SourcesWindowSettings.proxyAutoSelectBest;
+
+  /// Ordered quick tools for the room chat header.
+  static const StringSetting roomChatHeaderQuickTools = _SourcesWindowSettings.roomChatHeaderQuickTools;
+
   /// Non-secret metadata list of imported proxy subscriptions (JSON).
   static const StringSetting proxySubscriptionsJson = _SourcesWindowSettings.proxySubscriptionsJson;
 

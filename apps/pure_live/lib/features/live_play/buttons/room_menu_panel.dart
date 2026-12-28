@@ -268,15 +268,15 @@ class _RoomMenuBody extends ConsumerWidget {
     final recordState = recordGlyphState(recordCardState(recordTask));
     final translationHost = ref.watch(translationHostProvider);
     final proxyHost = ref.watch(proxySubscriptionHostProvider);
-    final activeQuickSlots = <LiveQuickSlotId>{
-      if (controller.audioOnly) LiveQuickSlotId.audioOnly,
-      if (recordState == RecordGlyphState.recording) LiveQuickSlotId.record,
-      if (translationHost.preferences.enabled) LiveQuickSlotId.translate,
-      if (proxyHost.routingMode != ProxyRoutingMode.manual) LiveQuickSlotId.proxy,
-    };
     return ListenableBuilder(
       listenable: Listenable.merge([controller, ?orientation, translationHost, proxyHost]),
       builder: (context, _) {
+        final activeQuickSlots = <LiveQuickSlotId>{
+          if (controller.audioOnly) LiveQuickSlotId.audioOnly,
+          if (recordState == RecordGlyphState.recording) LiveQuickSlotId.record,
+          if (translationHost.preferences.enabled) LiveQuickSlotId.translate,
+          if (proxyHost.routingMode != ProxyRoutingMode.manual) LiveQuickSlotId.proxy,
+        };
         final groups = roomMenuItems(
           controller,
           settings,

@@ -212,15 +212,6 @@ void _addGeneralNetworkAndData(_Catalog c) {
     // ---- D6: Network Proxy & Subscription Routing (Basic, ST-198..ST-199) ----
     ..section = SettingsSection.network
     ..tier = SettingsTier.basic
-    ..group = 'proxy_subscriptions_group_title'
-    ..link(
-      'proxy_subscriptions',
-      'proxy_subscriptions_title',
-      AppIcons.settingsAppProxy,
-      route: RoutePath.kProxySubscriptions,
-      desc: 'proxy_subscriptions_desc',
-      keywords: ['订阅', '节点', 'v2ray', 'clash', 'sing-box', 'vpn', '自动选优', 'proxy', 'subscription'],
-    )
     ..group = 'app_proxy_group_title'
     ..add(
       'app_proxy',
@@ -240,6 +231,15 @@ void _addGeneralNetworkAndData(_Catalog c) {
       settings: [Settings.enableProxy, Settings.proxyHost, Settings.proxyPort],
       keywords: ['代理', '播放器代理', '测试', 'proxy', 'HTTP'],
       searchIcon: AppIcons.settingsStreamProxy,
+    )
+    ..group = 'proxy_subscriptions_group_title'
+    ..link(
+      'proxy_subscriptions',
+      'proxy_subscriptions_title',
+      AppIcons.settingsAppProxy,
+      route: RoutePath.kProxySubscriptions,
+      desc: 'proxy_subscriptions_desc',
+      keywords: ['订阅', '节点', 'v2ray', 'clash', 'sing-box', 'vpn', '自动选优', 'proxy', 'subscription'],
     )
     // ---- Group 4 Entry 11: Storage & Cache (Basic / Advanced) ----
     ..section = SettingsSection.cache

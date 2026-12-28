@@ -5,6 +5,11 @@ extension _ProxyRelay on ProxySubscriptionHost {
 
   void _rebuildDriver() {
     final old = _selector.driver;
+    _embeddedStartup = null;
+    _embeddedNodes = const [];
+    _embeddedCoreError = null;
+    if (_localRelayPort != _configuredRelayPort) _localRelayAlive = false;
+    _localRelayPort = _configuredRelayPort;
     _apiLinked = false;
     _clashGroups = const [];
     final useApi = _routingMode == ProxyRoutingMode.localBridge && _clashApiUrl.trim().isNotEmpty;
@@ -28,8 +33,39 @@ extension _ProxyRelay on ProxySubscriptionHost {
     unawaited(old?.dispose());
   }
 
+  Future<void> _ensureEmbeddedCore(List<ProxyNode> nodes) async {
+    try {
+      final selections = _selector.initialSelections;
+      final driver = await _embedded!.start(nodes, initialSelections: selections);
+      if (_disposed || !identical(nodes, _embeddedNodes)) {
+        await driver.dispose();
+        return;
+      }
+      final previous = _selector.driver;
+      _selector.attachDriver(
+        driver,
+        clearCache: true,
+        initialSelections: {
+          for (final bucket in SiteRoutingBucket.values)
+            if (bucket != SiteRoutingBucket.domesticDirect) bucket: selections[bucket] ?? nodes.first.id,
+        },
+      );
+      _localRelayPort = driver.proxyRoute.port;
+      _localRelayAlive = true;
+      _invalidateRouteMetrics();
+      unawaited(previous?.dispose());
+      // Rules may have changed while native startup was awaiting readiness.
+      await _selector.applyPinnedSelections();
+    } on Object catch (error) {
+      if (_disposed || !identical(nodes, _embeddedNodes)) return;
+      _embeddedCoreError = 'sing-box: ${error.runtimeType}';
+    }
+    _safeNotify();
+  }
+
   // Diagnostics in manual mode must not implicitly enable smart routing.
   Future<T> _withProbeDriver<T>(Future<T> Function(ProxyCoreDriver) run) async {
+    await _embeddedStartup;
     final driver = _selector.driver;
     if (driver != null) return await run(driver);
     final temporary = LocalRelayDriver(_relayRoute);
@@ -56,7 +92,7 @@ extension _ProxyRelay on ProxySubscriptionHost {
 
   Future<void> _syncController() async {
     final driver = _selector.driver;
-    if (driver is! ClashApiBridgeDriver) return;
+    if (_routingMode != ProxyRoutingMode.localBridge || driver is! ClashApiBridgeDriver) return;
     try {
       final fetched = await driver.fetchProxies();
       if (_disposed || !identical(driver, _selector.driver)) return;
@@ -65,6 +101,9 @@ extension _ProxyRelay on ProxySubscriptionHost {
       _apiLinked = _clashGroups.isNotEmpty;
       _nodes = [..._nodes.where((n) => n.subscriptionId.isNotEmpty || n.clashProxyName == null), ...fetched.nodes];
       _syncSelectorState();
+      _selector.syncSharedActiveNode(fetched.activeSelection);
+      await _selector.applyPinnedSelections();
+      if (_disposed || !identical(driver, _selector.driver)) return;
       await _persistSetting(Settings.proxyClashGroup, _clashGroup);
       await _persistSubscriptionsAndNodes();
       if (!_apiLinked) {
@@ -95,14 +134,15 @@ extension _ProxyRelay on ProxySubscriptionHost {
         // A different controller must not inherit credentials for the previous one.
         await _store.secrets.write(SecretRefs.proxyClashSecret, secret.trim().isEmpty ? null : secret.trim());
       }
-      _localRelayPort = relayPort.clamp(1, 65535);
+      _configuredRelayPort = relayPort.clamp(1, 65535);
       _localRelayAlive = false;
       _clashApiUrl = api.trim();
       _clashGroup = group.trim().isEmpty ? 'PROXY' : group.trim();
       if (takeOver) _routingMode = ProxyRoutingMode.localBridge;
       _rebuildDriver();
       _syncSelectorState();
-      await _persistSetting(Settings.proxyLocalRelayPort, _localRelayPort);
+      _invalidateRouteMetrics();
+      await _persistSetting(Settings.proxyLocalRelayPort, _configuredRelayPort);
       await _persistSetting(Settings.proxyClashApiUrl, _clashApiUrl);
       await _persistSetting(Settings.proxyClashGroup, _clashGroup);
       if (takeOver) await _persistSetting(Settings.proxyRoutingMode, _routingMode.name);

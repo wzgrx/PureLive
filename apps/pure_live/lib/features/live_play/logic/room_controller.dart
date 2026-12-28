@@ -376,6 +376,47 @@ class LiveRoomController extends ChangeNotifier implements TranslationRoomBindin
   Object? get translationMediaInput => session.input;
 
   @override
+  Stream<Object?> get translationMediaInputChanges => session.inputChanges;
+
+  @override
+  bool get isPlaybackPaused => session.state.status == PlaybackStatus.paused;
+
+  @override
+  Future<bool?> readHardwareVideoDecodeActive() async {
+    if (_disposed || _audioOnly) return true;
+    final engine = session.engine;
+    if (engine case final PlaybackStatsSource source) {
+      try {
+        final stats = await source.readStats().timeout(const Duration(milliseconds: 500));
+        return switch (stats.hardwareDecodeStatus) {
+          HardwareDecodeStatus.zeroCopy || HardwareDecodeStatus.copy => true,
+          HardwareDecodeStatus.software || HardwareDecodeStatus.fallbackToSoftware => false,
+          HardwareDecodeStatus.unknown => null,
+        };
+      } on Object {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<void> reopenForAudioObservation() async {
+    if (_disposed || isArchive || _stage != RoomStage.playing) return;
+    if (session.input is ObservableMediaInput) return;
+    if (session.state.status == PlaybackStatus.paused) return;
+    final plan = session.plan;
+    final lineIndex = session.state.lineIndex;
+    if (plan != null && lineIndex >= 0 && lineIndex < plan.sources.length) {
+      // Re-open the exact current quality/line source via MediaOpener so quality,
+      // line selection, volume, and danmaku remain completely intact.
+      await session.selectLine(lineIndex);
+      return;
+    }
+    await load(preservePause: true);
+  }
+
+  @override
   LiveRoom get room => isArchive
       ? _archiveSelection!.presenter.copyWith(
           title: '${i18n('archive_tab_label')} · $archiveTitle',

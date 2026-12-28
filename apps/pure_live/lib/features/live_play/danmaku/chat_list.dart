@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_danmaku/live_danmaku.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/image_cache.dart';
@@ -473,17 +474,19 @@ class _ChatListState extends ConsumerState<ChatList> {
     final platform = room.platform;
     final userMark = markedChatUser(marks, platform, line.message);
     final translationOnTop = translationHost.preferences.chatTargetOnTop;
+    final chatDisplayMode = translationHost.preferences.chatDisplayMode;
     String? translatedText;
-    if (translationHost.preferences.enabled) {
+    if (translationHost.preferences.enabled && chatDisplayMode != TranslationDisplayMode.sourceOnly) {
       final presId = 'chat-${line.id}';
       final roomKey = widget.controller.room.identityKey;
-      final existing = translationHost.lookupMessageTranslation(roomKey, presId);
+      final rawSource = line.kind == ChatLineKind.superChat ? line.superChat?.message : line.message?.message;
+      final existing = translationHost.lookupMessageTranslation(roomKey, presId, sourceText: rawSource);
       if (existing != null) {
         translatedText = existing.translatedText;
       } else if (line.kind == ChatLineKind.chat && line.message != null) {
-        translationHost.submitChatMessage(presId, line.message!);
+        translationHost.submitChatMessage(presId, line.message!, roomKey: roomKey);
       } else if (line.kind == ChatLineKind.superChat && line.superChat != null) {
-        translationHost.submitSuperChat(presId, line.superChat!);
+        translationHost.submitSuperChat(presId, line.superChat!, roomKey: roomKey);
       }
     }
     if (_views[line] case (final made, final message)
@@ -497,6 +500,7 @@ class _ChatListState extends ConsumerState<ChatList> {
             made.sizing == sizing &&
             made.translatedText == translatedText &&
             made.translationOnTop == translationOnTop &&
+            made.chatDisplayMode == chatDisplayMode &&
             identical(made.emotes, _emotes)) {
       return made;
     }
@@ -514,6 +518,7 @@ class _ChatListState extends ConsumerState<ChatList> {
       sizing: sizing,
       translatedText: translatedText,
       translationOnTop: translationOnTop,
+      chatDisplayMode: chatDisplayMode,
       onActions: message == null ? null : () => unawaited(_actions(line)),
       onCopy: message == null ? null : () => unawaited(_copy(message)),
     );

@@ -29,8 +29,22 @@ extension _RoomLifecycleOps on LiveRoomController {
       final line = 'recovering #$attempt ${state.recoveryCause ?? '-'}';
       AppLog.instance.info('playback', line);
       debugPrint('playback: $line');
+      final cause = state.recoveryCause;
+      if (attempt % 3 == 2 &&
+          onProxyFailover != null &&
+          cause != null &&
+          const {'playback_stall_timeout', 'buffering_stall_timeout', 'live_source_completed'}.contains(cause)) {
+        unawaited(_recoverWithProxy(cause));
+      }
     }
     _loggedRecovery = attempt;
+  }
+
+  Future<void> _recoverWithProxy(String cause) async {
+    final epoch = _epoch;
+    if (!await _tryProxyFailover(cause) || _disposed || _interrupted || epoch != _epoch) return;
+    toast?.call(i18n('mini_window_reconnecting'));
+    unawaited(session.retry(refreshFirst: true));
   }
 
   /// G03.1: one app log line per timed open (the room's entry), also on

@@ -92,7 +92,12 @@ final class LiveNodeScorer {
   void reset() => _stats.clear();
 
   /// Computes a composite score for [node] on [site] given [probe].
-  ScoredProxyNode score({required ProxyNode node, required String site, required NodeProbeResult probe}) {
+  ScoredProxyNode score({
+    required ProxyNode node,
+    required String site,
+    required NodeProbeResult probe,
+    NodeSelectionStrategy strategy = NodeSelectionStrategy.balanced,
+  }) {
     final now = _clock();
     final profile = SiteRoutingDefaults.profileFor(site);
     final s = _stats[node.id];
@@ -100,7 +105,7 @@ final class LiveNodeScorer {
 
     final latencyScore = (1.0 - (ttfb - 40) / 960.0).clamp(0.0, 1.0);
     final mbps = probe.throughputMbps ?? s?.observedMbps;
-    final bandwidthScore = mbps == null ? 0.65 : (mbps / 16.0).clamp(0.0, 1.0);
+    final bandwidthScore = mbps == null ? 0.65 : (mbps / 25.0).clamp(0.0, 1.0);
     final geoScore = _geoAffinityScore(profile, node.regionCode);
     final stability = s?.stabilityEma ?? 0.85;
 
@@ -114,12 +119,19 @@ final class LiveNodeScorer {
     if (inCooldown) penalty += 0.35 * streak.clamp(1, 3);
     if (profile.penalizedRegions.contains(node.regionCode)) penalty += 0.18;
 
-    final composite =
-        (0.40 * latencyScore) + (0.35 * bandwidthScore) + (0.15 * geoScore) + (0.10 * stability) - penalty;
+    if (strategy == NodeSelectionStrategy.highestSpeed && mbps != null && mbps < 2.0) penalty += 0.20;
+    final composite = switch (strategy) {
+      NodeSelectionStrategy.lowestLatency =>
+        0.72 * latencyScore + 0.12 * bandwidthScore + 0.10 * geoScore + 0.06 * stability,
+      NodeSelectionStrategy.highestSpeed =>
+        0.68 * bandwidthScore + 0.16 * latencyScore + 0.10 * stability + 0.06 * geoScore,
+      NodeSelectionStrategy.balanced =>
+        0.40 * latencyScore + 0.40 * bandwidthScore + 0.10 * geoScore + 0.10 * stability,
+    };
 
     return ScoredProxyNode(
       node: node,
-      score: composite,
+      score: composite - penalty,
       ttfbMs: ttfb,
       unlocked: probe.unlocked,
       throughputMbps: mbps,
@@ -128,11 +140,15 @@ final class LiveNodeScorer {
   }
 
   /// Ranks [candidates] for [site] from highest composite score to lowest.
-  List<ScoredProxyNode> rank({required String site, required Iterable<(ProxyNode, NodeProbeResult)> candidates}) {
+  List<ScoredProxyNode> rank({
+    required String site,
+    required Iterable<(ProxyNode, NodeProbeResult)> candidates,
+    NodeSelectionStrategy strategy = NodeSelectionStrategy.balanced,
+  }) {
     final scored =
         [
           for (final (node, probe) in candidates)
-            if (probe.isHealthy) score(node: node, site: site, probe: probe),
+            if (probe.isHealthy) score(node: node, site: site, probe: probe, strategy: strategy),
         ]..sort((a, b) {
           final cmp = b.score.compareTo(a.score);
           if (cmp != 0) return cmp;

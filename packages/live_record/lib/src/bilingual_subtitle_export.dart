@@ -57,6 +57,64 @@ final class RecordingSrtWriter {
   /// Formats [RecordTimeUs] into standard SRT timestamp `HH:MM:SS,mmm`.
   static String formatSrtTimestamp(RecordTimeUs timeUs) => formatSrtTimestampMs(timeUs.us < 0 ? 0 : timeUs.us ~/ 1000);
 
+  /// Normalizes live stream PTS-based subtitle cues onto the recording's own
+  /// `00:00:00` timeline so exported `.srt` files align with the saved MP4
+  /// instead of retaining multi-hour upstream broadcast PTS offsets.
+  static List<RecordingSubtitleCue> normalizeCuesToRecordingStart(
+    List<RecordingSubtitleCue> cues, {
+    int? recordingDurationUs,
+    int minCueDurationUs = 500000,
+  }) {
+    if (cues.isEmpty) return const [];
+    final sorted = List<RecordingSubtitleCue>.of(cues)..sort((a, b) => a.startUs.us.compareTo(b.startUs.us));
+    final durUs = recordingDurationUs != null && recordingDurationUs > 0 ? recordingDurationUs : null;
+
+    var scoped = sorted;
+    if (durUs != null) {
+      final lastEndUs = sorted.fold<int>(
+        0,
+        (best, cue) => max(best, max(cue.startUs.us + minCueDurationUs, cue.endUs.us)),
+      );
+      final firstStartUs = sorted.first.startUs.us;
+      if (lastEndUs - firstStartUs > durUs + 15000000) {
+        final windowStartUs = lastEndUs - durUs - 2000000;
+        final tail = [
+          for (final cue in sorted)
+            if (cue.endUs.us >= windowStartUs) cue,
+        ];
+        if (tail.isNotEmpty) scoped = tail;
+      }
+    }
+
+    final firstStartUs = scoped.first.startUs.us;
+    final lastEndUs = scoped.fold<int>(
+      0,
+      (best, cue) => max(best, max(cue.startUs.us + minCueDurationUs, cue.endUs.us)),
+    );
+    final needsShift = firstStartUs >= 30000000 || (durUs != null && lastEndUs > durUs + 30000000);
+    final baseUs = needsShift ? firstStartUs : 0;
+
+    final out = <RecordingSubtitleCue>[];
+    var prevStartUs = 0;
+    for (final cue in scoped) {
+      final rawStart = max(0, cue.startUs.us - baseUs);
+      final startUs = out.isEmpty ? rawStart : max(prevStartUs, rawStart);
+      final rawDuration = cue.endUs.us - cue.startUs.us;
+      final durationUs = rawDuration >= minCueDurationUs ? rawDuration : max(minCueDurationUs, 2000000);
+      final endUs = startUs + durationUs;
+      prevStartUs = startUs;
+      out.add(
+        RecordingSubtitleCue(
+          startUs: RecordTimeUs(startUs),
+          endUs: RecordTimeUs(endUs),
+          sourceText: cue.sourceText,
+          translatedText: cue.translatedText,
+        ),
+      );
+    }
+    return out;
+  }
+
   /// Formats and validates SRT body for [variant], enforcing `endMs >= startMs + 1`
   /// and monotonic millisecond ordering.
   static ({String content, int writtenCues}) formatAndValidate({

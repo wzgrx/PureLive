@@ -25,8 +25,7 @@ extension _SessionEngineLifecycle on PlaybackSession {
     final session = _begin();
     _wantPlaying = false;
     _fence.clear();
-    final transport = _transport;
-    _transport = PlaybackTransport();
+    final transport = _swapTransport();
     _source = null;
     _emit(_state.copyWith(status: PlaybackStatus.stopped, clearVideoSize: true, recovery: 0));
     final engine = _engine;
@@ -75,11 +74,12 @@ extension _SessionEngineLifecycle on PlaybackSession {
     _begin();
     _wantPlaying = false;
     _fence.clear();
-    final transport = _transport;
-    _transport = PlaybackTransport();
+    final transport = _swapTransport();
     _source = null;
     _emit(_state.copyWith(status: PlaybackStatus.stopped, clearVideoSize: true, recovery: 0));
     _disposed = true;
+    unawaited(_transportInputSub?.cancel());
+    _transportInputSub = null;
     _timers.close();
     final creating = _engineCreating;
     final creationRelease = creating == null ? null : _retireCreation(creating);
@@ -93,6 +93,7 @@ extension _SessionEngineLifecycle on PlaybackSession {
       // A failed retirement remains owned by its tracker.
     }
     await _states.close();
+    await _inputChanges.close();
   }
 
   Future<PlayerEngine> _engineNow() async {
@@ -362,8 +363,7 @@ extension _SessionEngineLifecycle on PlaybackSession {
 
   Future<void> _retireAfterStall(int session) async {
     _engineRecreated = true;
-    final transport = _transport;
-    _transport = PlaybackTransport();
+    final transport = _swapTransport();
     // Detach this exact engine before waiting on old input/native cleanup.
     // A new room may start during either wait and must not adopt this engine
     // or have its replacement disposed by a late continuation.

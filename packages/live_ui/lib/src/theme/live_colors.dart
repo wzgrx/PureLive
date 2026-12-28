@@ -797,6 +797,30 @@ abstract final class CaptionOverlayColors {
 
   /// Single drop shadow used by the settings preview stage when stroke is on.
   static const List<Shadow> previewShadow = [Shadow(color: strokePrimary, offset: Offset(0, 1), blurRadius: 2)];
+
+  /// Default subtitle outline stroke color (`#000000`).
+  static const Color strokeDefault = Color(0xFF000000);
+
+  /// Default subtitle neon/bloom glow accent color (`#38BDF8`).
+  static const Color glowDefault = Color(0xFF38BDF8);
+
+  /// Pure OLED black backdrop for subtitle preview stage.
+  static const Color previewOledBg = Color(0xFF000000);
+
+  /// Bright gameplay preview backdrop gradient start (`#93C5FD`).
+  static const Color previewBrightStart = Color(0xFF93C5FD);
+
+  /// Bright gameplay preview backdrop gradient mid (`#FDE68A`).
+  static const Color previewBrightMid = Color(0xFFFDE68A);
+
+  /// Bright gameplay preview backdrop gradient end (`#6EE7B7`).
+  static const Color previewBrightEnd = Color(0xFF6EE7B7);
+
+  /// High-contrast check icon color over light subtitle color swatches.
+  static const Color swatchDarkCheck = Color(0xFF000000);
+
+  /// High-contrast check icon color over dark subtitle color swatches.
+  static const Color swatchLightCheck = Color(0xFFFFFFFF);
 }
 
 /// The paint of the local gifts' vehicles over the picture (D08.5: a

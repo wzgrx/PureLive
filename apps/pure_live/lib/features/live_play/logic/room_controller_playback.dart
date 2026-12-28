@@ -619,6 +619,22 @@ extension _RoomPlaybackOps on LiveRoomController {
     }
   }
 
+  // Manual and automatic recovery share a per-room switch guard.
+  static final _switchingProxy = Expando<bool>();
+
+  Future<bool> _tryProxyFailover(String reason) async {
+    final switchNode = onProxyFailover;
+    if (_disposed || _interrupted || isArchive || switchNode == null || _switchingProxy[this] == true) return false;
+    _switchingProxy[this] = true;
+    try {
+      return await switchNode(site.id, reason);
+    } on Object {
+      return false;
+    } finally {
+      _switchingProxy[this] = null;
+    }
+  }
+
   Future<void> _retry() async {
     if (isArchive) {
       await load(preservePause: true);
@@ -627,12 +643,11 @@ extension _RoomPlaybackOps on LiveRoomController {
     if (_stage == RoomStage.playing && session.state.status == PlaybackStatus.error) {
       final failure = session.state.failure;
       if (failure != SourceFailureKind.terminal) {
-        if (onProxyFailover != null) {
-          final switched = await onProxyFailover!(site.id, 'manual_retry');
-          if (switched && !_disposed) {
-            await load();
-            return;
-          }
+        final switched = await _tryProxyFailover('manual_retry');
+        if (_disposed || _interrupted) return;
+        if (switched) {
+          await load();
+          return;
         }
         await session.retry(refreshFirst: true);
         return;

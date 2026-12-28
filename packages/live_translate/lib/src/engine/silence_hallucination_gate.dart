@@ -221,6 +221,12 @@ final class SilenceHallucinationGate {
         _consecutiveSilenceUs = 0;
         _activeSpeechUs += frame.durationUs;
         _recentSpeechWindowUs += frame.durationUs;
+        _lastCommittedWindowSpeechUs = _recentSpeechWindowUs;
+        final frameStart = frame.mediaStartUs.us;
+        final frameEnd = frameStart + frame.durationUs;
+        _activeWindowStartUs ??= frameStart;
+        if (frameEnd > _activeWindowEndUs) _activeWindowEndUs = frameEnd;
+        _activeWindowSpeechUs += frame.durationUs;
         if (_activeSpeechUs >= minSpeechDurationUs) {
           _inUtterance = true;
           _endOfSpeechEmitted = false;

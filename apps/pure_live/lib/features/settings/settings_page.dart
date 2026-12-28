@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:live_proxy/live_proxy.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
@@ -19,7 +21,9 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/routes/settings_route_pages.dart';
+import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 import 'package:pure_live/shared/settings/settings_content_navigation.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/shared/version/app_version.dart';
 import 'package:pure_live/shared/version/update_feed.dart';
 
@@ -482,7 +486,7 @@ class _OverviewState extends State<_Overview> {
             for (final (groupIndex, group) in SettingsNavGroup.values.indexed) ...[
               Padding(
                 key: ValueKey('settings-nav-group-${group.name}'),
-                padding: EdgeInsets.fromLTRB(12, groupIndex == 0 ? 4 : 12, 12, 4),
+                padding: EdgeInsets.fromLTRB(12, groupIndex == 0 ? 2 : 7, 12, 2),
                 child: Text(
                   i18n(group.titleKey),
                   maxLines: 1,
@@ -534,8 +538,9 @@ class _OverviewState extends State<_Overview> {
   }
 }
 
-/// One row of the mobile 4×12 overview; surfaces live login status on
-/// [SettingsCategory.accounts] and version / update status on
+/// One row of the mobile 4×14 overview; surfaces live status pills on
+/// [SettingsCategory.liveTranslation], [SettingsCategory.proxyVpn],
+/// [SettingsCategory.accounts], and version / update status on
 /// [SettingsCategory.about].
 class _MobileCategoryRow extends StatelessWidget {
   const new({required this.category, required this.onTap});
@@ -545,6 +550,28 @@ class _MobileCategoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (category == SettingsCategory.liveTranslation) {
+      return SettingsLinkRow(
+        key: ValueKey('settings-category-${category.name}'),
+        icon: category.icon,
+        title: i18n(category.titleKey),
+        subtitle: i18n(category.descriptionKey),
+        subtitleMaxLines: 1,
+        valueWidget: const _LiveTranslationStatusPill(),
+        onTap: onTap,
+      );
+    }
+    if (category == SettingsCategory.proxyVpn) {
+      return SettingsLinkRow(
+        key: ValueKey('settings-category-${category.name}'),
+        icon: category.icon,
+        title: i18n(category.titleKey),
+        subtitle: i18n(category.descriptionKey),
+        subtitleMaxLines: 1,
+        valueWidget: const _ProxyVpnStatusPill(),
+        onTap: onTap,
+      );
+    }
     if (category == SettingsCategory.accounts) {
       return SettingsLinkRow(
         key: ValueKey('settings-category-${category.name}'),
@@ -599,8 +626,91 @@ class _MobileCategoryRow extends StatelessWidget {
   }
 }
 
-/// Compact single-line desktop rail item (`38px` minHeight; zero subtitles,
-/// zero `>` chevrons). Fits all 4 group headers + 12 entries inside an 800px
+/// Compact live status badge for the top-level Live Translation settings entry.
+class _LiveTranslationStatusPill extends ConsumerWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final host = ref.watch(translationHostProvider);
+    final tokens = LiveColorTokens.of(context);
+    return ListenableBuilder(
+      listenable: host,
+      builder: (context, _) {
+        final prefs = host.preferences;
+        final active = prefs.enabled;
+        final label = active
+            ? switch (prefs.mode) {
+                TranslationMode.localOffline => '离线已开',
+                TranslationMode.cloudByok => '云端已开',
+                TranslationMode.companion => '主机已开',
+              }
+            : i18n('settings_badge_new');
+        final bg = active ? tokens.success.withValues(alpha: 0.14) : tokens.brandSoft;
+        final fg = active ? tokens.success : tokens.brand;
+        return DecoratedBox(
+          key: const ValueKey('settings-live-translation-status-pill'),
+          decoration: BoxDecoration(color: bg, borderRadius: AppRadii.sm),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 3),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textStyles.t12.emphasis.copyWith(color: fg),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Compact live status badge for the top-level Built-in VPN & Subscription entry.
+class _ProxyVpnStatusPill extends ConsumerWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final host = ref.watch(proxySubscriptionHostProvider);
+    final tokens = LiveColorTokens.of(context);
+    return ListenableBuilder(
+      listenable: host,
+      builder: (context, _) {
+        final mode = host.routingMode;
+        final active = mode != ProxyRoutingMode.manual;
+        final label = switch (mode) {
+          ProxyRoutingMode.subscription =>
+            host.embeddedCoreActive
+                ? '内置已连'
+                : host.nodes.isNotEmpty
+                ? '${host.nodes.length} 节点'
+                : '订阅模式',
+          ProxyRoutingMode.localBridge => host.localRelayAlive ? '接管已连' : '接管模式',
+          ProxyRoutingMode.manual => i18n('settings_badge_new'),
+        };
+        final bg = active ? tokens.success.withValues(alpha: 0.14) : tokens.brandSoft;
+        final fg = active ? tokens.success : tokens.brand;
+        return DecoratedBox(
+          key: const ValueKey('settings-proxy-vpn-status-pill'),
+          decoration: BoxDecoration(color: bg, borderRadius: AppRadii.sm),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: 3),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textStyles.t12.emphasis.copyWith(color: fg),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Compact single-line desktop rail item (`34px` minHeight; zero subtitles,
+/// zero `>` chevrons). Fits all 4 group headers + 14 entries inside an 800px
 /// tall desktop window without scrolling.
 class _RailCategoryItem extends StatelessWidget {
   const new({required this.category, required this.selected, required this.onTap});
@@ -622,13 +732,13 @@ class _RailCategoryItem extends StatelessWidget {
           borderRadius: AppRadii.md,
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 38),
+            constraints: const BoxConstraints(minHeight: 34),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 1),
               child: DecoratedBox(
                 decoration: BoxDecoration(color: selected ? tokens.brandSoft : null, borderRadius: AppRadii.md),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 7),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 5),
                   child: Row(
                     children: [
                       Icon(category.icon, size: AppIconSizes.md, color: selected ? tokens.brand : tokens.inkSecondary),

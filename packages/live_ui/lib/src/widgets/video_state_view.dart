@@ -64,7 +64,7 @@ class VideoStateView extends StatelessWidget {
   /// A spinner in the "加载样式" the user chose instead of an icon.
   final bool busy;
 
-  /// At most two buttons; the first is the main one.
+  /// At most three buttons; the first is the main one.
   final List<VideoStateAction> actions;
 
   /// Dims the picture under the state ([OnVideoColors.scrim] or
@@ -157,7 +157,7 @@ class VideoStateView extends StatelessWidget {
             spacing: 10,
             runSpacing: 8,
             children: [
-              for (final (index, action) in actions.take(2).indexed) _StateButton(action: action, primary: index == 0),
+              for (final (index, action) in actions.take(3).indexed) _StateButton(action: action, primary: index == 0),
             ],
           ),
         ],

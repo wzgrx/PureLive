@@ -227,6 +227,20 @@ Future<void> expandSettingsAdvanced(WidgetTester tester, String toggleKey) async
 
 /// Taps [finder] after scrolling it into view, then settles.
 Future<void> tapSettings(WidgetTester tester, Finder finder) async {
+  if (finder.evaluate().isEmpty) {
+    final vertical = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down);
+    if (vertical.evaluate().isNotEmpty) {
+      final scrollable = vertical.last;
+      final state = tester.state<ScrollableState>(scrollable);
+      if (state.position.pixels > 0) {
+        state.position.jumpTo(0);
+        await tester.pumpAndSettle();
+      }
+      if (finder.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(finder, 120, scrollable: scrollable);
+      }
+    }
+  }
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);

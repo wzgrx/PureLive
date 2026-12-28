@@ -277,7 +277,7 @@ void main() {
       await throwingTap.close();
 
       // Mid-stream garbage resyncs cleanly.
-      final resyncTap = FlvAudioTagTap();
+      final resyncTap = FlvAudioTagTap(requireAacSequenceHeader: false);
       final rEvents = <AudioEvent>[];
       final rSub = resyncTap
           .open(const AudioRequest(epoch: TranslationEpoch(sessionGeneration: 4)))

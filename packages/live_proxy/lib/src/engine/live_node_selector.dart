@@ -8,6 +8,12 @@ import 'package:live_proxy/src/engine/site_routing_defaults.dart';
 import 'package:live_proxy/src/models/proxy_node.dart';
 import 'package:meta/meta.dart';
 
+/// Domestic sites explicitly routed through a proxy use the global listener.
+SiteRoutingBucket effectiveBucketFor(SiteRoutingBucket bucket) =>
+    bucket == SiteRoutingBucket.domesticDirect ? SiteRoutingBucket.overseasGlobal : bucket;
+
+SiteRoutingBucket _bucketFor(String site) => effectiveBucketFor(SiteRoutingDefaults.profileFor(site).bucket);
+
 /// Notification emitted whenever [LiveNodeSelector] auto-switches a site to a standby node.
 @immutable
 final class ProxyFailoverEvent {
@@ -45,8 +51,25 @@ final class LiveNodeSelector {
     DateTime Function()? clock,
     this.cacheTtl = const Duration(minutes: 10),
     this.onFailover,
+    this._strategy = NodeSelectionStrategy.balanced,
   }) : _clock = clock ?? _defaultClock,
        scorer = scorer ?? LiveNodeScorer(clock: clock);
+
+  /// Default ranking preference for automatic and explicit selection.
+  NodeSelectionStrategy get strategy => _strategy;
+  NodeSelectionStrategy _strategy;
+  set strategy(NodeSelectionStrategy value) {
+    invalidateSelection();
+    _strategy = value;
+  }
+
+  int _selectionEpoch = 0;
+
+  /// Version checked by room-entry work waiting for a controller.
+  int get selectionEpoch => _selectionEpoch;
+
+  /// Invalidate earlier races synchronously when a manual operation begins.
+  void invalidateSelection() => _selectionEpoch++;
 
   /// Composite scorer shared with telemetry feedback.
   final LiveNodeScorer scorer;
@@ -64,7 +87,8 @@ final class LiveNodeSelector {
   final Map<String, SiteProxyRule> _siteRules = {};
   final Map<String, NodeProbeResult> _genericProbes = {};
   final Map<String, NodeProbeResult> _siteProbes = {};
-  final Map<String, ProxyNode> _activeBySite = {};
+  final Map<SiteRoutingBucket, ProxyNode> _activeByBucket = {};
+  final Map<SiteRoutingBucket, String> _selectedByBucket = {};
   final Map<String, List<DateTime>> _failoverHistory = {};
 
   /// Currently attached execution driver.
@@ -74,7 +98,108 @@ final class LiveNodeSelector {
   List<ProxyNode> get nodes => List.unmodifiable(_nodes);
 
   /// Current active node selected for [site], if any.
-  ProxyNode? activeNodeFor(String site) => _activeBySite[site.trim().toLowerCase()];
+  ProxyNode? activeNodeFor(String site) => _usesProxy(site) ? _activeByBucket[_bucketFor(site)] : null;
+
+  bool _usesProxy(String site) => switch (ruleFor(site).mode) {
+    SiteRouteMode.direct => false,
+    SiteRouteMode.auto => SiteRoutingDefaults.requiresProxyByDefault(site),
+    _ => true,
+  };
+
+  /// Last valid pin wins when several sites share the same physical selector,
+  /// ordered chronologically so the most recently pinned bucket is last.
+  Map<SiteRoutingBucket, String> get initialSelections {
+    final ids = _nodes.map((node) => node.id).toSet();
+    final ordered = <SiteRoutingBucket, String>{};
+    for (final rule in _siteRules.values) {
+      if (rule.mode == SiteRouteMode.pinnedNode && ids.contains(rule.pinnedNodeId)) {
+        final bucket = _bucketFor(rule.site);
+        ordered
+          ..remove(bucket)
+          ..[bucket] = rule.pinnedNodeId!;
+      }
+    }
+    return ordered;
+  }
+
+  /// Restore persisted pins on a connected bridge without running auto-selection.
+  Future<void> applyPinnedSelections() async {
+    final epoch = _selectionEpoch;
+    final driver = _driver;
+    final entries = initialSelections.entries;
+    if (entries.isEmpty) return;
+    final toApply = (driver != null && _sharesSingleSelector(driver)) ? [entries.last] : entries;
+    for (final entry in toApply) {
+      if (epoch != _selectionEpoch) return;
+      final node = _nodes.firstWhere((node) => node.id == entry.value);
+      await _commit(entry.key, node, epoch, skipIfActive: true);
+    }
+  }
+
+  /// Explicitly activate a node and cancel any earlier background race.
+  Future<bool> selectNode(String site, ProxyNode node) {
+    invalidateSelection();
+    return _commit(_bucketFor(site), node, _selectionEpoch);
+  }
+
+  bool _sharesSingleSelector(ProxyCoreDriver driver) =>
+      (driver is ClashApiBridgeDriver && driver.bucketSelectors == null) || driver is LocalRelayDriver;
+
+  void _recordActive(ProxyCoreDriver driver, SiteRoutingBucket bucket, ProxyNode node, {bool markAllSticky = false}) {
+    if (_sharesSingleSelector(driver)) {
+      _selectedByBucket.clear();
+      for (final b in SiteRoutingBucket.values) {
+        if (b != SiteRoutingBucket.domesticDirect) {
+          _activeByBucket[b] = node;
+          if (markAllSticky) _selectedByBucket[b] = node.id;
+        }
+      }
+      if (!markAllSticky) _selectedByBucket[bucket] = node.id;
+    } else {
+      _activeByBucket[bucket] = node;
+      _selectedByBucket[bucket] = node.id;
+    }
+  }
+
+  /// Syncs the physical active node reported by a single-selector external controller.
+  void syncSharedActiveNode(String? activeName) {
+    final trimmed = activeName?.trim();
+    final driver = _driver;
+    if (trimmed == null || trimmed.isEmpty || driver == null || !_sharesSingleSelector(driver)) return;
+    final matched = _nodes
+        .where((n) => n.clashProxyName == trimmed || n.name == trimmed || n.id == trimmed)
+        .firstOrNull;
+    if (matched != null) {
+      _selectedByBucket.clear();
+      for (final b in SiteRoutingBucket.values) {
+        if (b != SiteRoutingBucket.domesticDirect) _activeByBucket[b] = matched;
+      }
+    }
+  }
+
+  Future<void> _switchChain = Future.value();
+
+  Future<bool> _commit(SiteRoutingBucket bucket, ProxyNode node, int epoch, {bool skipIfActive = false}) {
+    final driver = _driver;
+    final next = _switchChain.then((_) async {
+      if (epoch != _selectionEpoch ||
+          driver == null ||
+          !driver.isRunning ||
+          !identical(driver, _driver) ||
+          !_nodes.any((n) => n.id == node.id)) {
+        return false;
+      }
+      // Check inside the queue, after any earlier PUT has updated the physical selection.
+      if (skipIfActive && _activeByBucket[bucket]?.id == node.id) return true;
+      if (!await driver.selectNodeForBucket(bucket, node) || !identical(driver, _driver) || !driver.isRunning) {
+        return false;
+      }
+      _recordActive(driver, bucket, node);
+      return epoch == _selectionEpoch;
+    });
+    _switchChain = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
+  }
 
   /// Latest cached Stage 1 or Stage 2 probe measurement for [nodeId] (and optional [site]).
   NodeProbeResult? probeResultFor(String nodeId, {String? site}) {
@@ -87,7 +212,20 @@ final class LiveNodeSelector {
   }
 
   /// Attaches or replaces the active [ProxyCoreDriver].
-  void attachDriver(ProxyCoreDriver? driver, {bool clearCache = false}) {
+  void attachDriver(
+    ProxyCoreDriver? driver, {
+    bool clearCache = false,
+    Map<SiteRoutingBucket, String> initialSelections = const {},
+  }) {
+    if (!identical(driver, _driver)) {
+      _activeByBucket.clear();
+      _selectedByBucket.clear();
+      if (driver is ClashApiBridgeDriver && driver.hasIsolatedProbe) invalidateCache();
+    }
+    for (final entry in initialSelections.entries) {
+      final node = _nodes.where((node) => node.id == entry.value).firstOrNull;
+      if (node != null) _activeByBucket[effectiveBucketFor(entry.key)] = node;
+    }
     _driver = driver;
     if (clearCache) invalidateCache();
   }
@@ -96,13 +234,15 @@ final class LiveNodeSelector {
   void setNodes(List<ProxyNode> nodes) {
     _nodes = List.unmodifiable(nodes);
     final validIds = {for (final n in nodes) n.id};
-    _activeBySite.removeWhere((_, node) => !validIds.contains(node.id));
+    _activeByBucket.removeWhere((_, node) => !validIds.contains(node.id));
+    _selectedByBucket.removeWhere((_, id) => !validIds.contains(id));
     _genericProbes.removeWhere((id, _) => !validIds.contains(id));
     _siteProbes.removeWhere((_, probe) => !validIds.contains(probe.nodeId));
   }
 
   /// Replaces per-site routing overrides.
   void setSiteRules(Iterable<SiteProxyRule> rules) {
+    invalidateSelection();
     _siteRules
       ..clear()
       ..addEntries(rules.map((r) => MapEntry(r.site.trim().toLowerCase(), r)));
@@ -143,12 +283,18 @@ final class LiveNodeSelector {
 
   /// Commits one shared selector switch before exposing the winner across overseas sites.
   Future<bool> activateOverseasNode(ProxyNode node) async {
+    final epoch = ++_selectionEpoch;
+    final buckets = SiteRoutingDefaults.overseasSites.map(_bucketFor).toSet();
     final driver = _driver;
-    if (driver == null || !driver.isRunning || !_nodes.any((n) => n.id == node.id)) return false;
-    if (!await driver.selectNodeForBucket(SiteRoutingBucket.overseasGlobal, node)) return false;
-    if (!identical(driver, _driver) || !driver.isRunning) return false;
-    for (final site in SiteRoutingDefaults.overseasSites) {
-      _activeBySite[site] = node;
+    final shared = driver is ClashApiBridgeDriver && driver.bucketSelectors == null;
+    for (final bucket in buckets) {
+      if (!await _commit(bucket, node, epoch)) return false;
+      if (shared) {
+        for (final key in buckets) {
+          _activeByBucket[key] = node;
+        }
+        break;
+      }
     }
     return true;
   }
@@ -184,43 +330,40 @@ final class LiveNodeSelector {
   Future<List<ScoredProxyNode>> selectBestNodeForSite(
     String site, {
     bool forceReprobe = false,
-    int maxCandidates = 5,
+    int maxCandidates = 12,
+    NodeSelectionStrategy? strategy,
+    bool measureSpeed = false,
     Duration timeout = const Duration(milliseconds: 3000),
   }) async {
     final key = site.trim().toLowerCase();
     final driver = _driver;
     if (driver == null || !driver.isRunning || _nodes.isEmpty) return const [];
 
+    final epoch = _selectionEpoch;
     final rule = ruleFor(key);
-    final profile = SiteRoutingDefaults.profileFor(key);
-
-    // Pinned single node shortcut.
-    if (rule.mode == SiteRouteMode.pinnedNode && rule.pinnedNodeId != null) {
-      final pinned = _nodes.where((n) => n.id == rule.pinnedNodeId).firstOrNull;
-      if (pinned != null) {
-        if (await driver.selectNodeForBucket(profile.bucket, pinned)) {
-          _activeBySite[key] = pinned;
-        }
-        final cached = probeResultFor(pinned.id, site: key);
-        final probe =
-            cached ??
-            await driver.probeNode(
-              pinned,
-              probeUrl: profile.probeUrl ?? SiteRoutingDefaults.defaultSweepProbeUrl,
-              site: key,
-              timeout: timeout,
-            );
-        _siteProbes[_probeKey(pinned.id, key)] = probe;
-        return [scorer.score(node: pinned, site: key, probe: probe)];
-      }
+    final bucket = _bucketFor(key);
+    if (!_usesProxy(key)) return const [];
+    final pinned = rule.mode == SiteRouteMode.pinnedNode ? rule.pinnedNodeId : null;
+    if (pinned != null) {
+      final node = _nodes.where((n) => n.id == pinned).firstOrNull;
+      if (node == null || !await _commit(bucket, node, epoch)) return const [];
     }
 
-    final ranked = await _rankForSite(key, forceReprobe: forceReprobe, maxCandidates: maxCandidates, timeout: timeout);
-    if (ranked.isEmpty) return const [];
+    final ranked = await _rankForSite(
+      key,
+      forceReprobe: forceReprobe,
+      maxCandidates: maxCandidates,
+      timeout: timeout,
+      strategy: strategy,
+      onlyNode: pinned,
+      measureSpeed: measureSpeed,
+    );
+    if (ranked.isEmpty || epoch != _selectionEpoch || !identical(driver, _driver) || !driver.isRunning) return const [];
+    if (pinned != null) return ranked;
 
-    // Sticky hysteresis: keep currently active healthy node unless forceReprobe or unhealthy.
-    final current = _activeBySite[key];
-    if (!forceReprobe && current != null) {
+    // Sticky hysteresis: keep currently active healthy node only when it was chosen for this bucket.
+    final current = activeNodeFor(key);
+    if (!forceReprobe && current != null && _selectedByBucket[bucket] == current.id) {
       final currentRanked = ranked.where((r) => r.node.id == current.id && !r.inCooldown).firstOrNull;
       if (currentRanked != null && (ranked.first.score - currentRanked.score) < 0.25) {
         return ranked;
@@ -228,10 +371,9 @@ final class LiveNodeSelector {
     }
 
     final winner = ranked.first.node;
-    if (await driver.selectNodeForBucket(profile.bucket, winner)) {
-      _activeBySite[key] = winner;
-    }
-    return ranked;
+    final latest = ruleFor(key);
+    if (latest.mode == SiteRouteMode.pinnedNode && latest.pinnedNodeId != winner.id) return const [];
+    return await _commit(bucket, winner, epoch) ? ranked : const [];
   }
 
   /// Feeds real playback health telemetry and performs loop-guarded automatic failover
@@ -242,9 +384,11 @@ final class LiveNodeSelector {
     required bool failedOrStalled,
     double? observedMbps,
     String reason = 'playback_stall',
+    NodeSelectionStrategy? strategy,
+    bool measureSpeed = false,
   }) async {
     final key = site.trim().toLowerCase();
-    final current = _activeBySite[key];
+    var current = activeNodeFor(key);
     if (!failedOrStalled) {
       if (current != null) scorer.recordSuccess(current.id, site: key, observedMbps: observedMbps);
       return null;
@@ -252,17 +396,41 @@ final class LiveNodeSelector {
 
     final driver = _driver;
     if (driver == null || !driver.isRunning || _nodes.isEmpty) return null;
+    if (!_usesProxy(key)) return null;
+    final epoch = _selectionEpoch;
+    String? excludeTargetName;
+    if (driver is ClashApiBridgeDriver && _sharesSingleSelector(driver)) {
+      final remote = await driver.fetchActiveSelection();
+      if (!identical(driver, _driver) || !driver.isRunning || epoch != _selectionEpoch) return null;
+      if (remote == null || remote.trim().isEmpty) return null;
+      excludeTargetName = remote.trim();
+      syncSharedActiveNode(excludeTargetName);
+      current = activeNodeFor(key);
+    } else if (driver is ClashApiBridgeDriver && current != null) {
+      excludeTargetName = driver.targetNameFor(current);
+    }
     if (current != null) scorer.recordFailure(current.id, site: key);
     if (!_canFailover(key)) return null;
 
-    final ranked = await _rankForSite(key, forceReprobe: true);
-    final next = ranked.where((r) => r.node.id != current?.id).firstOrNull ?? ranked.firstOrNull;
-    if (next == null) return null;
-
-    final profile = SiteRoutingDefaults.profileFor(key);
-    final switched = await driver.selectNodeForBucket(profile.bucket, next.node);
-    if (!switched) return null;
-    _activeBySite[key] = next.node;
+    final ranked = await _rankForSite(
+      key,
+      forceReprobe: true,
+      strategy: strategy,
+      measureSpeed: measureSpeed,
+      excludeNode: current?.id,
+      excludeTargetName: excludeTargetName,
+    );
+    final next = ranked
+        .where(
+          (r) =>
+              r.node.id != current?.id &&
+              (excludeTargetName == null ||
+                  driver is! ClashApiBridgeDriver ||
+                  driver.targetNameFor(r.node) != excludeTargetName),
+        )
+        .firstOrNull;
+    if (next == null || !identical(driver, _driver) || activeNodeFor(key) != current) return null;
+    if (!await _commit(_bucketFor(key), next.node, epoch)) return null;
     _recordFailoverTimestamp(key);
 
     final event = ProxyFailoverEvent(
@@ -280,35 +448,38 @@ final class LiveNodeSelector {
   HttpProxyRoute? activeRouteForSite(String site) {
     final driver = _driver;
     if (driver == null || !driver.isRunning) return null;
-    final key = site.trim().toLowerCase();
-    final rule = ruleFor(key);
-    final profile = SiteRoutingDefaults.profileFor(key);
-    final needsProxy = switch (rule.mode) {
-      SiteRouteMode.direct => false,
-      SiteRouteMode.auto => profile.proxyByDefault,
-      SiteRouteMode.proxyAuto || SiteRouteMode.pinnedRegion || SiteRouteMode.pinnedNode => true,
-    };
-    if (!needsProxy) return null;
-    final bucket = profile.bucket == SiteRoutingBucket.domesticDirect
-        ? SiteRoutingBucket.overseasGlobal
-        : profile.bucket;
-    return driver.routeForBucket(bucket);
+    return _usesProxy(site) ? driver.routeForBucket(_bucketFor(site)) : null;
   }
 
   Future<List<ScoredProxyNode>> _rankForSite(
     String key, {
     required bool forceReprobe,
-    int maxCandidates = 5,
+    String? onlyNode,
+    String? excludeNode,
+    String? excludeTargetName,
+    int maxCandidates = 12,
+    NodeSelectionStrategy? strategy,
+    bool measureSpeed = false,
     Duration timeout = const Duration(milliseconds: 3000),
   }) async {
     final driver = _driver;
     if (driver == null || !driver.isRunning || _nodes.isEmpty) return const [];
     final rule = ruleFor(key);
     final profile = SiteRoutingDefaults.profileFor(key);
-    var pool = _nodes;
+    final epoch = _selectionEpoch;
+    var pool = _nodes
+        .where(
+          (n) =>
+              n.id != excludeNode &&
+              (excludeTargetName == null ||
+                  driver is! ClashApiBridgeDriver ||
+                  driver.targetNameFor(n) != excludeTargetName) &&
+              (onlyNode == null || onlyNode == n.id),
+        )
+        .toList();
     if (rule.mode == SiteRouteMode.pinnedRegion && rule.preferredRegion != null && rule.preferredRegion!.isNotEmpty) {
       final region = rule.preferredRegion!.toUpperCase();
-      final filtered = _nodes.where((n) => n.regionCode.toUpperCase() == region).toList();
+      final filtered = pool.where((n) => n.regionCode.toUpperCase() == region).toList();
       if (filtered.isNotEmpty) pool = filtered;
     }
     final shortlist = List<ProxyNode>.of(pool)
@@ -324,23 +495,68 @@ final class LiveNodeSelector {
       });
     final probePool = shortlist.take(math.max(1, maxCandidates)).toList();
     final targetProbeUrl = profile.probeUrl ?? SiteRoutingDefaults.defaultSweepProbeUrl;
+    final isolated = driver is ClashApiBridgeDriver && driver.hasIsolatedProbe;
+    bool current() => epoch == _selectionEpoch && identical(driver, _driver) && driver.isRunning;
     final measured = await Future.wait([
       for (final node in probePool)
         () async {
-          final cacheKey = _probeKey(node.id, key);
-          final existing = _siteProbes[cacheKey];
-          if (!forceReprobe && existing != null && _isFresh(existing)) return (node, existing);
-          final res = await driver.probeNode(node, probeUrl: targetProbeUrl, site: key, timeout: timeout);
-          _siteProbes[cacheKey] = res;
-          if (res.isHealthy) {
-            scorer.recordSuccess(node.id, site: key, observedMbps: res.throughputMbps);
-          } else {
-            scorer.recordFailure(node.id, site: key);
-          }
-          return (node, res);
+          final cached = _siteProbes[_probeKey(node.id, key)];
+          if (!forceReprobe && cached != null && _isFresh(cached)) return (node, cached);
+          final probe = await driver.probeNode(node, probeUrl: targetProbeUrl, site: key, timeout: timeout);
+          // A positive sing-box delay says nothing about the target HTTP status.
+          if (current() && (!isolated || !probe.isHealthy)) _recordProbe(key, probe);
+          return (node, probe);
         }(),
     ]);
-    return scorer.rank(site: key, candidates: measured);
+    if (!current()) return const [];
+    final effectiveStrategy = strategy ?? this.strategy;
+    final speed =
+        measureSpeed ||
+        (effectiveStrategy != NodeSelectionStrategy.lowestLatency && (driver is! ClashApiBridgeDriver || isolated));
+    final healthy = measured.where((pair) => pair.$2.isHealthy).toList()
+      ..sort((a, b) => a.$2.ttfbMs!.compareTo(b.$2.ttfbMs!));
+    final candidates = <(ProxyNode, NodeProbeResult)>[];
+    for (final (node, latency) in healthy) {
+      if (isolated && candidates.length == 4) break;
+      var probe = latency;
+      if (isolated && !identical(_siteProbes[_probeKey(node.id, key)], latency)) {
+        final status = await driver.verifyNodeUnlock(driver.targetNameFor(node), targetProbeUrl, timeout: timeout);
+        if (!current()) return const [];
+        final unlocked = status != null && status >= 200 && status < 400;
+        probe = NodeProbeResult(
+          nodeId: node.id,
+          site: key,
+          reachable: status != null,
+          unlocked: unlocked,
+          ttfbMs: latency.ttfbMs,
+          probedAt: latency.probedAt,
+          httpStatus: status,
+          error: unlocked ? null : (status == null ? 'HTTP probe failed' : 'HTTP $status'),
+        );
+        _recordProbe(key, probe);
+        if (!unlocked) continue;
+      }
+      if (speed && candidates.length < 4 && onlyNode == null) {
+        final mbps = await driver.measureNodeThroughputMbps(node);
+        if (!current()) return const [];
+        if (mbps != null && mbps.isFinite && mbps > 0) {
+          probe = probe.copyWith(throughputMbps: mbps);
+          _recordProbe(key, probe);
+        }
+      }
+      candidates.add((node, probe));
+    }
+    return scorer.rank(site: key, candidates: candidates, strategy: effectiveStrategy);
+  }
+
+  void _recordProbe(String key, NodeProbeResult probe) {
+    _siteProbes[_probeKey(probe.nodeId, key)] = probe;
+    _genericProbes[probe.nodeId] = probe;
+    if (probe.isHealthy) {
+      scorer.recordSuccess(probe.nodeId, site: key, observedMbps: probe.throughputMbps);
+    } else {
+      scorer.recordFailure(probe.nodeId, site: key);
+    }
   }
 
   bool _isFresh(NodeProbeResult result) => _clock().difference(result.probedAt) <= cacheTtl;

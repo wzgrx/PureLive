@@ -6,6 +6,7 @@ import 'package:live_player/live_player.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
+import 'package:pure_live/features/live_play/dialogs/room_proxy_sheet.dart';
 import 'package:pure_live/features/live_play/logic/reconnect_watch.dart';
 import 'package:pure_live/features/live_play/logic/room_backdrop.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
@@ -306,6 +307,15 @@ class PictureStateView extends StatelessWidget {
       ),
       _ => null,
     };
+    final showProxyAction = switch (state.kind) {
+      PictureStateKind.detailFailed ||
+      PictureStateKind.playbackFailed ||
+      PictureStateKind.noStream ||
+      PictureStateKind.restricted ||
+      PictureStateKind.slow ||
+      PictureStateKind.reconnecting => true,
+      _ => false,
+    };
     final view = VideoStateView(
       busy: state.busy,
       icon: _icon(state.kind),
@@ -318,7 +328,17 @@ class PictureStateView extends StatelessWidget {
         PictureDim.heavy => OnVideoColors.scrim,
         PictureDim.none || PictureDim.cover => null,
       },
-      actions: [for (final action in state.actions) _action(context, action)],
+      actions: [
+        for (final action in state.actions) _action(context, action),
+        if (showProxyAction)
+          VideoStateAction(
+            key: const ValueKey('live-play-state-proxy'),
+            label: '代理 / VPN',
+            icon: AppIcons.settingsAppProxy,
+            onPressed: () =>
+                showLiveRoomProxySheet(context, site: room.platform, onReconnect: () => unawaited(controller.retry())),
+          ),
+      ],
     );
     if (state.dim != PictureDim.cover) return view;
     return Stack(

@@ -163,6 +163,35 @@ extension _LivePlayPagePanels on _LivePlayPageState {
       dragToClose: portrait,
       child: ChatPanel(controller: controller, memory: _memory, composerCollapsed: true),
     ),
+    RoomPanelKind.proxy => RoomProxyPanel(
+      key: const ValueKey('panel-proxy'),
+      site: controller.site.id,
+      onReconnect: () => unawaited(controller.retry()),
+      onClose: _panels.close,
+      dragToClose: portrait,
+    ),
+    RoomPanelKind.translation => RoomTranslationPanel(
+      key: const ValueKey('panel-translation'),
+      onClose: _panels.close,
+      dragToClose: portrait,
+    ),
+    RoomPanelKind.transcript => RoomTranscriptPanel(
+      key: const ValueKey('panel-transcript'),
+      onBack: () => _panels.open(RoomPanelKind.translation),
+      onClose: _panels.close,
+      dragToClose: portrait,
+    ),
+    RoomPanelKind.glossary => RoomGlossaryPanel(
+      key: const ValueKey('panel-glossary'),
+      onBack: () => _panels.open(RoomPanelKind.translation),
+      onClose: _panels.close,
+      dragToClose: portrait,
+    ),
+    RoomPanelKind.quickDock => RoomChatQuickDockPanel(
+      key: const ValueKey('panel-quick-dock'),
+      onClose: _panels.close,
+      dragToClose: portrait,
+    ),
     null => const SizedBox.shrink(key: ValueKey('no-panel')),
   };
 

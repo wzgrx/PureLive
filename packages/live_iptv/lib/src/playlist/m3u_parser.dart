@@ -104,7 +104,7 @@ final class M3uParser {
         continue;
       }
       if (line.startsWith(_extGrp)) {
-        directiveGroup = _emptyToNull(line.substring(_extGrp.length).trim());
+        directiveGroup = _normalizeGroupTitle(line.substring(_extGrp.length));
         continue;
       }
       if (line.startsWith(_extVlcOpt) || line.startsWith(_extHttp) || line.startsWith(_kodiProp)) {
@@ -188,7 +188,7 @@ final class M3uParser {
       tvgId: _emptyToNull(attrs['tvg-id']),
       tvgName: _emptyToNull(attrs['tvg-name']),
       tvgLogo: _emptyToNull(attrs['tvg-logo']),
-      groupTitle: _emptyToNull(attrs['group-title']),
+      groupTitle: _normalizeGroupTitle(attrs['group-title']),
       channelNumber: int.tryParse(attrs['tvg-chno'] ?? ''),
       streamType: _streamType(attrs['group-title'], stream.url),
       catchupMode: catchupMode,
@@ -365,6 +365,15 @@ final class M3uParser {
   }
 
   static String? _emptyToNull(String? value) => value == null || value.isEmpty ? null : value;
+
+  static const Set<String> _placeholderGroups = {'undefined', 'none', 'null'};
+
+  static String? _normalizeGroupTitle(String? value) {
+    final trimmed = value?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    if (_placeholderGroups.contains(trimmed.toLowerCase())) return null;
+    return trimmed;
+  }
 
   static double? _finiteDouble(String? value) {
     final parsed = double.tryParse(value?.trim() ?? '');

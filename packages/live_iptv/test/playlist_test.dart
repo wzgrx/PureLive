@@ -192,5 +192,26 @@ P2P,p2p://f/p2p
       expect(() => decodePlaylistBytes(gbk), throwsFormatException);
       expect(await decodePlaylistBytes(gbk, legacy: (bytes) => '中文'), '中文');
     });
+
+    test('normalizes placeholder Undefined/None/Null group-title and EXTGRP tags to null', () {
+      final parsed = const M3uParser().parse('''
+#EXTM3U
+#EXTINF:-1 group-title="Undefined",Ch1
+http://example.com/1.m3u8
+#EXTINF:-1 group-title="none",Ch2
+http://example.com/2.m3u8
+#EXTGRP:NULL
+#EXTINF:-1,Ch3
+http://example.com/3.m3u8
+#EXTINF:-1 group-title="News",Ch4
+http://example.com/4.m3u8
+''');
+      expect(parsed.entries.map((e) => (e.name, e.groupTitle)), [
+        ('Ch1', null),
+        ('Ch2', null),
+        ('Ch3', null),
+        ('Ch4', 'News'),
+      ]);
+    });
   });
 }

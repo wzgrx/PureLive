@@ -467,6 +467,7 @@ final class MessageTranslation {
     required this.roomKey,
     required this.translatedText,
     required this.targetLanguage,
+    this.sourceText = '',
     this.phase = CaptionPhase.committed,
     this.isSuperChat = false,
     this.cacheKey = '',
@@ -483,6 +484,10 @@ final class MessageTranslation {
 
   /// Target language tag.
   final String targetLanguage;
+
+  /// Cleaned source text that produced [translatedText], used to guard against
+  /// stale presentation-ID reuse across rapid room switches.
+  final String sourceText;
 
   /// Caption phase (`committed` for chat/SC translations).
   final CaptionPhase phase;

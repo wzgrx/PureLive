@@ -205,6 +205,18 @@ abstract final class _SourcesWindowSettings {
   /// Whether to show the compact live VPN latency badge inside the live room header.
   static const proxyShowRoomBadge = BoolSetting('proxyShowRoomBadge', section: 'proxy', defaultValue: true);
 
+  static const proxySelectionStrategy = StringSetting(
+    'proxySelectionStrategy',
+    section: 'proxy',
+    defaultValue: 'balanced',
+  );
+  static const proxyAutoSelectBest = BoolSetting('proxyAutoSelectBest', section: 'proxy', defaultValue: true);
+  static const roomChatHeaderQuickTools = StringSetting(
+    'roomChatHeaderQuickTools',
+    section: 'danmaku',
+    defaultValue: 'vpn,translate,danmaku',
+  );
+
   // ---- window, exit, startup (window_size_controller.dart, exit_settings_controller.dart, startup_controller.dart) ----
 
   /// Restore the main window's last normal bounds and maximized state.
@@ -424,6 +436,9 @@ abstract final class _SourcesWindowSettings {
     appProxyHost,
     appProxyPort,
     proxyRoutingMode,
+    proxySelectionStrategy,
+    proxyAutoSelectBest,
+    roomChatHeaderQuickTools,
     proxySubscriptionsJson,
     proxyNodesMetaJson,
     proxySiteRulesJson,

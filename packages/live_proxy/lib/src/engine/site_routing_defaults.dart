@@ -64,6 +64,12 @@ abstract final class SiteRoutingDefaults {
   static const String translationSiteId = 'live_translate';
 
   static final Map<String, SiteRoutingProfile> _profiles = {
+    SiteIds.douyin: SiteRoutingProfile(
+      site: SiteIds.douyin,
+      bucket: SiteRoutingBucket.domesticDirect,
+      proxyByDefault: false,
+      probeUrl: Uri.parse('https://live.douyin.com/favicon.ico'),
+    ),
     // Overseas Global (8)
     SiteIds.twitch: SiteRoutingProfile(
       site: SiteIds.twitch,
@@ -71,7 +77,7 @@ abstract final class SiteRoutingDefaults {
       proxyByDefault: true,
       preferredRegions: const ['SG', 'JP', 'TW', 'US'],
       penalizedRegions: const ['HK'],
-      probeUrl: Uri.parse('https://usher.ttvnw.net/'),
+      probeUrl: Uri.parse('https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0'),
     ),
     SiteIds.youtube: SiteRoutingProfile(
       site: SiteIds.youtube,
@@ -86,7 +92,7 @@ abstract final class SiteRoutingDefaults {
       proxyByDefault: true,
       preferredRegions: const ['SG', 'JP', 'US', 'TW'],
       penalizedRegions: const ['HK'],
-      probeUrl: Uri.parse('https://kick.com/api/v2/categories'),
+      probeUrl: Uri.parse('https://kick.com/'),
     ),
     SiteIds.tiktok: SiteRoutingProfile(
       site: SiteIds.tiktok,
@@ -168,7 +174,7 @@ abstract final class SiteRoutingDefaults {
       bucket: SiteRoutingBucket.overseasKorea,
       proxyByDefault: true,
       preferredRegions: const ['KR', 'JP', 'SG'],
-      probeUrl: Uri.parse('https://api.chzzk.naver.com/'),
+      probeUrl: Uri.parse('https://chzzk.naver.com/'),
     ),
     SiteIds.pandaLive: SiteRoutingProfile(
       site: SiteIds.pandaLive,

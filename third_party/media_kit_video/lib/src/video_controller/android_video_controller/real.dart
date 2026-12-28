@@ -400,9 +400,15 @@ class AndroidVideoController extends PlatformVideoController {
     // The session owns the outer bounded quarantine. A timeout here cannot
     // cancel an mpv transaction and must never authorize early Surface release.
     await lock.synchronized(() async {
-      if (_initialized) {
-        await setProperty('vo', 'null');
-        await setProperty('wid', '0');
+      if (_initialized && !platform.disposed) {
+        try {
+          await setProperty('vo', 'null');
+          if (!platform.disposed) {
+            await setProperty('wid', '0');
+          }
+        } on Object {
+          // Player may finish disposing concurrently while retiring the video surface.
+        }
       }
       _initialized = false;
     });

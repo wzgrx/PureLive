@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:convert';
 
 import 'package:meta/meta.dart';
 
@@ -202,8 +203,16 @@ final class UtteranceTranslationCache {
     required int glossaryRevision,
     String roomKey = '',
     String glossaryFingerprint = '',
-  }) =>
-      '$providerId|$model|$sourceLanguage>$targetLanguage|$roomKey|g$glossaryRevision|$glossaryFingerprint|${normalizeText(text)}';
+  }) => jsonEncode([
+    providerId,
+    model,
+    sourceLanguage,
+    targetLanguage,
+    roomKey,
+    glossaryRevision,
+    glossaryFingerprint,
+    normalizeText(text),
+  ]);
 
   /// Normalizes whitespace for cache lookup while preserving linguistic meaning.
   static String normalizeText(String raw) => raw.trim().replaceAll(RegExp(r'\s+'), ' ');

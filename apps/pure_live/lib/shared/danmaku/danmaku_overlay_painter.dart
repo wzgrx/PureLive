@@ -60,7 +60,7 @@ class _DanmakuPainter extends CustomPainter {
         canvas.drawImageRect(
           frame,
           slot.source,
-          Rect.fromLTWH(slot.xOffset, (picture.height - h) / 2, w, h),
+          Rect.fromLTWH(slot.xOffset, slot.yOffset ?? (picture.height - h) / 2, w, h),
           _emotePaint,
         );
       }

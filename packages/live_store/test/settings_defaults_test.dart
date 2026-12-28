@@ -435,6 +435,9 @@ const Map<String, Object> newInV4 = {
   'proxyLocalRelayPort': 10809,
   'proxyRouteTranslation': false,
   'proxyShowRoomBadge': true,
+  'proxySelectionStrategy': 'balanced',
+  'proxyAutoSelectBest': true,
+  'roomChatHeaderQuickTools': 'vpn,translate,danmaku',
 };
 
 /// The range of every number setting: 3.x's clamps on start and on a backup

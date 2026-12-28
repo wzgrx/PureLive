@@ -1137,6 +1137,15 @@ void main() {
           reason: key,
         );
       }
+      expect(
+        SixRoomApi.mediaUri(userId: '69716930', liveId: '222610642', flvTitle: 's69716930-222610642')?.toString(),
+        'https://wlive.6rooms.com/httpflv/s69716930-222610642.flv',
+      );
+      expect(
+        SixRoomApi.mediaUri(userId: '69716930', liveId: '222610642', flvTitle: 's69716930-222610642-many')?.toString(),
+        'https://wlive.6rooms.com/httpflv/s69716930-222610642-many.flv',
+      );
+      expect(SixRoomApi.mediaUri(userId: '69716930', liveId: '222610642', flvTitle: 'x69716930-222610642'), isNull);
     });
 
     test("rooms read with a known user id are 3.x's, except the signature and the avatar (31-1, 31-2)", () {

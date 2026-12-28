@@ -22,6 +22,8 @@ void main() {
     expect(tvSettingsRootTitles[RoutePath.kLogs], 'log_manage');
     expect(tvSettingsRootTitles[RoutePath.kVersionPage], 'check_update');
     expect(tvSettingsRootTitles[RoutePath.kAbout], 'about');
+    expect(tvSettingsRootTitles[RoutePath.kLiveTranslation], 'settings_cat_live_translation');
+    expect(tvSettingsRootTitles[RoutePath.kProxySubscriptions], 'settings_cat_proxy_vpn');
     for (final path in [
       RoutePath.kMine,
       RoutePath.kSettingsAccount,

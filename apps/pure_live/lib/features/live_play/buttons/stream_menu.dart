@@ -57,14 +57,22 @@ String _compactLineName(String line) {
 String compactTriggerQualityLabel(LivePlayQuality quality) =>
     '${platformQualityName(quality.quality)}${quality.isPlaybackUnconfirmed ? '?' : ''}';
 
+int _visualUnits(String text) {
+  var units = 0;
+  for (final rune in text.runes) {
+    units += rune > 0x2E7F ? 2 : 1;
+  }
+  return units;
+}
+
 /// Builds the 3-tier unified quality·line trigger pill label with long-quality protection.
 String mergedStreamPillLabel({required String quality, required String line, required double viewportWidth}) {
   final cleanLine = _stripLineMeta(line);
-  // Long quality names (e.g. Douyu `蓝光10M`, `1080P 高清`) drop the line suffix
-  // below 420 px so portrait control bars never overflow or clip the trigger pill.
+  // Long CJK quality names (e.g. Douyu `蓝光10M` = 7 units, `1080P 高清` = 10 units)
+  // drop the line suffix below 420 px while concise labels (`原画`, `Source`) keep it.
   if (cleanLine.isEmpty ||
       viewportWidth < mergedPickerCompactMinWidth ||
-      (viewportWidth < mergedPickerFullMinWidth && quality.runes.length >= 5)) {
+      (viewportWidth < mergedPickerFullMinWidth && _visualUnits(quality) >= 7)) {
     return quality;
   }
   if (viewportWidth < mergedPickerFullMinWidth) return '$quality·${_compactLineName(cleanLine)}';

@@ -247,6 +247,11 @@ class _TvTranslationMenuDialogState extends ConsumerState<TvTranslationMenuDialo
                     ),
                     const SizedBox(height: 12),
                     Text(
+                      '电视端建议：2–4 GB 电视首选「局域网主机（接家里电脑/Mac 7B 算力）」或「云端 BYOK」，防内存不足闪退',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: pal.brand),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
                       '上下移动 · 左右切换 · 确定操作 · 返回关闭菜单',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: pal.sub),

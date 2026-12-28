@@ -83,7 +83,9 @@ class StyledDanmakuOverlayState extends State<StyledDanmakuOverlay> implements D
   final _renderer = GlobalKey<DanmakuOverlayState>();
   final _list = GlobalKey<PortraitChatOverlayState>();
   late StreamController<LiveMessage> _messages;
+  late Stream<LiveMessage> _messagesStream;
   late StreamController<LiveRetraction> _retractions;
+  late Stream<LiveRetraction> _retractionsStream;
   StreamSubscription<LiveMessage>? _messageSubscription;
   StreamSubscription<LiveRetraction>? _retractionSubscription;
   int _messageGeneration = 0;
@@ -104,6 +106,7 @@ class StyledDanmakuOverlayState extends State<StyledDanmakuOverlay> implements D
   void _connectMessages() {
     final generation = ++_messageGeneration;
     _messages = StreamController<LiveMessage>.broadcast(sync: true);
+    _messagesStream = _messages.stream;
     _messageSubscription = widget.messages.listen((message) {
       if (mounted && generation == _messageGeneration) _messages.add(message);
     });
@@ -112,6 +115,7 @@ class StyledDanmakuOverlayState extends State<StyledDanmakuOverlay> implements D
   void _connectRetractions() {
     final generation = ++_retractionGeneration;
     _retractions = StreamController<LiveRetraction>.broadcast(sync: true);
+    _retractionsStream = _retractions.stream;
     _retractionSubscription = widget.retractions.listen((event) {
       if (mounted && generation == _retractionGeneration) _retractions.add(event);
     });
@@ -198,8 +202,8 @@ class StyledDanmakuOverlayState extends State<StyledDanmakuOverlay> implements D
 
   Widget _recent({required bool legacy}) => PortraitChatOverlay(
     key: _list,
-    messages: _messages.stream,
-    retractions: _retractions.stream,
+    messages: _messagesStream,
+    retractions: _retractionsStream,
     look: widget.look,
     visible: widget.visible,
     running: widget.running,
@@ -237,8 +241,8 @@ class StyledDanmakuOverlayState extends State<StyledDanmakuOverlay> implements D
           children: [
             DanmakuOverlay(
               key: _renderer,
-              messages: _messages.stream,
-              retractions: _retractions.stream,
+              messages: _messagesStream,
+              retractions: _retractionsStream,
               look: widget.look,
               visible: widget.visible,
               maxVisible: widget.maxVisible,

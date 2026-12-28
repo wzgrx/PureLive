@@ -218,6 +218,13 @@ class _TvSettingsCatalogState extends ConsumerState<TvSettingsCatalog> {
             title: i18n('player_kernel'),
             children: [
               TvLinkRow(
+                id: 'section-liveTranslation',
+                icon: AppIcons.settingsLanguage,
+                title: i18n('settings_cat_live_translation'),
+                subtitle: i18n('settings_cat_live_translation_desc'),
+                onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kLiveTranslation)),
+              ),
+              TvLinkRow(
                 id: 'section-playerKernel',
                 icon: SettingsSection.playerKernel.icon,
                 title: i18n(SettingsSection.playerKernel.titleKey),
@@ -291,6 +298,13 @@ class _TvSettingsCatalogState extends ConsumerState<TvSettingsCatalog> {
           TvSettingsGroup(
             title: i18n('general'),
             children: [
+              TvLinkRow(
+                id: 'section-proxyVpn',
+                icon: AppIcons.settingsAppProxy,
+                title: i18n('settings_cat_proxy_vpn'),
+                subtitle: i18n('settings_cat_proxy_vpn_desc'),
+                onTap: () => unawaited(AppNavigator.toNamed<void>(RoutePath.kProxySubscriptions)),
+              ),
               TvLinkRow(
                 id: 'section-general',
                 icon: SettingsSection.general.icon,

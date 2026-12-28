@@ -115,6 +115,7 @@ final class FlvAudioTagTap implements AudioSource {
     int maxQueueDurationUs = BoundedAudioQueue.defaultMaxDurationUs,
     int maxQueueBytes = BoundedAudioQueue.defaultMaxBytes,
     this.wrapAacWithAdts = false,
+    this.requireAacSequenceHeader = true,
     this.discontinuityJumpThresholdUs = 5000000,
     this.pcmDecoder,
     this.decodedPcmFormat = AudioFormat.pcm16kMono,
@@ -147,6 +148,10 @@ final class FlvAudioTagTap implements AudioSource {
   /// Whether raw AAC frames should be wrapped with a 7-byte ADTS header.
   final bool wrapAacWithAdts;
 
+  /// Whether raw AAC audio frames must wait for a valid AudioSpecificConfig (`aacPacketType == 0`)
+  /// before being emitted so frames are never wrapped with fabricated default 48 kHz / 2ch headers.
+  final bool requireAacSequenceHeader;
+
   /// PTS jump threshold in microseconds triggering anchor refresh.
   final int discontinuityJumpThresholdUs;
 
@@ -167,6 +172,9 @@ final class FlvAudioTagTap implements AudioSource {
   int _aacAudioObjectType = 2;
   int _aacSampleRateIndex = 3;
   Uint8List? _aacSequenceHeader;
+  bool _hasValidAacConfig = false;
+  int _droppedPreAscFrames = 0;
+  bool _reportedMissingAscInEpoch = false;
   int _unsupportedCodecCount = 0;
   bool _reportedUnsupportedInEpoch = false;
   bool _capturing = false;
@@ -190,6 +198,15 @@ final class FlvAudioTagTap implements AudioSource {
 
   /// Latest parsed AAC AudioSpecificConfig payload, if received.
   Uint8List? get aacSequenceHeader => _aacSequenceHeader;
+
+  /// Whether a valid AAC AudioSpecificConfig has been parsed for the current stream.
+  bool get hasValidAacConfig => _hasValidAacConfig;
+
+  /// Number of raw AAC tags dropped before a valid AudioSpecificConfig arrived.
+  int get droppedPreAscFrames => _droppedPreAscFrames;
+
+  /// Latest parsed AAC Audio Object Type (`2` = LC, `5` = HE-AAC, `29` = HE-AACv2).
+  int get aacAudioObjectType => _aacAudioObjectType;
 
   /// Latest detected sample rate in Hz.
   int get sampleRate => _sampleRate;
@@ -246,12 +263,16 @@ final class FlvAudioTagTap implements AudioSource {
     _anchor = null;
     _lastSourcePtsUs = null;
     _reportedUnsupportedInEpoch = false;
+    _reportedMissingAscInEpoch = false;
     if (resetParser) {
       _parserBuffer.clear();
       _headerParsed = false;
       _needsResync = true;
     }
-    if (clearAacConfig) _aacSequenceHeader = null;
+    if (clearAacConfig) {
+      _aacSequenceHeader = null;
+      _hasValidAacConfig = false;
+    }
     _queue.clear();
   }
 
@@ -380,10 +401,17 @@ final class FlvAudioTagTap implements AudioSource {
 
   /// Directly offers a pre-parsed FLV audio tag from the FLV Splicer output.
   bool offerAudioTag(FlvAudioTag tag) {
-    if (_closed || !_capturing || tag.payload.isEmpty) return false;
+    if (_closed || tag.payload.isEmpty) return false;
 
     final headerByte = tag.payload[0];
     final soundFormat = (headerByte >> 4) & 0x0F;
+    // Always capture AAC AudioSpecificConfig even before capture starts so late-bound
+    // or paused taps retain the stream's true sample rate, channels, and profile.
+    if (soundFormat == 10 && tag.payload.length >= 2 && tag.payload[1] == 0) {
+      if (tag.payload.length > 2) _parseAudioSpecificConfig(Uint8List.sublistView(tag.payload, 2));
+      return false;
+    }
+    if (!_capturing) return false;
     final soundRateBits = (headerByte >> 2) & 0x03;
     final soundSizeBit = (headerByte >> 1) & 0x01;
     final soundTypeBit = headerByte & 0x01;
@@ -408,6 +436,23 @@ final class FlvAudioTagTap implements AudioSource {
         return false;
       }
       if (aacPacketType != 1 || tag.payload.length <= 2) return false;
+      if (requireAacSequenceHeader && !_hasValidAacConfig) {
+        _droppedPreAscFrames++;
+        if (_droppedPreAscFrames >= 10 && !_reportedMissingAscInEpoch) {
+          _reportedMissingAscInEpoch = true;
+          final tsUs = MediaTimeUs(tag.timestampMs * 1000);
+          _queue.offerGap(
+            AudioGap(
+              epoch: _epoch,
+              missedFromUs: tsUs,
+              missedToUs: tsUs,
+              droppedFrames: _droppedPreAscFrames,
+              reason: 'missing_aac_config',
+            ),
+          );
+        }
+        return false;
+      }
       _detectedEncoding = AudioEncoding.aac;
       final rawAac = Uint8List.sublistView(tag.payload, 2);
       nativeBytes = wrapAacWithAdts ? _prependAdtsHeader(rawAac) : rawAac;
@@ -501,6 +546,7 @@ final class FlvAudioTagTap implements AudioSource {
 
     _lastSourcePtsUs = sourcePtsUs.us;
     final mediaStartUs = _anchor!.mapSourceToMedia(sourcePtsUs);
+    final isAacOutput = emittedFormat.encoding == AudioEncoding.aac;
     return _queue.tryOffer(
       TimedAudioFrame(
         epoch: _epoch,
@@ -511,24 +557,77 @@ final class FlvAudioTagTap implements AudioSource {
         data: emittedBytes,
         discontinuity: discontinuity,
         anchor: _anchor,
+        audioSpecificConfig: isAacOutput ? _aacSequenceHeader : null,
+        isRawAac: isAacOutput && !wrapAacWithAdts,
+        audioObjectType: isAacOutput ? _aacAudioObjectType : 2,
       ),
     );
   }
 
   void _parseAudioSpecificConfig(Uint8List asc) {
-    _aacSequenceHeader = Uint8List.fromList(asc);
     if (asc.length < 2) return;
-    final audioObjectType = (asc[0] >> 3) & 0x1F;
-    final freqIndex = ((asc[0] & 0x07) << 1) | ((asc[1] >> 7) & 0x01);
-    final channelConfig = (asc[1] >> 3) & 0x0F;
-    if (audioObjectType > 0) _aacAudioObjectType = audioObjectType;
-    if (freqIndex >= 0 && freqIndex < _aacSampleRates.length) {
-      _aacSampleRateIndex = freqIndex;
-      _sampleRate = _aacSampleRates[freqIndex];
+    var aot = (asc[0] >> 3) & 0x1F;
+    var bitOffset = 5;
+    if (aot == 31) {
+      if (asc.length < 3) return;
+      final ext = ((asc[0] & 0x07) << 3) | ((asc[1] >> 5) & 0x07);
+      aot = 32 + ext;
+      bitOffset = 11;
     }
-    if (channelConfig >= 1 && channelConfig <= 7) {
-      _channels = channelConfig == 7 ? 8 : channelConfig;
+    if (aot <= 0 || aot > 42) return;
+
+    int? readBits(int count) {
+      if (bitOffset + count > asc.length * 8) return null;
+      var val = 0;
+      for (var i = 0; i < count; i++) {
+        final byteIdx = bitOffset >> 3;
+        final bitInByte = 7 - (bitOffset & 7);
+        val = (val << 1) | ((asc[byteIdx] >> bitInByte) & 1);
+        bitOffset++;
+      }
+      return val;
     }
+
+    final freqIndex = readBits(4);
+    if (freqIndex == null) return;
+    int parsedRate;
+    int parsedFreqIdx;
+    if (freqIndex == 0x0F) {
+      final explicitRate = readBits(24);
+      if (explicitRate == null || explicitRate < 7350 || explicitRate > 96000) return;
+      parsedRate = explicitRate;
+      parsedFreqIdx = _aacSampleRates.indexOf(parsedRate).clamp(0, _aacSampleRates.length - 1);
+    } else if (freqIndex >= 0 && freqIndex < _aacSampleRates.length) {
+      parsedFreqIdx = freqIndex;
+      parsedRate = _aacSampleRates[freqIndex];
+    } else {
+      return;
+    }
+
+    final channelConfig = readBits(4);
+    if (channelConfig == null || channelConfig < 1 || channelConfig > 7) return;
+
+    // Validate explicit HE-AAC / HE-AACv2 (AOT 5 / 29) extension fields when present.
+    if (aot == 5 || aot == 29) {
+      final extFreqIndex = readBits(4);
+      if (extFreqIndex == null) return;
+      if (extFreqIndex == 0x0F) {
+        final extRate = readBits(24);
+        if (extRate == null || extRate < 7350 || extRate > 96000) return;
+      } else if (extFreqIndex >= _aacSampleRates.length) {
+        return;
+      }
+      final baseAot = readBits(5);
+      if (baseAot == null || baseAot <= 0) return;
+    }
+
+    _aacSequenceHeader = Uint8List.fromList(asc);
+    _aacAudioObjectType = aot;
+    _aacSampleRateIndex = parsedFreqIdx;
+    _sampleRate = parsedRate;
+    _channels = channelConfig == 7 ? 8 : channelConfig;
+    _hasValidAacConfig = true;
+    _reportedMissingAscInEpoch = false;
   }
 
   Uint8List _prependAdtsHeader(Uint8List rawAac) {

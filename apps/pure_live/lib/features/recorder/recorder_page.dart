@@ -261,8 +261,13 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
       AppNavigator.toast('录播成片文件不存在');
       return;
     }
-    final cues = [
-      for (final entry in host.transcriptEntries)
+    final taskRoomKey = LiveRoom.identityKeyFor(platform: task.platform, roomId: task.roomId);
+    var entries = host.transcriptEntriesFor(taskRoomKey);
+    if (entries.isEmpty && host.activeRoomPlatform == task.platform) {
+      entries = host.transcriptEntries;
+    }
+    final rawCues = [
+      for (final entry in entries)
         RecordingSubtitleCue(
           startUs: RecordTimeUs(entry.identity.mediaStartUs.us),
           endUs: RecordTimeUs(entry.identity.mediaEndUs?.us ?? (entry.identity.mediaStartUs.us + 2000000)),
@@ -270,6 +275,10 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
           translatedText: entry.translatedText ?? '',
         ),
     ];
+    final cues = RecordingSrtWriter.normalizeCuesToRecordingStart(
+      rawCues,
+      recordingDurationUs: task.recordedSeconds > 0 ? task.recordedSeconds * 1000000 : null,
+    );
     final opts = await showRecordingSubtitleConfigDialog(
       context,
       title: task.title.isEmpty ? task.nick : task.title,
@@ -417,22 +426,27 @@ class _RecorderPageState extends ConsumerState<RecorderPage> {
                         onEnablePolling: () => unawaited(enableRecordPolling(recording)),
                         card: (task) {
                           final translationHost = ref.watch(translationHostProvider);
-                          final showSrt = translationHost.preferences.enabled;
-                          final card = RecorderTaskCard(
-                            key: ValueKey(task.taskId),
-                            taskId: task.taskId,
-                            task: () => _taskOf(task.taskId),
-                            facts: _facts,
-                            changes: _changes,
-                            chatCount: (task) => recording.chat?.countOf(task) ?? 0,
-                            actions: _actions(recording, recorder),
-                            wide: wide,
-                            now: widget.now,
-                            subtitleJob: showSrt ? translationHost.recordingJobFor(task.taskId) : null,
-                            onExportSubtitles: showSrt
-                                ? (recTask, outputPath) =>
-                                      unawaited(_exportRecordingSrt(translationHost, recTask, outputPath))
-                                : null,
+                          final card = ListenableBuilder(
+                            listenable: translationHost,
+                            builder: (context, _) {
+                              final showSrt = translationHost.preferences.enabled;
+                              return RecorderTaskCard(
+                                key: ValueKey(task.taskId),
+                                taskId: task.taskId,
+                                task: () => _taskOf(task.taskId),
+                                facts: _facts,
+                                changes: _changes,
+                                chatCount: (task) => recording.chat?.countOf(task) ?? 0,
+                                actions: _actions(recording, recorder),
+                                wide: wide,
+                                now: widget.now,
+                                subtitleJob: showSrt ? translationHost.recordingJobFor(task.taskId) : null,
+                                onExportSubtitles: showSrt
+                                    ? (recTask, outputPath) =>
+                                          unawaited(_exportRecordingSrt(translationHost, recTask, outputPath))
+                                    : null,
+                              );
+                            },
                           );
                           return task.taskId == _target
                               ? RecorderTaskHighlight(key: _targetKey, run: _highlight, child: card)

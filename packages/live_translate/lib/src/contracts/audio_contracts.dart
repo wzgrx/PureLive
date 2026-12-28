@@ -185,6 +185,9 @@ final class TimedAudioFrame {
     this.discontinuity = false,
     this.sampleIndex = 0,
     this.anchor,
+    this.audioSpecificConfig,
+    this.isRawAac = false,
+    this.audioObjectType = 2,
   });
 
   /// Generation fence stamped when captured.
@@ -213,6 +216,15 @@ final class TimedAudioFrame {
 
   /// Timeline anchor active when this frame was produced.
   final TimelineAnchor? anchor;
+
+  /// Optional raw AAC AudioSpecificConfig (`csd-0`) carrying full SBR/PS/HE-AAC metadata.
+  final Uint8List? audioSpecificConfig;
+
+  /// Whether [data] contains a raw AAC access unit without ADTS framing.
+  final bool isRawAac;
+
+  /// AAC Audio Object Type (e.g. `2` = LC, `5` = HE-AAC/SBR, `29` = HE-AACv2/PS).
+  final int audioObjectType;
 
   /// Frame start as a [Duration].
   Duration get mediaStart => Duration(microseconds: mediaStartUs.us);

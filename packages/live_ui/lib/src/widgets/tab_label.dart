@@ -10,7 +10,17 @@ import 'package:material_ui/material_ui.dart';
 /// splash radius and gated on `FocusManager.highlightMode`.
 class TabLabel extends StatelessWidget {
   /// Creates the tab.
-  const new({required this.label, this.count, this.badge, this.countKey, this.leading, super.key});
+  const new({
+    required this.label,
+    this.count,
+    this.badge,
+    this.countKey,
+    this.leading,
+    this.labelFontSize,
+    this.badgeFontSize,
+    this.badgeMinSize,
+    super.key,
+  });
 
   /// The tab's name.
   final String label;
@@ -27,38 +37,56 @@ class TabLabel extends StatelessWidget {
   /// A decorative platform logo before the label; the words name the tab.
   final Widget? leading;
 
+  /// Optional adaptive font size override for narrow or crowded tab headers.
+  final double? labelFontSize;
+
+  /// Optional adaptive font size override for the pill [badge].
+  final double? badgeFontSize;
+
+  /// Optional minimum width/height override for the pill [badge] (defaults to `18`).
+  final double? badgeMinSize;
+
   @override
   Widget build(BuildContext context) {
     final count = this.count;
     final badge = this.badge;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final minBadge = badgeMinSize ?? 18.0;
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (leading != null) ...[ExcludeSemantics(child: leading), const SizedBox(width: 6)],
-        Text(label, maxLines: 1, softWrap: false),
+        Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          style: labelFontSize == null ? null : TextStyle(fontSize: labelFontSize),
+        ),
         if (count != null) ...[
           const SizedBox(width: AppSpacing.xxs),
           Text(
             '$count',
             key: countKey,
             maxLines: 1,
-            style: TextStyle(fontSize: theme.textTheme.bodyMedium?.fontSize, fontWeight: FontWeight.w400).tabular,
+            style: TextStyle(
+              fontSize: labelFontSize ?? theme.textTheme.bodyMedium?.fontSize,
+              fontWeight: FontWeight.w400,
+            ).tabular,
           ),
         ],
         if (badge != null && badge.isNotEmpty) ...[
-          const SizedBox(width: AppSpacing.xxs),
+          SizedBox(width: minBadge < 18 ? 3 : AppSpacing.xxs),
           Container(
-            constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-            padding: const EdgeInsets.symmetric(horizontal: 5),
+            constraints: BoxConstraints(minWidth: minBadge, minHeight: minBadge),
+            padding: EdgeInsets.symmetric(horizontal: minBadge < 18 ? 4 : 5),
             alignment: Alignment.center,
             decoration: BoxDecoration(color: scheme.primary, borderRadius: AppRadii.pill),
             child: Text(
               badge,
               style: TextStyle(
-                fontSize: theme.textTheme.bodySmall?.fontSize,
-                height: 1.2,
+                fontSize: badgeFontSize ?? theme.textTheme.bodySmall?.fontSize,
+                height: 1.15,
                 fontWeight: FontWeight.w600,
                 color: scheme.onPrimary,
               ).tabular,

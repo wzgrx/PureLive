@@ -28,6 +28,8 @@ const Map<String, String> tvSettingsRootTitles = {
   RoutePath.kRemoteSync: 'remote_sync',
   RoutePath.kPlaybackRemote: 'remote_control_title',
   RoutePath.kIptv: 'iptv_settings',
+  RoutePath.kLiveTranslation: 'settings_cat_live_translation',
+  RoutePath.kProxySubscriptions: 'settings_cat_proxy_vpn',
   RoutePath.kRecordSettings: 'settings_section_recording',
   RoutePath.kLocalInteraction: 'local_interaction_title',
   RoutePath.kBackup: 'backup_recover',

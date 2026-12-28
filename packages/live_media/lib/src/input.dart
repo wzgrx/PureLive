@@ -92,6 +92,7 @@ final class MediaOpener {
   new({
     this.proxy = const FixedProxyPolicy(),
     this.prefetchLiveHls = true,
+    this.preferObservableRelay,
     this.engine = const EngineProfile(),
     this.recipes = const [],
     Future<LoopbackRelay> Function()? relay,
@@ -104,6 +105,32 @@ final class MediaOpener {
   /// Prefetch live SOOP, Twitch and YouTube HLS through the existing relay.
   /// Recording supplies its own window and disables this playback policy.
   final bool prefetchLiveHls;
+
+  /// Optional predicate forcing supported live HTTP FLV/HLS inputs onto the
+  /// loopback relay so passive audio observation (e.g. live translation) works
+  /// on direct-route domestic platforms without extra upstream connections.
+  bool Function(String site)? preferObservableRelay;
+
+  /// Optional provider returning the current proxy route epoch, stamped on each
+  /// HLS upstream segment download at request start for deterministic route isolation.
+  int Function()? routeEpochProvider;
+
+  /// Returns whether a direct [MediaInput] is eligible to be reopened through
+  /// the loopback relay for passive audio observation (live HTTP/HTTPS FLV or HLS).
+  static bool canUseObservableRelay(MediaInput? input) {
+    if (input == null || input is ObservableMediaInput || input.onDemand) return false;
+    final source = input.source;
+    if (source is! LineSource || source.vodPlaylist != null) return false;
+    final line = source.line;
+    final url = Uri.tryParse(line.url);
+    if (url == null) return false;
+    final isHttp = url.scheme == 'http' || url.scheme == 'https';
+    if (!isHttp) return false;
+    final lowerPath = url.path.toLowerCase();
+    final isHls = line.format == StreamFormat.hls || (line.format == null && lowerPath.endsWith('.m3u8'));
+    final isFlv = line.format == StreamFormat.flv || (line.format == null && lowerPath.endsWith('.flv'));
+    return isHls || isFlv;
+  }
 
   static const _overseasLiveSites = {
     'soop',
@@ -172,13 +199,12 @@ final class MediaOpener {
           return _RelayedInput(source, MediaRoute.hlsRelay, input, null, onDemand: true, start: start);
         }
         final url = Uri.parse(line.url);
-        final parallelHls =
-            prefetchLiveHls &&
-            !onDemand &&
-            _overseasLiveSites.contains(site) &&
-            (url.scheme == 'http' || url.scheme == 'https') &&
-            (line.format == StreamFormat.hls || (line.format == null && url.path.toLowerCase().endsWith('.m3u8')));
-        final route = parallelHls
+        final isHttp = url.scheme == 'http' || url.scheme == 'https';
+        final lowerPath = url.path.toLowerCase();
+        final isHls = line.format == StreamFormat.hls || (line.format == null && lowerPath.endsWith('.m3u8'));
+        final isFlv = line.format == StreamFormat.flv || (line.format == null && lowerPath.endsWith('.flv'));
+        final parallelHls = prefetchLiveHls && !onDemand && _overseasLiveSites.contains(site) && isHttp && isHls;
+        var route = parallelHls
             ? MediaRoute.hlsRelay
             : MediaRoute.of(
                 line,
@@ -187,6 +213,13 @@ final class MediaOpener {
                 queryPolicy: queryPolicy,
                 variantSelector: variantSelector,
               );
+        if (route == MediaRoute.direct && !onDemand && isHttp && (preferObservableRelay?.call(site) ?? false)) {
+          if (isHls) {
+            route = MediaRoute.hlsRelay;
+          } else if (isFlv) {
+            route = MediaRoute.flvRewrite;
+          }
+        }
         switch (route) {
           case MediaRoute.direct || MediaRoute.owned:
             final url = Uri.parse(line.url);
@@ -211,6 +244,7 @@ final class MediaOpener {
               line,
               site: site,
               prefetch: parallelHls ? _livePrefetch : null,
+              routeEpochProvider: routeEpochProvider,
               recipe: HlsRelayRecipe(
                 queryPolicy: queryPolicy,
                 master: variantSelector == null

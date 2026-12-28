@@ -6,9 +6,11 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/translate/translation_engine_status.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/panels/room_panel.dart';
 import 'package:pure_live/shared/settings/settings_content_navigation.dart';
 import 'package:pure_live/shared/translate/glossary_manager_sheet.dart';
 import 'package:pure_live/shared/translate/transcript_drawer_sheet.dart';
+import 'package:pure_live/shared/translate/translation_display_zones_card.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/shared/translate/translation_models.dart';
 import 'package:pure_live/shared/translate/translation_settings_dialogs.dart';
@@ -16,25 +18,88 @@ import 'package:pure_live/shared/translate/translation_widgets.dart';
 
 export 'package:pure_live/shared/translate/transcript_drawer_sheet.dart';
 
-/// Opens the controls inside the live room's existing single fluid sheet shell.
-Future<void> showTranslationControlSheet(BuildContext context, {bool locked = false}) => showLiveFluidSheet<void>(
-  context,
-  title: '实时字幕与翻译',
-  scrollableBody: false,
-  forcedDark: Theme.of(context).brightness == Brightness.dark,
-  body: (sheetContext) => TranslationControlSheet(
-    locked: locked,
-    onClose: () => Navigator.of(sheetContext).maybePop(),
-    onOpenTranscript: () {
-      Navigator.of(sheetContext).maybePop();
-      unawaited(showTranscriptDrawerSheet(context));
-    },
-    onOpenSettings: () {
-      Navigator.of(sheetContext).maybePop();
-      unawaited(openSettingsDestination<void>(context, RoutePath.kLiveTranslation));
-    },
-  ),
-);
+/// Opens the real-time subtitle & translation controls inside PureLive's
+/// unified [RoomPanelScope] (beneath the video in portrait, right sidebar in
+/// landscape/wide, identical to Danmaku settings), falling back to
+/// [showRoomPanelSheet] only outside a live room.
+Future<void> showTranslationControlSheet(BuildContext context, {bool locked = false}) {
+  final panels = RoomPanelScope.maybeOf(context);
+  if (panels != null) {
+    if (panels.value == RoomPanelKind.translation) {
+      panels.close();
+    } else {
+      panels.open(RoomPanelKind.translation);
+    }
+    return Future<void>.value();
+  }
+  return showRoomPanelSheet(
+    context,
+    builder: (sheetContext, close) => RoomTranslationPanel(
+      locked: locked,
+      onClose: close,
+      dragToClose: MediaQuery.sizeOf(sheetContext).width < sidePanelBreakpoint,
+    ),
+  );
+}
+
+/// Unified [RoomSidePanel] wrapper for [TranslationControlSheet].
+class RoomTranslationPanel extends StatelessWidget {
+  /// Creates the unified room translation panel.
+  const new({required this.onClose, this.locked = false, this.dragToClose = false, super.key});
+
+  /// Closes the panel.
+  final VoidCallback onClose;
+
+  /// Whether the player screen lock is engaged.
+  final bool locked;
+
+  /// A downward drag on the header closes the panel (portrait).
+  final bool dragToClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final panels = RoomPanelScope.maybeOf(context);
+    return RoomSidePanel(
+      key: const ValueKey('live-play-translation-panel'),
+      title: '实时字幕与翻译',
+      onClose: onClose,
+      dragToClose: dragToClose,
+      actions: [
+        PanelLink(
+          text: '完整设置',
+          onPressed: () {
+            onClose();
+            unawaited(openSettingsDestination<void>(context, RoutePath.kLiveTranslation));
+          },
+        ),
+      ],
+      child: TranslationControlSheet(
+        locked: locked,
+        onClose: onClose,
+        onOpenTranscript: () {
+          if (panels != null) {
+            panels.open(RoomPanelKind.transcript);
+          } else {
+            onClose();
+            unawaited(showTranscriptDrawerSheet(context));
+          }
+        },
+        onOpenGlossary: () {
+          if (panels != null) {
+            panels.open(RoomPanelKind.glossary);
+          } else {
+            onClose();
+            unawaited(showGlossaryManagerSheet(context));
+          }
+        },
+        onOpenSettings: () {
+          onClose();
+          unawaited(openSettingsDestination<void>(context, RoutePath.kLiveTranslation));
+        },
+      ),
+    );
+  }
+}
 
 /// Live engine status, explicit input choices, caption appearance and chat controls.
 class TranslationControlSheet extends ConsumerWidget {
@@ -43,6 +108,7 @@ class TranslationControlSheet extends ConsumerWidget {
     required this.onClose,
     required this.onOpenTranscript,
     required this.onOpenSettings,
+    this.onOpenGlossary,
     this.locked = false,
     super.key,
   });
@@ -55,6 +121,9 @@ class TranslationControlSheet extends ConsumerWidget {
 
   /// Opens the transcript drawer.
   final VoidCallback onOpenTranscript;
+
+  /// Opens the glossary & slang manager.
+  final VoidCallback? onOpenGlossary;
 
   /// Opens full settings and model downloads.
   final VoidCallback onOpenSettings;
@@ -133,32 +202,15 @@ class TranslationControlSheet extends ConsumerWidget {
                   onTap: () => unawaited(showTranslationLanguagePicker(context, host)),
                 ),
               ]),
+              TranslationDisplayZonesCard(
+                keyPrefix: 'room',
+                compact: true,
+                preferences: prefs,
+                onChanged: (next) => unawaited(host.updatePreferences(next)),
+              ),
               _group(context, [
                 Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 10,
-                    children: [
-                      Text('显示方式', style: Theme.of(context).textTheme.titleSmall),
-                      LiveSlidingSegmentBar<TranslationDisplayMode>(
-                        selected: prefs.displayMode,
-                        options: [
-                          for (final opt in const [
-                            (TranslationDisplayMode.bilingual, '双语'),
-                            (TranslationDisplayMode.targetOnly, '仅译文'),
-                            (TranslationDisplayMode.sourceOnly, '仅原文'),
-                          ])
-                            LiveSegmentOption(value: opt.$1, label: opt.$2, key: ValueKey('format-${opt.$1.name}')),
-                        ],
-                        onChanged: (mode) =>
-                            unawaited(host.updatePreferences(host.preferences.copyWith(displayMode: mode))),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 8,
@@ -217,6 +269,39 @@ class TranslationControlSheet extends ConsumerWidget {
                           onClose();
                         },
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        '快捷字号 · ${prefs.targetFontSize.round()} sp · 底衬 ${(prefs.scrimOpacity * 100).round()}%',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      Slider(
+                        value: prefs.targetFontSize.clamp(12, 32),
+                        min: 12,
+                        max: 32,
+                        divisions: 20,
+                        onChanged: (v) =>
+                            unawaited(host.updatePreferences(host.preferences.copyWith(targetFontSize: v))),
+                      ),
+                      Slider(
+                        value: prefs.scrimOpacity.clamp(0, 1),
+                        divisions: 20,
+                        onChanged: (v) => unawaited(host.updatePreferences(host.preferences.copyWith(scrimOpacity: v))),
+                      ),
+                    ],
+                  ),
+                ),
+                SwitchListTile(
+                  key: const ValueKey('room-caption-glow-switch'),
+                  title: const Text('字幕发光效果'),
+                  subtitle: Text(prefs.glowEnabled ? '已开启光晕 · 可在完整设置调颜色与字体' : '开启霓虹 / 柔光轮廓'),
+                  value: prefs.glowEnabled,
+                  onChanged: (v) => unawaited(host.updatePreferences(host.preferences.copyWith(glowEnabled: v))),
+                ),
               ]),
               _group(context, [
                 SwitchListTile(
@@ -266,33 +351,17 @@ class TranslationControlSheet extends ConsumerWidget {
                             unawaited(host.updatePreferences(host.preferences.copyWith(latencyProfile: profile))),
                       ),
                       Text(switch (prefs.latencyProfile) {
-                        TranslationLatencyProfile.ultraLow => '离线 0ms 微任务直出 · 推测式增量译文 · 0.55s 极速断句',
-                        TranslationLatencyProfile.balanced => '35ms 离线合批 · 350ms 稳定预览 · 0.90s 自然断句',
-                        TranslationLatencyProfile.accurate => '更长上下文缓冲 · 1.35s 完整整句断句',
+                        TranslationLatencyProfile.ultraLow => '离线 0ms 微任务直出 · 推测式增量译文 · 智能高语速自然断句',
+                        TranslationLatencyProfile.balanced => '35ms 离线合批 · 350ms 稳定预览 · 均衡自然断句',
+                        TranslationLatencyProfile.accurate => '更长上下文缓冲 · 1.10s 完整整句断句',
                       }, style: Theme.of(context).textTheme.bodySmall),
                     ],
                   ),
                 ),
                 SwitchListTile(
-                  key: const ValueKey('room-caption-target-on-top'),
-                  title: const Text('主播字幕译文在上'),
-                  subtitle: Text(prefs.targetOnTop ? '译文在上 · 原文在下' : '原文在上 · 译文在下'),
-                  value: prefs.targetOnTop,
-                  onChanged: (value) =>
-                      unawaited(host.updatePreferences(host.preferences.copyWith(targetOnTop: value))),
-                ),
-                SwitchListTile(
-                  key: const ValueKey('room-chat-target-on-top'),
-                  title: const Text('弹幕翻译译文在上'),
-                  subtitle: Text(prefs.chatTargetOnTop ? '聊天与醒目留言：译文在上 · 原文在下' : '聊天与醒目留言：原文在上 · 译文在下'),
-                  value: prefs.chatTargetOnTop,
-                  onChanged: (value) =>
-                      unawaited(host.updatePreferences(host.preferences.copyWith(chatTargetOnTop: value))),
-                ),
-                SwitchListTile(
                   key: const ValueKey('room-translate-show-hud'),
-                  title: const Text('直播间顶栏显示翻译延迟'),
-                  subtitle: const Text('在顶栏实时展示当前译文延迟 (ms)，点击可快速调节'),
+                  title: const Text('画质旁显示翻译延迟小图标'),
+                  subtitle: const Text('在播放器画质切换旁实时展示译文延迟 (ms)，点击可快速调节'),
                   value: prefs.showLatencyHud,
                   onChanged: (value) =>
                       unawaited(host.updatePreferences(host.preferences.copyWith(showLatencyHud: value))),
@@ -307,11 +376,15 @@ class TranslationControlSheet extends ConsumerWidget {
                 ),
                 _link(
                   icon: AppIcons.iptvGuide,
-                  title: '分房间术语表',
-                  value: '本房生效 ${prefs.glossary.length} 条',
+                  title: '分房间术语表与黑话词库',
+                  value: '自定义 ${prefs.glossary.length} 条 · 内置弹幕黑话已启',
                   onTap: () {
-                    onClose();
-                    unawaited(showGlossaryManagerSheet(context, host));
+                    if (onOpenGlossary case final open?) {
+                      open();
+                    } else {
+                      onClose();
+                      unawaited(showGlossaryManagerSheet(context, host));
+                    }
                   },
                 ),
                 _link(

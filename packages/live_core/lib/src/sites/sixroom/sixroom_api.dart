@@ -875,10 +875,11 @@ abstract final class SixRoomApi {
 
   /// 3.x's `mediaUri`: `https://wlive.6rooms.com/httpflv/<name>.flv` when
   /// [userId] and [liveId] are ids and [flvTitle] is
-  /// `v<userId>-<liveId>`, optionally with `-many`; null otherwise.
+  /// `v<userId>-<liveId>` or `s<userId>-<liveId>`, optionally with `-many`;
+  /// null otherwise.
   static Uri? mediaUri({required String userId, required String liveId, required String flvTitle}) {
     if (!isUserId(userId) || !isUserId(liveId)) return null;
-    if (!RegExp('^v${RegExp.escape(userId)}-${RegExp.escape(liveId)}(?:-many)?\$').hasMatch(flvTitle)) return null;
+    if (!RegExp('^[vs]${RegExp.escape(userId)}-${RegExp.escape(liveId)}(?:-many)?\$').hasMatch(flvTitle)) return null;
     return Uri.parse('https://wlive.6rooms.com/httpflv/$flvTitle.flv');
   }
 

@@ -26,6 +26,7 @@ class ChatLineView extends StatelessWidget {
     this.sizing = ChatSizing.standard,
     this.translatedText,
     this.translationOnTop = false,
+    this.chatDisplayMode = TranslationDisplayMode.bilingual,
     super.key,
   });
 
@@ -72,6 +73,9 @@ class ChatLineView extends StatelessWidget {
 
   /// Whether translated chat text renders above the original line.
   final bool translationOnTop;
+
+  /// Controls whether chat/SC displays bilingual, original only, or translation only.
+  final TranslationDisplayMode chatDisplayMode;
 
   @override
   Widget build(BuildContext context) {
@@ -165,45 +169,66 @@ class ChatLineView extends StatelessWidget {
           margin: EdgeInsets.symmetric(vertical: sizing.gap(3)),
           padding: EdgeInsets.symmetric(horizontal: 8, vertical: sizing.gap(4)),
           decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(6)),
-          child: (translatedText?.isNotEmpty ?? false)
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: translationOnTop
-                      ? [
-                          Text.rich(
+          child: (translatedText?.isNotEmpty ?? false) && chatDisplayMode != TranslationDisplayMode.sourceOnly
+              ? (chatDisplayMode == TranslationDisplayMode.targetOnly
+                    ? Text.rich(
+                        TextSpan(
+                          children: [
+                            if (name.isNotEmpty) TextSpan(text: '$name · ', style: ChatText.name(theme, ink, sizing)),
                             TextSpan(
-                              children: [
-                                if (name.isNotEmpty)
-                                  TextSpan(text: '$name · ', style: ChatText.name(theme, ink, sizing)),
-                                TextSpan(
-                                  text: '${superChatPrice(superChat)}${ChatText.nameEnd}',
-                                  style: ChatText.name(theme, ink, sizing),
+                              text: '${superChatPrice(superChat)}${ChatText.nameEnd}',
+                              style: ChatText.name(theme, ink, sizing),
+                            ),
+                            chatInline(ChatTranslationBadge(ink: ink)),
+                            TextSpan(
+                              text: translatedText,
+                              style: body?.copyWith(color: ink),
+                            ),
+                          ],
+                        ),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: translationOnTop
+                            ? [
+                                Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      if (name.isNotEmpty)
+                                        TextSpan(text: '$name · ', style: ChatText.name(theme, ink, sizing)),
+                                      TextSpan(
+                                        text: '${superChatPrice(superChat)}${ChatText.nameEnd}',
+                                        style: ChatText.name(theme, ink, sizing),
+                                      ),
+                                      chatInline(ChatTranslationBadge(ink: ink)),
+                                      TextSpan(
+                                        text: translatedText,
+                                        style: body?.copyWith(color: ink),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                chatInline(ChatTranslationBadge(ink: ink)),
-                                TextSpan(
-                                  text: translatedText,
-                                  style: body?.copyWith(color: ink),
+                                ChatOriginalNote(
+                                  ink: ink,
+                                  child: Text(
+                                    superChat.message,
+                                    style: body?.copyWith(
+                                      fontSize: (body.fontSize ?? 14) - 1.5,
+                                      color: ink.withValues(alpha: 0.78),
+                                    ),
+                                  ),
+                                ),
+                              ]
+                            : [
+                                scRich,
+                                ChatTranslationNote(
+                                  text: translatedText!,
+                                  ink: ink,
+                                  fontSize: (body?.fontSize ?? 14) - 1.5,
                                 ),
                               ],
-                            ),
-                          ),
-                          ChatOriginalNote(
-                            ink: ink,
-                            child: Text(
-                              superChat.message,
-                              style: body?.copyWith(
-                                fontSize: (body.fontSize ?? 14) - 1.5,
-                                color: ink.withValues(alpha: 0.78),
-                              ),
-                            ),
-                          ),
-                        ]
-                      : [
-                          scRich,
-                          ChatTranslationNote(text: translatedText!, ink: ink, fontSize: (body?.fontSize ?? 14) - 1.5),
-                        ],
-                )
+                      ))
               : scRich,
         );
       case ChatLineKind.chat:
@@ -345,8 +370,19 @@ class ChatLineView extends StatelessWidget {
   /// panel's surface, B08), then the message in the content role.
   Widget _translatedChatColumn(ThemeData theme, LiveMessage message, Color ground) {
     final leadAndName = [..._lead(theme, message, ground), ..._name(theme, message, ground)];
+    final contentStyle = ChatText.content(theme, sizing: sizing);
+    if (chatDisplayMode == TranslationDisplayMode.targetOnly) {
+      return Text.rich(
+        TextSpan(
+          children: [
+            ...leadAndName,
+            chatInline(const ChatTranslationBadge()),
+            TextSpan(text: translatedText, style: contentStyle),
+          ],
+        ),
+      );
+    }
     if (translationOnTop) {
-      final contentStyle = ChatText.content(theme, sizing: sizing);
       final origStyle = contentStyle?.copyWith(
         fontSize: ((contentStyle.fontSize ?? 14) - 1.5).clamp(10.0, 22.0),
         color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.82),
@@ -384,7 +420,7 @@ class ChatLineView extends StatelessWidget {
     return Padding(
       key: const ValueKey('live-play-chat-line'),
       padding: EdgeInsets.symmetric(vertical: sizing.gap(4)),
-      child: (translatedText?.isNotEmpty ?? false)
+      child: (translatedText?.isNotEmpty ?? false) && chatDisplayMode != TranslationDisplayMode.sourceOnly
           ? _translatedChatColumn(theme, message, ground)
           : Text.rich(TextSpan(children: [..._lead(theme, message), ..._name(theme, message, ground), _words(theme)])),
     );

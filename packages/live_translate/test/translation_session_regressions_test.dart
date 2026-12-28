@@ -387,5 +387,179 @@ void main() {
       expect(vodCtrl.activeSpeechAudioConsumerCount, 1);
       await vodCtrl.dispose();
     });
+
+    test('in-flight committed translation is never dropped or truncated by next utterance preview', () async {
+      final speech = FakeSpeechProvider(mode: TranslationMode.localOffline);
+      final audio = FakeAudioSource();
+      final utt1Token1 = Completer<void>();
+      final utt1Finish = Completer<void>();
+      final translator = _StreamingRaceTranslator(
+        onRequest: (req) async* {
+          final item = req.items.first;
+          if (req.isPreview) {
+            yield TranslationResult(requestId: req.requestId, itemId: item.id, translatedText: '预览:${item.text}');
+            return;
+          }
+          if (item.text.contains('first sentence')) {
+            await utt1Token1.future;
+            yield TranslationPartial(requestId: req.requestId, itemId: item.id, text: '第一');
+            await utt1Finish.future;
+            yield TranslationResult(requestId: req.requestId, itemId: item.id, translatedText: '第一句完整译文');
+            return;
+          }
+          yield TranslationResult(requestId: req.requestId, itemId: item.id, translatedText: '第二句完整译文');
+        },
+      );
+      final ctrl = TranslationSessionController(
+        initialPreferences: const TranslationPreferences(
+          enabled: true,
+          mode: TranslationMode.localOffline,
+          sourceLanguage: 'en',
+        ),
+        deviceProfile: const DeviceTranslationProfile(
+          buildFlavor: TranslationBuildFlavor.pureLiveAi,
+          totalRamBytes: 12 * 1024 * 1024 * 1024,
+        ),
+      );
+      final emitted = <LiveCaptionEntry>[];
+      final sub = ctrl.captionStream.listen((e) {
+        if (e != null) emitted.add(e);
+      });
+      addTearDown(() async {
+        await sub.cancel();
+        await ctrl.dispose();
+      });
+      await ctrl.configureEndpoints(speechProvider: speech, audioSource: audio, textTranslator: translator);
+      await ctrl.enterRoom(roomKey: 'r_fast_race');
+
+      // Feed speech audio + commit utt-1 (starts slow HY-MT1.5 translation).
+      audio.controller.add(
+        AudioFrameEvent(
+          TimedAudioFrame(
+            epoch: ctrl.timeline.epoch,
+            sequence: 1,
+            mediaStartUs: const MediaTimeUs(1000000),
+            durationUs: 500000,
+            format: AudioFormat.pcm16kMono,
+            data: makeSpeechPcm16(8000, 9000),
+          ),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      speech.lastSession!.controller.add(
+        const SpeechFinal(
+          utteranceId: 'utt-1',
+          text: 'This is the first sentence spoken fast',
+          startUs: MediaTimeUs(1000000),
+          endUs: MediaTimeUs(1500000),
+          detectedLanguage: 'en',
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      // Before utt-1 finishes translating, utt-2 partial arrives and its fast ML Kit preview completes!
+      speech.lastSession!.controller.add(
+        const SpeechPartial(
+          utteranceId: 'utt-2',
+          revision: 1,
+          text: 'And immediately next words start',
+          startUs: MediaTimeUs(1600000),
+          endUs: MediaTimeUs(2000000),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(ctrl.activeCaption?.identity.utteranceId, endsWith('utt-2'));
+      expect(ctrl.activeCaption?.phase, CaptionPhase.stabilized);
+
+      // Now utt-1 streams token 1 -> must NOT be dropped behind utt-2's stabilized preview!
+      utt1Token1.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(ctrl.activeCaption?.identity.utteranceId, endsWith('utt-1'));
+      expect(ctrl.activeCaption?.translatedText, '第一');
+
+      // Another partial of utt-2 arrives mid-stream -> must NOT truncate utt-1!
+      speech.lastSession!.controller.add(
+        const SpeechPartial(
+          utteranceId: 'utt-2',
+          revision: 2,
+          text: 'And immediately next words start flowing fast',
+          startUs: MediaTimeUs(1600000),
+          endUs: MediaTimeUs(2400000),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(ctrl.activeCaption?.identity.utteranceId, endsWith('utt-1'));
+      expect(ctrl.activeCaption?.translatedText, '第一');
+
+      // utt-1 completes -> full translation displays cleanly!
+      utt1Finish.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(ctrl.activeCaption?.identity.utteranceId, endsWith('utt-1'));
+      expect(ctrl.activeCaption?.translationStatus, CaptionTranslationStatus.ready);
+      expect(ctrl.activeCaption?.translatedText, '第一句完整译文');
+      expect(emitted.any((e) => e.translatedText == '第一句完整译文'), isTrue);
+    });
+
+    test('cleanChatForTranslation strips U+E0000 Twitch anti-dup tags and slang covers nah/stfu/type beat', () {
+      expect(AsrTextPostProcessor.cleanChatForTranslation('\u{E0000}notCinema\u034F'), 'notCinema');
+      expect(
+        GlossaryTermProtector.matchExact(
+          cleanedText: 'nah',
+          userGlossary: const {},
+          sourceLanguage: 'en',
+          targetLanguage: 'zh-CN',
+        ),
+        '算了吧',
+      );
+      expect(
+        GlossaryTermProtector.matchExact(
+          cleanedText: 'stfu',
+          userGlossary: const {},
+          sourceLanguage: 'en',
+          targetLanguage: 'zh-CN',
+        ),
+        '闭嘴',
+      );
+      expect(
+        GlossaryTermProtector.matchExact(
+          cleanedText: 'notCinema',
+          userGlossary: const {},
+          sourceLanguage: 'en',
+          targetLanguage: 'zh-CN',
+        ),
+        '不够炸裂',
+      );
+    });
   });
+}
+
+final class _StreamingRaceTranslator implements TextTranslator {
+  new({required this.onRequest});
+
+  final Stream<TranslationEvent> Function(TranslationRequest req) onRequest;
+
+  @override
+  String get id => 'fake_streaming_race';
+
+  @override
+  String get displayName => 'Fake Streaming Race';
+
+  @override
+  TranslationMode get mode => TranslationMode.localOffline;
+
+  @override
+  TextCapabilities get capabilities => const TextCapabilities(
+    supportsStreaming: true,
+    supportsContextWindow: true,
+    supportsGlossary: true,
+    usesDraftPreviewTier: true,
+    usesLightweightNativeChatExecutor: true,
+  );
+
+  @override
+  Future<ProviderHealthResult> testConnection() async =>
+      const ProviderHealthResult(ok: true, authenticated: true, latencyMs: 1);
+
+  @override
+  Stream<TranslationEvent> translate(TranslationRequest request) => onRequest(request);
 }

@@ -12,6 +12,20 @@ abstract interface class TranslationRoomBinding {
 
   /// Active media input used to attach passive read-only FLV/HLS audio observers.
   Object? get translationMediaInput;
+
+  /// Broadcast stream firing deterministically whenever [translationMediaInput] commits or clears.
+  Stream<Object?> get translationMediaInputChanges;
+
+  /// Whether live playback is currently paused by the user.
+  bool get isPlaybackPaused;
+
+  /// Reads the live video decode mode from the active player (`true` = hardware,
+  /// `false` = software / fallback to software, `null` = not yet reported).
+  Future<bool?> readHardwareVideoDecodeActive();
+
+  /// Re-opens the active live stream once when translation turns ON over a direct-route stream
+  /// so the loopback relay exposes passive zero-copy audio observation without leaving the room.
+  Future<void> reopenForAudioObservation();
 }
 
 /// Lightweight MultiView cell snapshot passed to `TranslationHost` without

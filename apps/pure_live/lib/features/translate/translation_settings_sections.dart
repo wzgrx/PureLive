@@ -4,17 +4,52 @@ import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/translate/translation_engine_status.dart';
+import 'package:pure_live/shared/translate/live_caption_overlay.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/shared/translate/translation_models.dart';
+import 'package:pure_live/shared/translate/translation_widgets.dart';
 
-/// Pure `#101520` caption preview stage with outside 3-state progressive chips
-/// (`已定稿` / `稳定预览` / `草稿中`).
+/// Live WYSIWYG caption + chat/danmaku preview stage supporting dark/bright/OLED backdrops,
+/// portrait/landscape display preview, and 3-state progressive chips (`已定稿` / `稳定预览` / `草稿中`).
+/// Designed to stay fixed/pinned at the top of `TranslationSettingsPage` inside a [RepaintBoundary]
+/// so scrolling and slider adjustments below update at 120fps with zero jank.
 class TranslationPreviewBanner extends StatefulWidget {
   /// Creates a live preview stage driven by [preferences].
-  const new({required this.preferences, super.key});
+  const new({
+    required this.preferences,
+    this.hasCustomFont = false,
+    this.anchorY = 1.0,
+    this.pinned = false,
+    this.collapsed = false,
+    this.onToggleCollapsed,
+    this.landscapePreview,
+    this.onLandscapePreviewChanged,
+    super.key,
+  });
 
-  /// Active translation preferences governing font size, scrim, and stroke.
+  /// Active (or live-draft) translation preferences governing font, colors, stroke, glow, and layout.
   final TranslationPreferences preferences;
+
+  /// Whether a local custom font file has been loaded.
+  final bool hasCustomFont;
+
+  /// Live vertical anchor (`0..1`) reflected via subtle position alignment inside the preview stage.
+  final double anchorY;
+
+  /// When true, uses compact pinned-header chrome so the scrollable settings below get maximum room.
+  final bool pinned;
+
+  /// When true, collapses the stage to a 1-line summary bar with an expand button.
+  final bool collapsed;
+
+  /// Optional callback for toggling collapsed state in pinned header mode.
+  final VoidCallback? onToggleCollapsed;
+
+  /// Optional controlled orientation preview state (`false` = Portrait Zone 1+2, `true` = Landscape Zone 3+4).
+  final bool? landscapePreview;
+
+  /// Optional callback invoked when the user flips Portrait/Landscape preview in the header.
+  final ValueChanged<bool>? onLandscapePreviewChanged;
 
   @override
   State<TranslationPreviewBanner> createState() => _TranslationPreviewBannerState();
@@ -22,100 +57,263 @@ class TranslationPreviewBanner extends StatefulWidget {
 
 class _TranslationPreviewBannerState extends State<TranslationPreviewBanner> {
   CaptionPhase _phase = CaptionPhase.committed;
+  int _backdrop = 0; // 0 = dark cinema, 1 = bright gameplay gradient, 2 = OLED black
+  bool _internalLandscape = false;
+
+  bool get _previewLandscape => widget.landscapePreview ?? _internalLandscape;
+
+  void _toggleOrientation() {
+    final next = !_previewLandscape;
+    if (widget.onLandscapePreviewChanged != null) {
+      widget.onLandscapePreviewChanged!(next);
+    } else {
+      setState(() => _internalLandscape = next);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final pal = StudioTranslatePalette.of(context);
     final prefs = widget.preferences;
+    final app = CaptionAppearanceConfig.fromPreferences(
+      prefs,
+      hasCustomFont: widget.hasCustomFont,
+      isLandscape: _previewLandscape,
+    );
+    final scheme = Theme.of(context).colorScheme;
+    final verticalAlign = (widget.anchorY.clamp(0.0, 1.0) * 2.0) - 1.0;
+
+    if (widget.collapsed) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Row(
+          children: [
+            Icon(AppIcons.localOverlay, size: 16, color: pal.brand),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '实时预览已收起 · 译 ${prefs.targetFontSize.round()}sp · 原 ${prefs.sourceFontSize.round()}sp',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: pal.sub),
+              ),
+            ),
+            TextButton.icon(
+              key: const ValueKey('translate-preview-toggle-collapse'),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              onPressed: widget.onToggleCollapsed,
+              icon: const Icon(AppIcons.dropDown, size: 16),
+              label: const Text('展开预览'),
+            ),
+          ],
+        ),
+      );
+    }
+
     final sample = switch (_phase) {
       CaptionPhase.draft => const CaptionLineModel(
         utteranceId: 'preview-1',
         phase: CaptionPhase.draft,
-        sourceText: '오늘 방송에 와 주셔서…',
+        sourceText: 'So basically the edge of the map…',
       ),
       CaptionPhase.stabilized => const CaptionLineModel(
         utteranceId: 'preview-1',
         phase: CaptionPhase.stabilized,
-        sourceText: '오늘 방송에 와 주셔서 감사…',
-        stablePrefixLength: 14,
-        targetText: '感谢大家来看今天的直播……',
+        sourceText: 'So basically the edge of the map, right at the bottom…',
+        stablePrefixLength: 32,
+        targetText: '基本上地图的边缘、最底部这里……',
       ),
       CaptionPhase.committed => const CaptionLineModel(
         utteranceId: 'preview-1',
         phase: CaptionPhase.committed,
-        sourceText: '오늘 방송에 와 주셔서 감사합니다!',
-        targetText: '感谢大家来看今天的直播！',
+        sourceText: 'So basically the edge of the map is going to be downtown!',
+        targetText: '基本上地图的边缘这里会是市中心区域！',
       ),
     };
-    final shadows = prefs.strokeEnabled ? CaptionOverlayColors.previewShadow : null;
+    final targetInk = app.targetTextColor ?? pal.capTarget;
+    final sourceInk = app.sourceTextColor ?? pal.capSource;
+    final scrimBase = app.scrimColor ?? CaptionOverlayColors.scrimBase;
+    final crossAlign = switch (app.horizontalAlign) {
+      TextAlign.left || TextAlign.start => CrossAxisAlignment.start,
+      TextAlign.right || TextAlign.end => CrossAxisAlignment.end,
+      _ => CrossAxisAlignment.center,
+    };
 
     return Padding(
-      padding: const EdgeInsets.only(top: 6, bottom: 8),
+      padding: widget.pinned ? const EdgeInsets.fromLTRB(14, 8, 14, 8) : const EdgeInsets.only(top: 6, bottom: 8),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
+        spacing: widget.pinned ? 6 : 10,
         children: [
+          if (widget.pinned)
+            Row(
+              children: [
+                Icon(AppIcons.localOverlay, size: 15, color: pal.brand),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '固定实时预览 · 译 ${prefs.targetFontSize.round()}sp / 原 ${prefs.sourceFontSize.round()}sp',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: pal.sub,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                InkWell(
+                  key: const ValueKey('translate-preview-orientation-toggle'),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _toggleOrientation,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(color: pal.soft, borderRadius: BorderRadius.circular(8)),
+                    child: Text(
+                      _previewLandscape ? '横屏预览（区3+4）' : '竖屏预览（区1+2）',
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: pal.brand, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => setState(() => _backdrop = (_backdrop + 1) % 3),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(switch (_backdrop) {
+                      1 => '明亮',
+                      2 => '纯黑',
+                      _ => '深蓝',
+                    }, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: pal.sub)),
+                  ),
+                ),
+                if (widget.onToggleCollapsed != null)
+                  InkWell(
+                    key: const ValueKey('translate-preview-toggle-collapse'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: widget.onToggleCollapsed,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      child: Text('收起', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: pal.sub)),
+                    ),
+                  ),
+              ],
+            ),
           Container(
             key: const ValueKey('translate-preview-canvas'),
-            constraints: const BoxConstraints(minHeight: 124),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+            constraints: BoxConstraints(minHeight: widget.pinned ? (_previewLandscape ? 116 : 92) : 136),
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: widget.pinned ? 8 : 12),
             decoration: BoxDecoration(
-              color: pal.previewBg,
-              borderRadius: BorderRadius.circular(14),
+              color: _backdrop == 2 ? CaptionOverlayColors.previewOledBg : pal.previewBg,
+              gradient: _backdrop == 1
+                  ? const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        CaptionOverlayColors.previewBrightStart,
+                        CaptionOverlayColors.previewBrightMid,
+                        CaptionOverlayColors.previewBrightEnd,
+                      ],
+                    )
+                  : null,
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: pal.line.withValues(alpha: 0.55)),
             ),
-            alignment: Alignment.center,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: CaptionOverlayColors.scrimBase.withValues(alpha: prefs.scrimOpacity.clamp(0.0, 0.96)),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Builder(
-                builder: (_) {
-                  final showTarget =
-                      sample.effectiveTarget != null && prefs.displayMode != TranslationDisplayMode.sourceOnly;
-                  final showSource =
-                      prefs.displayMode != TranslationDisplayMode.targetOnly || _phase == CaptionPhase.draft;
-                  final targetLine = showTarget
-                      ? Text(
-                          sample.effectiveTarget!,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: prefs.targetFontSize,
-                            height: 1.36,
-                            fontWeight: _phase == CaptionPhase.committed ? FontWeight.w600 : FontWeight.w400,
-                            color: _phase == CaptionPhase.committed
-                                ? pal.capTarget
-                                : pal.capTarget.withValues(alpha: 0.9),
-                            shadows: shadows,
-                          ),
-                        )
-                      : null;
-                  final sourceLine = showSource
-                      ? Text(
-                          sample.sourceText,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: prefs.sourceFontSize,
-                            height: 1.32,
-                            color: _phase == CaptionPhase.draft ? pal.capDraft : pal.capSource,
-                            shadows: shadows,
-                          ),
-                        )
-                      : null;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: prefs.targetOnTop
-                        ? [?targetLine, if (showTarget && showSource) const SizedBox(height: 3), ?sourceLine]
-                        : [?sourceLine, if (showTarget && showSource) const SizedBox(height: 3), ?targetLine],
-                  );
-                },
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 6,
+              children: [
+                if (_previewLandscape) _buildLandscapeDanmakuPreview(context, prefs),
+                Align(
+                  alignment: Alignment(0, verticalAlign.clamp(-0.65, 0.65)),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: scrimBase.withValues(alpha: app.scrimOpacity.clamp(0.0, 1.0)),
+                      borderRadius: BorderRadius.circular(app.cornerRadius.clamp(0.0, 20.0)),
+                    ),
+                    child: Builder(
+                      builder: (_) {
+                        final showTarget =
+                            sample.effectiveTarget != null && app.displayMode != TranslationDisplayMode.sourceOnly;
+                        final showSource =
+                            app.displayMode != TranslationDisplayMode.targetOnly && sample.sourceText.trim().isNotEmpty;
+                        final targetLine = showTarget
+                            ? StyledCaptionText(
+                                text: sample.effectiveTarget!,
+                                appearance: app,
+                                maxLines: app.maxLines,
+                                textAlign: app.horizontalAlign,
+                                style: TextStyle(
+                                  fontFamily: app.fontFamily,
+                                  fontSize: app.targetFontSize,
+                                  height: 1.32,
+                                  fontWeight: _phase == CaptionPhase.committed ? app.fontWeight : FontWeight.w400,
+                                  color: _phase == CaptionPhase.committed
+                                      ? targetInk
+                                      : targetInk.withValues(alpha: 0.9),
+                                ),
+                              )
+                            : null;
+                        final sourceLine = showSource
+                            ? StyledCaptionText(
+                                text: sample.sourceText,
+                                appearance: app,
+                                maxLines: app.maxLines,
+                                textAlign: app.horizontalAlign,
+                                stablePrefixLength: _phase == CaptionPhase.stabilized
+                                    ? sample.stablePrefixLength
+                                    : null,
+                                unstableTailColor: pal.capDraft,
+                                style: TextStyle(
+                                  fontFamily: app.fontFamily,
+                                  fontSize: app.sourceFontSize,
+                                  height: 1.28,
+                                  color: _phase == CaptionPhase.draft ? pal.capDraft : sourceInk,
+                                ),
+                              )
+                            : null;
+                        if (targetLine == null && sourceLine == null) {
+                          return Text(
+                            '仅译文模式 · 等待译文就绪',
+                            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: pal.capDraft),
+                          );
+                        }
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: crossAlign,
+                          children: app.targetFirst
+                              ? [?targetLine, if (showTarget && showSource) const SizedBox(height: 2), ?sourceLine]
+                              : [?sourceLine, if (showTarget && showSource) const SizedBox(height: 2), ?targetLine],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
+          // Live chat & danmaku zone preview (Portrait Zone 2 below video; Landscape summarizes Zone 3+4).
+          if (!_previewLandscape)
+            Container(
+              key: const ValueKey('settings-chat-order-preview'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _buildChatPreviewLines(context, prefs),
+              ),
+            ),
           Row(
-            spacing: 8,
+            spacing: 6,
             children: [
               for (final opt in const [
                 (CaptionPhase.committed, '已定稿'),
@@ -125,17 +323,17 @@ class _TranslationPreviewBannerState extends State<TranslationPreviewBanner> {
                 Expanded(
                   child: Material(
                     color: _phase == opt.$1 ? pal.soft : pal.bar,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(8),
                     child: InkWell(
                       key: ValueKey('preview-chip-${opt.$1.name}'),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                       onTap: () => setState(() => _phase = opt.$1),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 40),
+                        constraints: BoxConstraints(minHeight: widget.pinned ? 30 : 36),
                         child: Center(
                           child: Text(
                             opt.$2,
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
                               fontWeight: _phase == opt.$1 ? FontWeight.w600 : FontWeight.w400,
                               color: _phase == opt.$1 ? pal.brand : pal.dim,
                             ),
@@ -147,15 +345,187 @@ class _TranslationPreviewBannerState extends State<TranslationPreviewBanner> {
                 ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            '译文 ${prefs.targetFontSize.round()}sp · 原文 ${prefs.sourceFontSize.round()}sp · 底衬 ${(prefs.scrimOpacity * 100).round()}% · ${prefs.targetOnTop ? '译文在上' : '原文在上'} · ${prefs.strokeEnabled ? '描边开' : '描边关'}',
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: pal.sub, fontFeatures: const [FontFeature.tabularFigures()]),
+          if (!widget.pinned)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '译 ${prefs.targetFontSize.round()}sp · 原 ${prefs.sourceFontSize.round()}sp · 底衬 ${(prefs.scrimOpacity * 100).round()}% · ${prefs.glowEnabled ? '发光开' : '发光关'} · ${prefs.captionMaxLines}行',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: pal.sub, fontFeatures: const [FontFeature.tabularFigures()]),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  onPressed: () => setState(() => _backdrop = (_backdrop + 1) % 3),
+                  child: Text(switch (_backdrop) {
+                    1 => '明亮画面',
+                    2 => '纯黑背景',
+                    _ => '深蓝影院',
+                  }),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLandscapeDanmakuPreview(BuildContext context, TranslationPreferences prefs) {
+    final theme = Theme.of(context);
+    final mode = prefs.danmakuDisplayMode;
+    final targetTop = prefs.effectiveDanmakuTargetOnTop;
+    final primaryStyle = theme.textTheme.bodySmall?.copyWith(
+      fontWeight: FontWeight.w600,
+      color: OnVideoColors.foreground,
+      height: 1.2,
+      shadows: const [Shadow(blurRadius: 3)],
+    );
+    final subStyle = theme.textTheme.labelSmall?.copyWith(
+      color: OnVideoColors.secondary,
+      height: 1.15,
+      shadows: const [Shadow(blurRadius: 3)],
+    );
+    return Container(
+      key: const ValueKey('settings-landscape-danmaku-preview'),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: OnVideoColors.ground.withValues(alpha: 0.28),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            decoration: BoxDecoration(
+              color: OnVideoColors.foreground.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text('飘屏弹幕', style: theme.textTheme.labelSmall?.copyWith(color: OnVideoColors.secondary)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: switch (mode) {
+              TranslationDisplayMode.sourceOnly => Text(
+                'Insane clutch play right there!',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: primaryStyle,
+              ),
+              TranslationDisplayMode.targetOnly => Text(
+                '这波残局操作太秀了！',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: primaryStyle,
+              ),
+              TranslationDisplayMode.bilingual => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: targetTop
+                    ? [
+                        Text('这波残局操作太秀了！', maxLines: 1, overflow: TextOverflow.ellipsis, style: primaryStyle),
+                        Text(
+                          'Insane clutch play right there!',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: subStyle,
+                        ),
+                      ]
+                    : [
+                        Text(
+                          'Insane clutch play right there!',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: primaryStyle,
+                        ),
+                        Text('这波残局操作太秀了！', maxLines: 1, overflow: TextOverflow.ellipsis, style: subStyle),
+                      ],
+              ),
+            },
           ),
         ],
       ),
     );
+  }
+
+  List<Widget> _buildChatPreviewLines(BuildContext context, TranslationPreferences prefs) {
+    final theme = Theme.of(context);
+    final nameStyle = theme.textTheme.labelSmall?.copyWith(
+      fontWeight: FontWeight.w600,
+      color: theme.colorScheme.primary,
+    );
+    final mainStyle = theme.textTheme.bodySmall;
+    final subStyle = theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+
+    if (prefs.chatDisplayMode == TranslationDisplayMode.sourceOnly) {
+      return [
+        Row(
+          children: [
+            Text('弹幕 · ', style: nameStyle),
+            Expanded(
+              child: Text(
+                'Insane clutch play right there!',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: mainStyle,
+              ),
+            ),
+          ],
+        ),
+      ];
+    }
+    if (prefs.chatDisplayMode == TranslationDisplayMode.targetOnly) {
+      return [
+        Row(
+          children: [
+            Text('弹幕 · ', style: nameStyle),
+            const ChatTranslationBadge(),
+            Expanded(
+              child: Text('这波残局操作太秀了！', maxLines: 1, overflow: TextOverflow.ellipsis, style: mainStyle),
+            ),
+          ],
+        ),
+      ];
+    }
+    return prefs.chatTargetOnTop
+        ? [
+            Row(
+              children: [
+                Text('弹幕 · ', style: nameStyle),
+                const ChatTranslationBadge(),
+                Expanded(
+                  child: Text('这波残局操作太秀了！', maxLines: 1, overflow: TextOverflow.ellipsis, style: mainStyle),
+                ),
+              ],
+            ),
+            ChatOriginalNote(
+              child: Text(
+                'Insane clutch play right there!',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: subStyle,
+              ),
+            ),
+          ]
+        : [
+            Row(
+              children: [
+                Text('弹幕 · ', style: nameStyle),
+                Expanded(
+                  child: Text(
+                    'Insane clutch play right there!',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: mainStyle,
+                  ),
+                ),
+              ],
+            ),
+            const ChatTranslationNote(text: '这波残局操作太秀了！'),
+          ];
   }
 }
 

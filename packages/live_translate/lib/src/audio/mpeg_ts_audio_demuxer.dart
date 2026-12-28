@@ -3,22 +3,67 @@ import 'dart:typed_data';
 
 import 'package:live_translate/src/contracts/audio_contracts.dart';
 
-/// One demuxed audio access unit extracted from an MPEG-TS or raw ADTS HLS segment.
+/// One demuxed audio access unit extracted from an MPEG-TS, CMAF fMP4, or raw ADTS HLS segment.
 final class DemuxedAudioUnit {
   /// Creates a demuxed audio access unit.
-  const new({required this.data, required this.format, required this.durationUs, this.ptsUs});
+  const new({
+    required this.data,
+    required this.format,
+    required this.durationUs,
+    this.ptsUs,
+    this.audioSpecificConfig,
+    this.audioObjectType = 2,
+  });
 
   /// Demuxed audio access-unit bytes.
   final Uint8List data;
 
-  /// Audio format parsed from ADTS headers.
+  /// Audio format parsed from ADTS or ISO-BMFF `mp4a`/`esds` headers.
   final AudioFormat format;
 
   /// Nominal duration of this access unit in microseconds.
   final int durationUs;
 
-  /// Optional PES presentation timestamp in microseconds.
+  /// Optional PES or fMP4 `tfdt` presentation timestamp in microseconds.
   final int? ptsUs;
+
+  /// Optional raw AAC AudioSpecificConfig (`csd-0`) carrying full SBR/PS metadata.
+  final Uint8List? audioSpecificConfig;
+
+  /// AAC Audio Object Type (`2` = LC, `5` = HE-AAC, `29` = HE-AACv2).
+  final int audioObjectType;
+}
+
+/// Mutable cross-segment MPEG-TS / PES / ADTS demux state carried across contiguous HLS segments
+/// (reset cleanly on discontinuity, seek, or epoch switch).
+final class MpegTsDemuxState {
+  /// Last parsed PMT PID from PAT.
+  int? pmtPid;
+
+  /// Last parsed AAC audio elementary PID.
+  int? audioPid;
+
+  /// Last parsed audio stream type (`0x0F` for ADTS AAC).
+  int? audioStreamType;
+
+  /// Trailing partial ADTS frame bytes from the previous segment.
+  Uint8List adtsRemainder = Uint8List(0);
+
+  /// Originating PES PTS (microseconds) for [adtsRemainder].
+  int? adtsRemainderPtsUs;
+
+  /// Trailing partial PES packet bytes split across an MPEG-TS segment boundary.
+  Uint8List pesRemainder = Uint8List(0);
+
+  /// Clears all carried parser state on discontinuity, reset, or source switch.
+  void reset() {
+    pmtPid = null;
+    audioPid = null;
+    audioStreamType = null;
+    adtsRemainder = Uint8List(0);
+    adtsRemainderPtsUs = null;
+    pesRemainder = Uint8List(0);
+  }
 }
 
 /// Real MPEG-TS (PID-tracked, multi-packet PES reassembly + PAT/PMT parsing) and
@@ -52,27 +97,111 @@ final class MpegTsAudioDemuxer {
     int fallbackSampleRate = 48000,
     int fallbackChannels = 2,
   }) {
+    final stateful = demuxStateful(
+      segmentBytes,
+      fallbackSampleRate: fallbackSampleRate,
+      fallbackChannels: fallbackChannels,
+    );
+    return (units: stateful.units, supported: stateful.supported, reason: stateful.reason);
+  }
+
+  /// Stateful variant of [demux] preserving partial trailing ADTS bytes, originating PTS,
+  /// and MPEG-TS PID/PES state across contiguous segments (cleared by caller on discontinuity).
+  ({List<DemuxedAudioUnit> units, bool supported, String reason, Uint8List remainder, int? remainderPtsUs})
+  demuxStateful(
+    Uint8List segmentBytes, {
+    int fallbackSampleRate = 48000,
+    int fallbackChannels = 2,
+    Uint8List? initialRemainder,
+    int? initialRemainderPtsUs,
+    MpegTsDemuxState? state,
+  }) {
+    final effectiveRemainder = initialRemainder ?? state?.adtsRemainder;
+    final effectiveRemainderPtsUs = initialRemainder != null ? initialRemainderPtsUs : state?.adtsRemainderPtsUs;
     if (segmentBytes.isEmpty) {
-      return (units: const [], supported: false, reason: 'empty_segment');
+      return (
+        units: const [],
+        supported: false,
+        reason: 'empty_segment',
+        remainder: Uint8List(0),
+        remainderPtsUs: null,
+      );
     }
 
     if (segmentBytes.length >= 8 && _looksLikeIsoBmff(segmentBytes)) {
-      return (units: const [], supported: false, reason: 'unsupported_hls_container:fmp4');
+      state?.reset();
+      return (
+        units: const [],
+        supported: false,
+        reason: 'unsupported_hls_container:fmp4',
+        remainder: Uint8List(0),
+        remainderPtsUs: null,
+      );
     }
 
-    if (segmentBytes.length >= 7 && segmentBytes[0] == 0xFF && (segmentBytes[1] & 0xF0) == 0xF0) {
-      final adtsUnits = _splitAdtsFrames(segmentBytes);
-      if (adtsUnits.isEmpty) {
-        return (units: const [], supported: false, reason: 'invalid_adts_stream');
+    final hasCarryAdts =
+        effectiveRemainder != null &&
+        effectiveRemainder.isNotEmpty &&
+        ((effectiveRemainder.length >= 2 && effectiveRemainder[0] == 0xFF && (effectiveRemainder[1] & 0xF0) == 0xF0) ||
+            (effectiveRemainder.length == 1 && effectiveRemainder[0] == 0xFF && (segmentBytes[0] & 0xF0) == 0xF0));
+    final inRawAdtsCarry = hasCarryAdts && (state?.audioPid == null);
+    final looksLikeMpegTs =
+        !inRawAdtsCarry &&
+        segmentBytes.length >= 188 &&
+        segmentBytes[0] == 0x47 &&
+        (segmentBytes.length < 376 || segmentBytes[188] == 0x47);
+
+    if (looksLikeMpegTs) {
+      return _demuxMpegTs(
+        segmentBytes,
+        fallbackSampleRate: fallbackSampleRate,
+        fallbackChannels: fallbackChannels,
+        initialRemainder: effectiveRemainder,
+        initialRemainderPtsUs: effectiveRemainderPtsUs,
+        state: state,
+      );
+    }
+
+    final startsWithAdts = segmentBytes.length >= 7 && segmentBytes[0] == 0xFF && (segmentBytes[1] & 0xF0) == 0xF0;
+    if (startsWithAdts || hasCarryAdts) {
+      final combined = (effectiveRemainder != null && effectiveRemainder.isNotEmpty)
+          ? (BytesBuilder(copy: false)
+                  ..add(effectiveRemainder)
+                  ..add(segmentBytes))
+                .takeBytes()
+          : segmentBytes;
+      final res = _splitAdtsFramesWithRemainder(
+        combined,
+        carryBytesLen: effectiveRemainder?.length ?? 0,
+        carryPtsUs: effectiveRemainderPtsUs,
+      );
+      state?.adtsRemainder = res.remainder;
+      state?.adtsRemainderPtsUs = res.remainderPtsUs;
+      if (res.units.isEmpty) {
+        return (
+          units: const [],
+          supported: res.remainder.isNotEmpty,
+          reason: res.remainder.isNotEmpty ? '' : 'invalid_adts_stream',
+          remainder: res.remainder,
+          remainderPtsUs: res.remainderPtsUs,
+        );
       }
-      return (units: adtsUnits, supported: true, reason: '');
+      return (
+        units: res.units,
+        supported: true,
+        reason: '',
+        remainder: res.remainder,
+        remainderPtsUs: res.remainderPtsUs,
+      );
     }
 
-    if (segmentBytes.length >= 188 && segmentBytes[0] == 0x47) {
-      return _demuxMpegTs(segmentBytes, fallbackSampleRate: fallbackSampleRate, fallbackChannels: fallbackChannels);
-    }
-
-    return (units: const [], supported: false, reason: 'unsupported_hls_container:unknown');
+    return (
+      units: const [],
+      supported: false,
+      reason: 'unsupported_hls_container:unknown',
+      remainder: Uint8List(0),
+      remainderPtsUs: null,
+    );
   }
 
   static bool _looksLikeIsoBmff(Uint8List data) {
@@ -80,21 +209,30 @@ final class MpegTsAudioDemuxer {
     return const {'ftyp', 'styp', 'moof', 'moov', 'mdat', 'sidx'}.contains(box);
   }
 
-  ({List<DemuxedAudioUnit> units, bool supported, String reason}) _demuxMpegTs(
+  ({List<DemuxedAudioUnit> units, bool supported, String reason, Uint8List remainder, int? remainderPtsUs})
+  _demuxMpegTs(
     Uint8List ts, {
     required int fallbackSampleRate,
     required int fallbackChannels,
+    Uint8List? initialRemainder,
+    int? initialRemainderPtsUs,
+    MpegTsDemuxState? state,
   }) {
-    int? pmtPid;
-    int? audioPid;
-    int? audioStreamType;
+    var pmtPid = state?.pmtPid;
+    var audioPid = state?.audioPid;
+    var audioStreamType = state?.audioStreamType;
     var foundUnsupportedAudioType = false;
 
     final pesPackets = <({Uint8List es, int? ptsUs})>[];
     final currentPes = BytesBuilder(copy: false);
     var collectingPes = false;
+    if (state != null && state.pesRemainder.isNotEmpty) {
+      currentPes.add(state.pesRemainder);
+      collectingPes = true;
+      state.pesRemainder = Uint8List(0);
+    }
 
-    void flushPes() {
+    void flushPes({bool endOfSegment = false}) {
       if (!collectingPes || currentPes.isEmpty) {
         currentPes.clear();
         collectingPes = false;
@@ -102,6 +240,18 @@ final class MpegTsAudioDemuxer {
       }
       final rawPes = currentPes.takeBytes();
       collectingPes = false;
+      if (endOfSegment && state != null && rawPes.length <= 65536) {
+        if (rawPes.length < 9) {
+          // Preserve truncated PES start headers (e.g. 4-8 bytes left after TS adaptation field).
+          state.pesRemainder = rawPes;
+          return;
+        }
+        final declaredLen = (rawPes[4] << 8) | rawPes[5];
+        if (declaredLen > 0 && rawPes.length < 6 + declaredLen) {
+          state.pesRemainder = rawPes;
+          return;
+        }
+      }
       final parsed = _extractPesElementaryStream(rawPes);
       if (parsed != null && parsed.es.isNotEmpty) pesPackets.add(parsed);
     }
@@ -164,29 +314,70 @@ final class MpegTsAudioDemuxer {
         }
       }
     }
-    flushPes();
+    flushPes(endOfSegment: true);
+
+    if (state != null) {
+      state
+        ..pmtPid = pmtPid
+        ..audioPid = audioPid
+        ..audioStreamType = audioStreamType;
+    }
 
     if (audioPid == null) {
       return (
         units: const [],
         supported: false,
         reason: foundUnsupportedAudioType ? 'unsupported_ts_audio_codec' : 'no_audio_track_in_ts',
+        remainder: Uint8List(0),
+        remainderPtsUs: null,
       );
     }
     if (audioStreamType != null && audioStreamType != 0x0F) {
-      return (units: const [], supported: false, reason: 'unsupported_ts_audio_codec:$audioStreamType');
+      return (
+        units: const [],
+        supported: false,
+        reason: 'unsupported_ts_audio_codec:$audioStreamType',
+        remainder: Uint8List(0),
+        remainderPtsUs: null,
+      );
     }
 
     final units = <DemuxedAudioUnit>[];
+    var carry = initialRemainder ?? Uint8List(0);
+    var carryPtsUs = initialRemainderPtsUs;
     for (final pes in pesPackets) {
-      final split = _splitAdtsFrames(pes.es, basePtsUs: pes.ptsUs);
-      if (split.isNotEmpty) units.addAll(split);
+      final carryLen = carry.length;
+      final combined = carry.isEmpty
+          ? pes.es
+          : (BytesBuilder(copy: false)
+                  ..add(carry)
+                  ..add(pes.es))
+                .takeBytes();
+      final res = _splitAdtsFramesWithRemainder(
+        combined,
+        basePtsUs: pes.ptsUs,
+        carryBytesLen: carryLen,
+        carryPtsUs: carryPtsUs,
+      );
+      if (res.units.isNotEmpty) units.addAll(res.units);
+      carry = res.remainder;
+      carryPtsUs = res.remainderPtsUs;
     }
 
+    state?.adtsRemainder = carry;
+    state?.adtsRemainderPtsUs = carryPtsUs;
+
     if (units.isEmpty) {
-      return (units: const [], supported: false, reason: 'no_adts_frames_in_ts');
+      final hasCarriedPartial = carry.isNotEmpty || (state != null && state.pesRemainder.isNotEmpty);
+      return (
+        units: const [],
+        supported: hasCarriedPartial,
+        reason: hasCarriedPartial ? '' : 'no_adts_frames_in_ts',
+        remainder: carry,
+        remainderPtsUs: carryPtsUs,
+      );
     }
-    return (units: units, supported: true, reason: '');
+    return (units: units, supported: true, reason: '', remainder: carry, remainderPtsUs: carryPtsUs);
   }
 
   static int? _parsePatForPmtPid(Uint8List ts, int start, int end) {
@@ -248,10 +439,15 @@ final class MpegTsAudioDemuxer {
     return (es: Uint8List.sublistView(pes, esStart), ptsUs: ptsUs);
   }
 
-  List<DemuxedAudioUnit> _splitAdtsFrames(Uint8List es, {int? basePtsUs}) {
+  ({List<DemuxedAudioUnit> units, Uint8List remainder, int? remainderPtsUs}) _splitAdtsFramesWithRemainder(
+    Uint8List es, {
+    int? basePtsUs,
+    int carryBytesLen = 0,
+    int? carryPtsUs,
+  }) {
     final frames = <DemuxedAudioUnit>[];
     var offset = 0;
-    var elapsedUs = 0;
+    var currentPesElapsedUs = 0;
 
     final chunkBuilder = BytesBuilder(copy: false);
     var chunkDurationUs = 0;
@@ -288,24 +484,44 @@ final class MpegTsAudioDemuxer {
       final freqIdx = (es[offset + 2] >> 2) & 0x0F;
       final chanCfg = ((es[offset + 2] & 0x01) << 2) | ((es[offset + 3] >> 6) & 0x03);
       final frameLen = ((es[offset + 3] & 0x03) << 11) | (es[offset + 4] << 3) | ((es[offset + 5] >> 5) & 0x07);
-      if (frameLen < 7 || offset + frameLen > es.length) break;
+      if (frameLen < 7) {
+        offset++;
+        continue;
+      }
+      if (offset + frameLen > es.length) break;
 
       final sampleRate = freqIdx < _adtsSampleRates.length ? _adtsSampleRates[freqIdx] : 48000;
       final channels = chanCfg >= 1 && chanCfg <= 7 ? (chanCfg == 7 ? 8 : chanCfg) : 2;
       final format = AudioFormat(encoding: AudioEncoding.aac, sampleRate: sampleRate, channels: channels);
-      final frameDurationUs = (1024 * 1000000) ~/ math.max<int>(8000, sampleRate);
+      final frameDurationUs = (1024 * 1000000) ~/ math.max<int>(7350, sampleRate);
+
+      // Preserve the previous PES packet's PTS for any frame that started inside the carried bytes.
+      final frameStartedInCarry = carryBytesLen > 0 && offset < carryBytesLen;
+      final framePtsUs = frameStartedInCarry
+          ? (carryPtsUs ?? (basePtsUs != null ? basePtsUs + currentPesElapsedUs : null))
+          : (basePtsUs != null ? basePtsUs + currentPesElapsedUs : null);
 
       if (chunkFormat != null && (chunkFormat != format || chunkDurationUs + frameDurationUs > maxUnitDurationUs)) {
         flushChunk();
       }
       chunkFormat ??= format;
-      chunkStartPtsUs ??= basePtsUs != null ? basePtsUs + elapsedUs : null;
+      chunkStartPtsUs ??= framePtsUs;
       chunkBuilder.add(Uint8List.sublistView(es, offset, offset + frameLen));
       chunkDurationUs += frameDurationUs;
-      elapsedUs += frameDurationUs;
+      if (!frameStartedInCarry) {
+        currentPesElapsedUs += frameDurationUs;
+      }
       offset += frameLen;
     }
     flushChunk();
-    return frames;
+    final remaining = offset < es.length && (es.length - offset) <= 8192
+        ? Uint8List.fromList(Uint8List.sublistView(es, offset))
+        : Uint8List(0);
+    final remainderPtsUs = remaining.isEmpty
+        ? null
+        : (carryBytesLen > 0 && offset < carryBytesLen)
+        ? carryPtsUs
+        : (basePtsUs != null ? basePtsUs + currentPesElapsedUs : null);
+    return (units: frames, remainder: remaining, remainderPtsUs: remainderPtsUs);
   }
 }

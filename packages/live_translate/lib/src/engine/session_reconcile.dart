@@ -71,6 +71,7 @@ extension TranslationSessionLifecycle on TranslationSessionController {
     }
     _prefs = next;
     _resolvedGlossary = null;
+    _resolvedGlossaryEntries = null;
     _silenceGate.level = next.silenceGateLevel;
 
     if (next.contextWindowSize <= 0) {
@@ -163,6 +164,7 @@ extension TranslationSessionLifecycle on TranslationSessionController {
     _roomTitle = roomTitle;
     _streamerName = streamerName;
     _resolvedGlossary = null;
+    _resolvedGlossaryEntries = null;
     _category = category;
     _roomInputGeneration = inputGeneration ?? (_roomInputGeneration + 1);
 
@@ -173,7 +175,14 @@ extension TranslationSessionLifecycle on TranslationSessionController {
     _silenceGate.reset();
     _contextWindow.clear();
     _consecutiveTranslationFailures = 0;
+    _consecutiveUnsupportedAudioGaps = 0;
+    _unsupportedAudioReason = '';
     _activeOverlayDisplaySeq = 0;
+    _activeCommittedDisplaySeq = 0;
+    _activeStreamingCommittedIds.clear();
+    _latestSpeechUtteranceId = null;
+    _latestSpeechEpoch = null;
+    _latestSpeechCommitted = false;
     _hasUsableTextSubtitleTrack = false;
     _selectedSubtitleTrackId = null;
     _previewTranslations.clear();
@@ -191,6 +200,29 @@ extension TranslationSessionLifecycle on TranslationSessionController {
       }
     }
     await _requestReconcile();
+  }
+
+  /// Updates the canonical room identity in place when a platform resolves a
+  /// short ID or video ID to a canonical channel/room ID after initial room
+  /// entry (e.g. YouTube `videoId -> channelId`), migrating stored sidecar
+  /// translations and transcripts without tearing down live ASR.
+  void syncCanonicalRoomKey({required String roomKey, String? roomTitle, String? streamerName}) {
+    if (_disposed || roomKey.isEmpty) return;
+    final previous = _roomKey;
+    if (roomTitle != null && roomTitle.isNotEmpty) _roomTitle = roomTitle;
+    if (streamerName != null && streamerName.isNotEmpty && _streamerName != streamerName) {
+      _streamerName = streamerName;
+      _resolvedGlossary = null;
+      _resolvedGlossaryEntries = null;
+    }
+    if (previous == roomKey) return;
+    _roomKey = roomKey;
+    _resolvedGlossary = null;
+    _resolvedGlossaryEntries = null;
+    if (previous.isNotEmpty) {
+      messageStore.migrateRoom(previous, roomKey);
+      transcriptStore.migrateRoom(previous, roomKey);
+    }
   }
 
   /// Handles stream/line switch or upstream renewal.
@@ -361,18 +393,49 @@ extension TranslationSessionLifecycle on TranslationSessionController {
   }
 
   /// Reports offline AI memory, RTF, and thermal telemetry to enforce read-only guardrails.
+  ///
+  /// When [inferenceDurationUs] and [audioDurationUs] are supplied, computes a sliding-window
+  /// RTF over real decode work so empty zero-work chunks never reset the sustained-overload timer.
   Future<void> reportOfflineTelemetry({
     int? estimatedAiMemoryBytes,
     double? rtf,
+    int? inferenceDurationUs,
+    int? audioDurationUs,
     ThermalSeverity? thermalSeverity,
+    bool? deviceLowMemory,
   }) async {
     if (_prefs.mode != TranslationMode.localOffline) return;
 
     if (estimatedAiMemoryBytes != null) _estimatedAiMemoryBytes = estimatedAiMemoryBytes;
-    if (rtf != null && rtf.isFinite) {
-      _currentRtf = rtf;
-      final now = _nowMonotonic();
-      if (rtf > OfflineGuardrailSpec.maxSustainedRtf) {
+    if (deviceLowMemory != null) _deviceLowMemory = deviceLowMemory;
+
+    final now = _nowMonotonic();
+    double? effectiveRtf;
+    if (inferenceDurationUs != null && audioDurationUs != null) {
+      if (inferenceDurationUs > 0 && audioDurationUs > 0) {
+        _rtfWindow.addLast((timeUs: now.us, inferUs: inferenceDurationUs, audioUs: audioDurationUs));
+        while (_rtfWindow.isNotEmpty &&
+            now.us - _rtfWindow.first.timeUs > TranslationSessionController._rtfWindowSpanUs) {
+          _rtfWindow.removeFirst();
+        }
+        var sumInfer = 0;
+        var sumAudio = 0;
+        for (final s in _rtfWindow) {
+          sumInfer += s.inferUs;
+          sumAudio += s.audioUs;
+        }
+        if (sumAudio > 0) {
+          effectiveRtf = sumInfer / sumAudio;
+        }
+      }
+    } else if (rtf != null && rtf.isFinite && rtf > 0) {
+      effectiveRtf = rtf;
+    }
+
+    if (effectiveRtf != null) {
+      _currentRtf = effectiveRtf;
+      _lastRtfSampleAtUs = now;
+      if (effectiveRtf > OfflineGuardrailSpec.maxSustainedRtf) {
         _rtfOverloadSinceUs ??= now;
         if (now.us - _rtfOverloadSinceUs!.us >= OfflineGuardrailSpec.rtfSustainWindow.inMicroseconds) {
           _previewDisabledByGuardrail = true;
@@ -392,15 +455,17 @@ extension TranslationSessionLifecycle on TranslationSessionController {
       }
     }
 
-    if (_estimatedAiMemoryBytes > OfflineGuardrailSpec.degradeAiMemoryBytes) {
+    final targetAiMem = OfflineGuardrailSpec.targetAiMemoryBytesForRam(_deviceProfile.totalRamBytes);
+    final degradeAiMem = OfflineGuardrailSpec.degradeAiMemoryBytesForRam(_deviceProfile.totalRamBytes);
+    if (_deviceLowMemory || _estimatedAiMemoryBytes > degradeAiMem) {
       _previewDisabledByGuardrail = true;
       _localMtDisabledByGuardrail = true;
       _pendingOfflineMtQueue.clear();
-      if (_estimatedAiMemoryBytes > OfflineGuardrailSpec.degradeAiMemoryBytes + 100 * 1024 * 1024) {
+      if (_estimatedAiMemoryBytes > degradeAiMem + 100 * 1024 * 1024) {
         _localAsrDisabledByGuardrail = true;
         await _teardownSpeechPipeline();
       }
-    } else if (_estimatedAiMemoryBytes > OfflineGuardrailSpec.targetAiMemoryBytes) {
+    } else if (_estimatedAiMemoryBytes > targetAiMem) {
       _previewDisabledByGuardrail = true;
     }
 
@@ -409,8 +474,18 @@ extension TranslationSessionLifecycle on TranslationSessionController {
 
   /// Rechecks offline guardrails with hysteresis so recovered hardware can resume cleanly.
   Future<bool> recheckOfflineGuardrails() async {
-    final memorySafe = _estimatedAiMemoryBytes <= (OfflineGuardrailSpec.targetAiMemoryBytes * 0.85).round();
-    final rtfSafe = _currentRtf <= OfflineGuardrailSpec.maxSustainedRtf * 0.85;
+    final targetAiMem = OfflineGuardrailSpec.targetAiMemoryBytesForRam(_deviceProfile.totalRamBytes);
+    final memorySafe = !_deviceLowMemory && _estimatedAiMemoryBytes <= (targetAiMem * 0.85).round();
+    final now = _nowMonotonic();
+    final rtfStale =
+        _localAsrDisabledByGuardrail || (_lastRtfSampleAtUs != null && now.us - _lastRtfSampleAtUs!.us > 30 * 1000000);
+    if (rtfStale) {
+      _currentRtf = 0;
+      _lastRtfSampleAtUs = null;
+      _rtfOverloadSinceUs = null;
+      _rtfWindow.clear();
+    }
+    final rtfSafe = rtfStale || _currentRtf <= OfflineGuardrailSpec.maxSustainedRtf * 0.85;
     final thermalSafe = _thermalSeverity == ThermalSeverity.nominal || _thermalSeverity == ThermalSeverity.fair;
     if (memorySafe && rtfSafe && thermalSafe) {
       _resetOfflineGuardrailFlags();
@@ -527,7 +602,7 @@ extension _SessionReconcileInternal on TranslationSessionController {
 
   void _onOfflineBudgetAvailable() {
     if (_disposed || !_prefs.enabled) return;
-    if (_pendingOfflineMtQueue.isNotEmpty) _drainNextPendingOfflineMt();
+    _scheduleOfflineBudgetDrain();
     if (_offlineAsrWaitingForBudget &&
         _prefs.mode == TranslationMode.localOffline &&
         _speechSession == null &&
@@ -544,7 +619,10 @@ extension _SessionReconcileInternal on TranslationSessionController {
     _previewDisabledByGuardrail = false;
     _localMtDisabledByGuardrail = false;
     _localAsrDisabledByGuardrail = false;
+    _currentRtf = 0;
+    _lastRtfSampleAtUs = null;
     _rtfOverloadSinceUs = null;
+    _rtfWindow.clear();
   }
 
   Future<void> _requestReconcile() async {
@@ -594,7 +672,10 @@ extension _SessionReconcileInternal on TranslationSessionController {
     }
 
     final wantExistingSubtitles =
-        _subtitleSource != null && _prefs.inputSource != TranslationInputSource.speechOnly && !_isSuspended();
+        _roomKey.isNotEmpty &&
+        _subtitleSource != null &&
+        _prefs.inputSource != TranslationInputSource.speechOnly &&
+        !_isSuspended();
 
     if (wantExistingSubtitles) {
       await _startSubtitlePipeline();
@@ -655,15 +736,18 @@ extension _SessionReconcileInternal on TranslationSessionController {
   }
 
   // Resolve room/streamer precedence once per preference or room change.
-  Map<String, String> _resolveCurrentGlossary() => _resolvedGlossary ??= Map.unmodifiable(
-    GlossaryResolver.resolve(
-      entries: _prefs.glossary,
-      sourceLanguage: _prefs.sourceLanguage,
-      targetLanguage: _prefs.targetLanguage,
-      roomKey: _roomKey,
-      streamerKey: _streamerName,
-    ),
+  List<GlossaryEntry> _resolveCurrentGlossaryEntries() => _resolvedGlossaryEntries ??= GlossaryResolver.resolveEntries(
+    entries: _prefs.glossary,
+    sourceLanguage: _prefs.sourceLanguage,
+    targetLanguage: _prefs.targetLanguage,
+    roomKey: _roomKey,
+    streamerKey: _streamerName,
   );
+
+  Map<String, String> _resolveCurrentGlossary() => _resolvedGlossary ??= Map.unmodifiable({
+    for (final entry in _resolveCurrentGlossaryEntries())
+      entry.sourceTerm: entry.matchMode == GlossaryMatchMode.keepOriginal ? entry.sourceTerm : entry.targetTerm,
+  });
 
   bool _isBudgetGranted() {
     if (_prefs.mode == TranslationMode.localOffline || _prefs.mode == TranslationMode.companion) return true;
@@ -713,6 +797,15 @@ extension _SessionReconcileInternal on TranslationSessionController {
     if (!_prefs.enabled) {
       state = TranslationRuntimeState.off;
       reason = TranslationStateReason.userDisabled;
+    } else if (_prefs.mode == TranslationMode.localOffline &&
+        (_deviceProfile.buildFlavor != TranslationBuildFlavor.pureLiveAi ||
+            !_prefs.guardrails.isHardwareEligible(
+              totalRamBytes: _deviceProfile.totalRamBytes,
+              isArm64: _deviceProfile.isArm64,
+              hardwareVideoDecodeVerified: _deviceProfile.hardwareVideoDecodeVerified,
+            ))) {
+      state = TranslationRuntimeState.unavailable;
+      reason = TranslationStateReason.hardwareUnsupported;
     } else if (_backgrounded) {
       state = TranslationRuntimeState.suspended;
       reason = TranslationStateReason.backgrounded;
@@ -736,25 +829,55 @@ extension _SessionReconcileInternal on TranslationSessionController {
       reason = TranslationStateReason.speedExceeded;
     } else if (_prefs.mode == TranslationMode.localOffline &&
         (_previewDisabledByGuardrail || _localMtDisabledByGuardrail || _localAsrDisabledByGuardrail)) {
+      final targetAiMem = OfflineGuardrailSpec.targetAiMemoryBytesForRam(_deviceProfile.totalRamBytes);
       state = TranslationRuntimeState.degraded;
-      reason = _estimatedAiMemoryBytes > OfflineGuardrailSpec.targetAiMemoryBytes
+      reason = (_deviceLowMemory || _estimatedAiMemoryBytes > targetAiMem)
           ? TranslationStateReason.memoryLimit
           : TranslationStateReason.thermalOrRtf;
     } else if (!caps.supportsSpeech && _prefs.inputSource == TranslationInputSource.speechOnly) {
       state = TranslationRuntimeState.unavailable;
+      reason = _compatibleSpeechProvider == null
+          ? TranslationStateReason.modelLoadFailed
+          : TranslationStateReason.noAudioSource;
+    } else if (_roomKey.isNotEmpty &&
+        _consecutiveUnsupportedAudioGaps >= 3 &&
+        !_hasUsableTextSubtitleTrack &&
+        !(_prefs.translateVisibleChat && caps.supportsTextTranslation)) {
+      // Sustained unsupported container (e.g. fMP4-only HLS or missing AAC ASC) with 0 valid frames.
+      state = TranslationRuntimeState.unavailable;
       reason = TranslationStateReason.noAudioSource;
+    } else if (_roomKey.isNotEmpty &&
+        _prefs.inputSource == TranslationInputSource.autoPreferExisting &&
+        !_hasUsableTextSubtitleTrack &&
+        !caps.supportsSpeech &&
+        !(_prefs.translateVisibleChat && caps.supportsTextTranslation)) {
+      // Do not treat the default `translateSuperChat = true` setting as an active
+      // live caption/speech source when there is no subtitle track and no speech ASR.
+      state = TranslationRuntimeState.unavailable;
+      reason = _compatibleSpeechProvider == null
+          ? TranslationStateReason.modelLoadFailed
+          : TranslationStateReason.noAudioSource;
     } else {
       state = TranslationRuntimeState.active;
       reason = TranslationStateReason.none;
     }
 
+    final resolvedMessage =
+        overrideMessage ??
+        (_consecutiveUnsupportedAudioGaps >= 3 && _unsupportedAudioReason.isNotEmpty
+            ? '当前流音频封装暂不支持离线提取（$_unsupportedAudioReason）'
+            : caps.unavailableReason);
+
+    final requestedSpeechDisplay = _prefs.displayMode != TranslationDisplayMode.sourceOnly
+        ? _prefs.displayMode
+        : _prefs.effectiveLandscapeCaptionDisplayMode;
     return TranslationRuntimeSnapshot(
       state: overrideState ?? state,
       reason: overrideReason ?? reason,
       epoch: timeline.epoch,
       activeMode: _prefs.mode,
       activeInputSource: _prefs.inputSource,
-      activeDisplayMode: caps.resolveDisplayMode(_prefs.displayMode),
+      activeDisplayMode: caps.resolveDisplayMode(requestedSpeechDisplay),
       capabilities: caps,
       authorization: auth,
       activeLease: _leaseResolver.activeLease,
@@ -768,7 +891,7 @@ extension _SessionReconcileInternal on TranslationSessionController {
       currentRtf: _currentRtf,
       estimatedAiMemoryBytes: _estimatedAiMemoryBytes,
       thermalSeverity: _thermalSeverity,
-      message: overrideMessage ?? caps.unavailableReason,
+      message: resolvedMessage,
     );
   }
 
@@ -782,14 +905,37 @@ extension _SessionReconcileInternal on TranslationSessionController {
     if (!_captionController.isClosed) _captionController.add(entry);
   }
 
+  bool _isActivelyStreamingCommitted(LiveCaptionEntry? entry) =>
+      entry != null &&
+      entry.phase == CaptionPhase.committed &&
+      entry.translationStatus == CaptionTranslationStatus.preview &&
+      (entry.translatedText?.isNotEmpty ?? false) &&
+      _activeStreamingCommittedIds.contains(entry.identity.utteranceId);
+
   void _setOverlayCaptionIfNewer(LiveCaptionEntry entry, int displaySeq) {
     final current = _activeCaption;
-    if (current != null &&
-        current.identity.utteranceId != entry.identity.utteranceId &&
-        displaySeq < _activeOverlayDisplaySeq) {
+    final isTranslatedCommitted =
+        entry.phase == CaptionPhase.committed && entry.translatedText != null && entry.translatedText!.isNotEmpty;
+    if (isTranslatedCommitted) {
+      // Unconditionally reject strictly older committed translations (even after caption clear/fade).
+      // Same-utterance streaming updates reuse the same displaySeq and pass `displaySeq >= _activeCommittedDisplaySeq`.
+      if (displaySeq < _activeCommittedDisplaySeq) {
+        return;
+      }
+      _activeCommittedDisplaySeq = math.max(_activeCommittedDisplaySeq, displaySeq);
+      _activeOverlayDisplaySeq = math.max(_activeOverlayDisplaySeq, displaySeq);
+      _setActiveCaption(entry);
       return;
     }
-    _activeOverlayDisplaySeq = displaySeq;
+    if (displaySeq < _activeOverlayDisplaySeq && current?.identity.utteranceId != entry.identity.utteranceId) {
+      return;
+    }
+    // Do not interrupt an actively running committed streaming translation (e.g. HY-MT1.5)
+    // with a non-translated draft or pending placeholder of the next fast-speech utterance.
+    if (_isActivelyStreamingCommitted(current) && current!.identity.utteranceId != entry.identity.utteranceId) {
+      return;
+    }
+    _activeOverlayDisplaySeq = math.max(_activeOverlayDisplaySeq, displaySeq);
     _setActiveCaption(entry);
   }
 
