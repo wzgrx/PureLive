@@ -906,7 +906,6 @@ class PlayerBottomBar extends ConsumerWidget {
             final pinThree = constraints.maxWidth >= 360;
             final pinTwo = constraints.maxWidth >= 200;
             final compactMobileInline = volume == null && constraints.maxWidth < 380;
-            final compactQuickIcons = volume == null && constraints.maxWidth < 400;
             final pinStreams =
                 actions.pickersInBar && volume == null && constraints.maxWidth < 360 && constraints.maxWidth >= 240;
             final streams = actions.pickersInBar
@@ -918,7 +917,10 @@ class PlayerBottomBar extends ConsumerWidget {
               pinnedLeft: pinnedLeft,
               left: scrollLeft,
               right: [
-                ...liveQuickIcons(constraints.maxWidth, compact: compactQuickIcons),
+                // Narrow portrait inline bars (<480dp) already have 1-tap VPN + Translate buttons
+                // directly beneath the video in the chat tab bar; keep the video bar unclipped so
+                // StreamPickers never scroll off-screen on 393-412dp phones.
+                if (constraints.maxWidth >= 480) ...liveQuickIcons(constraints.maxWidth),
                 if (streams != null && !pinStreams) streams,
                 ?orientation,
                 ?volume,

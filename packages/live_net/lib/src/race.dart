@@ -83,8 +83,9 @@ Future<Uri?> fastestUrl(
   return response.status == 200 || response.status == 206 ? url : null;
 }, timeout: timeout);
 
-/// Official GitHub file sources used by updates, fonts and Huya configuration.
-/// The legacy name stays compatible, but no third-party proxy is contacted.
+/// GitHub raw file sources and live-verified mirrors used by updates, fonts,
+/// and Huya configuration. Callers that enforce SHA-256 verification (such as
+/// in-app updates) can safely race mirrors alongside official GitHub raw URLs.
 @immutable
 final class GitHubMirror {
   /// Mirrors of [owner]/[repo] at [branch].
@@ -99,12 +100,36 @@ final class GitHubMirror {
   /// Branch the files are read from.
   final String branch;
 
-  /// Retained API compatibility; built-in third-party proxies were removed.
-  static const List<String> rawPrefixes = [];
+  /// Verified reachable GitHub proxy prefixes (mainland-accessible, HTTP 200).
+  static const List<String> rawPrefixes = [
+    'https://gh-proxy.com/',
+    'https://edgeone.gh-proxy.org/',
+    'https://cdn.gh-proxy.org/',
+    'https://hk.gh-proxy.org/',
+  ];
 
   /// The `raw.githubusercontent.com` URL of [path].
   Uri raw(String path) => Uri.parse('https://raw.githubusercontent.com/$owner/$repo/$branch/$path');
 
-  /// The official upstream of [path]; the application proxy still applies.
-  List<Uri> mirrors(String path) => List.unmodifiable([raw(path)]);
+  /// Official upstream plus GitHub-backed jsDelivr CDN mirrors of [path],
+  /// excluding third-party reverse proxies so update metadata remains in a
+  /// separate trust domain from release-asset download proxies.
+  List<Uri> cdnMirrors(String path) => List.unmodifiable([
+    raw(path),
+    Uri.parse('https://fastly.jsdelivr.net/gh/$owner/$repo@$branch/$path'),
+    Uri.parse('https://cdn.jsdelivr.net/gh/$owner/$repo@$branch/$path'),
+  ]);
+
+  /// Official upstream plus verified CDN/proxy mirrors of [path], deduplicated.
+  List<Uri> mirrors(String path) {
+    final origin = raw(path).toString();
+    return List.unmodifiable(
+      {
+        origin,
+        for (final prefix in rawPrefixes) '$prefix$origin',
+        'https://fastly.jsdelivr.net/gh/$owner/$repo@$branch/$path',
+        'https://cdn.jsdelivr.net/gh/$owner/$repo@$branch/$path',
+      }.map(Uri.parse),
+    );
+  }
 }

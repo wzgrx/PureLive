@@ -12,6 +12,7 @@ import 'package:pure_live/features/multiview/widgets/overlay_cell_frame.dart';
 import 'package:pure_live/features/multiview/widgets/wall.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/video_fit.dart';
+import 'package:pure_live/shared/translate/translation_widgets.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
 
@@ -134,19 +135,31 @@ class TvMultiviewCanvas extends ConsumerWidget {
                         );
                         return slot;
                       }
+                      final isAudible = controller.isCellAudible(index);
                       final view = MultiviewCellView(
                         cell: cell,
                         presentationFocused: focused,
                         mirrored: mirrored,
                         position: index + 1,
-                        audible: controller.isCellAudible(index),
+                        audible: isAudible,
                         pickTarget: false,
                         onTap: () => onOpen(context, index),
                         onLongPress: () => onOpen(context, index),
                         onRetry: () => unawaited(controller.retry(index, reload: true)),
                         onPlayCarousel: () => unawaited(controller.playCarousel(index)),
                         fit: videoFits[controller.fitIndexFor(index)],
-                        danmaku: MultiviewCellDanmaku(controller: controller, index: index),
+                        danmaku: MultiviewCellDanmaku(
+                          controller: controller,
+                          index: index,
+                          translateCell: isAudible && cell.playing,
+                        ),
+                        captionOverlay: isAudible && cell.playing
+                            ? RoomCaptionLayer(
+                                key: ValueKey('tv-multiview-caption-${cell.id}'),
+                                layoutKey: 'landscape',
+                                isTelevision: true,
+                              )
+                            : null,
                         nameInset: nameInset,
                       );
                       // Clip rectangular TV cell contents to the same rounded

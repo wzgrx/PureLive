@@ -6,7 +6,7 @@
 #   python3 tools/coverage/report.py OUT      the tables
 #
 # Writes OUT/<name>.lcov and OUT/<name>.log (name = last path segment), and
-# OUT/commit.txt. Needs the toolchain on PATH (source ~/tools/purelive-env.sh),
+# OUT/commit.txt. Needs the toolchain on PATH (source ~/tools/dev-env.sh),
 # `flutter pub get` and `tools/ffmpeg_kit/fetch.sh linux` done first, and
 # `dart pub global activate coverage 1.15.1` for the pure Dart members.
 # Slow (live_core alone takes minutes): do not run it next to the gate or a build.

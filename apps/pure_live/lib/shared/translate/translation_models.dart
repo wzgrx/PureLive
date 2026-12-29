@@ -15,8 +15,30 @@ const Map<String, String> translationTargetLanguages = {
   'ko': '한국어',
 };
 
+/// Supported speech and translation source languages.
+const Map<String, String> translationSourceLanguages = {
+  'auto': '自动识别',
+  'zh-CN': '简体中文',
+  'yue': '粤语 (廣東話)',
+  'en': 'English',
+  'ja': '日本語',
+  'ko': '한국어',
+  'es': 'Español',
+  'fr': 'Français',
+  'de': 'Deutsch',
+  'ru': 'Русский',
+  'it': 'Italiano',
+  'pt': 'Português',
+  'th': 'ไทย (泰语)',
+  'vi': 'Tiếng Việt (越南语)',
+  'id': 'Bahasa Indonesia (印尼语)',
+  'ar': 'العربية (阿拉伯语)',
+  'hi': 'हिन्दी (印地语)',
+};
+
 /// Resolves a human-readable label for [languageCode].
-String translationLanguageLabel(String languageCode) => translationTargetLanguages[languageCode] ?? languageCode;
+String translationLanguageLabel(String languageCode) =>
+    translationTargetLanguages[languageCode] ?? translationSourceLanguages[languageCode] ?? languageCode;
 
 /// Cloud provider selection stored as non-secret metadata (keys stay in [TranslationSecretStore]).
 final class CloudProviderSelection {
@@ -25,9 +47,10 @@ final class CloudProviderSelection {
     this.textPreset = OpenAiProviderPreset.deepseek,
     this.useDeepL = false,
     this.textModel = 'deepseek-chat',
-    this.speechModel = 'whisper-1',
-    this.realtimeWsUrl = '',
-  });
+    this.speechPreset = CloudSpeechPreset.inheritTextProvider,
+    String? speechModel,
+    this._realtimeWsUrl = '',
+  }) : speechModel = speechModel ?? (speechPreset == CloudSpeechPreset.inheritTextProvider ? 'whisper-1' : '');
 
   /// Reconstructs from meta JSON safely.
   factory fromJson(Map<String, Object?> raw) {
@@ -38,12 +61,16 @@ final class CloudProviderSelection {
     final textModel = raw['textModel'] is String && (raw['textModel']! as String).trim().isNotEmpty
         ? (raw['textModel']! as String).trim()
         : (useDeepL ? 'deepl-api' : preset.defaultModel);
-    final speechModel = raw['speechModel'] is String ? (raw['speechModel']! as String).trim() : 'whisper-1';
+    final speechPreset =
+        CloudSpeechPreset.values.where((p) => p.name == raw['speechPreset']).firstOrNull ??
+        CloudSpeechPreset.inheritTextProvider;
+    final speechModel = raw['speechModel'] is String ? (raw['speechModel']! as String).trim() : null;
     final wsUrl = raw['realtimeWsUrl'] is String ? (raw['realtimeWsUrl']! as String).trim() : '';
     return CloudProviderSelection(
       textPreset: preset,
       useDeepL: useDeepL,
       textModel: textModel,
+      speechPreset: speechPreset,
       speechModel: speechModel,
       realtimeWsUrl: wsUrl,
     );
@@ -58,14 +85,34 @@ final class CloudProviderSelection {
   /// Model name for text translation.
   final String textModel;
 
+  /// Speech service, inherited from the text provider for legacy configurations.
+  final CloudSpeechPreset speechPreset;
+
   /// Model name for speech recognition (`whisper-1`, `gpt-4o-mini-transcribe`, etc.).
   final String speechModel;
 
+  final String _realtimeWsUrl;
+
   /// Optional WebSocket URI for streaming speech recognition.
-  final String realtimeWsUrl;
+  String get realtimeWsUrl =>
+      speechPreset.wireProtocol == SpeechWireProtocol.multipartTranscriptions ? _realtimeWsUrl : '';
 
   /// Provider key used in [TranslationSecretStore].
   String get textProviderKey => useDeepL ? 'deepl' : textPreset.name;
+
+  /// Whether speech has its own credentials and endpoint.
+  bool get hasDecoupledSpeechProvider => speechPreset != CloudSpeechPreset.inheritTextProvider;
+
+  /// Logical key for the selected speech service.
+  String get speechProviderKey => hasDecoupledSpeechProvider ? 'speech:${speechPreset.id}' : textProviderKey;
+
+  /// Model override or the selected service's default.
+  String get effectiveSpeechModel => speechModel.trim().isNotEmpty ? speechModel.trim() : speechPreset.defaultModel;
+
+  /// Human-readable speech service and model.
+  String get speechSummary => hasDecoupledSpeechProvider
+      ? '${speechPreset.displayName} ($effectiveSpeechModel)'
+      : '跟随文本服务商 ($effectiveSpeechModel)';
 
   /// Human-readable cloud summary.
   String get summary => useDeepL ? 'DeepL ($textModel)' : '${textPreset.displayName} ($textModel)';
@@ -75,21 +122,35 @@ final class CloudProviderSelection {
     OpenAiProviderPreset? textPreset,
     bool? useDeepL,
     String? textModel,
+    CloudSpeechPreset? speechPreset,
     String? speechModel,
     String? realtimeWsUrl,
-  }) => CloudProviderSelection(
-    textPreset: textPreset ?? this.textPreset,
-    useDeepL: useDeepL ?? this.useDeepL,
-    textModel: textModel ?? this.textModel,
-    speechModel: speechModel ?? this.speechModel,
-    realtimeWsUrl: realtimeWsUrl ?? this.realtimeWsUrl,
-  );
+    bool clearRealtimeWsUrl = false,
+  }) {
+    final nextTextPreset = textPreset ?? this.textPreset;
+    final nextUseDeepL = useDeepL ?? this.useDeepL;
+    final nextSpeechPreset = speechPreset ?? this.speechPreset;
+    final speechPresetChanged = nextSpeechPreset != this.speechPreset;
+    final speechIdentityChanged =
+        speechPresetChanged ||
+        (nextSpeechPreset == CloudSpeechPreset.inheritTextProvider &&
+            (nextTextPreset != this.textPreset || nextUseDeepL != this.useDeepL));
+    return CloudProviderSelection(
+      textPreset: nextTextPreset,
+      useDeepL: nextUseDeepL,
+      textModel: textModel ?? this.textModel,
+      speechPreset: nextSpeechPreset,
+      speechModel: speechModel ?? (speechPresetChanged ? null : this.speechModel),
+      realtimeWsUrl: clearRealtimeWsUrl ? '' : realtimeWsUrl ?? (speechIdentityChanged ? '' : this.realtimeWsUrl),
+    );
+  }
 
   /// Serializes non-secret provider selection.
   Map<String, Object?> toJson() => {
     'textPreset': textPreset.name,
     'useDeepL': useDeepL,
     'textModel': textModel,
+    'speechPreset': speechPreset.name,
     'speechModel': speechModel,
     if (realtimeWsUrl.isNotEmpty) 'realtimeWsUrl': realtimeWsUrl,
   };

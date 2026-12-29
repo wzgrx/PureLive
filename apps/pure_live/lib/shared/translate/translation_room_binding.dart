@@ -28,6 +28,22 @@ abstract interface class TranslationRoomBinding {
   Future<void> reopenForAudioObservation();
 }
 
+/// Optional playback-clock telemetry exposed by live rooms and MultiView cells
+/// for PTS-aligned caption scheduling.
+abstract interface class TranslationPlaybackClockBinding {
+  /// Latest player media position (`time-pos`), or `null` before first tick.
+  Duration? get playbackPosition;
+
+  /// Broadcast stream of player media position updates (`time-pos`).
+  Stream<Duration> get playbackPositionChanges;
+
+  /// Active playback speed multiplier (`1.0` for normal live streams).
+  double get playbackRate;
+
+  /// Reads `demuxer-start-time` in seconds for the active input, or `null`.
+  Future<double?> readDemuxerStartTimeSeconds();
+}
+
 /// Lightweight MultiView cell snapshot passed to `TranslationHost` without
 /// cross-feature imports into `multiview/logic/`.
 final class TranslationMultiviewState {

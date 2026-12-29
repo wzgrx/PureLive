@@ -293,7 +293,42 @@ void main() {
     final rule = (route['rules']! as List<Map<String, Object?>>).last;
     expect(rule['inbound'], ['in-probe']);
     expect(rule['outbound'], 'sel-probe');
-    expect((result['dns']! as Map<String, Object?>)['final'], 'dns-direct');
+    expect(route['default_domain_resolver'], 'dns-direct');
+    expect(result['dns'], {
+      'servers': [
+        {'type': 'udp', 'tag': 'dns-direct', 'server': '223.5.5.5'},
+        {'type': 'udp', 'tag': 'dns-fallback', 'server': '1.1.1.1'},
+      ],
+      'final': 'dns-direct',
+    });
+    expect(result, isNot(contains('endpoints')));
+  });
+
+  test('sing-box selectors include WireGuard endpoints alongside native AnyTLS outbounds', () {
+    final wg = UriNodeParser.parseLine('wg://priv@wg.example.net:51820?publickey=pub')!;
+    final any = UriNodeParser.parseLine('anytls://pass@tls.example.net:443?sni=example.net')!;
+    final config = SingBoxConfigBuilder.buildLoopbackConfig(
+      nodes: [wg, any],
+      bucketPorts: {SiteRoutingBucket.overseasGlobal: 10801},
+      clashApiPort: 10901,
+      clashApiSecret: 'test',
+    );
+    expect(SingBoxConfigBuilder.convertNodeToOutbound(wg), isNull);
+    final endpoint = (config['endpoints']! as List<Map<String, Object?>>).single;
+    expect(endpoint['type'], 'wireguard');
+    expect(endpoint['tag'], wg.id);
+    expect(endpoint['address'], ['10.0.0.2/32']);
+    expect(endpoint['private_key'], 'priv');
+    final peer = (endpoint['peers']! as List<Map<String, Object?>>).single;
+    expect(peer['address'], wg.server);
+    expect(peer['port'], wg.port);
+    expect(peer['public_key'], 'pub');
+    expect(peer['allowed_ips'], ['0.0.0.0/0', '::/0']);
+    final outbounds = config['outbounds']! as List<Map<String, Object?>>;
+    expect(outbounds.map((entry) => entry['type']), ['direct', 'anytls', 'selector']);
+    expect(outbounds[1]['password'], 'pass');
+    expect(outbounds[1]['tls'], {'enabled': true, 'server_name': 'example.net'});
+    expect(outbounds.last['outbounds'], [wg.id, any.id, 'direct']);
   });
 
   test('parallel probe cap, fastest four healthy downloads, caches and failover', () async {

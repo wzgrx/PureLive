@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:live_translate/live_translate.dart';
+import 'package:path/path.dart' as p;
+import 'package:pure_live/platform/apple_translation.dart';
 import 'package:pure_live/platform/offline_sherpa_speech.dart';
 import 'package:pure_live/platform/offline_translate.dart';
 
@@ -32,6 +35,7 @@ final class TranslationOfflineController {
   final Set<String> _downloadingLangs = {};
   Map<String, OfflinePackStatus> _packStatuses = const {};
   int _packDiskBytes = 0;
+  int _retiredLegacyBytes = 0;
   String? _statusMessage;
   bool _statusIsError = false;
   String? _lastListError;
@@ -42,36 +46,53 @@ final class TranslationOfflineController {
   bool _desktopHasDiscreteGpu = false;
   bool _desktopProbed = false;
   String _preferredAsrModelId = '';
+  String _preferredHyMtModelId = '';
   bool _hyMtEnabled = true;
 
   /// User-pinned offline ASR model ID (`''` = automatic smart selection).
   String get preferredAsrModelId => _preferredAsrModelId;
 
-  /// Whether installed HY-MT1.5-1.8B neural MT is enabled (when false, uses pure ML Kit).
+  /// User-pinned HY-MT model ID, or an empty string for automatic selection.
+  String get preferredHyMtModelId => _preferredHyMtModelId;
+
+  /// Whether embedded HY-MT translation is enabled.
   bool get hyMtEnabled => _hyMtEnabled;
 
   /// Hydrates device-local model preference overrides at startup without extra notifications.
-  void hydrateLocalOverrides({String preferredAsrModelId = '', bool hyMtEnabled = true}) {
-    _preferredAsrModelId = preferredAsrModelId.trim();
+  void hydrateLocalOverrides({
+    String preferredAsrModelId = '',
+    String preferredHyMtModelId = '',
+    bool hyMtEnabled = true,
+  }) {
+    final clean = preferredAsrModelId.trim();
+    _preferredAsrModelId = OfflineModelPackManager.retiredLegacyModelIds.contains(clean) ? '' : clean;
+    _preferredHyMtModelId = preferredHyMtModelId.trim();
     _hyMtEnabled = hyMtEnabled;
   }
 
   /// Sets or clears (`''`) the manually preferred offline ASR model ID.
   void setPreferredAsrModelId(String modelId) {
-    final clean = modelId.trim();
+    final raw = modelId.trim();
+    final clean = OfflineModelPackManager.retiredLegacyModelIds.contains(raw) ? '' : raw;
     if (_preferredAsrModelId == clean) return;
     _preferredAsrModelId = clean;
     onChanged();
   }
 
-  /// Enables or disables the on-device HY-MT1.5-1.8B model without deleting it from disk.
+  /// Pins an embedded model or restores automatic selection with an empty ID.
+  void setPreferredHyMtModelId(String modelId) {
+    final clean = modelId.trim();
+    if (_preferredHyMtModelId == clean) return;
+    _preferredHyMtModelId = clean;
+    onChanged();
+  }
+
+  /// Enables or disables HY-MT without deleting installed models.
   void setHyMtEnabled({required bool enabled}) {
     if (_hyMtEnabled == enabled) return;
     _hyMtEnabled = enabled;
     onChanged();
   }
-
-  static const int _expectedSileroVadBytes = 643854;
 
   /// Latest probed Android hardware telemetry (RAM, ABI, thermal), if available.
   OfflineDeviceTelemetry? get deviceTelemetry => _deviceTelemetry;
@@ -187,28 +208,59 @@ final class TranslationOfflineController {
     return (ramBytes: ramBytes, gpuHint: gpuHint, hasDiscreteGpu: hasDiscrete);
   }
 
-  /// Extracted on-disk path to bundled Silero VAD v5 (`silero_vad.onnx`), if extracted.
+  Future<String?>? _sileroVadFuture;
+
+  /// Extracted on-disk path to bundled Silero VAD v6.3, if extracted.
   String? get sileroVadPath => _sileroVadPath;
 
-  /// Ensures the bundled MIT Silero VAD v5 ONNX model (`629 KB`) is extracted to
+  /// Ensures the bundled MIT Silero VAD v6.3 ONNX model is extracted to
   /// app-private storage so background ASR isolates can run neural speech endpointing.
-  Future<String?> ensureBundledSileroVadPath() async {
-    final cached = _sileroVadPath;
-    if (cached != null && File(cached).existsSync()) return cached;
-    try {
-      final outDir = packManager.rootDir;
-      if (!outDir.existsSync()) outDir.createSync(recursive: true);
-      final target = File('${outDir.path}${Platform.pathSeparator}silero_vad_v5.onnx');
-      if (target.existsSync() && target.lengthSync() == _expectedSileroVadBytes) {
-        return _sileroVadPath = target.absolute.path;
+  Future<String?> ensureBundledSileroVadPath() {
+    final pending = _sileroVadFuture;
+    if (pending != null) return pending;
+    final run = _extractBundledSileroVad();
+    _sileroVadFuture = run;
+    return run.whenComplete(() {
+      if (identical(_sileroVadFuture, run)) _sileroVadFuture = null;
+    });
+  }
+
+  Future<String?> _extractBundledSileroVad() async {
+    const model = OfflineModelCatalog.sileroVad;
+    Future<bool> verified(File file) async =>
+        FileSystemEntity.typeSync(file.path, followLinks: false) == FileSystemEntityType.file &&
+        file.lengthSync() == model.installedBytes &&
+        (await sha256.bind(file.openRead()).single).toString() == model.sha256;
+
+    void removeIfRegular(File file) {
+      try {
+        if (FileSystemEntity.typeSync(file.path, followLinks: false) == FileSystemEntityType.file) {
+          file.deleteSync();
+        }
+      } on FileSystemException {
+        // A stale or temporary file must not prevent use of a verified model.
       }
-      final data = await rootBundle.load('assets/models/silero_vad.onnx');
-      final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-      if (bytes.isEmpty) return null;
-      final tmp = File('${target.path}.tmp');
-      await tmp.writeAsBytes(bytes, flush: true);
-      if (target.existsSync()) target.deleteSync();
-      tmp.renameSync(target.path);
+    }
+
+    _sileroVadPath = null;
+    try {
+      final root = packManager.rootDir;
+      await root.create(recursive: true);
+      final target = File(p.join(root.path, 'silero_vad_v6_3.onnx'));
+      if (!await verified(target)) {
+        final data = await rootBundle.load('assets/models/silero_vad.onnx');
+        if (data.lengthInBytes != model.installedBytes) return null;
+        final tmp = File('${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp');
+        try {
+          await tmp.create(exclusive: true);
+          await tmp.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
+          if (!await verified(tmp)) return null;
+          await tmp.rename(target.path);
+        } finally {
+          removeIfRegular(tmp);
+        }
+      }
+      removeIfRegular(File(p.join(root.path, 'silero_vad_v5.onnx')));
       return _sileroVadPath = target.absolute.path;
     } on Object {
       return null;
@@ -229,6 +281,9 @@ final class TranslationOfflineController {
 
   /// Total bytes occupied by downloaded open-source packs on disk.
   int get packDiskBytes => _packDiskBytes;
+
+  /// Reclaimable bytes occupied by retired legacy model directories/files left over from older versions.
+  int get retiredLegacyBytes => _retiredLegacyBytes;
 
   /// Whether mainland mirror (`hf-mirror.com`) is enabled for open-source packs.
   bool get useChinaMirror => packManager.useChinaMirror;
@@ -267,6 +322,7 @@ final class TranslationOfflineController {
     }
     _packStatuses = await packManager.scanAll(catalog: OfflineModelCatalog.allRunnableModels);
     _packDiskBytes = await packManager.totalDiskBytes();
+    _retiredLegacyBytes = await packManager.scanRetiredLegacyBytes();
     onChanged();
   }
 
@@ -353,6 +409,7 @@ final class TranslationOfflineController {
     };
     onChanged();
     try {
+      await _evictPackWorkers(spec.modelId);
       final res = await packManager.download(
         spec,
         onProgress: (p) {
@@ -383,6 +440,7 @@ final class TranslationOfflineController {
   /// Deletes an installed open-source pack from device storage.
   Future<void> deletePack(String modelId) async {
     if (_preferredAsrModelId == modelId) _preferredAsrModelId = '';
+    await _evictPackWorkers(modelId);
     await packManager.delete(modelId);
     await refresh();
     _statusIsError = false;
@@ -390,55 +448,132 @@ final class TranslationOfflineController {
     onChanged();
   }
 
-  static List<OfflineModelManifest> _asrCandidates(String sourceLanguage) {
+  static Future<void> _evictPackWorkers(String modelId) {
+    final pool = SherpaOnnxOfflineSpeechProvider.warmPool;
+    if (modelId == OfflineModelCatalog.punctCtTransformerZhEnInt8.modelId) return pool.evictAll();
+    return pool.evictModel(modelId);
+  }
+
+  static List<OfflineModelManifest> _asrCandidates(
+    String effectiveAsrLanguage, {
+    required bool isDesktop,
+    required int totalRamBytes,
+  }) {
+    const gib = 1024 * 1024 * 1024;
+    final highMem = isDesktop || totalRamBytes >= 11 * gib;
+    const xAsr480ms = OfflineModelCatalog.xAsr480msZhEnPunctInt8;
+    const paraformerGeneral = OfflineModelCatalog.paraformerZhGeneralInt8;
     const parakeetV3 = OfflineModelCatalog.parakeetTdt06bV3Int8;
     const nemotronEn = OfflineModelCatalog.nemotronStreamingEn06bInt8;
     const senseVoice = OfflineModelCatalog.senseVoiceSmallInt8;
     const parakeetEn = OfflineModelCatalog.parakeetTdt110mEnInt8;
-    const kroko = OfflineModelCatalog.streamingZipformerEnKroko;
-    const chinese = OfflineModelCatalog.streamingZipformerZh2025;
-    const korean = OfflineModelCatalog.streamingZipformerKo2024;
-    const multi = OfflineModelCatalog.streamingZipformerMultilingual8;
-    const english = OfflineModelCatalog.streamingZipformerEn20m;
-    const bilingual = OfflineModelCatalog.streamingZipformerInt8;
-    final short = sourceLanguage.trim().toLowerCase().split(RegExp('[-_]')).first;
+    const dolphinSmall = OfflineModelCatalog.dolphinSmallCtcInt8;
+    final short = resolveEffectiveAsrLanguage(configuredSourceLanguage: effectiveAsrLanguage);
     return switch (short) {
-      'en' => const [nemotronEn, parakeetV3, parakeetEn, senseVoice, kroko, english, bilingual, multi],
-      'zh' || 'yue' => const [senseVoice, chinese, bilingual, multi],
-      'ja' => const [senseVoice, multi],
-      'ko' => const [senseVoice, korean],
-      'auto' ||
-      '' => const [senseVoice, parakeetV3, nemotronEn, parakeetEn, kroko, multi, bilingual, chinese, english, korean],
+      'en' =>
+        highMem
+            ? const [nemotronEn, parakeetV3, parakeetEn, senseVoice]
+            : const [parakeetEn, senseVoice, nemotronEn, parakeetV3],
+      'zh' => const [xAsr480ms, paraformerGeneral, senseVoice, dolphinSmall],
+      'yue' || 'ja' || 'ko' => const [senseVoice, dolphinSmall],
+      // Keep language identification first, then prefer native punctuation for Chinese.
+      'auto' => [
+        senseVoice,
+        if (highMem) parakeetV3,
+        dolphinSmall,
+        xAsr480ms,
+        paraformerGeneral,
+        parakeetEn,
+        nemotronEn,
+        if (!highMem) parakeetV3,
+      ],
       _ => [
         if (parakeetV3.supportedSourceLanguages.contains(short)) parakeetV3,
         if (senseVoice.supportedSourceLanguages.contains(short)) senseVoice,
-        if (multi.supportedSourceLanguages.contains(short)) multi,
+        if (dolphinSmall.supportedSourceLanguages.contains(short)) dolphinSmall,
       ],
     };
   }
 
-  /// Resolves the verified on-disk `.gguf` path for Tencent HY-MT1.5-1.8B Q4_K_M if installed,
-  /// regardless of whether the user temporarily disabled HY-MT1.5 in favor of pure ML Kit.
-  String? resolveInstalledHyMtModelPathRaw() =>
-      packManager.resolveGgufModelPath(OfflineModelCatalog.hyMt15_18bQ4Km.modelId);
+  /// Prefers a committed pin, then Hy-MT3, then existing HY-MT1.5 installations.
+  ({String modelId, String path})? resolveInstalledHyMtModelRaw() {
+    final candidates = [OfflineModelCatalog.hyMt3_18bQ4Km.modelId, OfflineModelCatalog.hyMt15_18bQ4Km.modelId];
+    if (candidates.remove(_preferredHyMtModelId)) candidates.insert(0, _preferredHyMtModelId);
+    for (final modelId in candidates) {
+      final path = packManager.resolveGgufModelPath(modelId);
+      if (path != null) return (modelId: modelId, path: path);
+    }
+    return null;
+  }
 
-  /// Resolves the verified on-disk `.gguf` path for Tencent HY-MT1.5-1.8B Q4_K_M when installed AND enabled.
+  /// Selected GGUF path regardless of the enable switch.
+  String? resolveInstalledHyMtModelPathRaw() => resolveInstalledHyMtModelRaw()?.path;
+
+  /// Selected GGUF path when enabled.
   String? resolveInstalledHyMtModelPath() => _hyMtEnabled ? resolveInstalledHyMtModelPathRaw() : null;
 
-  /// Whether the HY-MT1.5-1.8B `.gguf` file exists & is verified on disk (even if toggled OFF).
+  /// Selected embedded model ID when enabled.
+  String? resolveInstalledHyMtModelId() => _hyMtEnabled ? resolveInstalledHyMtModelRaw()?.modelId : null;
+
+  /// Whether an embedded model is installed, even if disabled.
   bool get hasInstalledHyMtFile => resolveInstalledHyMtModelPathRaw() != null;
 
-  /// Whether the flagship HY-MT1.5-1.8B offline neural translation model is installed & enabled.
+  /// Whether an embedded model is installed and enabled.
   bool get hasInstalledHyMtModel => resolveInstalledHyMtModelPath() != null;
 
-  /// Whether the catalog has an ASR model for [sourceLanguage].
-  static bool supportsLocalAsrForLanguage(String sourceLanguage) => _asrCandidates(sourceLanguage).isNotEmpty;
+  /// Reserves one thread for speech recognition on Android and smaller CPUs.
+  static int resolveHyMtThreads({required TargetPlatform platform, required bool asrActive, int? cpuCores}) {
+    if (platform == TargetPlatform.android) {
+      const budget = OfflineGuardrailSpec.maxSharedThreads;
+      return asrActive ? (budget - 1).clamp(1, budget) : budget;
+    }
+    if ((cpuCores ?? Platform.numberOfProcessors) >= 8) return 4;
+    return asrActive ? 1 : 2;
+  }
+
+  /// Uses the same model and speech budget for live sessions, probes and sample translations.
+  ({String path, String modelId, int threads})? resolveHyMtConfig(
+    TranslationPreferences prefs,
+    String asrLanguage, {
+    List<ZipformerBundlePaths>? candidates,
+  }) {
+    final model = _hyMtEnabled ? resolveInstalledHyMtModelRaw() : null;
+    if (model == null) return null;
+    final threads = resolveHyMtThreads(
+      platform: defaultTargetPlatform,
+      asrActive:
+          prefs.inputSource != TranslationInputSource.existingSubtitleOnly &&
+          (candidates ?? resolveReadyAsrCandidates(asrLanguage)).isNotEmpty,
+    );
+    return (path: model.path, modelId: model.modelId, threads: threads);
+  }
+
+  /// Checks native translation availability only on Apple platforms.
+  Future<bool> supportsAppleTranslation(AppleTranslationBridge apple) async =>
+      (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.macOS) &&
+      await apple.isSupported();
+
+  /// Path to the committed CT-Transformer model, when installed.
+  String? resolveInstalledPunctuationPath() =>
+      packManager.resolvePunctuationModelPath(OfflineModelCatalog.punctCtTransformerZhEnInt8.modelId);
+
+  /// Whether punctuation restoration is available on disk.
+  bool get hasInstalledPunctuationModel => resolveInstalledPunctuationPath() != null;
+
+  /// Hardware changes candidate order only, so any tier suffices for a support check.
+  static bool supportsLocalAsrForLanguage(String sourceLanguage) =>
+      _asrCandidates(sourceLanguage, isDesktop: false, totalRamBytes: 0).isNotEmpty;
 
   /// Returns complete, committed bundles in language-specific startup order,
   /// honoring a manually pinned [preferredAsrModelId] when compatible with [sourceLanguage].
   List<ZipformerBundlePaths> resolveReadyAsrCandidates(String sourceLanguage) {
+    final candidates = _asrCandidates(
+      sourceLanguage,
+      isDesktop: isDesktopPlatform,
+      totalRamBytes: detectedTotalRamBytes,
+    );
     final ready = [
-      for (final spec in _asrCandidates(sourceLanguage))
+      for (final spec in candidates)
         if (packManager.resolveZipformerBundle(spec.modelId) case final bundle?)
           ZipformerBundlePaths(
             modelId: spec.modelId,
@@ -464,9 +599,13 @@ final class TranslationOfflineController {
   ZipformerBundlePaths? resolveInstalledAsrBundle({String sourceLanguage = 'auto'}) =>
       resolveReadyAsrCandidates(sourceLanguage).firstOrNull;
 
-  /// Changes when any candidate is installed, replaced, removed or reprioritized.
-  String? asrFingerprint(List<ZipformerBundlePaths> candidates) =>
-      candidates.isEmpty ? null : candidates.map((b) => '${b.modelId}:${bundleFingerprint(b.modelId) ?? ''}').join('|');
+  /// Identifies the recognizer and its speech detection and punctuation configuration.
+  String? activeAsrRuntimeKey({required ZipformerBundlePaths? selected, required String effectiveAsrLanguage}) =>
+      selected == null
+      ? null
+      : '${selected.modelId}:${bundleFingerprint(selected.modelId) ?? ''}:$effectiveAsrLanguage:'
+            '${bundleFingerprint(OfflineModelCatalog.punctCtTransformerZhEnInt8.modelId) ?? ''}:'
+            '${sileroVadPath != null ? 'vad1' : 'vad0'}';
 
   /// Committed SHA-256 fingerprint for [modelId], used to detect same-ID bundle updates.
   String? bundleFingerprint(String modelId) => packManager.installedBundleFingerprint(modelId);
@@ -474,7 +613,7 @@ final class TranslationOfflineController {
   /// Whether at least one verified on-device streaming ASR bundle is installed on disk.
   bool get hasInstalledAsrBundle => resolveInstalledAsrBundle() != null;
 
-  /// Estimated RAM (bytes) for the single actively loaded ASR model [modelId] (0 if none loaded).
+  /// Estimated RAM (bytes) for the single actively loaded model [modelId] (0 if none loaded).
   int estimatedMemoryForActiveModel(String? modelId) {
     if (modelId == null || modelId.isEmpty) return 0;
     final st = _packStatuses[modelId];
@@ -486,17 +625,21 @@ final class TranslationOfflineController {
   }
 
   /// Estimated RAM (bytes) required by the single active ASR model for [sourceLanguage]
-  /// plus HY-MT1.5 KV cache when [includeHyMt] is active (defaults to installed status).
+  /// plus HY-MT KV cache when [includeHyMt] is active (defaults to installed status).
   int estimatedRunningRamBytesFor({String sourceLanguage = 'auto', bool? includeHyMt}) {
     final activeAsr = resolveInstalledAsrBundle(sourceLanguage: sourceLanguage);
     var ram = activeAsr == null ? 0 : estimatedMemoryForActiveModel(activeAsr.modelId);
-    if (includeHyMt ?? hasInstalledHyMtModel) {
-      ram += OfflineModelCatalog.hyMt15_18bQ4Km.estimatedMemoryBytes;
+    if ((activeAsr?.modelType == 'paraformer' || activeAsr?.modelType == 'dolphin') && hasInstalledPunctuationModel) {
+      ram += OfflineModelCatalog.punctCtTransformerZhEnInt8.estimatedMemoryBytes;
+    }
+    final hyModel = (includeHyMt ?? _hyMtEnabled) ? resolveInstalledHyMtModelRaw() : null;
+    if (includeHyMt ?? (hyModel != null)) {
+      ram += estimatedMemoryForActiveModel(hyModel?.modelId ?? OfflineModelCatalog.hyMt3_18bQ4Km.modelId);
     }
     return ram;
   }
 
-  /// Estimated RAM (bytes) required by the default active ASR model + HY-MT1.5 KV cache (when installed).
+  /// Estimated RAM (bytes) required by the default active ASR model + HY-MT KV cache (when installed).
   int get estimatedRunningRamBytes => estimatedRunningRamBytesFor();
 
   /// Clears leftover `.part` temporary download files without touching installed models.
@@ -504,6 +647,24 @@ final class TranslationOfflineController {
     final freed = await packManager.clearTempCache();
     _statusIsError = false;
     _statusMessage = freed > 0 ? '已清理临时下载缓存 ${(freed / (1024 * 1024)).toStringAsFixed(1)} MB（已安装模型未受影响）' : '当前无残留临时缓存';
+    onChanged();
+    return freed;
+  }
+
+  /// Safely deletes retired legacy model directories/files left over from older versions.
+  Future<int> clearRetiredLegacyModels() async {
+    final freed = await packManager.clearRetiredLegacyModels();
+    _packDiskBytes = await packManager.totalDiskBytes();
+    _retiredLegacyBytes = await packManager.scanRetiredLegacyBytes();
+    final remaining = _retiredLegacyBytes;
+    _statusIsError = remaining > 0;
+    _statusMessage = remaining > 0
+        ? freed > 0
+              ? '已清理 ${(freed / (1024 * 1024)).toStringAsFixed(1)} MB，仍有 ${(remaining / (1024 * 1024)).toStringAsFixed(1)} MB 被占用未清理'
+              : '旧版模型文件当前被占用（剩余 ${(remaining / (1024 * 1024)).toStringAsFixed(1)} MB），请稍后重试'
+        : freed > 0
+        ? '已清理旧版淘汰模型残留 ${(freed / (1024 * 1024)).toStringAsFixed(1)} MB（当前已装模型未受影响）'
+        : '当前无旧版淘汰模型残留';
     onChanged();
     return freed;
   }

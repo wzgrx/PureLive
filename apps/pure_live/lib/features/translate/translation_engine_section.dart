@@ -60,9 +60,19 @@ class TranslationEngineSection extends StatelessWidget {
           SettingsLinkRow(
             key: const ValueKey('settings-translate-api-key'),
             icon: AppIcons.password,
-            title: 'API Key 与端点',
+            title: '文本 API Key 与端点',
             subtitle: '凭据仅存本机加密库，排除出 WebDAV 与局域网同步',
             value: host.maskedApiKey,
+            onTap: () => unawaited(showCloudProviderDialog(context, host)),
+          ),
+          SettingsLinkRow(
+            key: const ValueKey('settings-translate-cloud-speech'),
+            icon: AppIcons.audioOnly,
+            title: '云端语音识别服务（独立 ASR）',
+            subtitle: host.cloudSelection.hasDecoupledSpeechProvider
+                ? '已与文本模型解耦 · 语音 Key：${host.maskedSpeechApiKey}'
+                : '可独立配置 Groq Whisper / 阿里云百炼 Qwen3-ASR / 本机 GPU ASR',
+            value: host.cloudSelection.speechSummary,
             onTap: () => unawaited(showCloudProviderDialog(context, host)),
           ),
           ListTile(
@@ -107,7 +117,9 @@ class TranslationEngineSection extends StatelessWidget {
                     const Icon(AppIcons.audioOnly, size: 20),
                     Expanded(
                       child: Text(
-                        '当前预设提供文本翻译：CC 字幕、聊天与醒目留言可直接试译。语音识别需要另行配置 OpenAI / Groq Whisper 服务与 Key，或使用局域网主机。',
+                        host.cloudSelection.hasDecoupledSpeechProvider
+                            ? '当前已选择独立云端语音识别（${host.cloudSelection.speechPreset.displayName}），请点上方「云端语音识别服务」补全对应的语音 API Key。'
+                            : '当前文本预设仅提供文字翻译：CC 字幕、聊天与醒目留言可直接试译。主播语音识别可在上方独立配置 Groq Whisper / 阿里云百炼 Qwen3-ASR / 本机 GPU，或安装离线语音模型自动混跑。',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),

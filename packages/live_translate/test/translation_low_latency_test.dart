@@ -362,7 +362,15 @@ void main() {
       subSource.cues.add(
         SubtitleCueEvent(epoch: ep, trackId: 't1', text: 'Welcome to the stream!', startUs: const MediaTimeUs(2000000)),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 40));
+      for (
+        var i = 0;
+        i < 40 &&
+            (ctrl.activeCaption?.translatedText != '欢迎来到直播间！' ||
+                ctrl.activeCaption?.translationStatus != CaptionTranslationStatus.ready);
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
       expect(http.sseRequests, hasLength(1));
       expect(
         seenCaptions.any((c) => c.translatedText == '欢迎' && c.translationStatus == CaptionTranslationStatus.preview),

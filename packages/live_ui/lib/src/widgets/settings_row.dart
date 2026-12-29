@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:live_ui/src/icons/app_icons.dart';
 import 'package:live_ui/src/theme/live_colors.dart';
 import 'package:live_ui/src/theme/live_theme.dart';
@@ -806,7 +805,9 @@ class SettingsSwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final usable = enabled && onChanged != null && !busy;
-    final row = SettingsRow(
+    // OK/Enter/Select toggles via onTap; bare Left/Right arrows remain free
+    // for TV directional hierarchy traversal (issue #362).
+    return SettingsRow(
       title: title,
       icon: icon,
       leading: leading,
@@ -825,24 +826,6 @@ class SettingsSwitchRow extends StatelessWidget {
           child: Switch(value: value, onChanged: usable ? (_) {} : null),
         ),
       ),
-    );
-    if (!SettingsRowStyle.tvOf(context)) return row;
-    // The remote: ← off, → on; either is taken so focus stays in the column.
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: (node, event) {
-        if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
-        final on = switch (event.logicalKey) {
-          LogicalKeyboardKey.arrowLeft => false,
-          LogicalKeyboardKey.arrowRight => true,
-          _ => null,
-        };
-        if (on == null) return KeyEventResult.ignored;
-        if (usable && on != value) onChanged!(on);
-        return KeyEventResult.handled;
-      },
-      child: row,
     );
   }
 }

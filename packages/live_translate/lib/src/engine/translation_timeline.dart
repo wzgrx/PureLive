@@ -14,6 +14,8 @@ final class TranslationTimeline {
 
   MediaTimeUs _clockMediaUs = const MediaTimeUs(0);
   MonotonicTimeUs? _clockMonotonicUs;
+  bool _hasPlaybackClock = false;
+  int _playbackClockGeneration = 0;
   double _playbackRate = 1;
   bool _paused = false;
   bool _isLiveEdge = true;
@@ -23,6 +25,15 @@ final class TranslationTimeline {
 
   /// Active immutable PTS-to-media anchor, if established.
   TimelineAnchor? get anchor => _ptsAnchor;
+
+  /// Whether the player has reported a position since the last invalidation.
+  bool get hasPlaybackClock => _hasPlaybackClock;
+
+  /// Advances on every player position update and clock invalidation.
+  int get playbackClockGeneration => _playbackClockGeneration;
+
+  /// Monotonic origin of the current media estimate, including seek targets.
+  MonotonicTimeUs? get lastPlaybackClockMonotonicUs => _clockMonotonicUs;
 
   /// Current playback rate.
   double get playbackRate => _playbackRate;
@@ -60,6 +71,24 @@ final class TranslationTimeline {
     return next;
   }
 
+  /// Maps ingest timestamps without moving the player's playback clock.
+  TimelineAnchor establishSourceAnchor({
+    required SourceTimeUs sourceTimeUs,
+    required MediaTimeUs mediaTimeUs,
+    required MonotonicTimeUs monotonicTimeUs,
+  }) {
+    final next = TimelineAnchor(
+      epoch: _epoch,
+      sourceTimeUs: sourceTimeUs,
+      mediaTimeUs: mediaTimeUs,
+      monotonicTimeUs: monotonicTimeUs,
+      playbackRate: _playbackRate,
+      isLiveEdge: _isLiveEdge,
+    );
+    _ptsAnchor = next;
+    return next;
+  }
+
   /// Updates the moving playback position without mutating the immutable PTS anchor.
   void updatePlaybackPosition({
     required MediaTimeUs mediaTimeUs,
@@ -69,10 +98,19 @@ final class TranslationTimeline {
   }) {
     _clockMediaUs = mediaTimeUs;
     _clockMonotonicUs = monotonicTimeUs;
+    _hasPlaybackClock = true;
+    _playbackClockGeneration++;
     if (playbackRate != null && playbackRate > 0 && playbackRate.isFinite) {
       _playbackRate = playbackRate;
     }
     if (isLiveEdge != null) _isLiveEdge = isLiveEdge;
+  }
+
+  /// Stops extrapolating until a fresh player tick, preserving the PTS mapping.
+  void invalidatePlaybackClock() {
+    _hasPlaybackClock = false;
+    _clockMonotonicUs = null;
+    _playbackClockGeneration++;
   }
 
   /// Freezes or unfreezes media progression without corrupting the PTS anchor.
@@ -80,6 +118,9 @@ final class TranslationTimeline {
     if (_paused == paused) return;
     if (paused) {
       _clockMediaUs = currentMediaUs(monotonicTimeUs);
+    } else {
+      _hasPlaybackClock = false;
+      _playbackClockGeneration++;
     }
     _clockMonotonicUs = monotonicTimeUs;
     _paused = paused;
@@ -118,6 +159,10 @@ final class TranslationTimeline {
     return MediaTimeUs(_clockMediaUs.us + (deltaUs * _playbackRate).round());
   }
 
+  /// Applies the signed speech offset to the estimated player position.
+  MediaTimeUs effectivePresentationMediaUs(MonotonicTimeUs monotonicTimeUs, {int speechOffsetMs = 0}) =>
+      MediaTimeUs(currentMediaUs(monotonicTimeUs).us + speechOffsetMs * 1000);
+
   /// Checks whether [candidate] matches the live active epoch.
   bool isCurrentEpoch(TranslationEpoch candidate) => candidate == _epoch;
 
@@ -126,7 +171,7 @@ final class TranslationTimeline {
     _epoch = _epoch.nextSession();
     _ptsAnchor = null;
     _clockMediaUs = const MediaTimeUs(0);
-    _clockMonotonicUs = monotonicTimeUs;
+    invalidatePlaybackClock();
     _paused = false;
     _isLiveEdge = true;
     return _epoch;
@@ -136,6 +181,7 @@ final class TranslationTimeline {
   TranslationEpoch onSourceChanged() {
     _epoch = _epoch.nextSource();
     _ptsAnchor = null;
+    invalidatePlaybackClock();
     return _epoch;
   }
 
@@ -145,12 +191,17 @@ final class TranslationTimeline {
     _ptsAnchor = null;
     _clockMediaUs = targetMediaUs;
     _clockMonotonicUs = monotonicTimeUs;
+    _hasPlaybackClock = false;
+    _playbackClockGeneration++;
     _isLiveEdge = isLiveEdge;
     return _epoch;
   }
 
   /// Audio track switch: bumps `audioTrackEpoch`.
-  TranslationEpoch onAudioTrackChanged() => _epoch = _epoch.nextAudioTrack();
+  TranslationEpoch onAudioTrackChanged() {
+    invalidatePlaybackClock();
+    return _epoch = _epoch.nextAudioTrack();
+  }
 
   /// Provider, model, or language switch: bumps `providerEpoch`.
   TranslationEpoch onProviderChanged() => _epoch = _epoch.nextProvider();

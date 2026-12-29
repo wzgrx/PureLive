@@ -1,6 +1,6 @@
 part of 'openai_compatible_speech.dart';
 
-/// Chunked Whisper-compatible ASR session uploading PCM16LE WAV segments to `/v1/audio/transcriptions`.
+/// Chunked HTTP ASR session for multipart transcriptions and chat input audio.
 ///
 /// Supports optional [vadAssistedFlush] using [ZeroBloatLocalVad.lowLatency] to
 /// flush immediately on natural speech pauses and bounded pipelined uploads so
@@ -13,7 +13,10 @@ final class _ChunkedWhisperSession implements SpeechSession {
     this.vadAssistedFlush = false,
     this.minVadFlushDurationUs = 750000,
     this.maxConcurrentUploads = 2,
-  }) : _vad = vadAssistedFlush ? ZeroBloatLocalVad.lowLatency(level: request.silenceGateLevel) : null {
+  }) : _vad = vadAssistedFlush && request.format.encoding == AudioEncoding.pcmS16le
+           ? ZeroBloatLocalVad.lowLatency(level: request.silenceGateLevel)
+           : null {
+    _validateChatEncoding(request.format.encoding);
     request.cancelToken?.addListener(_onExternalCancelled);
   }
 
@@ -33,13 +36,21 @@ final class _ChunkedWhisperSession implements SpeechSession {
   MediaTimeUs? _expectedNextMediaUs;
   int _bufferedDurationUs = 0;
   bool _bufferedHasSpeech = false;
+  bool _pendingVadEndOfSpeech = false;
   int _utteranceCounter = 0;
   bool _cancelled = false;
   final TranslationCancelToken _sessionCancelToken = TranslationCancelToken();
 
+  void _validateChatEncoding(AudioEncoding encoding) {
+    if (provider.wireProtocol == SpeechWireProtocol.chatInputAudio && encoding != AudioEncoding.pcmS16le) {
+      throw const TranslationError(TranslationErrorKind.unsupportedFormat, '聊天音频输入仅接受 PCM16 音频');
+    }
+  }
+
   void _onExternalCancelled() {
     _cancelled = true;
     _sessionCancelToken.cancel();
+    _pendingVadEndOfSpeech = false;
     _buffer.clear();
   }
 
@@ -49,13 +60,11 @@ final class _ChunkedWhisperSession implements SpeechSession {
   @override
   Future<void> send(TimedAudioFrame frame) async {
     if (_cancelled) return;
+    _validateChatEncoding(frame.format.encoding);
     final isPcm = frame.format.encoding == AudioEncoding.pcmS16le;
     final isAac = frame.format.encoding == AudioEncoding.aac;
     if (frame.format != request.format || (!isPcm && !isAac)) {
-      throw TranslationError(
-        TranslationErrorKind.unsupportedFormat,
-        'Whisper 分块上传仅接受 ${request.format}，拒绝 ${frame.format}',
-      );
+      throw TranslationError(TranslationErrorKind.unsupportedFormat, '语音分块上传仅接受 ${request.format}，拒绝 ${frame.format}');
     }
 
     final hasTimeGap =
@@ -64,14 +73,16 @@ final class _ChunkedWhisperSession implements SpeechSession {
       await _flushChunk();
     }
 
-    var vadEndOfSpeech = false;
-    final vad = isPcm ? _vad : null;
+    final vad = _vad;
     if (vad != null) {
       final decision = vad.processFrame(frame);
-      if (decision.isSpeech) _bufferedHasSpeech = true;
-      vadEndOfSpeech = decision.isEndOfSpeech;
-    } else if (isAac) {
-      _bufferedHasSpeech = true;
+      if (decision.isSpeech) {
+        _bufferedHasSpeech = true;
+        _pendingVadEndOfSpeech = false;
+      }
+      if (decision.isEndOfSpeech && _bufferedHasSpeech) {
+        _pendingVadEndOfSpeech = true;
+      }
     }
 
     _chunkStartUs ??= frame.mediaStartUs;
@@ -79,7 +90,8 @@ final class _ChunkedWhisperSession implements SpeechSession {
     _bufferedDurationUs += frame.durationUs;
     _expectedNextMediaUs = MediaTimeUs(frame.mediaStartUs.us + frame.durationUs);
 
-    final shouldEarlyFlush = vadEndOfSpeech && _bufferedHasSpeech && _bufferedDurationUs >= minVadFlushDurationUs;
+    final shouldEarlyFlush =
+        _pendingVadEndOfSpeech && _bufferedHasSpeech && _bufferedDurationUs >= minVadFlushDurationUs;
     if (shouldEarlyFlush || _bufferedDurationUs >= flushDurationUs) {
       await _flushChunk();
     }
@@ -98,12 +110,17 @@ final class _ChunkedWhisperSession implements SpeechSession {
 
   Future<void> _flushChunk() async {
     if (_cancelled || _buffer.isEmpty) return;
-    final pcm = _buffer.takeBytes();
     final startUs = _chunkStartUs ?? const MediaTimeUs(0);
     final durationUs = _bufferedDurationUs;
     _chunkStartUs = null;
     _expectedNextMediaUs = null;
     _bufferedDurationUs = 0;
+    _pendingVadEndOfSpeech = false;
+    if (_vad != null && !_bufferedHasSpeech) {
+      _buffer.clear();
+      return;
+    }
+    final pcm = _buffer.takeBytes();
     _bufferedHasSpeech = false;
 
     if (!vadAssistedFlush || maxConcurrentUploads <= 1) {
@@ -123,41 +140,96 @@ final class _ChunkedWhisperSession implements SpeechSession {
     _inFlightUploads.addLast(uploadFuture);
   }
 
+  static String _effectivePrompt(SpeechRequest request) {
+    final prompt = request.prompt.trim();
+    if (prompt.isNotEmpty || request.glossary.isEmpty) return prompt;
+
+    final separators = RegExp(r'[,\x00-\x1f\x7f-\x9f\u2028\u2029]+');
+    final terms = <String>{};
+    var length = 0;
+    for (final raw in request.glossary.entries.expand((entry) => [entry.key, entry.value])) {
+      final term = raw.replaceAll(separators, ' ').trim();
+      if (term.isEmpty || terms.contains(term)) continue;
+      final nextLength = length + (terms.isEmpty ? 0 : 2) + term.length;
+      if (nextLength > 180) continue;
+      terms.add(term);
+      length = nextLength;
+      if (terms.length == 16) break;
+    }
+    return terms.join(', ');
+  }
+
+  static String _chatTranscript(TranslationJson decoded) {
+    if (decoded case {'choices': [{'message': {'content': final content}}, ...]}) {
+      if (content is String) return content.trim();
+      if (content is List) {
+        return content.whereType<TranslationJson>().map((part) => part['text']).whereType<String>().join().trim();
+      }
+    }
+    throw const FormatException('Missing chat transcription content');
+  }
+
   Future<void> _uploadAndEmitOrdered({
     required Uint8List pcm,
     required MediaTimeUs startUs,
     required int durationUs,
   }) async {
+    _validateChatEncoding(request.format.encoding);
     final isAac = request.format.encoding == AudioEncoding.aac;
     final payloadBytes = isAac
         ? pcm
         : encodePcm16LeToWav(pcm, sampleRate: request.format.sampleRate, channels: request.format.channels);
-    final filename = isAac ? 'chunk.aac' : 'chunk.wav';
-    final contentType = isAac ? 'audio/aac' : 'audio/wav';
-
     final activeModel = request.model.isNotEmpty ? request.model : provider.model;
-    final responseFormat = OpenAiCompatibleSpeechProvider._usesSimpleJsonFormat(activeModel) ? 'json' : 'verbose_json';
-
-    final fields = <String, String>{
-      'model': activeModel,
-      'response_format': responseFormat,
-      if (request.sourceLanguage.isNotEmpty && request.sourceLanguage != 'auto')
-        'language': request.sourceLanguage.split('-').first,
-      if (request.prompt.isNotEmpty) 'prompt': request.prompt,
-    };
+    final language = request.resolvedAsrLanguage.trim().split('-').first;
+    final langHint = language == 'auto' ? '' : language;
+    final promptHint = _effectivePrompt(request);
+    final isChat = provider.wireProtocol == SpeechWireProtocol.chatInputAudio;
 
     final pendingEvents = <SpeechEvent>[];
     try {
-      final resp = await provider._http.postMultipart(
-        joinApiPath(provider._baseUri, '/audio/transcriptions'),
-        fields: fields,
-        fileField: 'file',
-        filename: filename,
-        contentType: contentType,
-        fileBytes: payloadBytes,
-        headers: provider._headers(),
-        cancelToken: _sessionCancelToken,
-      );
+      final TranslationHttpResponse resp;
+      if (isChat) {
+        final body = <String, Object?>{
+          'model': activeModel,
+          'stream': false,
+          'messages': [
+            if (promptHint.isNotEmpty) {'role': 'system', 'content': promptHint},
+            {
+              'role': 'user',
+              'content': [
+                {
+                  'type': 'input_audio',
+                  'input_audio': {'data': 'data:audio/wav;base64,${base64Encode(payloadBytes)}'},
+                },
+              ],
+            },
+          ],
+          if (langHint.isNotEmpty) 'asr_options': {'language': langHint, 'enable_itn': true},
+        };
+        resp = await provider._http.postJson(
+          joinApiPath(provider._baseUri, '/chat/completions'),
+          body,
+          headers: provider._headers(),
+          cancelToken: _sessionCancelToken,
+        );
+      } else {
+        final verbose = OpenAiCompatibleSpeechProvider._supportsVerboseJson(provider.wireProtocol, activeModel);
+        resp = await provider._http.postMultipart(
+          joinApiPath(provider._baseUri, '/audio/transcriptions'),
+          fields: {
+            'model': activeModel,
+            'response_format': verbose ? 'verbose_json' : 'json',
+            if (langHint.isNotEmpty) 'language': langHint,
+            if (promptHint.isNotEmpty) 'prompt': promptHint,
+          },
+          fileField: 'file',
+          filename: isAac ? 'chunk.aac' : 'chunk.wav',
+          contentType: isAac ? 'audio/aac' : 'audio/wav',
+          fileBytes: payloadBytes,
+          headers: provider._headers(),
+          cancelToken: _sessionCancelToken,
+        );
+      }
       if (_cancelled || _events.isClosed) return;
 
       if (!resp.isSuccess) {
@@ -177,11 +249,11 @@ final class _ChunkedWhisperSession implements SpeechSession {
         final decoded = jsonDecode(resp.body);
         if (decoded is! TranslationJson) {
           pendingEvents.add(
-            const SpeechFailure(TranslationError(TranslationErrorKind.protocol, 'Whisper 响应体不是有效 JSON 对象')),
+            const SpeechFailure(TranslationError(TranslationErrorKind.protocol, '语音识别响应体不是有效 JSON 对象')),
           );
         } else {
-          final detectedLang = safeJsonString(decoded['language']) ?? '';
-          final segments = decoded['segments'];
+          final detectedLang = isChat ? langHint : safeJsonString(decoded['language']) ?? '';
+          final segments = isChat ? null : decoded['segments'];
           if (segments is List && segments.isNotEmpty) {
             for (final seg in segments) {
               if (seg is! TranslationJson) continue;
@@ -207,7 +279,7 @@ final class _ChunkedWhisperSession implements SpeechSession {
               );
             }
           } else {
-            final text = safeJsonString(decoded['text'])?.trim() ?? '';
+            final text = isChat ? _chatTranscript(decoded) : safeJsonString(decoded['text'])?.trim() ?? '';
             if (text.isNotEmpty) {
               pendingEvents.add(
                 SpeechFinal(
@@ -226,9 +298,7 @@ final class _ChunkedWhisperSession implements SpeechSession {
       if (!_cancelled && !_events.isClosed) pendingEvents.add(SpeechFailure(e));
     } on FormatException catch (e) {
       if (!_cancelled && !_events.isClosed) {
-        pendingEvents.add(
-          SpeechFailure(TranslationError(TranslationErrorKind.protocol, 'Whisper JSON 解析失败: ${e.message}')),
-        );
+        pendingEvents.add(SpeechFailure(TranslationError(TranslationErrorKind.protocol, '语音识别响应解析失败: ${e.message}')));
       }
     }
 
@@ -247,9 +317,7 @@ final class _ChunkedWhisperSession implements SpeechSession {
   @override
   Future<void> cancel() async {
     request.cancelToken?.removeListener(_onExternalCancelled);
-    _cancelled = true;
-    _sessionCancelToken.cancel();
-    _buffer.clear();
+    _onExternalCancelled();
     if (!_events.isClosed) unawaited(_events.close());
   }
 }

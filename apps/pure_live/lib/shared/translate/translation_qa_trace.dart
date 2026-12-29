@@ -15,8 +15,8 @@ final class TranslationQaTraceRecorder {
   /// Creates an initially dormant recorder.
   new();
 
-  static const String _flagPath = '/storage/emulated/0/Android/data/com.mystyle.purelive/files/qa_trace.flag';
-  static const String _outPath = '/storage/emulated/0/Android/data/com.mystyle.purelive/files/qa_trace.jsonl';
+  static const String _androidFlagPath = '/storage/emulated/0/Android/data/com.mystyle.purelive/files/qa_trace.flag';
+  static const String _androidOutPath = '/storage/emulated/0/Android/data/com.mystyle.purelive/files/qa_trace.jsonl';
   static const int _maxQueuedLines = 512;
   static const Duration _maxSessionDuration = Duration(minutes: 65);
 
@@ -30,13 +30,26 @@ final class TranslationQaTraceRecorder {
   /// Whether trace recording is currently active.
   bool get isActive => _enabled;
 
-  /// Asynchronously checks whether the Android QA flag exists; safe to call on room attach.
+  static ({String flag, String out})? _resolveTracePaths() {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return (flag: _androidFlagPath, out: _androidOutPath);
+    }
+    final envDir = Platform.environment['PURELIVE_QA_TRACE_DIR']?.trim() ?? '';
+    if (envDir.isEmpty) return null;
+    final sep = Platform.pathSeparator;
+    final base = envDir.endsWith(sep) ? envDir.substring(0, envDir.length - 1) : envDir;
+    return (flag: '$base${sep}qa_trace.flag', out: '$base${sep}qa_trace.jsonl');
+  }
+
+  /// Asynchronously checks whether the opt-in QA flag exists; safe to call on room attach.
   Future<void> probeFlag() async {
-    if (defaultTargetPlatform != TargetPlatform.android || _probing || _enabled) return;
+    if (_probing || _enabled) return;
+    final paths = _resolveTracePaths();
+    if (paths == null) return;
     _probing = true;
     try {
-      if (!File(_flagPath).existsSync()) return;
-      final outFile = File(_outPath);
+      if (!File(paths.flag).existsSync()) return;
+      final outFile = File(paths.out);
       outFile.parent.createSync(recursive: true);
       _sink = outFile.openWrite(mode: FileMode.append);
       _startedAt = DateTime.now();

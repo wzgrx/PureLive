@@ -27,13 +27,20 @@ var (
 )
 
 func validate(opts option.Options) error {
-	if len(opts.Inbounds) == 0 || len(opts.Endpoints) != 0 {
-		return errors.New("expected loopback mixed inbounds and no endpoints")
+	if len(opts.Inbounds) == 0 || len(opts.Services) != 0 {
+		return errors.New("expected loopback mixed inbounds and no services")
 	}
 	for _, inbound := range opts.Inbounds {
 		mixed, ok := inbound.Options.(*option.HTTPMixedInboundOptions)
-		if !ok || inbound.Type != "mixed" || mixed.SetSystemProxy || mixed.Listen == nil || !netip.Addr(*mixed.Listen).IsLoopback() {
+		if inbound.Type != "mixed" || !ok || mixed == nil || mixed.SetSystemProxy ||
+			mixed.Listen == nil || !netip.Addr(*mixed.Listen).IsLoopback() {
 			return errors.New("only loopback mixed listeners are supported")
+		}
+	}
+	for _, ep := range opts.Endpoints {
+		wg, ok := ep.Options.(*option.WireGuardEndpointOptions)
+		if ep.Type != "wireguard" || !ok || wg == nil || wg.System || wg.ListenPort != 0 || len(wg.Peers) == 0 {
+			return errors.New("expected a userspace WireGuard client with peers and no listen port")
 		}
 	}
 	if exp := opts.Experimental; exp != nil {
@@ -82,7 +89,7 @@ func pl_box_start(config C.pl_config, buf *C.char, capacity C.int32_t) (result C
 	}()
 	stopLocked()
 	writeMessage(buf, capacity, "")
-	ctx := box.Context(context.Background(), include.InboundRegistry(), include.OutboundRegistry(), include.EndpointRegistry())
+	ctx := include.Context(context.Background())
 	var opts option.Options
 	if err := json.UnmarshalContext(ctx, []byte(C.GoString((*C.char)(config))), &opts); err != nil {
 		writeMessage(buf, capacity, err.Error())

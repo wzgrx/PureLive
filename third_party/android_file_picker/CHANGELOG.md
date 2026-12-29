@@ -1,3 +1,17 @@
+## 2.4.1
+
+- Fixed saving over an existing file leaving the end of its old content behind when the new content is shorter. [#2387](https://github.com/vicajilau/flutter_file_picker/issues/2387)
+- Fixed a failed `saveFileFromStream()` deleting the file the user chose to replace. Replacing a file now needs extra free space for a temporary copy. [#2387](https://github.com/vicajilau/flutter_file_picker/issues/2387)
+
+## 2.4.0
+
+- Updated to `file_picker_platform_interface` 4.5.0. [#2373](https://github.com/vicajilau/flutter_file_picker/issues/2373)
+
+## 2.3.0
+
+- Added `saveFileFromStream()`, which writes a `Stream<Uint8List>` into the document the user picked, one chunk at a time. [#2358](https://github.com/vicajilau/flutter_file_picker/issues/2358)
+- `saveFile()` takes the new `allowedExtensions` parameter and ignores it. Requires `file_picker_platform_interface` 4.4.0. [#2369](https://github.com/vicajilau/flutter_file_picker/issues/2369)
+
 ## 2.2.2
 
 - Fixed a detached activity being kept in memory, because the plugin left its `EventChannel` handler and its references to the activity in place. [#2365](https://github.com/vicajilau/flutter_file_picker/pull/2365)

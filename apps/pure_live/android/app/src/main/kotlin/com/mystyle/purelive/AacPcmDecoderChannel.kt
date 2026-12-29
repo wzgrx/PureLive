@@ -42,11 +42,12 @@ internal class AacPcmDecoderChannel {
     private var outputPcmEncoding = AudioFormat.ENCODING_PCM_16BIT
     private var ptsBaseUs = 0L
     private var samplesAtCurrentRate = 0L
+    private var samplesPerAacFrame = 1024L
     private var ptsSampleRate = 0
 
     // Streaming speech front-end & resampler state carried across MediaCodec output buffers:
     // - 1-pole 80 Hz DC/wind-rumble high-pass filter
-    // - 9-tap Hamming-windowed sinc anti-aliasing FIR low-pass filter (fc = 7.4 kHz)
+    // - 31-tap Blackman-windowed sinc anti-aliasing FIR low-pass filter (fc = 6.8 kHz)
     // - Noise-gated gentle speech AGC + soft peak limiter on 16 kHz output
     private var resamplePos = 0.0
     private var prevSample = 0.0f
@@ -56,8 +57,8 @@ internal class AacPcmDecoderChannel {
     private var hpPrevIn = 0.0f
     private var hpPrevOut = 0.0f
     private var hpAlpha = 0.9895f
-    private val firHistory = FloatArray(8)
-    private var firCoeffs = FloatArray(9)
+    private val firHistory = FloatArray(30)
+    private val firCoeffs = FloatArray(31)
     private var firReady = false
     private var agcRms = 0.08f
     private var agcGain = 1.0f
@@ -84,7 +85,6 @@ internal class AacPcmDecoderChannel {
 
     companion object {
         private const val TARGET_RATE = 16000
-        private const val SAMPLES_PER_AAC_FRAME = 1024L
         private val ADTS_SAMPLE_RATES = intArrayOf(
             96000, 88200, 64000, 48000, 44100, 32000,
             24000, 22050, 16000, 12000, 11025, 8000, 7350,
@@ -171,6 +171,7 @@ internal class AacPcmDecoderChannel {
             }
 
             "decodeWithMeta" -> {
+                val inputPtsUs = call.argument<Number>("ptsUs")?.toLong()
                 val sessionId = call.argument<Number>("sessionId")?.toInt() ?: 0
                 val bytes = call.argument<ByteArray>("bytes") ?: ByteArray(0)
                 val asc = call.argument<ByteArray>("asc")
@@ -190,7 +191,7 @@ internal class AacPcmDecoderChannel {
                             owned = false,
                         ).toMap()
                     }
-                    decodeWithRecoveryLocked(bytes, asc, rawFrame, sr, ch, aot).toMap()
+                    decodeWithRecoveryLocked(bytes, asc, rawFrame, sr, ch, aot, inputPtsUs).toMap()
                 }
             }
 
@@ -260,6 +261,36 @@ internal class AacPcmDecoderChannel {
         return if (explicitAot > 0) explicitAot else 2
     }
 
+    private fun frameSamplesFromAsc(asc: ByteArray): Long {
+        // GASpecificConfig starts at bit 2 of byte 1 for ordinary AAC-LC. Skip
+        // explicit frequencies and the extension header for explicit SBR/PS.
+        var bit = 0
+        fun read(width: Int): Int {
+            var value = 0
+            repeat(width) {
+                val byte = asc.getOrNull(bit / 8)?.toInt() ?: return -1
+                value = (value shl 1) or ((byte shr (7 - bit % 8)) and 1)
+                bit++
+            }
+            return value
+        }
+        fun skipFrequency() {
+            if (read(4) == 15) bit += 24
+        }
+        var aot = read(5)
+        skipFrequency()
+        bit += 4 // channelConfiguration
+        if (aot == 5 || aot == 29) {
+            skipFrequency()
+            aot = read(5)
+            if (aot == 22) bit += 4
+        }
+        return when (aot) {
+            1, 2, 3, 4, 6, 7, 17, 19, 20, 21, 22 -> if (read(1) == 1) 960L else 1024L
+            else -> 1024L
+        }
+    }
+
     private fun resetPtsTimelineLocked() {
         ptsBaseUs = 0L
         samplesAtCurrentRate = 0L
@@ -303,23 +334,23 @@ internal class AacPcmDecoderChannel {
         val sr = srcRate.coerceAtLeast(7350).toDouble()
         // 80 Hz 1-pole high-pass removes DC offset, mic thumps & Tarkov/Rust low wind rumble.
         hpAlpha = kotlin.math.exp(-2.0 * kotlin.math.PI * 80.0 / sr).toFloat().coerceIn(0.90f, 0.999f)
-        // 9-tap Hamming-windowed sinc low-pass at fc = 7.4 kHz (~38 dB stopband above 8 kHz Nyquist).
-        val taps = 9
+        // 31-tap Blackman-windowed sinc low-pass at fc = 6.8 kHz.
+        val taps = firCoeffs.size
         val half = taps / 2
-        val fc = (7400.0 / sr).coerceIn(0.05, 0.48)
-        val coeffs = FloatArray(taps)
+        val fc = 6800.0 / sr
+        val coeffs = firCoeffs
         var sum = 0.0
         for (k in 0 until taps) {
             val n = k - half
             val sinc = if (n == 0) 2.0 * fc else kotlin.math.sin(2.0 * kotlin.math.PI * fc * n) / (kotlin.math.PI * n)
-            val window = 0.54 - 0.46 * kotlin.math.cos(2.0 * kotlin.math.PI * k / (taps - 1))
+            val phase = 2.0 * kotlin.math.PI * k / (taps - 1)
+            val window = 0.42 - 0.5 * kotlin.math.cos(phase) + 0.08 * kotlin.math.cos(2.0 * phase)
             val v = sinc * window
             coeffs[k] = v.toFloat()
             sum += v
         }
         val norm = if (sum > 1e-9) (1.0 / sum).toFloat() else 1.0f
         for (k in 0 until taps) coeffs[k] *= norm
-        firCoeffs = coeffs
         firHistory.fill(0.0f)
         firReady = true
     }
@@ -333,18 +364,15 @@ internal class AacPcmDecoderChannel {
             sumSq += s * s
         }
         val frameRms = kotlin.math.sqrt(sumSq / count.toDouble()).toFloat()
-        // Noise-floor gate (-46 dBFS ~= 0.005): never amplify pure ambient silence/wind!
-        val desiredGain = if (frameRms > 0.0055f) {
-            // Track active speech envelope slowly so quiet/whispered voices lift smoothly toward -16 dBFS (~0.15).
-            val coeff = if (frameRms > agcRms) 0.22f else 0.04f
-            agcRms += coeff * (frameRms - agcRms)
-            (0.15f / agcRms.coerceAtLeast(0.015f)).coerceIn(0.65f, 3.0f)
-        } else {
-            // Gently relax gain back toward 1.0x during prolonged silence so wind never pumps.
-            agcGain + 0.05f * (1.0f - agcGain)
+        fun alpha(tau: Double) = (1.0 - kotlin.math.exp(-count / (TARGET_RATE * tau))).toFloat()
+        // Ignore the noise floor and leave normal broadcast levels at unity.
+        val active = frameRms > 0.0055f
+        if (active) {
+            agcRms += alpha(if (frameRms > agcRms) 0.25 else 1.50) * (frameRms - agcRms)
         }
+        val desiredGain = if (active && agcRms < 0.045f) (0.09f / agcRms).coerceIn(1.0f, 2.2f) else 1.0f
         val startGain = agcGain
-        val endGain = startGain + 0.35f * (desiredGain - startGain)
+        val endGain = startGain + alpha(0.40) * (desiredGain - startGain)
         val gainStep = (endGain - startGain) / count.toFloat()
         var g = startGain
         for (i in 0 until count) {
@@ -416,6 +444,7 @@ internal class AacPcmDecoderChannel {
             configuredChannels = ch
             configuredProfile = aot
             configuredAsc = effectiveAsc.copyOf()
+            samplesPerAacFrame = frameSamplesFromAsc(effectiveAsc)
             outputRate = sr
             outputChannels = ch
             outputPcmEncoding = AudioFormat.ENCODING_PCM_16BIT
@@ -437,19 +466,20 @@ internal class AacPcmDecoderChannel {
         hintSampleRate: Int,
         hintChannels: Int,
         hintAot: Int,
+        inputPtsUs: Long? = null,
     ): DecodeOutcome {
         return try {
             if (rawFrame) {
-                decodeRawAccessUnitLocked(data, explicitAsc, hintSampleRate, hintChannels, hintAot)
+                decodeRawAccessUnitLocked(data, explicitAsc, hintSampleRate, hintChannels, hintAot, inputPtsUs)
             } else {
-                decodeAdtsChunkLocked(data, explicitAsc, hintAot)
+                decodeAdtsChunkLocked(data, explicitAsc, hintAot, inputPtsUs)
             }
         } catch (_: IllegalStateException) {
             releaseLocked()
             val retryOutcome = if (rawFrame) {
-                decodeRawAccessUnitLocked(data, explicitAsc, hintSampleRate, hintChannels, hintAot)
+                decodeRawAccessUnitLocked(data, explicitAsc, hintSampleRate, hintChannels, hintAot, inputPtsUs)
             } else {
-                decodeAdtsChunkLocked(data, explicitAsc, hintAot)
+                decodeAdtsChunkLocked(data, explicitAsc, hintAot, inputPtsUs)
             }
             retryOutcome.copy(discontinuity = true)
         }
@@ -464,6 +494,7 @@ internal class AacPcmDecoderChannel {
         payloadLen: Int,
         sampleRate: Int,
         firstOutputPtsRef: LongArray,
+        inputPtsUs: Long? = null,
     ): Boolean {
         if (payloadLen <= 0 || payloadStart < 0 || payloadStart + payloadLen > data.size) {
             return false
@@ -489,9 +520,17 @@ internal class AacPcmDecoderChannel {
         }
         inBuf.clear()
         inBuf.put(data, payloadStart, payloadLen)
-        val ptsUs = currentPtsUsLocked(sampleRate)
-        samplesAtCurrentRate += SAMPLES_PER_AAC_FRAME
+        val explicitPts = inputPtsUs?.takeIf { it >= 0L }
+        val ptsUs = if (explicitPts != null) {
+            ptsBaseUs = explicitPts
+            ptsSampleRate = sampleRate.coerceAtLeast(7350)
+            samplesAtCurrentRate = 0L
+            explicitPts
+        } else {
+            currentPtsUsLocked(sampleRate)
+        }
         dec.queueInputBuffer(inIdx, 0, payloadLen, ptsUs, 0)
+        samplesAtCurrentRate += samplesPerAacFrame
         return true
     }
 
@@ -501,6 +540,7 @@ internal class AacPcmDecoderChannel {
         hintSampleRate: Int,
         hintChannels: Int,
         hintAot: Int,
+        inputPtsUs: Long? = null,
     ): DecodeOutcome {
         if (data.isEmpty()) {
             return DecodeOutcome(ByteArray(0), -1L, 0, outputRate, outputChannels, false, true)
@@ -514,7 +554,7 @@ internal class AacPcmDecoderChannel {
         val outFloats = ByteArrayOutputStream(data.size * 4)
         val bufInfo = MediaCodec.BufferInfo()
         val firstPts = longArrayOf(-1L)
-        val queued = queueSingleAccessUnitLocked(dec, bufInfo, outFloats, data, 0, data.size, sr, firstPts)
+        val queued = queueSingleAccessUnitLocked(dec, bufInfo, outFloats, data, 0, data.size, sr, firstPts, inputPtsUs)
         if (queued) {
             drainOutputLocked(dec, bufInfo, outFloats, 3000L, firstPts)
         }
@@ -533,6 +573,7 @@ internal class AacPcmDecoderChannel {
         data: ByteArray,
         explicitAsc: ByteArray?,
         hintAot: Int,
+        inputPtsUs: Long? = null,
     ): DecodeOutcome {
         if (data.size < 7) {
             return DecodeOutcome(ByteArray(0), -1L, 0, outputRate, outputChannels, false, true)
@@ -590,7 +631,12 @@ internal class AacPcmDecoderChannel {
             val dec = codec ?: break
             val payloadStart = offset + headerSize
             val payloadLen = frameLen - headerSize
-            val queued = queueSingleAccessUnitLocked(dec, bufInfo, outFloats, data, payloadStart, payloadLen, sr, firstPts)
+            val framePtsUs = inputPtsUs?.takeIf { it >= 0L }?.let {
+                it + (framesFed * samplesPerAacFrame * 1_000_000L) / sr.toLong()
+            }
+            val queued = queueSingleAccessUnitLocked(
+                dec, bufInfo, outFloats, data, payloadStart, payloadLen, sr, firstPts, framePtsUs,
+            )
             if (queued) {
                 framesFed++
             } else {
@@ -821,29 +867,25 @@ internal class AacPcmDecoderChannel {
             return
         }
 
-        // Stage 2: 9-tap Hamming-windowed sinc anti-aliasing FIR low-pass filter (fc = 7.4 kHz)
-        // with 8-sample boundary history carried seamlessly across MediaCodec output buffers.
+        // Stage 2: 31-tap Blackman-windowed sinc anti-aliasing FIR low-pass filter (fc = 6.8 kHz)
+        // with 30-sample boundary history carried seamlessly across MediaCodec output buffers.
         val filtered = if (safeSrcRate > TARGET_RATE) {
             val c = firCoeffs
             val hist = firHistory
             FloatArray(frames).also { out ->
                 for (i in 0 until frames) {
                     var acc = 0.0f
-                    for (t in 0 until 9) {
+                    for (t in c.indices) {
                         val idx = i - t
-                        val sample = if (idx >= 0) hpOut[idx] else hist[8 + idx]
+                        val sample = if (idx >= 0) hpOut[idx] else hist[hist.size + idx]
                         acc += c[t] * sample
                     }
                     out[i] = acc
                 }
-                // Update 8-sample history tail for the next MediaCodec buffer.
-                if (frames >= 8) {
-                    System.arraycopy(hpOut, frames - 8, hist, 0, 8)
-                } else {
-                    val keep = 8 - frames
-                    System.arraycopy(hist, frames, hist, 0, keep)
-                    System.arraycopy(hpOut, 0, hist, keep, frames)
-                }
+                val copied = minOf(frames, hist.size)
+                val keep = hist.size - copied
+                if (keep > 0) System.arraycopy(hist, copied, hist, 0, keep)
+                System.arraycopy(hpOut, frames - copied, hist, keep, copied)
             }
         } else {
             hpOut

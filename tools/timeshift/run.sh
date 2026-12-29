@@ -5,7 +5,7 @@
 set -uo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
-[[ -f ~/tools/purelive-env.sh ]] && source ~/tools/purelive-env.sh >/dev/null 2>&1
+[[ -f ~/tools/dev-env.sh ]] && source ~/tools/dev-env.sh >/dev/null 2>&1
 # Tests never need the network; a proxy from the environment makes some of
 # them hang once the wall clock is shifted.
 unset HTTPS_PROXY HTTP_PROXY https_proxy http_proxy ALL_PROXY all_proxy

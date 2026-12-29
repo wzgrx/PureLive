@@ -17,11 +17,16 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
                         children: [
                           LayoutSegments(controller: _controller, onChanged: _setLayout),
                           const SizedBox(width: 8 - toolbarToggleInset),
-                          ToolbarToggles(
-                            controller: _controller,
-                            danmakuSettingsOpen: _overlay == _Overlay.danmaku,
-                            onDanmakuSettings: _toggleDanmakuSettings,
-                            onOverlaySettings: () => unawaited(_showOverlayControls()),
+                          ListenableBuilder(
+                            listenable: _translationHost!,
+                            builder: (context, _) => ToolbarToggles(
+                              controller: _controller,
+                              danmakuSettingsOpen: _overlay == _Overlay.danmaku,
+                              onDanmakuSettings: _toggleDanmakuSettings,
+                              onOverlaySettings: () => unawaited(_showOverlayControls()),
+                              translateEnabled: _translationHost!.preferences.enabled,
+                              onTranslate: () => unawaited(showTranslationControlSheet(context)),
+                            ),
                           ),
                         ],
                       ),
@@ -105,11 +110,16 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
           ),
         ),
         const SizedBox(width: 8 - toolbarToggleInset),
-        ToolbarToggles(
-          controller: _controller,
-          danmakuSettingsOpen: _overlay == _Overlay.danmaku,
-          onDanmakuSettings: _toggleDanmakuSettings,
-          onOverlaySettings: () => unawaited(_showOverlayControls()),
+        ListenableBuilder(
+          listenable: _translationHost!,
+          builder: (context, _) => ToolbarToggles(
+            controller: _controller,
+            danmakuSettingsOpen: _overlay == _Overlay.danmaku,
+            onDanmakuSettings: _toggleDanmakuSettings,
+            onOverlaySettings: () => unawaited(_showOverlayControls()),
+            translateEnabled: _translationHost!.preferences.enabled,
+            onTranslate: () => unawaited(showTranslationControlSheet(context)),
+          ),
         ),
       ],
     ),
@@ -416,6 +426,11 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
     final cell = cells[index];
     final focusLayout = _controller.layout == MultiviewLayout.focus || _controller.overlayConfig.enabled;
     final bar = large && focusLayout && _mode != _DisplayMode.normal && _barVisible;
+    final isTranslatedCell =
+        cell.playing &&
+        !_controller.allMuted &&
+        (_translationCoordinator?.activeCellId == cell.id ||
+            (_translationCoordinator?.activeCellId == null && _controller.isCellAudible(index)));
     return MultiviewCellView(
       key: _cellKeys.putIfAbsent(cell.id, () => GlobalKey(debugLabel: 'multiview_cell_${cell.id}')),
       cell: cell,
@@ -435,7 +450,15 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
       onLongPress: cell.stage == CellStage.empty ? null : () => _onCellLongPress(index),
       onRetry: () => unawaited(_controller.retry(index)),
       onPlayCarousel: () => unawaited(_controller.playCarousel(index)),
-      danmaku: MultiviewCellDanmaku(controller: _controller, index: index),
+      danmaku: MultiviewCellDanmaku(controller: _controller, index: index, translateCell: isTranslatedCell),
+      captionOverlay: isTranslatedCell
+          ? RoomCaptionLayer(
+              key: ValueKey('multiview-caption-${cell.id}'),
+              layoutKey: 'landscape',
+              controlsVisible: bar,
+              bottomObstruction: bar ? 56 : 0,
+            )
+          : null,
       fit: videoFits[_controller.fitIndexFor(index)],
       footer: bar && !_controller.overlayConfig.enabled ? _mainControlBar(index) : null,
     );

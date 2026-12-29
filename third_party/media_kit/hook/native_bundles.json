@@ -23,8 +23,8 @@
       "library": "libmpv.so"
     },
     "android_ia32": {
-      "url": "https://github.com/Predidit/libmpv-android-video-build/releases/download/v1.3.1/default-x86.jar",
-      "sha256": "29919fb6d0e4cd3855ef4c951f1d1e7784889e8715bad3007e718f18b425d4bd",
+      "url": "https://github.com/Predidit/libmpv-android-video-build/releases/download/v1.3.2/default-x86.jar",
+      "sha256": "90b7a3315be20ab7963f7083d61c5ba9700a366b3bc51b5c65ffc48f96aa1f6d",
       "format": "zip",
       "root": "lib/x86",
       "library": "libmpv.so"
@@ -48,8 +48,8 @@
       "library": "libmpv.so.2"
     },
     "linux_arm64": {
-      "url": "https://github.com/Predidit/libmpv-linux-build/releases/download/20260810/libmpv_aarch64.zip",
-      "sha256": "da0609556e2864dbe828102972edea96173a4be1ad1427a7493942dccb039b9f",
+      "url": "https://github.com/Predidit/libmpv-linux-build/releases/download/20261224/libmpv_aarch64.zip",
+      "sha256": "497376986ba04e9817fffc9b4316583cf08fbf682881ea2a53e397017a178b3b",
       "format": "zip",
       "library": "libmpv.so.2"
     },

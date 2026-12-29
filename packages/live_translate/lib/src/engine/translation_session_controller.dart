@@ -13,6 +13,7 @@ import 'package:live_translate/src/contracts/translation_time.dart';
 import 'package:live_translate/src/engine/asr_text_post_processor.dart';
 import 'package:live_translate/src/engine/glossary_resolver.dart';
 import 'package:live_translate/src/engine/hypothesis_stabilizer.dart';
+import 'package:live_translate/src/engine/live_caption_sync_scheduler.dart';
 import 'package:live_translate/src/engine/media_resource_arbiter.dart';
 import 'package:live_translate/src/engine/message_batcher.dart';
 import 'package:live_translate/src/engine/message_translation_store.dart';
@@ -149,6 +150,12 @@ final class TranslationSessionController {
        utteranceCache = UtteranceTranslationCache(clock: calendarClock),
        _monotonicClockUs = monotonicClockUs ?? TranslationClock.nowUs {
     this.budgetGuard = budgetGuard ?? TranslationBudgetGuard(calendarClock: calendarClock);
+    _captionSyncScheduler = LiveCaptionSyncScheduler(
+      timeline: timeline,
+      nowMonotonic: _nowMonotonic,
+      onRelease: _commitDisplayedCaption,
+      speechOffsetMs: () => _prefs.speechOffsetMs,
+    );
     _messageBatcher = MessageBatcher(
       store: this.messageStore,
       clock: calendarClock,
@@ -183,7 +190,7 @@ final class TranslationSessionController {
   /// Shared offline execution thread budget (`<= 2` threads).
   final OfflineExecutionBudget offlineExecutionBudget;
   final int Function() _monotonicClockUs;
-  final bool Function(TimedAudioFrame frame)? _vadEvaluator;
+  final bool? Function(TimedAudioFrame frame)? _vadEvaluator;
 
   /// Four-domain microsecond timeline mapper and epoch fence.
   final TranslationTimeline timeline = TranslationTimeline();
@@ -233,8 +240,16 @@ final class TranslationSessionController {
   List<GlossaryEntry>? _resolvedGlossaryEntries;
   DeviceTranslationProfile _deviceProfile;
   TranslationRuntimeSnapshot _snapshot = const TranslationRuntimeSnapshot();
+  late final LiveCaptionSyncScheduler _captionSyncScheduler;
+  LiveCaptionEntry? _latestLogicalCaption;
   LiveCaptionEntry? _currentCaption;
   Timer? _captionHoldTimer;
+
+  /// Whether the player has supplied a valid playback position.
+  bool get hasLivePlaybackClock => timeline.hasPlaybackClock;
+
+  /// Live speech revisions waiting for presentation.
+  int get pendingScheduledCaptionCount => _captionSyncScheduler.pendingCount;
 
   LiveCaptionEntry? get _activeCaption => _currentCaption;
 
@@ -249,7 +264,10 @@ final class TranslationSessionController {
           ? _prefs.captionHoldSeconds
           : math.max<int>(_prefs.captionHoldSeconds, 6);
       _captionHoldTimer = Timer(Duration(seconds: holdSeconds), () {
-        if (!_disposed && identical(_activeCaption, entry)) _setActiveCaption(null);
+        if (!_disposed && identical(_activeCaption, entry)) {
+          if (identical(_latestLogicalCaption, entry)) _latestLogicalCaption = null;
+          _commitDisplayedCaption(null);
+        }
       });
     }
   }
@@ -268,6 +286,7 @@ final class TranslationSessionController {
 
   TextTranslator? _textTranslator;
   SpeechProvider? _speechProvider;
+  String? _effectiveAsrLanguage;
   AudioSource? _audioSource;
   SubtitleTrackSource? _subtitleSource;
   String _activeTextModel = '';
@@ -293,13 +312,17 @@ final class TranslationSessionController {
   SpeechSession? get _speechSession => _runningSpeechSession;
 
   set _speechSession(SpeechSession? session) {
+    if (session == null) {
+      _captionSyncScheduler.discardPartials();
+      if (_latestLogicalCaption?.phase != CaptionPhase.committed) _latestLogicalCaption = null;
+    }
     if (session == null && _runningSpeechSession != null && _activeCaption?.isFromExistingSubtitle == false) {
       if (_disposed) {
         _cancelCaptionHold();
       } else if (_activeCaption?.phase != CaptionPhase.committed) {
         // Never leave a partial/draft speech token (e.g. "I") frozen on screen
         // when the speech session tears down on pause or reconnect.
-        _setActiveCaption(null);
+        _commitDisplayedCaption(null);
       }
       // Keep the hold timer alive for committed speech captions so they expire
       // cleanly after `captionHoldSeconds` rather than sticking permanently.
@@ -509,6 +532,8 @@ final class TranslationSessionController {
   /// Releases all pipelines, timers, permits, and stream controllers owned by this controller.
   Future<void> dispose() async {
     _disposed = true;
+    _captionSyncScheduler.dispose();
+    _latestLogicalCaption = null;
     _cancelCaptionHold();
     _dispatchGeneration++;
     _speechStartupGen++;

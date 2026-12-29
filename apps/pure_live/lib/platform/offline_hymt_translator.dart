@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
@@ -8,6 +7,8 @@ import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:live_translate/live_translate.dart';
+import 'package:pure_live/platform/offline_hymt_cpu_guard.dart';
+import 'package:pure_live/platform/offline_hymt_scheduler.dart';
 
 // Native C-ABI signatures for `libpurelive_llama.so`.
 typedef _PlTokenCbNative = Void Function(Pointer<Utf8> chunk, Int32 byteLen, Pointer<Void> userData);
@@ -47,36 +48,39 @@ typedef _PlGenerateDart = int Function(
   int outBufLen,
 );
 
+typedef _PlGenerateExNative = Int32 Function(
+  Pointer<Void> handle,
+  Pointer<Utf8> promptUtf8,
+  Int32 maxTokens,
+  Pointer<Int32> cancelFlag,
+  Pointer<NativeFunction<_PlTokenCbNative>> tokenCb,
+  Pointer<Void> userData,
+  Pointer<Utf8> outBuf,
+  Int32 outBufLen,
+  Int32 stopOnDoubleNewline,
+  Pointer<Int32> finishReason,
+);
+typedef _PlGenerateExDart = int Function(
+  Pointer<Void> handle,
+  Pointer<Utf8> promptUtf8,
+  int maxTokens,
+  Pointer<Int32> cancelFlag,
+  Pointer<NativeFunction<_PlTokenCbNative>> tokenCb,
+  Pointer<Void> userData,
+  Pointer<Utf8> outBuf,
+  int outBufLen,
+  int stopOnDoubleNewline,
+  Pointer<Int32> finishReason,
+);
+
 typedef _PlResetCacheNative = Void Function(Pointer<Void> handle);
 typedef _PlResetCacheDart = void Function(Pointer<Void> handle);
 
+typedef _PlSetShutdownNative = Void Function();
+typedef _PlSetShutdownDart = void Function();
+
 typedef _PlFreeNative = Void Function(Pointer<Void> handle);
 typedef _PlFreeDart = void Function(Pointer<Void> handle);
-
-final class _PendingHyMtJob {
-  new({
-    required this.reqId,
-    required this.requestId,
-    required this.itemId,
-    required this.prompt,
-    required this.maxTokens,
-    required this.cancelFlagPtr,
-    required this.controller,
-    this.cancelToken,
-  });
-
-  final int reqId;
-  final String requestId;
-  final String itemId;
-  final String prompt;
-  final int maxTokens;
-  final Pointer<Int32> cancelFlagPtr;
-  final StreamController<TranslationEvent> controller;
-  final TranslationCancelToken? cancelToken;
-  VoidCallback? cancelListener;
-  bool streamClosed = false;
-  bool nativeFreed = false;
-}
 
 /// Resident on-device `Tencent HY-MT1.5-1.8B Q4_K_M` neural translation engine
 /// backed by `libpurelive_llama.so` running in a dedicated background [Isolate].
@@ -89,7 +93,49 @@ final class _PendingHyMtJob {
 /// - Strictly honors `OfflineGuardrailSpec.maxSharedThreads` (`<= 2` threads).
 final class OfflineHyMtEngine {
   /// Creates an idle HY-MT1.5 engine manager. Call [ensureLoaded] to initialize.
-  new();
+  new() : _workerEntry = _hyMtWorkerEntry {
+    _activeInstances.add(this);
+  }
+
+  /// Uses a substitute isolate entry point for tests without a native library.
+  @visibleForTesting
+  new forTesting(this._workerEntry) {
+    _activeInstances.add(this);
+  }
+
+  final void Function(Map<String, Object?>) _workerEntry;
+  static final Set<OfflineHyMtEngine> _activeInstances = {};
+  static DynamicLibrary? _loadedNativeLib;
+
+  /// Cancels any active native generations and cleanly tears down all resident
+  /// HY-MT1.5 worker isolates before desktop window/VM shutdown so no FFI token
+  /// callback can ever fire after Dart VM shutdown (`GetFfiCallbackMetadata`).
+  static Future<void> disposeAllActive() async {
+    final instances = List<OfflineHyMtEngine>.of(_activeInstances);
+    final hasActiveWorker = instances.any((inst) => inst._isolate != null || inst._nativeHandleState != null);
+    if (hasActiveWorker || _loadedNativeLib != null) {
+      _signalNativeShutdownBestEffort();
+    }
+    for (final inst in instances) {
+      final active = inst._activeJob;
+      if (active != null && !active.nativeFreed) {
+        active.cancelFlagPtr.value = 1;
+      }
+    }
+    await Future.wait([for (final inst in instances) inst.dispose().catchError((Object _) {})]);
+  }
+
+  static void _signalNativeShutdownBestEffort() {
+    if (!_isSupportedPlatform) return;
+    try {
+      // Reuse the cached handle or resolve strictly from the app binary dir (never CWD).
+      final lib = _loadedNativeLib ?? _openNativeLibrary();
+      final fn = lib.lookupFunction<_PlSetShutdownNative, _PlSetShutdownDart>('pl_llama_set_shutdown');
+      fn();
+    } on Object {
+      // Compatible with older native binaries that do not export pl_llama_set_shutdown yet.
+    }
+  }
 
   ReceivePort? _rx;
   ReceivePort? _errPort;
@@ -106,15 +152,38 @@ final class OfflineHyMtEngine {
   bool _ready = false;
   bool _loading = false;
   bool _disposed = false;
+  Future<void>? _disposeFuture;
   Completer<bool>? _disposedAck;
   Completer<void>? _exitedAck;
 
-  final Queue<Future<void> Function()> _lifecycleQueue = Queue();
-  bool _lifecycleDraining = false;
+  final _lifecycle = HyMtLifecycle();
+  String? _loadedModelId;
+  int _modelGen = 0;
+  int? _loadedThreads;
+  int? _loadedNCtx;
+  OfflineHyMtFinishReason? _lastFinishReason;
+
+  /// Model identifier used for prompt selection.
+  String? get loadedModelId => isReady ? _loadedModelId : null;
+
+  /// Cache identity even when the model has no explicit ID.
+  String? get cacheModelKey => isReady ? hyMtCacheModelKey(_loadedModelId, _loadedModelPath) : null;
+
+  /// Changes on intentional model transitions so unexpected exits can still report failures.
+  int get modelGeneration => _modelGen;
+
+  /// Effective worker thread count.
+  int? get loadedThreads => isReady ? _loadedThreads : null;
+
+  /// Effective context window.
+  int? get loadedNCtx => isReady ? _loadedNCtx : null;
+
+  /// Native finish reason if supported by the library.
+  OfflineHyMtFinishReason? get lastFinishReason => _lastFinishReason;
 
   int _reqSeq = 0;
-  final Queue<_PendingHyMtJob> _queue = Queue();
-  _PendingHyMtJob? _activeJob;
+  final _queue = OfflineHyMtLaneQueue<PendingHyMtJob>();
+  PendingHyMtJob? _activeJob;
   int? _lastTtftMs;
   int? _lastTotalMs;
 
@@ -136,54 +205,83 @@ final class OfflineHyMtEngine {
   /// Whether another request is currently occupying the worker isolate.
   bool get isBusy => _activeJob != null || _queue.isNotEmpty;
 
-  Future<T> _serializeLifecycle<T>(Future<T> Function() action) {
-    final completer = Completer<T>();
-    _lifecycleQueue.add(() async {
-      try {
-        completer.complete(await action());
-      } on Object catch (e, st) {
-        completer.completeError(e, st);
-      }
-    });
-    if (!_lifecycleDraining) {
-      unawaited(_drainLifecycleQueue());
-    }
-    return completer.future;
-  }
+  static bool get _isSupportedPlatform =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.linux ||
+      defaultTargetPlatform == TargetPlatform.windows;
 
-  Future<void> _drainLifecycleQueue() async {
-    if (_lifecycleDraining) return;
-    _lifecycleDraining = true;
-    try {
-      while (_lifecycleQueue.isNotEmpty) {
-        await _lifecycleQueue.removeFirst()();
-      }
-    } finally {
-      _lifecycleDraining = false;
-      if (_lifecycleQueue.isNotEmpty) {
-        unawaited(_drainLifecycleQueue());
+  static DynamicLibrary _openNativeLibrary() {
+    ensureNativeLlamaCpuSupported();
+    final cached = _loadedNativeLib;
+    if (cached != null) return cached;
+    final exeDir = File(Platform.resolvedExecutable).parent.path;
+    final sep = Platform.pathSeparator;
+    // On Windows, resolve strictly from the application directory (never bare
+    // DLL names that allow current-working-directory DLL planting).
+    final candidates = Platform.isWindows
+        ? <String>['$exeDir${sep}purelive_llama.dll']
+        : Platform.isLinux
+        ? <String>['$exeDir${sep}lib${sep}libpurelive_llama.so', '$exeDir${sep}libpurelive_llama.so']
+        : const <String>['libpurelive_llama.so'];
+    Object? lastError;
+    for (final path in candidates) {
+      try {
+        final lib = DynamicLibrary.open(path);
+        _loadedNativeLib = lib;
+        return lib;
+      } on Object catch (e) {
+        lastError = e;
       }
     }
+    throw StateError('Unable to load purelive_llama native library: $lastError');
   }
 
   /// Loads [modelPath] into the background worker isolate (no-op if already loaded).
-  /// Defaults to 1 thread so `1 (ASR) + 1 (HY-MT1.5) == 2 <= OfflineGuardrailSpec.maxSharedThreads`
-  /// strictly honors the shared offline thread ceiling even during simultaneous live ASR + MT.
-  Future<bool> ensureLoaded(String modelPath, {int threads = 1, int nCtx = 1024}) =>
-      _serializeLifecycle(() => _ensureLoadedSerialized(modelPath, threads: threads, nCtx: nCtx));
+  /// Defaults to one thread on Android and two or four on desktop to limit contention with ASR and video decoding.
+  Future<bool> ensureLoaded(String modelPath, {String? modelId, int? threads, int nCtx = 1024}) {
+    final defaultDesktopThreads = Platform.numberOfProcessors >= 8 ? 4 : 2;
+    final resolvedThreads = threads ?? (defaultTargetPlatform == TargetPlatform.android ? 1 : defaultDesktopThreads);
+    return _lifecycle.run(
+      () => _ensureLoadedSerialized(modelPath, modelId: modelId, threads: resolvedThreads, nCtx: nCtx),
+    );
+  }
 
-  Future<bool> _ensureLoadedSerialized(String modelPath, {required int threads, required int nCtx}) async {
-    if (_disposed || defaultTargetPlatform != TargetPlatform.android) return false;
+  Future<bool> _ensureLoadedSerialized(
+    String modelPath, {
+    required String? modelId,
+    required int threads,
+    required int nCtx,
+  }) async {
+    if (_disposed || !_isSupportedPlatform) return false;
     final trimmed = modelPath.trim();
     if (trimmed.isEmpty || !File(trimmed).existsSync()) return false;
-    if (_ready && _loadedModelPath == trimmed && _workerPort != null) return true;
+    final maxAllowedThreads = defaultTargetPlatform == TargetPlatform.android
+        ? OfflineGuardrailSpec.maxSharedThreads
+        : (Platform.numberOfProcessors ~/ 2).clamp(4, 8);
+    final safeThreads = threads.clamp(1, maxAllowedThreads);
+    final safeNCtx = nCtx.clamp(512, 2048);
+    if (_ready &&
+        _loadedModelPath == trimmed &&
+        _loadedThreads == safeThreads &&
+        _loadedNCtx == safeNCtx &&
+        _workerPort != null) {
+      if (_loadedModelId != modelId) {
+        _loadedModelId = modelId;
+        _modelGen++;
+      }
+      return true;
+    }
 
     await _unloadSerialized();
     if (_disposed) return false;
 
     final gen = ++_workerGen;
+    _modelGen++;
     _loading = true;
     _loadedModelPath = trimmed;
+    _loadedModelId = modelId;
+    _loadedThreads = safeThreads;
+    _loadedNCtx = safeNCtx;
     final nativeHandleState = _nativeHandleState = calloc<Int64>(2);
     final loadCompleter = Completer<bool>();
     final disposedAck = _disposedAck = Completer<bool>();
@@ -193,16 +291,17 @@ final class OfflineHyMtEngine {
       ..listen((_) {
         if (!exitedAck.isCompleted) exitedAck.complete();
         if (!disposedAck.isCompleted) disposedAck.complete(false);
-        if (gen == _workerGen) {
-          _handleWorkerExited(gen, 'HY-MT1.5 推理进程已退出');
-        }
+        _handleWorkerExited(gen, 'HY-MT1.5 推理进程已退出');
         if (!loadCompleter.isCompleted) loadCompleter.complete(false);
       });
     final errPort = _errPort = ReceivePort()
       ..listen((err) {
         debugPrint('OfflineHyMtEngine isolate error: $err');
         if (gen == _workerGen) {
-          _handleWorkerError(gen, 'HY-MT1.5 后台推理异常：$err');
+          _ready = _loading = false;
+          final active = _activeJob;
+          if (active != null) active.close(errorMessage: 'HY-MT1.5 后台推理异常：$err');
+          _drainQueued('HY-MT1.5 后台推理异常：$err');
         }
         if (!loadCompleter.isCompleted) loadCompleter.complete(false);
       });
@@ -253,33 +352,39 @@ final class OfflineHyMtEngine {
           if (job != null && job.reqId == reqId) {
             _activeJob = null;
             final rc = (msg['rc'] as int?) ?? -1;
-            final text = HyMtPromptBuilder.cleanOutput((msg['text'] as String?) ?? '');
+            final raw = (msg['text'] as String?) ?? '';
+            final text = job.cleanSingleOutput ? HyMtPromptBuilder.cleanOutput(raw) : raw.trim();
+            final code = msg['finishReason'] as int?;
+            final reason = code == null ? null : OfflineHyMtFinishReason.values.elementAtOrNull(code);
+            _lastFinishReason = reason;
             final ttft = msg['ttftMs'] as int?;
             final total = msg['totalMs'] as int?;
             if (ttft != null && ttft >= 0) _lastTtftMs = ttft;
             if (total != null && total >= 0) _lastTotalMs = total;
             debugPrint('OfflineHyMtEngine done rc=$rc ttft=${ttft}ms total=${total}ms len=${text.length}');
-            _closeJobStream(
-              job,
-              result: rc >= 0 && text.isNotEmpty ? text : null,
-              cancelled: rc == -2 || (job.cancelToken?.isCancelled ?? false),
-              errorMessage: rc < 0 && rc != -2 ? 'HY-MT1.5 推理返回错误码 $rc' : null,
-            );
-            _freeJobNative(job);
+            final cancelled =
+                rc == -2 || reason == OfflineHyMtFinishReason.cancelled || (job.cancelToken?.isCancelled ?? false);
+            final errorMessage = cancelled ? null : hyMtFinishReasonError(reason, rc);
+            job
+              ..close(
+                result: !cancelled && errorMessage == null && rc >= 0 && text.isNotEmpty ? text : null,
+                cancelled: cancelled,
+                errorMessage: errorMessage,
+              )
+              ..freeNative();
             _pumpNextJob();
           }
       }
     });
 
     try {
-      final safeThreads = threads.clamp(1, OfflineGuardrailSpec.maxSharedThreads);
       _isolate = await Isolate.spawn(
-        _hyMtWorkerEntry,
+        _workerEntry,
         {
           'replyPort': rx.sendPort,
           'modelPath': trimmed,
           'threads': safeThreads,
-          'nCtx': nCtx.clamp(512, 2048),
+          'nCtx': safeNCtx,
           'nativeHandleStateAddr': nativeHandleState.address,
         },
         onError: errPort.sendPort,
@@ -305,11 +410,17 @@ final class OfflineHyMtEngine {
   }
 
   /// Streams a single HY-MT1.5 translation using the resident worker isolate.
+  ///
+  /// Explicit [lane] overrides the legacy speech/chat [priority] flag.
   Stream<TranslationEvent> translatePrompt({
     required String requestId,
     required String itemId,
     required String prompt,
     int maxTokens = 144,
+    bool priority = true,
+    OfflineHyMtLane? lane,
+    bool stopOnDoubleNewline = true,
+    bool cleanSingleOutput = true,
     TranslationCancelToken? cancelToken,
   }) {
     final controller = StreamController<TranslationEvent>();
@@ -328,20 +439,15 @@ final class OfflineHyMtEngine {
       return controller.stream;
     }
 
-    // Keep queue strictly bounded to 2 latest utterances so live speech never lags behind!
-    while (_queue.length >= 2) {
-      final dropped = _queue.removeFirst();
-      _closeJobStream(dropped, cancelled: true);
-      _freeJobNative(dropped);
-    }
-
     final cancelPtr = calloc<Int32>()..value = 0;
-    final job = _PendingHyMtJob(
+    final job = PendingHyMtJob(
       reqId: ++_reqSeq,
       requestId: requestId,
       itemId: itemId,
       prompt: prompt,
       maxTokens: maxTokens.clamp(16, 320),
+      stopOnDoubleNewline: stopOnDoubleNewline,
+      cleanSingleOutput: cleanSingleOutput,
       cancelFlagPtr: cancelPtr,
       controller: controller,
       cancelToken: cancelToken,
@@ -350,21 +456,17 @@ final class OfflineHyMtEngine {
     void onCancel() {
       if (job.streamClosed) return;
       if (!job.nativeFreed) job.cancelFlagPtr.value = 1;
-      if (_queue.remove(job)) {
-        _closeJobStream(job, cancelled: true);
-        _freeJobNative(job);
-      } else {
-        // Active in native worker (or retiring via unload): close Dart stream promptly,
-        // defer `calloc.free` strictly until worker `done` or OS-confirmed `onExit`.
-        _closeJobStream(job, cancelled: true);
-      }
+      // Active flags remain owned by the worker until done or exit.
+      job.close(cancelled: true);
+      if (_queue.remove(job)) job.freeNative();
     }
 
     job.cancelListener = onCancel;
     cancelToken?.addListener(onCancel);
     controller.onCancel = onCancel;
+    final dropped = _queue.enqueue(lane ?? (priority ? OfflineHyMtLane.speechFinal : OfflineHyMtLane.chat), job);
+    dropped?.retire();
 
-    _queue.addLast(job);
     _pumpNextJob();
     return controller.stream;
   }
@@ -372,10 +474,9 @@ final class OfflineHyMtEngine {
   void _pumpNextJob() {
     if (_disposed || !_ready || _workerPort == null || _activeJob != null) return;
     while (_queue.isNotEmpty) {
-      final next = _queue.removeFirst();
+      final next = _queue.takeNext()!;
       if (next.streamClosed || (next.cancelToken?.isCancelled ?? false)) {
-        _closeJobStream(next, cancelled: true);
-        _freeJobNative(next);
+        next.retire();
         continue;
       }
       _activeJob = next;
@@ -384,90 +485,41 @@ final class OfflineHyMtEngine {
         'reqId': next.reqId,
         'prompt': next.prompt,
         'maxTokens': next.maxTokens,
+        'stopOnDoubleNewline': next.stopOnDoubleNewline,
         'cancelFlagAddr': next.cancelFlagPtr.address,
       });
       return;
     }
   }
 
-  void _closeJobStream(_PendingHyMtJob job, {String? result, bool cancelled = false, String? errorMessage}) {
-    if (job.streamClosed) return;
-    job.streamClosed = true;
-    final listener = job.cancelListener;
-    if (listener != null) {
-      job.cancelToken?.removeListener(listener);
-      job.cancelListener = null;
-    }
-    if (!job.controller.isClosed) {
-      if (!cancelled) {
-        if (result != null && result.isNotEmpty) {
-          job.controller.add(TranslationResult(requestId: job.requestId, itemId: job.itemId, translatedText: result));
-        } else {
-          job.controller.add(
-            TranslationFailure(
-              requestId: job.requestId,
-              error: TranslationError(TranslationErrorKind.protocol, errorMessage ?? 'HY-MT1.5 返回空译文'),
-            ),
-          );
-        }
-      }
-      unawaited(job.controller.close());
-    }
-  }
-
-  void _freeJobNative(_PendingHyMtJob job) {
-    if (job.nativeFreed) return;
-    job.nativeFreed = true;
-    calloc.free(job.cancelFlagPtr);
-  }
-
-  void _handleWorkerError(int gen, String reason) {
-    if (gen != _workerGen) return;
-    _loading = false;
-    _ready = false;
-    final active = _activeJob;
-    if (active != null) _closeJobStream(active, errorMessage: reason);
-    while (_queue.isNotEmpty) {
-      final q = _queue.removeFirst();
-      _closeJobStream(q, errorMessage: reason);
-      _freeJobNative(q);
-    }
-  }
-
   void _handleWorkerExited(int gen, String reason) {
     if (gen != _workerGen) return;
-    _loading = false;
-    _ready = false;
+    _loading = _ready = false;
     _workerPort = null;
     _isolate = null;
     final active = _activeJob;
     _activeJob = null;
-    if (active != null) {
-      _closeJobStream(active, errorMessage: reason);
-      _freeJobNative(active);
-    }
+    active?.retire(reason);
+    _drainQueued(reason);
+  }
+
+  void _drainQueued([String? reason]) {
     while (_queue.isNotEmpty) {
-      final q = _queue.removeFirst();
-      _closeJobStream(q, errorMessage: reason);
-      _freeJobNative(q);
+      _queue.takeNext()!.retire(reason);
     }
   }
 
   /// Unloads the resident model and terminates the worker isolate cleanly.
-  Future<void> unload() => _serializeLifecycle(_unloadSerialized);
+  Future<void> unload() => _lifecycle.run(_unloadSerialized);
 
   Future<void> _unloadSerialized() async {
     _workerGen++;
-    _loading = false;
-    _ready = false;
+    _modelGen++;
+    _loading = _ready = false;
+    _loadedModelId = null;
     _loadedModelPath = null;
-
-    // Drain unstarted queued jobs immediately.
-    while (_queue.isNotEmpty) {
-      final q = _queue.removeFirst();
-      _closeJobStream(q, cancelled: true);
-      _freeJobNative(q);
-    }
+    _lastFinishReason = null;
+    _drainQueued();
 
     // Signal cooperative cancel to active native job and close its Dart stream,
     // retaining `cancelFlagPtr` strictly until worker `done` or OS-confirmed `onExit`.
@@ -475,7 +527,7 @@ final class OfflineHyMtEngine {
     _activeJob = null;
     if (active != null) {
       if (!active.nativeFreed) active.cancelFlagPtr.value = 1;
-      _closeJobStream(active, cancelled: true);
+      active.close(cancelled: true);
     }
 
     final isolate = _isolate;
@@ -498,7 +550,7 @@ final class OfflineHyMtEngine {
 
     var workerFreedHandle = false;
     void releaseRemainingNativeAfterExit() {
-      if (active != null) _freeJobNative(active);
+      if (active != null) active.freeNative();
       if (nativeHandleState != null) {
         final handleAddr = nativeHandleState[0];
         final workerStartedFree = workerFreedHandle || nativeHandleState[1] != 0;
@@ -549,9 +601,9 @@ final class OfflineHyMtEngine {
   }
 
   static void _freeNativeHandleOnMain(int handleAddr) {
-    if (handleAddr == 0 || defaultTargetPlatform != TargetPlatform.android) return;
+    if (handleAddr == 0 || !_isSupportedPlatform) return;
     try {
-      final lib = DynamicLibrary.open('libpurelive_llama.so');
+      final lib = _openNativeLibrary();
       final freeFn = lib.lookupFunction<_PlFreeNative, _PlFreeDart>('pl_llama_free');
       freeFn(Pointer<Void>.fromAddress(handleAddr));
     } on Object {
@@ -560,9 +612,11 @@ final class OfflineHyMtEngine {
   }
 
   /// Permanently disposes this engine.
-  Future<void> dispose() async {
+  Future<void> dispose() {
     _disposed = true;
-    await unload();
+    return _disposeFuture ??= unload().whenComplete(() {
+      _activeInstances.remove(this);
+    });
   }
 }
 
@@ -575,6 +629,7 @@ Future<void> _hyMtWorkerEntry(Map<String, Object?> init) async {
   final nativeHandleStateAddr = (init['nativeHandleStateAddr'] as int?) ?? 0;
   final nativeHandleState = nativeHandleStateAddr != 0 ? Pointer<Int64>.fromAddress(nativeHandleStateAddr) : nullptr;
   _PlGenerateDart? generateFn;
+  _PlGenerateExDart? generateExFn;
   _PlResetCacheDart? resetCacheFn;
   _PlFreeDart? freeFn;
   var disposed = false;
@@ -613,8 +668,9 @@ Future<void> _hyMtWorkerEntry(Map<String, Object?> init) async {
     if (cmd == 'generate') {
       final reqId = (msg['reqId'] as int?) ?? 0;
       final generate = generateFn;
-      if (handle == nullptr || generate == null) {
-        reply.send({'type': 'done', 'reqId': reqId, 'rc': -1, 'text': '', 'ttftMs': -1, 'totalMs': 0});
+      final generateEx = generateExFn;
+      if (handle == nullptr || (generate == null && generateEx == null)) {
+        reply.send({'type': 'done', 'reqId': reqId, 'rc': -1, 'finishReason': OfflineHyMtFinishReason.error.index});
         return;
       }
       final promptStr = (msg['prompt'] as String?) ?? '';
@@ -649,10 +705,37 @@ Future<void> _hyMtWorkerEntry(Map<String, Object?> init) async {
       }
 
       final cb = NativeCallable<_PlTokenCbNative>.isolateLocal(onToken);
+      final finishReasonPtr = calloc<Int32>();
+      int? finishReason;
       var rc = -1;
       var finalStr = '';
       try {
-        rc = generate(handle, promptPtr, maxTokens, cancelPtr, cb.nativeFunction, nullptr, outBuf.cast<Utf8>(), outCap);
+        if (generateEx != null) {
+          rc = generateEx(
+            handle,
+            promptPtr,
+            maxTokens,
+            cancelPtr,
+            cb.nativeFunction,
+            nullptr,
+            outBuf.cast<Utf8>(),
+            outCap,
+            msg['stopOnDoubleNewline'] == true ? 1 : 0,
+            finishReasonPtr,
+          );
+          finishReason = finishReasonPtr.value;
+        } else {
+          rc = generate!(
+            handle,
+            promptPtr,
+            maxTokens,
+            cancelPtr,
+            cb.nativeFunction,
+            nullptr,
+            outBuf.cast<Utf8>(),
+            outCap,
+          );
+        }
         if (rc > 0) {
           final safeLen = rc < outCap ? rc : outCap - 1;
           finalStr = utf8.decode(outBuf.asTypedList(safeLen), allowMalformed: true);
@@ -660,6 +743,7 @@ Future<void> _hyMtWorkerEntry(Map<String, Object?> init) async {
       } finally {
         cb.close();
         calloc
+          ..free(finishReasonPtr)
           ..free(promptPtr)
           ..free(outBuf);
       }
@@ -668,6 +752,7 @@ Future<void> _hyMtWorkerEntry(Map<String, Object?> init) async {
         'type': 'done',
         'reqId': reqId,
         'rc': rc,
+        'finishReason': finishReason,
         'text': finalStr,
         'ttftMs': ttftMs,
         'totalMs': sw.elapsedMilliseconds,
@@ -676,9 +761,13 @@ Future<void> _hyMtWorkerEntry(Map<String, Object?> init) async {
   });
 
   try {
-    final lib = DynamicLibrary.open('libpurelive_llama.so');
+    final lib = OfflineHyMtEngine._openNativeLibrary();
     final initFn = lib.lookupFunction<_PlInitNative, _PlInitDart>('pl_llama_init');
-    generateFn = lib.lookupFunction<_PlGenerateNative, _PlGenerateDart>('pl_llama_generate_stream');
+    if (lib.providesSymbol('pl_llama_generate_stream_ex')) {
+      generateExFn = lib.lookupFunction<_PlGenerateExNative, _PlGenerateExDart>('pl_llama_generate_stream_ex');
+    } else {
+      generateFn = lib.lookupFunction<_PlGenerateNative, _PlGenerateDart>('pl_llama_generate_stream');
+    }
     resetCacheFn = lib.lookupFunction<_PlResetCacheNative, _PlResetCacheDart>('pl_llama_reset_cache');
     freeFn = lib.lookupFunction<_PlFreeNative, _PlFreeDart>('pl_llama_free');
 

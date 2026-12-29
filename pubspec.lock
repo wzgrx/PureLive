@@ -23,7 +23,7 @@ packages:
       path: "third_party/android_file_picker"
       relative: true
     source: path
-    version: "2.2.2"
+    version: "2.4.1"
   android_intent_plus:
     dependency: transitive
     description:
@@ -36,10 +36,10 @@ packages:
     dependency: transitive
     description:
       name: archive
-      sha256: "57670d6054bd89d25a1ad52c56ffb8e126e2bef28302e0d36c9a1368a7e74cce"
+      sha256: "391f231752160a87b9952569cbc03a4001a7bd8782fa9429ea6c4bde077af9b9"
       url: "https://pub.dev"
     source: hosted
-    version: "4.8.0"
+    version: "4.8.3"
   args:
     dependency: transitive
     description:
@@ -204,12 +204,12 @@ packages:
     dependency: transitive
     description:
       name: cnativeapi
-      sha256: "7b613385dc74dac10025854848317b8eff61b933e407d2f2dd9cad9e0a43e879"
+      sha256: "90bacc85253ff161313648910bb3f5ee06176fc60fe9809fe5eb0b43d7106bbe"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.3"
+    version: "0.6.4"
   code_assets:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
       name: code_assets
       sha256: "1ef22a0be3af9370bd9481ac76db114db92bfe75d5ca2b2d7bc911764478a4d9"
@@ -344,7 +344,7 @@ packages:
     source: hosted
     version: "1.9.1"
   dbus:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
       name: dbus
       sha256: fe6b46eae35441227e9e750656d06a4f40c230fe96e4390da7d7ebc69a60f0b3
@@ -403,10 +403,10 @@ packages:
     dependency: transitive
     description:
       name: ffmpeg_kit_extended_flutter
-      sha256: e7b71489e2300e057df528af3ebc550bf7c708c7daa70ed24122c9b9caea6b0c
+      sha256: "867c241d3cdfe05cd68da3ce643623099721c9a4a3a018770775a6d594fbea5f"
       url: "https://pub.dev"
     source: hosted
-    version: "1.0.2"
+    version: "1.0.3"
   file:
     dependency: transitive
     description:
@@ -421,35 +421,35 @@ packages:
       path: "third_party/file_picker"
       relative: true
     source: path
-    version: "13.4.1"
+    version: "13.6.3"
   file_picker_darwin:
     dependency: "direct overridden"
     description:
       path: "third_party/file_picker_darwin"
       relative: true
     source: path
-    version: "2.5.2"
+    version: "2.7.1"
   file_picker_linux:
     dependency: "direct overridden"
     description:
       path: "third_party/file_picker_linux"
       relative: true
     source: path
-    version: "2.0.5"
+    version: "2.1.0"
   file_picker_platform_interface:
     dependency: "direct overridden"
     description:
       path: "third_party/file_picker_platform_interface"
       relative: true
     source: path
-    version: "4.3.0"
+    version: "4.5.0"
   file_picker_web:
     dependency: "direct overridden"
     description:
       path: "third_party/file_picker_web"
       relative: true
     source: path
-    version: "4.2.2"
+    version: "4.4.0"
   fixnum:
     dependency: transitive
     description:
@@ -590,7 +590,7 @@ packages:
       path: "third_party/flutter_webrtc"
       relative: true
     source: path
-    version: "1.7.0"
+    version: "1.8.0"
   frontend_server_client:
     dependency: transitive
     description:
@@ -624,10 +624,10 @@ packages:
     dependency: transitive
     description:
       name: hive_ce
-      sha256: "47abfd03d14a90d57dbbc03caac3cecfdc200675eaa69df0d2812522d198fd50"
+      sha256: "2fbaf2aa90db1e02e1a4e302682586afe6b4125a8f0c6cbe12a318d686210ff2"
       url: "https://pub.dev"
     source: hosted
-    version: "2.26.5"
+    version: "2.28.0"
   hooks:
     dependency: transitive
     description:
@@ -672,10 +672,10 @@ packages:
     dependency: transitive
     description:
       name: image
-      sha256: c67d4eaad33702d3f0a9fb4becd90bc770ef2b9ffd10410a73335d8ce00b0b05
+      sha256: c2ea4b4c72d9d54359278cc843848c9b622fb82d0e596043b7ab6018490d56e5
       url: "https://pub.dev"
     source: hosted
-    version: "4.14.0"
+    version: "4.15.1"
   integration_test:
     dependency: transitive
     description: flutter
@@ -701,10 +701,10 @@ packages:
     dependency: transitive
     description:
       name: isolate_channel
-      sha256: c79d7ac344e6f7cd2e42b006b920be990136a59aa763f15c3c490350907710a4
+      sha256: cf46d0932f1f6a3a04f25f7e740441f4200996a40137d939c8fc6051a49558fe
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.3"
+    version: "0.6.5"
   jni:
     dependency: transitive
     description:
@@ -883,20 +883,20 @@ packages:
     dependency: transitive
     description:
       name: nativeapi
-      sha256: "0b27c3f31b3e41ba4e2d5484df5e7c5fc53f5e4836698d2643a3e41edd851b04"
+      sha256: "8703d6038e2195dfe32c68a0479f68572c8dc387c8a3890ca7b569c0770ec2ed"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.3"
+    version: "0.6.4"
   nativeapi_flutter:
     dependency: transitive
     description:
       name: nativeapi_flutter
-      sha256: "6d2ffc61d0ccd02dd8f569954e1558ecd3287296baa39eb599fdb287e898fa34"
+      sha256: "7144f7e50ca3f887d90a0a7645e83cbe6581af7b5ab40b0e3e79663063f14ea8"
       url: "https://pub.dev"
     source: hosted
-    version: "0.6.3"
+    version: "0.6.4"
   nm:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
       name: nm
       sha256: "2ae480aa3379716b8bb58dfebb168e2919394c92b629efaaa0baaa5d140786e6"
@@ -1696,7 +1696,7 @@ packages:
       path: "third_party/windows_file_picker"
       relative: true
     source: path
-    version: "2.0.2"
+    version: "2.2.0"
   xdg_directories:
     dependency: transitive
     description:

@@ -278,7 +278,6 @@ const notTranslationKeyTemplates = {
   'instance_*', // app/launch_args.dart: a safe instance name
   'localfont_*', // app/local_fonts.dart: a content-addressed local family id
   'multiview_cell_*', // features/multiview/multiview_page.dart: a GlobalKey label
-  'offline_*', // shared/translate/translation_host.dart: offline speech provider cache key
   'pgc_*', // tv/video/video_panes.dart: a Bilibili history row id
   'projection_*', // app/desktop/projection_channel.dart: an owned window instance id
   'pl_*', // app/music_library.dart: a playlist id

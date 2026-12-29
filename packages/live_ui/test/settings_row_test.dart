@@ -603,7 +603,7 @@ void main() {
   });
 
   group('A17.9: the TV look', () {
-    testWidgets('a switch row: ← off, → on, either kept in the row; the phone ignores them', (tester) async {
+    testWidgets('a switch row toggles on OK/Select and leaves ←/→ free for TV navigation', (tester) async {
       var value = false;
       final changes = <bool>[];
       await _pump(
@@ -622,11 +622,16 @@ void main() {
       );
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      for (final key in [LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowLeft]) {
+      for (final key in [LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowLeft]) {
         await tester.sendKeyEvent(key);
         await tester.pump();
       }
-      expect(changes, [true, false], reason: 'on, already on, off');
+      expect(changes, isEmpty, reason: 'bare Left/Right must not toggle switches on TV');
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pump();
+      expect(changes, [true, false], reason: 'OK/Select flips switch on and off');
     });
 
     testWidgets('an option dialog under a presenter is asked of it', (tester) async {

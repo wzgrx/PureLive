@@ -5,8 +5,10 @@ import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
+import 'package:pure_live/shared/translate/translation_host_helpers.dart';
+import 'package:pure_live/shared/translate/translation_models.dart';
 
-/// Provider configuration with isolated drafts and a real encrypted-store save.
+/// Provider configuration with isolated text/speech drafts and real encrypted-store saves.
 class TranslationCloudConfigDialog extends StatefulWidget {
   /// Creates the cloud editor used by settings and existing dialog callers.
   const new({required this.host, super.key});
@@ -23,17 +25,26 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
   final TextEditingController _endpoint = TextEditingController();
   final TextEditingController _model = TextEditingController();
   final TextEditingController _speech = TextEditingController();
+  final TextEditingController _speechKey = TextEditingController();
+  final TextEditingController _speechEndpoint = TextEditingController();
   final Map<String, ({String key, String endpoint, String model})> _drafts = {};
+  final Map<CloudSpeechPreset, ({String key, String endpoint, String model})> _speechDrafts = {};
   late OpenAiProviderPreset _preset;
   late bool _deepL;
+  late CloudSpeechPreset _speechPreset;
   bool _loading = true;
+  bool _speechLoading = false;
   bool _saving = false;
   bool _loadFailed = false;
+  bool _speechLoadFailed = false;
   bool _visibleKey = false;
+  bool _visibleSpeechKey = false;
   String? _error;
   int _loadEpoch = 0;
+  int _speechLoadEpoch = 0;
 
   String get _provider => _deepL ? 'deepl' : _preset.name;
+  bool get _hasDecoupledSpeech => _speechPreset != CloudSpeechPreset.inheritTextProvider;
 
   @override
   void initState() {
@@ -41,9 +52,14 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
     final initial = widget.host.cloudSelection;
     _preset = initial.textPreset;
     _deepL = initial.useDeepL;
+    _speechPreset = initial.speechPreset;
     _model.text = initial.textModel;
-    _speech.text = initial.speechModel;
+    _speech.text = initial.speechModel.isNotEmpty ? initial.speechModel : initial.speechPreset.defaultModel;
     unawaited(_loadProvider());
+    if (_hasDecoupledSpeech) {
+      _speechLoading = true;
+      unawaited(_loadSpeechProvider());
+    }
   }
 
   Future<void> _loadProvider() async {
@@ -70,6 +86,39 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
     }
   }
 
+  Future<void> _loadSpeechProvider() async {
+    final epoch = ++_speechLoadEpoch;
+    final preset = _speechPreset;
+    if (preset == CloudSpeechPreset.inheritTextProvider) {
+      if (!mounted) return;
+      setState(() {
+        _speechLoading = false;
+        _speechLoadFailed = false;
+      });
+      return;
+    }
+    try {
+      final secrets = widget.host.store.translation.secrets;
+      final secretId = speechSecretKey(CloudProviderSelection(speechPreset: preset), secrets);
+      final key = await secrets.readApiKey(secretId) ?? '';
+      final endpoint = await secrets.readCustomEndpoint(secretId) ?? '';
+      if (!mounted || epoch != _speechLoadEpoch) return;
+      setState(() {
+        _speechKey.text = key;
+        _speechEndpoint.text = endpoint;
+        _speechLoading = false;
+        _speechLoadFailed = false;
+      });
+    } on Object catch (error) {
+      if (!mounted || epoch != _speechLoadEpoch) return;
+      setState(() {
+        _error = TranslationSyncIsolation.redactDiagnostic(error.toString());
+        _speechLoading = false;
+        _speechLoadFailed = true;
+      });
+    }
+  }
+
   void _choose(String provider) {
     if (_saving || provider == _provider) return;
     if (!_loading && !_loadFailed) {
@@ -91,33 +140,68 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
     if (_loading) unawaited(_loadProvider());
   }
 
-  Future<void> _paste() async {
+  void _chooseSpeech(CloudSpeechPreset preset) {
+    if (_saving || preset == _speechPreset) return;
+    if (!_speechLoading && !_speechLoadFailed) {
+      _speechDrafts[_speechPreset] = (key: _speechKey.text, endpoint: _speechEndpoint.text, model: _speech.text);
+    }
+    ++_speechLoadEpoch;
+    final draft = _speechDrafts[preset];
+    final decoupled = preset != CloudSpeechPreset.inheritTextProvider;
+    setState(() {
+      _speechPreset = preset;
+      _speechKey.text = draft?.key ?? '';
+      _speechEndpoint.text = draft?.endpoint ?? '';
+      _speech.text = draft?.model ?? (decoupled ? preset.defaultModel : 'whisper-1');
+      _speechLoading = decoupled && draft == null;
+      _speechLoadFailed = false;
+      _visibleSpeechKey = false;
+      _error = null;
+    });
+    if (_speechLoading) unawaited(_loadSpeechProvider());
+  }
+
+  Future<void> _paste({bool speech = false}) async {
     final provider = _provider;
+    final speechPreset = _speechPreset;
     try {
       final data = await Clipboard.getData(Clipboard.kTextPlain);
-      if (!mounted || _loading || _saving || provider != _provider) return;
-      if (data?.text != null) setState(() => _key.text = data!.text!.trim());
+      if (!mounted || _saving) return;
+      if (speech) {
+        if (_speechLoading || speechPreset != _speechPreset) return;
+        if (data?.text != null) setState(() => _speechKey.text = data!.text!.trim());
+      } else {
+        if (_loading || provider != _provider) return;
+        if (data?.text != null) setState(() => _key.text = data!.text!.trim());
+      }
     } on Object catch (error) {
       if (mounted) setState(() => _error = TranslationSyncIsolation.redactDiagnostic(error.toString()));
     }
   }
 
   Future<void> _save() async {
-    if (_loading || _loadFailed || _saving) return;
+    if (_loading || _loadFailed || _speechLoading || _speechLoadFailed || _saving) return;
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
+      final speechModelText = _speech.text.trim();
+      final resolvedSpeechModel = speechModelText.isEmpty && _hasDecoupledSpeech
+          ? _speechPreset.defaultModel
+          : speechModelText;
       await widget.host.saveCloudConfig(
         selection: widget.host.cloudSelection.copyWith(
           textPreset: _preset,
           useDeepL: _deepL,
           textModel: _model.text.trim().isEmpty ? (_deepL ? 'deepl-api' : _preset.defaultModel) : _model.text.trim(),
-          speechModel: _speech.text.trim(),
+          speechPreset: _speechPreset,
+          speechModel: resolvedSpeechModel,
         ),
         apiKey: _key.text.trim(),
         customEndpoint: _endpoint.text.trim(),
+        speechApiKey: _hasDecoupledSpeech ? _speechKey.text.trim() : null,
+        speechCustomEndpoint: _hasDecoupledSpeech ? _speechEndpoint.text.trim() : null,
       );
       if (mounted) Navigator.of(context).pop();
     } on Object catch (error) {
@@ -133,12 +217,16 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
     _endpoint.dispose();
     _model.dispose();
     _speech.dispose();
+    _speechKey.dispose();
+    _speechEndpoint.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final disabled = _loading || _saving || _loadFailed;
+    final speechDisabled = _speechLoading || _saving || _speechLoadFailed;
+    final saveDisabled = disabled || speechDisabled;
     final scheme = Theme.of(context).colorScheme;
     return PopScope(
       canPop: !_saving,
@@ -151,9 +239,9 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 16,
+              spacing: 14,
               children: [
-                Text('常用预设', style: Theme.of(context).textTheme.labelLarge),
+                Text('文本翻译常用预设', style: Theme.of(context).textTheme.labelLarge),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -174,7 +262,7 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
                   key: ValueKey('cloud-preset-$_provider'),
                   initialValue: _provider,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: '全部服务商', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(labelText: '全部文本翻译服务商', border: OutlineInputBorder()),
                   items: [
                     for (final preset in OpenAiProviderPreset.values)
                       DropdownMenuItem(
@@ -197,7 +285,7 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
                   autocorrect: false,
                   enableSuggestions: false,
                   decoration: InputDecoration(
-                    labelText: !_deepL && !_preset.requiresApiKey ? 'API Key（本机服务可留空）' : 'API Key',
+                    labelText: !_deepL && !_preset.requiresApiKey ? '文本 API Key（本机服务可留空）' : '文本 API Key',
                     helperText: '仅存本机加密库 · 不参与配置同步',
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
@@ -242,13 +330,90 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
                         ),
                     ],
                   ),
-                if (!_deepL)
+                const Divider(height: 8),
+                Text('语音识别服务（可独立配置 · 与文本 LLM 解耦）', style: Theme.of(context).textTheme.labelLarge),
+                DropdownButtonFormField<CloudSpeechPreset>(
+                  key: ValueKey('cloud-speech-preset-${_speechPreset.name}'),
+                  initialValue: _speechPreset,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: '云端语音识别服务商',
+                    helperText: '例如：文本用 DeepSeek，语音独立配 Groq Whisper / 阿里云百炼 / 本机 GPU',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    for (final preset in CloudSpeechPreset.values)
+                      DropdownMenuItem(
+                        value: preset,
+                        child: Text(preset.displayName, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (value) {
+                          if (value != null) _chooseSpeech(value);
+                        },
+                ),
+                if (_speechLoading) const LinearProgressIndicator(),
+                if (_hasDecoupledSpeech) ...[
                   TextField(
+                    key: const ValueKey('cloud-speech-api-key'),
+                    controller: _speechKey,
+                    enabled: !speechDisabled,
+                    obscureText: !_visibleSpeechKey,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: InputDecoration(
+                      labelText: _speechPreset.requiresApiKey ? '语音服务 API Key' : '语音服务 API Key（本机可留空）',
+                      helperText: _speechPreset.wireProtocol == SpeechWireProtocol.chatInputAudio
+                          ? '使用 Chat Completions input_audio (16 kHz WAV) 协议 · 凭据独立加密存储'
+                          : '使用 OpenAI Multipart Audio 协议 · 凭据独立加密存储',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        tooltip: '粘贴语音 API Key',
+                        onPressed: speechDisabled ? null : () => unawaited(_paste(speech: true)),
+                        icon: const Icon(AppIcons.copy),
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: speechDisabled ? null : () => setState(() => _visibleSpeechKey = !_visibleSpeechKey),
+                      child: Text(_visibleSpeechKey ? '隐藏语音 Key' : '显示语音 Key'),
+                    ),
+                  ),
+                  TextField(
+                    key: const ValueKey('cloud-speech-endpoint'),
+                    controller: _speechEndpoint,
+                    enabled: !speechDisabled,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: '语音服务自定义 Base URL',
+                      helperText: '留空使用预设默认端点',
+                      hintText: _speechPreset.defaultBaseUrl,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  TextField(
+                    key: const ValueKey('cloud-speech-model'),
+                    controller: _speech,
+                    enabled: !speechDisabled,
+                    decoration: InputDecoration(
+                      labelText: '语音识别模型',
+                      hintText: _speechPreset.defaultModel,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ] else if (!_deepL)
+                  TextField(
+                    key: const ValueKey('cloud-speech-model'),
                     controller: _speech,
                     enabled: !disabled,
                     decoration: const InputDecoration(
-                      labelText: '语音识别模型',
-                      helperText: '例如 whisper-1；端点需提供 Whisper 接口',
+                      labelText: '语音识别模型（跟随文本服务商）',
+                      helperText: '例如 whisper-1；若文本服务商无语音接口，请在上方改选独立语音服务商',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -261,14 +426,16 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
                     ),
                   ),
-                if (_loadFailed)
+                if (_loadFailed || _speechLoadFailed)
                   TextButton(
                     onPressed: () {
                       setState(() {
-                        _loading = true;
+                        if (_loadFailed) _loading = true;
+                        if (_speechLoadFailed) _speechLoading = true;
                         _error = null;
                       });
-                      unawaited(_loadProvider());
+                      if (_loadFailed) unawaited(_loadProvider());
+                      if (_speechLoadFailed) unawaited(_loadSpeechProvider());
                     },
                     child: const Text('重试读取本机凭据'),
                   ),
@@ -278,7 +445,7 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
         ),
         actions: [
           TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(), child: const Text('取消')),
-          FilledButton(onPressed: disabled ? null : () => unawaited(_save()), child: Text(_saving ? '保存中…' : '保存')),
+          FilledButton(onPressed: saveDisabled ? null : () => unawaited(_save()), child: Text(_saving ? '保存中…' : '保存')),
         ],
       ),
     );

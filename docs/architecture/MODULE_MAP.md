@@ -58,7 +58,6 @@ Use this map to jump directly from a task or bug to the exact package and files 
 | `tools/gate/check_deps.py` | Enforces `ALLOWED` dependency graph and `PURE_DART` boundary |
 | `tools/gate/check_fixtures.py` | Prevents leaking real cookies, tokens, accounts, or private IPs in fixtures |
 | `tools/gate/check_ui_structure.py` | Enforces feature isolation, `live_ui` tokens/icons, `logic/` material ban, and 5-role / `w400|w600` text rules |
-| `tools/flutter_sdk/prepare.py` | Isolated Flutter SDK preparation & official semantics patch verification |
 | `tools/ffmpeg_kit/fetch.sh` / `fetch.ps1` | Fetches cached self-built `FFmpegKit / FFmpeg 9.1` bundles into `.ffmpeg_kit/` |
 | `tools/live_cli/` | Manual CLI probe/patrol tool against live platforms (never called by automated tests) |
 | `tools/check_latest/` | Compares `toolchain.env` and dependencies against official stable releases |

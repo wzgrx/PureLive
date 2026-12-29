@@ -192,7 +192,7 @@ final class UtteranceTranslationCache {
   /// Current number of stored entries.
   int get length => _lru.length;
 
-  /// Builds a deterministic cache key scoped to provider, model, language pair,
+  /// Builds a deterministic cache key scoped to provider, model, template version, language pair,
   /// room, and glossary revision/fingerprint.
   static String buildKey({
     required String text,
@@ -203,9 +203,11 @@ final class UtteranceTranslationCache {
     required int glossaryRevision,
     String roomKey = '',
     String glossaryFingerprint = '',
+    String templateVersion = '',
   }) => jsonEncode([
     providerId,
     model,
+    templateVersion,
     sourceLanguage,
     targetLanguage,
     roomKey,

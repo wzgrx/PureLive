@@ -305,6 +305,7 @@ final class HlsAudioSubscriber implements AudioSource {
   bool _pendingResetDiscontinuity = false;
   static const int _tsPtsWrapUs = 95443717689; // 2^33 / 90000 s in us (~26.51h)
   static const int _ptsJumpThresholdUs = 30 * 1000000;
+  bool _usingContainerPts = false;
   int? _ptsOriginUs;
   int _ptsMediaOriginUs = 0;
   int? _lastRawPtsUs;
@@ -442,12 +443,8 @@ final class HlsAudioSubscriber implements AudioSource {
   /// Resets anchor, queue, and cursor cleanly on epoch changes.
   void updateEpoch(TranslationEpoch epoch) => _resetForEpoch(epoch);
 
-  void _resetForEpoch(TranslationEpoch epoch) {
-    final changedSourceOrTrack =
-        epoch.sourceGeneration != _epoch.sourceGeneration || epoch.audioTrackEpoch != _epoch.audioTrackEpoch;
-    final changedSession = epoch.sessionGeneration != _epoch.sessionGeneration;
-    final changedSeek = epoch.seekEpoch != _epoch.seekEpoch;
-    _epoch = epoch;
+  void _resetPtsTracking() {
+    _usingContainerPts = false;
     _anchor = null;
     _ptsOriginUs = null;
     _ptsMediaOriginUs = 0;
@@ -455,6 +452,46 @@ final class HlsAudioSubscriber implements AudioSource {
     _ptsWrapOffsetUs = 0;
     _lastUnwrappedPtsUs = null;
     _demuxState.reset();
+  }
+
+  void _publishAnchor(int timeUs) {
+    _anchor = TimelineAnchor(
+      epoch: _epoch,
+      sourceTimeUs: SourceTimeUs(timeUs),
+      mediaTimeUs: MediaTimeUs(timeUs),
+      monotonicTimeUs: MonotonicTimeUs(_monotonicClockUs()),
+    );
+    _queue.offerAnchor(_anchor!);
+  }
+
+  int _containerFrameStartUs(int rawPts, {required bool isFmp4}) {
+    // Only MPEG-TS has a 33-bit clock. A backward tfdt jump starts a new timeline.
+    if (!isFmp4) {
+      if (_lastRawPtsUs != null && rawPts - _lastRawPtsUs! < -(_tsPtsWrapUs ~/ 2)) {
+        _ptsWrapOffsetUs += _tsPtsWrapUs;
+      }
+      _lastRawPtsUs = rawPts;
+    }
+    final unwrappedPts = isFmp4 ? rawPts : rawPts + _ptsWrapOffsetUs;
+    final previous = _lastUnwrappedPtsUs;
+    if (_ptsOriginUs == null || (previous != null && (unwrappedPts - previous).abs() > _ptsJumpThresholdUs)) {
+      // Match mpv's demuxer-start-time + time-pos, including after a PTS discontinuity.
+      _usingContainerPts = true;
+      _ptsOriginUs = unwrappedPts;
+      _ptsMediaOriginUs = unwrappedPts;
+      _publishAnchor(unwrappedPts);
+    }
+    _lastUnwrappedPtsUs = unwrappedPts;
+    return _ptsMediaOriginUs + (unwrappedPts - _ptsOriginUs!);
+  }
+
+  void _resetForEpoch(TranslationEpoch epoch) {
+    final changedSourceOrTrack =
+        epoch.sourceGeneration != _epoch.sourceGeneration || epoch.audioTrackEpoch != _epoch.audioTrackEpoch;
+    final changedSession = epoch.sessionGeneration != _epoch.sessionGeneration;
+    final changedSeek = epoch.seekEpoch != _epoch.seekEpoch;
+    _epoch = epoch;
+    _resetPtsTracking();
     final feedResetWhileStopped = feed.resetGeneration != _observedResetGeneration;
     _observedResetGeneration = feed.resetGeneration;
     _pendingResetDiscontinuity = feedResetWhileStopped;
@@ -535,13 +572,7 @@ final class HlsAudioSubscriber implements AudioSource {
     _highestEmittedSequence = -1;
     _highestDeliveredMediaStartUs = -1;
     _highestDeliveredSegmentComplete = false;
-    _anchor = null;
-    _ptsOriginUs = null;
-    _ptsMediaOriginUs = 0;
-    _lastRawPtsUs = null;
-    _ptsWrapOffsetUs = 0;
-    _lastUnwrappedPtsUs = null;
-    _demuxState.reset();
+    _resetPtsTracking();
     _fmp4Track = null;
     _appliedInitSequence = -1;
     _appliedInitUri = null;
@@ -605,32 +636,16 @@ final class HlsAudioSubscriber implements AudioSource {
         final effectiveDiscontinuity = segment.discontinuity || _pendingResetDiscontinuity;
         _pendingResetDiscontinuity = false;
 
-        if (_anchor == null || effectiveDiscontinuity) {
-          final anchor = TimelineAnchor(
-            epoch: _epoch,
-            sourceTimeUs: SourceTimeUs(segment.mediaStartUs.us),
-            mediaTimeUs: segment.mediaStartUs,
-            monotonicTimeUs: MonotonicTimeUs(_monotonicClockUs()),
-          );
-          _anchor = anchor;
-          _queue.offerAnchor(anchor);
-          if (effectiveDiscontinuity) {
-            _ptsOriginUs = null;
-            _ptsMediaOriginUs = segment.mediaStartUs.us;
-            _lastRawPtsUs = null;
-            _ptsWrapOffsetUs = 0;
-            _lastUnwrappedPtsUs = null;
-            _demuxState.reset();
-          }
-        }
-
-        final segmentEndUs = MediaTimeUs(segment.mediaStartUs.us + math.max<int>(0, segment.durationUs));
+        if (effectiveDiscontinuity) _resetPtsTracking();
+        final segmentBaseUs = _usingContainerPts ? _lastEmittedEndUs.us : segment.mediaStartUs.us;
+        final segmentEndUs = MediaTimeUs(segmentBaseUs + math.max<int>(0, segment.durationUs));
+        var completedEndUs = segmentEndUs;
         final preparedFrames = <TimedAudioFrame>[];
 
         if (_extractor != null) {
+          if (_anchor == null) _publishAnchor(segmentBaseUs);
           preparedFrames.addAll(_extractor(segment, _epoch, _anchor!));
         } else {
-          if (effectiveDiscontinuity) _demuxState.reset();
           if (!segment.isInitSegment && segment.initUri != null && feed.isNonAudioInitUri(segment.initUri!)) {
             _lastEmittedEndUs = segmentEndUs;
             _nextSequence = segment.sequence + 1;
@@ -699,7 +714,8 @@ final class HlsAudioSubscriber implements AudioSource {
           final ({List<DemuxedAudioUnit> units, bool supported, String reason}) demuxed;
           var fmp4HandledSkip = false;
           var fmp4SkippedUs = 0;
-          if (Fmp4AudioDemuxer.looksLikeFmp4(segment.bytes)) {
+          final isFmp4 = Fmp4AudioDemuxer.looksLikeFmp4(segment.bytes);
+          if (isFmp4) {
             final activeTrack = _fmp4Track;
             if (activeTrack == null) {
               demuxed = (units: const [], supported: false, reason: 'unsupported_hls_container:fmp4');
@@ -727,7 +743,7 @@ final class HlsAudioSubscriber implements AudioSource {
             _queue.offerGap(
               AudioGap(
                 epoch: _epoch,
-                missedFromUs: segment.mediaStartUs,
+                missedFromUs: MediaTimeUs(segmentBaseUs),
                 missedToUs: segmentEndUs,
                 droppedFrames: 1,
                 reason: demuxed.reason.isEmpty ? 'unsupported_hls_container' : demuxed.reason,
@@ -749,7 +765,7 @@ final class HlsAudioSubscriber implements AudioSource {
             processed++;
             continue;
           }
-          var cursorUs = segment.mediaStartUs.us + (fmp4HandledSkip ? fmp4SkippedUs : 0);
+          var cursorUs = segmentBaseUs + (fmp4HandledSkip ? fmp4SkippedUs : 0);
           var skippingLeading = !fmp4HandledSkip && segment.skipLeadingUs > 0;
           var skippedSoFarUs = 0;
           var firstUnit = true;
@@ -770,26 +786,7 @@ final class HlsAudioSubscriber implements AudioSource {
             var frameDurationUs = nominalUnitDurationUs;
             var frameStartUs = cursorUs;
             if (unit.ptsUs case final rawPts?) {
-              if (_lastRawPtsUs != null) {
-                final rawDiff = rawPts - _lastRawPtsUs!;
-                if (rawDiff < -(_tsPtsWrapUs ~/ 2)) {
-                  _ptsWrapOffsetUs += _tsPtsWrapUs;
-                }
-              }
-              _lastRawPtsUs = rawPts;
-              final unwrappedPts = rawPts + _ptsWrapOffsetUs;
-              if (_ptsOriginUs == null ||
-                  (_lastUnwrappedPtsUs != null &&
-                      (unwrappedPts < _lastUnwrappedPtsUs! - _ptsJumpThresholdUs ||
-                          unwrappedPts > _lastUnwrappedPtsUs! + _ptsJumpThresholdUs))) {
-                _ptsOriginUs = unwrappedPts;
-                _ptsMediaOriginUs = cursorUs;
-              }
-              _lastUnwrappedPtsUs = unwrappedPts;
-              final delta = unwrappedPts - _ptsOriginUs!;
-              if (delta >= 0) {
-                frameStartUs = _ptsMediaOriginUs + delta;
-              }
+              frameStartUs = _containerFrameStartUs(rawPts, isFmp4: isFmp4);
             }
             if (_pcmDecoder != null && unit.format != decodedPcmFormat) {
               Uint8List? decoded;
@@ -820,6 +817,7 @@ final class HlsAudioSubscriber implements AudioSource {
                 frameDurationUs = math.max<int>(1, (decoded.length * 1000000) ~/ decodedPcmFormat.bytesPerSecond);
               }
             }
+            if (_anchor == null) _publishAnchor(frameStartUs);
             preparedFrames.add(
               TimedAudioFrame(
                 epoch: _epoch,
@@ -837,10 +835,15 @@ final class HlsAudioSubscriber implements AudioSource {
             cursorUs = frameStartUs + nominalUnitDurationUs;
             firstUnit = false;
           }
+          completedEndUs = preparedFrames.isNotEmpty ? MediaTimeUs(cursorUs) : segmentEndUs;
+          // A decoder can reject every unit, including the first one carrying a container PTS.
+          if (preparedFrames.isEmpty && _usingContainerPts && !firstUnit) {
+            completedEndUs = MediaTimeUs(cursorUs);
+          }
         }
 
         if (preparedFrames.isEmpty) {
-          _lastEmittedEndUs = segmentEndUs;
+          _lastEmittedEndUs = completedEndUs;
           _nextSequence = segment.sequence + 1;
           _consumedSegmentCount++;
           if (evictConsumedSegments) feed.evictBefore(_nextSequence);
@@ -859,14 +862,14 @@ final class HlsAudioSubscriber implements AudioSource {
         }
 
         if (suffixItems.isEmpty) {
-          _lastEmittedEndUs = segmentEndUs;
+          _lastEmittedEndUs = completedEndUs;
           _nextSequence = segment.sequence + 1;
           if (segment.sequence == _highestEmittedSequence) _highestDeliveredSegmentComplete = true;
           continue;
         }
 
         _activeSegmentSequence = segment.sequence;
-        _activeSegmentEndUs = segmentEndUs;
+        _activeSegmentEndUs = completedEndUs;
         _activeSegmentFrames.addAll(suffixItems);
         if (!_drainActiveSegment()) break;
         processed++;

@@ -110,7 +110,7 @@ enum ChatNameHint {
 /// playback, danmaku, super chats, audience and the periodic refresh.
 ///
 /// Everything it needs is passed in, so tests drive it with fakes.
-class LiveRoomController extends ChangeNotifier implements TranslationRoomBinding {
+class LiveRoomController extends ChangeNotifier implements TranslationRoomBinding, TranslationPlaybackClockBinding {
   /// Creates the controller for [room] on [site]; call [start].
   new({
     required this._room,
@@ -377,6 +377,19 @@ class LiveRoomController extends ChangeNotifier implements TranslationRoomBindin
 
   @override
   Stream<Object?> get translationMediaInputChanges => session.inputChanges;
+
+  @override
+  Duration? get playbackPosition => _disposed ? null : session.livePosition;
+
+  @override
+  Stream<Duration> get playbackPositionChanges => _disposed ? const Stream.empty() : session.livePositionChanges;
+
+  @override
+  double get playbackRate => _disposed ? 1.0 : session.playbackRate;
+
+  @override
+  Future<double?> readDemuxerStartTimeSeconds() =>
+      _disposed ? Future.syncValue(null) : session.readDemuxerStartTimeSeconds();
 
   @override
   bool get isPlaybackPaused => session.state.status == PlaybackStatus.paused;

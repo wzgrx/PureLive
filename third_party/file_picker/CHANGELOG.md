@@ -1,3 +1,26 @@
+## 13.6.3
+
+- Requires `android_file_picker` 2.4.1, which fixes saving over an existing file leaving old content behind or deleting it. [#2387](https://github.com/vicajilau/flutter_file_picker/issues/2387)
+
+## 13.6.2
+
+- Requires `file_picker_web` 4.4.0, which fixes a picked file being lost on the web when the browser delivered it late. [#2359](https://github.com/vicajilau/flutter_file_picker/issues/2359)
+
+## 13.6.1
+
+- Requires `file_picker_darwin` 2.7.0, and with it Flutter 3.41 and Dart 3.11. 2.5.0 to 2.6.0 do not compile against `file_picker_platform_interface` 4.5.0, so an app locked to one of them stopped building when it upgraded `file_picker` alone. On an older Flutter, pub keeps resolving 13.6.0 with `file_picker_darwin` 2.4.4. [#2381](https://github.com/vicajilau/flutter_file_picker/issues/2381)
+
+## 13.6.0
+
+- Added `darwinOptions` to `saveFile()` and `saveFileFromStream()`, so `DarwinOptions.acceptLabel` also sets the confirm button text of the macOS save panel. [#2373](https://github.com/vicajilau/flutter_file_picker/issues/2373)
+- Deprecated the `allowedExtensions` parameter of `FilePicker.saveFile()`. Use `saveExtensions` in `DarwinOptions`, `WindowsOptions` and `LinuxOptions` instead. Set `enforceSaveExtension` to `false` in the Darwin or Windows options to keep the name the user types, instead of forcing a listed extension onto it. [#2373](https://github.com/vicajilau/flutter_file_picker/issues/2373)
+
+## 13.5.0
+
+- `saveFile()` passes `allowedExtensions` on again, so the save dialog of macOS and Windows offers those extensions and forces one of them, as macOS did in 11.x. Requires `file_picker_platform_interface` 4.4.0. [#2369](https://github.com/vicajilau/flutter_file_picker/issues/2369) This is a fix for the 13.x series. v14 removes the parameter from `saveFile()` and is planned to move it to the platform options.
+- Added `FilePicker.saveFileFromStream()` and `FilePicker.supportsSaveFileFromStream`. It saves a `Stream<Uint8List>` chunk by chunk, so a large file no longer needs a copy of all of it in memory like `saveFile()` does. Added support for `FilePicker.saveFileFromStream()` on Android.
+- Run `flutter pub upgrade file_picker_darwin` if an app is locked to 2.5.0 to 2.5.2, since a call that sets `allowedExtensions` needs 2.4.3 or 2.6.0 and newer.
+
 ## 13.4.1
 
 - Requires `file_picker_linux` 2.0.5, which offers `.webp` images for `FileType.media`. [#2360](https://github.com/vicajilau/flutter_file_picker/pull/2360)

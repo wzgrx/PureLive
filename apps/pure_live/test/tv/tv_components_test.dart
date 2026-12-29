@@ -590,16 +590,19 @@ void main() {
       );
       await _press(tester, LogicalKeyboardKey.select);
       expect(value, isTrue);
-      await _press(tester, LogicalKeyboardKey.arrowRight);
-      expect(value, isTrue, reason: 'already on: → is let through');
+      // Issue #362: Left/Right must not toggle switches so menu hierarchy traversal works cleanly.
       await _press(tester, LogicalKeyboardKey.arrowLeft);
-      expect(value, isFalse);
+      expect(value, isTrue, reason: '← lets menu hierarchy traverse without flipping switch');
       await _press(tester, LogicalKeyboardKey.arrowRight);
-      expect(value, isTrue);
+      expect(value, isTrue, reason: '→ lets menu hierarchy traverse without flipping switch');
+      await _press(tester, LogicalKeyboardKey.select);
+      expect(value, isFalse);
       expect(find.byType(TvSwitchIndicator), findsOneWidget);
     });
 
-    testWidgets('slider: ←→ step; at the end the focus may leave the row', (tester) async {
+    testWidgets('slider: ←→ traverse normally; OK activates adjustment mode and OK/Back exits (issue #362)', (
+      tester,
+    ) async {
       var value = 0.9;
       await _pump(
         tester,
@@ -629,13 +632,22 @@ void main() {
       await tester.pump();
       await _press(tester, LogicalKeyboardKey.arrowDown);
       expect(_focusedKey, const ValueKey('tv-setting-scale'));
+      // Inactive: ←/→ must NOT alter value.
+      await _press(tester, LogicalKeyboardKey.arrowRight);
+      expect(value, closeTo(0.9, 1e-9));
+      await _press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(value, closeTo(0.9, 1e-9));
+      // Press OK to activate adjusting mode, then ←/→ step value.
+      await _press(tester, LogicalKeyboardKey.select);
       await _press(tester, LogicalKeyboardKey.arrowRight);
       expect(value, closeTo(1, 1e-9));
       expect(find.text('100%'), findsOneWidget);
+      await _press(tester, LogicalKeyboardKey.arrowLeft);
+      await _press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(value, closeTo(0.8, 1e-9));
+      // Press OK again to exit adjusting mode; subsequent ←/→ no longer adjust.
+      await _press(tester, LogicalKeyboardKey.select);
       await _press(tester, LogicalKeyboardKey.arrowRight);
-      expect(value, closeTo(1, 1e-9));
-      await _press(tester, LogicalKeyboardKey.arrowLeft);
-      await _press(tester, LogicalKeyboardKey.arrowLeft);
       expect(value, closeTo(0.8, 1e-9));
     });
 

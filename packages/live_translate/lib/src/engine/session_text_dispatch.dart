@@ -116,7 +116,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     _latestSpeechUtteranceId = id;
     _latestSpeechEpoch = epoch;
     _latestSpeechCommitted = false;
-    final previous = _activeCaption;
+    final previous = _latestLogicalCaption ?? _activeCaption;
     final priorTranslation = previous?.identity.utteranceId == id && previous?.identity.epoch == epoch
         ? previous?.translatedText
         : null;
@@ -254,8 +254,9 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       segmentStartUs: event.startUs,
       segmentEndUs: event.endUs,
     );
+    final logical = _latestLogicalCaption ?? _activeCaption;
     if (!textGate.accepted) {
-      if (_activeCaption?.identity.utteranceId == 's$sessionGen:${event.utteranceId}') _resetSpeculation();
+      if (logical?.identity.utteranceId == 's$sessionGen:${event.utteranceId}') _resetSpeculation();
       if (textGate.shouldResetContext) stabilizer.reset();
       return;
     }
@@ -278,7 +279,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     if (_latestSpeechUtteranceId == finalized.identity.utteranceId) {
       _latestSpeechCommitted = true;
     }
-    if (_activeCaption?.identity.utteranceId == finalized.identity.utteranceId ||
+    if (logical?.identity.utteranceId == finalized.identity.utteranceId ||
         _latestSpeechUtteranceId == finalized.identity.utteranceId) {
       _resetSpeculation();
     }
@@ -307,8 +308,8 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
         detectedSourceLanguage: event.detectedLanguage,
       );
     } else {
-      final existingTarget = _activeCaption?.identity.utteranceId == finalized.identity.utteranceId
-          ? _activeCaption?.translatedText
+      final existingTarget = logical?.identity.utteranceId == finalized.identity.utteranceId
+          ? logical?.translatedText
           : null;
       final committed = LiveCaptionEntry(
         identity: finalized.identity,
@@ -409,7 +410,8 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     final correlatedSource = event.isFinal
         ? _pendingDirectSpeechSource.remove(namespacedId)
         : _pendingDirectSpeechSource[namespacedId];
-    final priorSource = _activeCaption?.identity.utteranceId == namespacedId ? _activeCaption?.sourceText : null;
+    final logical = _latestLogicalCaption ?? _activeCaption;
+    final priorSource = logical?.identity.utteranceId == namespacedId ? logical?.sourceText : null;
     final resolvedSource = (event.sourceText != null && event.sourceText!.isNotEmpty)
         ? event.sourceText!
         : (correlatedSource ?? priorSource ?? '');
@@ -433,15 +435,12 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       updatedAtMonotonicUs: now,
     );
 
-    final isActiveOnScreen = _activeCaption?.identity.utteranceId == namespacedId;
+    final isCurrent = logical?.identity.utteranceId == namespacedId;
     final olderThanActiveMediaTime =
-        !isActiveOnScreen &&
-        _activeCaption != null &&
-        event.startUs != null &&
-        event.startUs!.us < _activeCaption!.identity.mediaStartUs.us;
+        !isCurrent && logical != null && event.startUs != null && event.startUs!.us < logical.identity.mediaStartUs.us;
     if (isAcceptedCorrection || alreadyInTranscript || wasEvicted) {
-      if (isActiveOnScreen) _setActiveCaption(entry);
-    } else if (isActiveOnScreen ||
+      if (isCurrent) _setOverlayCaptionIfNewer(entry, utteranceSeq);
+    } else if (isCurrent ||
         (!olderThanActiveMediaTime &&
             utteranceSeq >= _activeOverlayDisplaySeq &&
             utteranceSeq > _evictedDirectTranslationMaxSeq)) {
@@ -496,7 +495,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
         _setOverlayCaptionIfNewer(entry, displaySeq);
         return;
       }
-      final current = _activeCaption;
+      final current = _latestLogicalCaption ?? _activeCaption;
       final isLatestSpeech =
           _latestSpeechUtteranceId == identity.utteranceId && _latestSpeechEpoch == epoch && !_latestSpeechCommitted;
       if (_latestPreviewSeq != displaySeq || !isLatestSpeech || !_canPreview) {
@@ -529,7 +528,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
               targetLanguage: _prefs.targetLanguage,
               updatedAtMonotonicUs: entry.updatedAtMonotonicUs,
             );
-      _setActiveCaption(
+      _publishOverlay(
         base.copyWith(
           phase: CaptionPhase.stabilized,
           translationStatus: CaptionTranslationStatus.preview,
@@ -802,8 +801,9 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     }
 
     if (phase == CaptionPhase.committed) {
-      final sameUtterancePreview = _activeCaption?.identity.utteranceId == identity.utteranceId
-          ? _activeCaption?.translatedText
+      final logical = _latestLogicalCaption ?? _activeCaption;
+      final sameUtterancePreview = logical?.identity.utteranceId == identity.utteranceId
+          ? logical?.translatedText
           : null;
       final activeHasOtherTranslation =
           _activeCaption != null &&
@@ -1016,7 +1016,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       }
 
       if (speechPreview && (_latestPreviewSeq != displaySeq || !_canPreview)) return;
-      final current = _activeCaption;
+      final current = _latestLogicalCaption ?? _activeCaption;
       if (!speechPreview &&
           current != null &&
           current.identity.utteranceId == identity.utteranceId &&

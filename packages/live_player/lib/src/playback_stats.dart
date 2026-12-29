@@ -5,6 +5,14 @@ import 'package:meta/meta.dart';
 /// How long one native property may take in [readPlaybackStats].
 const Duration playbackStatsTimeout = Duration(milliseconds: 500);
 
+/// An engine capable of reporting the active demuxer's container PTS origin
+/// (`demuxer-start-time`) in seconds for live caption clock alignment.
+abstract interface class PlaybackClockOriginSource {
+  /// Returns `demuxer-start-time` in seconds for the currently open stream,
+  /// or `null` when unavailable, disposed, or timed out.
+  Future<double?> readDemuxerStartTimeSeconds();
+}
+
 /// Classification of active mpv hardware decoding relative to the request.
 enum HardwareDecodeStatus {
   /// `hwdec-current` is unavailable or not yet reported.

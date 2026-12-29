@@ -75,8 +75,7 @@ final class _BundleSpec {
   final String? globalBaseUrl;
 }
 
-/// Real on-disk downloader, SHA-256 verifier, and storage manager for open-source
-/// offline VAD/ASR/MT model packs (`Silero VAD`, `sherpa-onnx` Zipformer, `MarianMT`).
+/// Downloads, verifies and manages offline model packs on disk.
 final class OfflineModelPackManager {
   /// Creates a manager storing verified model packs inside [rootDir].
   new(this.rootDir, {this.useChinaMirror = true, this.proxyResolver});
@@ -90,14 +89,43 @@ final class OfflineModelPackManager {
   /// Optional proxy resolver (`PROXY host:port; DIRECT` or `DIRECT`) for downloads.
   final String Function(Uri uri)? proxyResolver;
 
-  static const _legacyFiles = [
-    'encoder-epoch-99-avg-1.int8.onnx',
-    'decoder-epoch-99-avg-1.int8.onnx',
-    'joiner-epoch-99-avg-1.int8.onnx',
-    'tokens.txt',
-  ];
+  /// Retired ASR bundles eligible for cleanup after an upgrade.
+  static const Set<String> retiredLegacyModelIds = {
+    'paraformer-zh-int8-2025-10-07',
+    'streaming-zipformer-en-kroko-2025-08-06',
+    'streaming-zipformer-zh-int8-2025',
+    'streaming-zipformer-ko-2024',
+    'streaming-zipformer-multilingual-8lang',
+    'streaming-zipformer-en-20m',
+    'streaming-zipformer-int8',
+  };
+
+  /// Obsolete standalone downloads, separate from the active Silero ONNX asset.
+  static const Set<String> retiredLegacyStandaloneFiles = {'silero-vad-v5.bin', 'silero-vad-v5.bin.part'};
 
   static final Map<String, _BundleSpec> _bundles = {
+    OfflineModelCatalog.xAsr480msZhEnPunctInt8.modelId: _BundleSpec(
+      OfflineModelCatalog.xAsr480msZhEnPunctInt8.source,
+      'zipformer2',
+      const ['encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt'],
+      const [
+        '908596dcc137a73b95be908ca55e88caa1b3dbbe8027c171615f4b0609c5eb1e',
+        'a1cbc9eac2d5e3fb6617a218c67ad6daaa7f4e0fd225f08b2c22ab0413c8c257',
+        'aedb7fa697b2ab43f20499826fff7c997eea7d67db77be97769aeeeb726e63b3',
+        'b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c',
+      ],
+      sizes: const [155278641, 11309084, 2581422, 58806],
+    ),
+    OfflineModelCatalog.paraformerZhGeneralInt8.modelId: _BundleSpec(
+      OfflineModelCatalog.paraformerZhGeneralInt8.source,
+      'paraformer',
+      const ['model.int8.onnx', 'tokens.txt'],
+      const [
+        '90bc03034ae1bef9575f8cc798cd1519c8be8aa9e8b458a033e32017ff4d584c',
+        '6c0e3b35cece259829e6cb5b8d90d13db88f61ea3a2953d11898e4b2bfd7a2e2',
+      ],
+      sizes: const [227330205, 75354],
+    ),
     OfflineModelCatalog.senseVoiceSmallInt8.modelId: _BundleSpec(
       OfflineModelCatalog.senseVoiceSmallInt8.source,
       'sense_voice',
@@ -107,6 +135,23 @@ final class OfflineModelPackManager {
         'f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc',
       ],
       sizes: const [239233841, 315894],
+    ),
+    OfflineModelCatalog.dolphinSmallCtcInt8.modelId: _BundleSpec(
+      OfflineModelCatalog.dolphinSmallCtcInt8.source,
+      'dolphin',
+      const ['model.int8.onnx', 'tokens.txt'],
+      const [
+        'c1afcb9265de0ebd853eb8f570b371f399a6f9b2b9af9a3cb17c2e509171e697',
+        'c3788261a51df1899ea4b210b552cd42139204de72c0ad60f6cebb199078872e',
+      ],
+      sizes: const [249658954, 504662],
+    ),
+    OfflineModelCatalog.punctCtTransformerZhEnInt8.modelId: _BundleSpec(
+      OfflineModelCatalog.punctCtTransformerZhEnInt8.source,
+      'ct_transformer',
+      const ['model.int8.onnx'],
+      const ['65a3fb9f5ad7bfb96bf69e0dc4481df97f6ee60513c1d94ce981ba6effd524b1'],
+      sizes: const [75519198],
     ),
     OfflineModelCatalog.parakeetTdt06bV3Int8.modelId: _BundleSpec(
       OfflineModelCatalog.parakeetTdt06bV3Int8.source,
@@ -144,6 +189,15 @@ final class OfflineModelPackManager {
       ],
       sizes: const [131113202, 3955863, 1411403, 9953],
     ),
+    OfflineModelCatalog.hyMt3_18bQ4Km.modelId: _BundleSpec(
+      OfflineModelCatalog.hyMt3_18bQ4Km.source,
+      'gguf_hymt',
+      const ['Hy-MT3-1.8B-Q4_K_M.gguf'],
+      const ['bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942'],
+      sizes: const [1348432160],
+      chinaBaseUrl: 'https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF/resolve/master/',
+      globalBaseUrl: 'https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/',
+    ),
     OfflineModelCatalog.hyMt15_18bQ4Km.modelId: _BundleSpec(
       OfflineModelCatalog.hyMt15_18bQ4Km.source,
       'gguf_hymt',
@@ -152,79 +206,6 @@ final class OfflineModelPackManager {
       sizes: const [1133080512],
       chinaBaseUrl: 'https://www.modelscope.cn/models/Tencent-Hunyuan/HY-MT1.5-1.8B-GGUF/resolve/master/',
       globalBaseUrl: 'https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/resolve/main/',
-    ),
-    OfflineModelCatalog.streamingZipformerEnKroko.modelId: _BundleSpec(
-      OfflineModelCatalog.streamingZipformerEnKroko.source,
-      'zipformer2',
-      const ['encoder.onnx', 'decoder.onnx', 'joiner.onnx', 'tokens.txt'],
-      const [
-        'd4881c57449d581e0770fd53fa66c2fdc6cd167d92ece7c715e603defc96d9d4',
-        '455ba38466fce8d5a57e7db68a323b684079ca4d9e1dd93a740d9b2429aae3b1',
-        'd406f616736350e2a7df3e39398b78eb2fc1a2ca6973a19d3853fa3227e25b52',
-        '396dbeb5f4858875690716084f54e90d339679d0ba3e6b5b584f3d7589254d2d',
-      ],
-    ),
-    OfflineModelCatalog.streamingZipformerZh2025.modelId: _BundleSpec(
-      OfflineModelCatalog.streamingZipformerZh2025.source,
-      'zipformer2',
-      const ['encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt'],
-      const [
-        '5ac51e27981bb4dab01bb9be4958453ba50c3b61c063ddda0eab23fd3671aa4f',
-        '06522ad63cec0fdf6809f4e1db9bb4f7d710c34582e3b35db62ac60eccafac7e',
-        'b34584dc6f561089e1d747fedebb3765f2caa72c927ef54d7ca55e5ae40a814b',
-        '6193c7ea1c96d0d9a1e9652789b40d13a8a913b434a5451e93158f5a09fd6652',
-      ],
-      sizes: const [161141793, 5165083, 1033416, 20628],
-    ),
-    OfflineModelCatalog.streamingZipformerKo2024.modelId: _BundleSpec(
-      OfflineModelCatalog.streamingZipformerKo2024.source,
-      'zipformer',
-      _legacyFiles,
-      const [
-        '8d0b1aa24fbedd4e3948564ab7facd151b8ce9b0c48fc987c541de2de3af5697',
-        '68ea197936aabd249f38b53a87c775422bca64428ad4427d0e6e8092593e71fb',
-        '128b80a66a1f718488af8560f9d15895109b99ff3e573f0a0130e03774ef1ced',
-        '016bdf0965029263b7ad01b742366ee542ef0bef38261510e8176ff6f2e9e668',
-      ],
-      sizes: const [126968852, 2844692, 2581421, 60246],
-    ),
-    OfflineModelCatalog.streamingZipformerMultilingual8.modelId: _BundleSpec(
-      OfflineModelCatalog.streamingZipformerMultilingual8.source,
-      'zipformer2',
-      const [
-        'encoder-epoch-75-avg-11-chunk-16-left-128.int8.onnx',
-        'decoder-epoch-75-avg-11-chunk-16-left-128.onnx',
-        'joiner-epoch-75-avg-11-chunk-16-left-128.int8.onnx',
-        'tokens.txt',
-      ],
-      const [
-        'f9001ed7a9e46d0294438c1a30cd7c72d1cc4bdd4e7880edbcda36f67081e32e',
-        '7ebc63f34b21c8efb4a41a5a2eee7fe1448829ce0230ecc5369e67fc14d90d48',
-        'db88e3172323551abaa99b91b18fb422a27ea4a834fd0db10389f9478816f917',
-        '784f24950f6bcce1b0021035632dd60fd4617ecd8ca0581ab57d7b39d77ba5ab',
-      ],
-    ),
-    OfflineModelCatalog.streamingZipformerEn20m.modelId: _BundleSpec(
-      OfflineModelCatalog.streamingZipformerEn20m.source,
-      'zipformer',
-      _legacyFiles,
-      const [
-        '3810755ce7c3ab26b42a8bcf39d191308fa27fb0f53358823ba46141d03b7eb3',
-        '21e2a2acd961b3ac72f55be2f10f1a285e1b0b0ba010d7c0b6eab141411b163c',
-        'e085d73b593cf9b0707f370dbd656d58327d3fe36d80d849202ef81df02cb01e',
-        '49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb',
-      ],
-    ),
-    OfflineModelCatalog.streamingZipformerInt8.modelId: _BundleSpec(
-      OfflineModelCatalog.streamingZipformerInt8.source,
-      'zipformer',
-      _legacyFiles,
-      const [
-        '8fa764187a261844f859d7143ebaa563af5d10adfece4c18a8f414c88cba2a9b',
-        '1a70c593d71e53f023f5f55b0b4cfff5055abb786ee3992e5f63dc2e273cc4fa',
-        '1ed689c5ed19dbaa725d9d191bb4822b5f4855a39e1ffd28cbc1f340d25b2ee0',
-        'a8e0e4ec53810e433789b54a5c0134a7eaa2ffca595a6334d54c00da858841d3',
-      ],
     ),
   };
 
@@ -246,13 +227,7 @@ final class OfflineModelPackManager {
       }
       return Uri.https(host, '/${bundle.repo}/resolve/main/${bundle.files.first}');
     }
-    final path = switch (spec.modelId) {
-      'marian-mt-ja-zh-int8' => 'Xenova/opus-mt-ja-en/resolve/main/onnx/encoder_model_quantized.onnx',
-      'marian-mt-en-zh-int8' => 'Xenova/opus-mt-en-zh/resolve/main/onnx/encoder_model_quantized.onnx',
-      'marian-mt-ko-zh-int8' => 'Xenova/opus-mt-ko-en/resolve/main/onnx/encoder_model_quantized.onnx',
-      _ => 'onnx-community/silero-vad/resolve/main/onnx/model.onnx',
-    };
-    return Uri.https(host, '/$path');
+    return Uri.https(host, '/onnx-community/silero-vad/resolve/main/onnx/model.onnx');
   }
 
   String _base(String id) {
@@ -276,7 +251,7 @@ final class OfflineModelPackManager {
     return dir;
   }
 
-  /// Resolves verified ASR model paths (4-file Transducer/Zipformer OR 2-file SenseVoice), never a partial set.
+  /// Resolves complete ASR bundles with four transducer files or a model and vocabulary.
   ({String encoder, String decoder, String joiner, String tokens, String modelType})? resolveZipformerBundle(
     String modelId,
   ) {
@@ -285,11 +260,20 @@ final class OfflineModelPackManager {
     final dir = installedBundleDir(modelId);
     if (dir == null) return null;
     String path(int index) => '${dir.absolute.path}/${bundle.files[index]}';
-    if (bundle.modelType == 'sense_voice' && bundle.files.length >= 2) {
+    if (bundle.files.length == 2 && const {'sense_voice', 'paraformer', 'dolphin'}.contains(bundle.modelType)) {
       return (encoder: path(0), decoder: '', joiner: '', tokens: path(1), modelType: bundle.modelType);
     }
     if (bundle.files.length < 4) return null;
     return (encoder: path(0), decoder: path(1), joiner: path(2), tokens: path(3), modelType: bundle.modelType);
+  }
+
+  /// Resolves the ONNX file of a committed CT-Transformer punctuation bundle.
+  String? resolvePunctuationModelPath(String modelId) {
+    final bundle = _bundles[modelId];
+    if (bundle == null || bundle.modelType != 'ct_transformer') return null;
+    final dir = installedBundleDir(modelId);
+    if (dir == null) return null;
+    return '${dir.absolute.path}/${bundle.files.first}';
   }
 
   /// Resolves the verified `.gguf` model path for a committed single-file GGUF translation bundle.
@@ -348,6 +332,50 @@ final class OfflineModelPackManager {
     }
     for (final id in _bundles.keys) {
       if (installedBundleDir(id) case final dir?) total += _bundleBytes(id, dir);
+    }
+    return total;
+  }
+
+  /// Counts retired model files without following symbolic links.
+  Future<int> scanRetiredLegacyBytes() => _retiredLegacyBytes(clear: false);
+
+  /// Removes retired models and returns the bytes successfully reclaimed.
+  Future<int> clearRetiredLegacyModels() => _retiredLegacyBytes(clear: true);
+
+  Future<int> _retiredLegacyBytes({required bool clear}) async {
+    if (FileSystemEntity.typeSync(rootDir.path, followLinks: false) != FileSystemEntityType.directory) return 0;
+    final names = [
+      for (final id in retiredLegacyModelIds) ...[id, '$id.staging', '$id.previous', '$id.bin', '$id.bin.part'],
+      ...retiredLegacyStandaloneFiles,
+    ];
+    var total = 0;
+    for (final name in names) {
+      final path = _base(name);
+      try {
+        final type = FileSystemEntity.typeSync(path, followLinks: false);
+        if (type == FileSystemEntityType.file) {
+          final file = File(path);
+          if (clear && _writing.contains(file.absolute.path)) continue;
+          final size = file.lengthSync();
+          if (clear) file.deleteSync();
+          total += size;
+        } else if (type == FileSystemEntityType.directory) {
+          final dir = Directory(path);
+          var size = 0;
+          await for (final entity in dir.list(recursive: true, followLinks: false)) {
+            if (entity is File) size += entity.lengthSync();
+          }
+          if (clear) {
+            final prefix = '${dir.absolute.path}${Platform.pathSeparator}';
+            if (_writing.any((file) => file.startsWith(prefix))) continue;
+            dir.deleteSync(recursive: true);
+          }
+          total += size;
+        }
+      } on FileSystemException {
+        // A missing or locked entry should not block cleanup of other models.
+        continue;
+      }
     }
     return total;
   }
@@ -419,14 +447,14 @@ final class OfflineModelPackManager {
         if (overrideUri == null && size != null && part.lengthSync() != size) {
           throw FormatException('$name size mismatch');
         }
-        if (overrideUri == null && digest.toString() != bundle.hashes[index]) {
+        if ((overrideUri == null || expectedSha256 == null) && digest.toString() != bundle.hashes[index]) {
           throw FormatException('$name SHA-256 校验失败');
         }
         digests.add(digest);
       }
       final hash = sha256.convert([for (final d in digests) ...d.bytes]).toString();
       final expected = expectedSha256 ?? spec.sha256;
-      if (expected.isNotEmpty && hash != expected.toLowerCase()) throw const FormatException('模型 SHA-256 校验失败');
+      if (hash != expected.toLowerCase()) throw const FormatException('模型 SHA-256 校验失败');
       transfer.check();
       for (final part in parts) {
         part.renameSync(part.path.substring(0, part.path.length - 5));

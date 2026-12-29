@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_media/live_media.dart';
 import 'package:live_player/src/engine.dart';
+import 'package:live_player/src/playback_stats.dart';
 import 'package:live_player/src/state.dart';
 import 'package:live_player/src/timing.dart';
 import 'package:live_translate/live_translate.dart';
@@ -97,6 +98,7 @@ final class PlaybackSession {
   final SourceEventFence _fence = SourceEventFence();
   final StreamController<PlaybackState> _states = StreamController.broadcast(sync: true);
   final StreamController<MediaInput?> _inputChanges = StreamController.broadcast(sync: true);
+  final StreamController<Duration> _livePositionChanges = StreamController<Duration>.broadcast(sync: true);
   final _SessionTimers _timers = _SessionTimers();
 
   // Engine, transport, and teardown ownership.
@@ -105,6 +107,7 @@ final class PlaybackSession {
   int _inputCommitGeneration = 0;
   PlayerEngine? _engine;
   Duration? _rewindPosition;
+  double _playbackRate = 1;
   _EngineCreation? _engineCreating;
   _StoppingEngine? _stoppingEngine;
   Future<void>? _disposing;
@@ -205,6 +208,31 @@ final class PlaybackSession {
 
   /// Every new snapshot, synchronously.
   Stream<PlaybackState> get states => _states.stream;
+
+  /// Latest engine position, including live ticks kept out of [state].
+  Duration? get livePosition => _state.onDemand ? _state.position : _rewindPosition;
+
+  /// Accepted position ticks for both live and on-demand playback.
+  Stream<Duration> get livePositionChanges => _livePositionChanges.stream;
+
+  /// Last rate applied through [setRate] in this session generation.
+  double get playbackRate => _playbackRate;
+
+  /// Container PTS origin in seconds, or null if unavailable or the input changed.
+  Future<double?> readDemuxerStartTimeSeconds() async {
+    if (_disposed) return null;
+    final engine = _engine;
+    final session = _session;
+    final commitGen = _inputCommitGeneration;
+    if (engine is! PlaybackClockOriginSource) return null;
+    try {
+      final value = await (engine! as PlaybackClockOriginSource).readDemuxerStartTimeSeconds();
+      if (!_current(session) || commitGen != _inputCommitGeneration || !identical(engine, _engine)) return null;
+      return value != null && value.isFinite ? value : null;
+    } on Object {
+      return null;
+    }
+  }
 
   /// The engine, once created; the video view renders it.
   PlayerEngine? get engine => _engine;
@@ -447,7 +475,12 @@ final class PlaybackSession {
   Future<bool> setRate(double rate) async {
     final engine = _engine;
     if (_disposed || engine is! PlaybackRate || !(_plan?.onDemand ?? false)) return false;
+    final gen = inputGeneration;
+    final commitGen = _inputCommitGeneration;
     await (engine! as PlaybackRate).setRate(rate);
+    if (!_disposed && gen == inputGeneration && commitGen == _inputCommitGeneration && identical(engine, _engine)) {
+      _playbackRate = rate;
+    }
     return true;
   }
 
@@ -626,7 +659,9 @@ final class PlaybackSession {
   /// Releases this session within the cleanup grace. Pending native creations
   /// and releases stay owned and are reclaimed on completion, even after the
   /// public future has returned. A second call shares the same disposal.
-  Future<void> dispose() => _disposing ??= _dispose();
+  Future<void> dispose() => _disposing ??= _dispose().whenComplete(() {
+    if (!_livePositionChanges.isClosed) unawaited(_livePositionChanges.close());
+  });
 
   /// Waits for all native resources after disposal, including late creations.
   /// Unlike [dispose]'s bounded grace this waits for actual retirement; callers
@@ -662,6 +697,7 @@ final class PlaybackSession {
   /// check, and every timer of the older generation is cancelled.
   int _begin() {
     _session++;
+    _playbackRate = 1;
     _timers.cancelAll();
     _lastFrame = null;
     _leaveOffline();

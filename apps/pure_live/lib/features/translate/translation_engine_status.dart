@@ -12,9 +12,12 @@ String translationEngineLabel(TranslationHost host) => switch (host.preferences.
   TranslationMode.cloudByok => host.cloudSelection.summary,
 };
 
-/// Whether the selected text service needs a separate Whisper service for speech.
+/// Whether the selected cloud configuration still needs speech recognition setup.
 bool translationNeedsSpeechSetup(TranslationHost host) {
   final cloud = host.cloudSelection;
+  if (cloud.hasDecoupledSpeechProvider) {
+    return cloud.speechPreset.requiresApiKey && host.maskedSpeechApiKey == '未配置';
+  }
   return cloud.useDeepL || !{'openai', 'groq'}.contains(cloud.textPreset.name);
 }
 
@@ -32,32 +35,48 @@ String? translationConfigurationIssue(TranslationHost host) {
       return '当前服务商尚未配置 API Key。';
     }
     if (prefs.inputSource == TranslationInputSource.speechOnly && translationNeedsSpeechSetup(host)) {
-      return '语音识别需要 OpenAI / Groq Whisper 服务或局域网主机。';
+      return cloud.hasDecoupledSpeechProvider
+          ? '独立云端语音服务（${cloud.speechPreset.displayName}）尚未配置 API Key。'
+          : '语音识别需配置独立云端语音服务（如 Groq Whisper / 阿里云百炼）或局域网主机。';
     }
     return null;
   }
-  if (!host.offline.nativeSupported) return '离线神经翻译适用于 Android；桌面端可配置本机服务或局域网主机。';
-  if (host.offline.lastListError != null) return '查询本机 ML Kit 语言包失败：${host.offline.lastListError}';
+  final hasHyMt = host.offline.hasInstalledHyMtModel;
+  if (!host.offline.nativeSupported && !hasHyMt) {
+    if (host.offline.isDesktopPlatform) {
+      return '尚未下载本机离线翻译模型（HY-MT1.5-1.8B），请前往离线模型管理下载，或改用局域网主机 / 云端 API。';
+    }
+    return '当前平台未启用本机离线神经翻译，请前往离线模型管理或配置局域网主机 / 云端 API。';
+  }
   String normalize(String code) => code.trim().toLowerCase().split(RegExp('[-_]')).first;
-  final installed = {...host.offline.installedLanguages, 'en'};
   final target = normalize(prefs.targetLanguage);
   final source = normalize(prefs.sourceLanguage);
-  if (target.isNotEmpty && !installed.contains(target)) {
-    return '缺少目标语言包（$target），请前往离线模型管理下载后才能译为目标语言。';
-  }
-  if (source != 'auto' && source.isNotEmpty && !installed.contains(source)) {
-    return '缺少直播源语言包（$source），请前往离线模型管理下载。';
+  if (host.offline.nativeSupported && !hasHyMt) {
+    if (host.offline.lastListError != null) return '查询本机 ML Kit 语言包失败：${host.offline.lastListError}';
+    final installed = {...host.offline.installedLanguages, 'en'};
+    if (target.isNotEmpty && !installed.contains(target)) {
+      return '缺少目标语言包（$target），请前往离线模型管理下载后才能译为目标语言。';
+    }
+    if (source != 'auto' && source.isNotEmpty && !installed.contains(source)) {
+      return '缺少直播源语言包（$source），请前往离线模型管理下载。';
+    }
   }
   if (prefs.inputSource != TranslationInputSource.existingSubtitleOnly) {
     if (!TranslationOfflineController.supportsLocalAsrForLanguage(prefs.sourceLanguage)) {
-      return '本机离线语音识别当前仅支持中文 / 英语（Zipformer）；日/韩语请使用弹幕翻译、已有字幕或云端 Whisper。';
+      return '当前语言暂不支持本机离线语音识别，请切换为弹幕翻译、已有字幕或云端 Whisper。';
     }
     final bundle = host.offline.resolveInstalledAsrBundle(sourceLanguage: prefs.sourceLanguage);
     if (bundle == null) {
       if (source == 'zh') {
-        return '尚未下载中文流式语音模型：请下载「Streaming Zipformer 中英双语 INT8」以识别中文主播说话。';
+        return '尚未下载中文离线语音模型：请前往离线模型管理下载「Paraformer 中文专精」以识别中文主播说话。';
       }
-      return '尚未下载离线语音识别模型：请下载「Streaming Zipformer EN 20M」或中英双语包以离线听声出字幕。';
+      if (source == 'ja' || source == 'ko' || source == 'yue') {
+        return '尚未下载多语种离线语音模型：请前往离线模型管理下载「SenseVoice-Small 多语种」以识别日/韩/粤语主播说话。';
+      }
+      if (const {'th', 'vi', 'id', 'ms', 'tl', 'my', 'km', 'lo', 'hi', 'ar', 'fa', 'ur', 'ta', 'bn'}.contains(source)) {
+        return '尚未下载东南亚/东方多语语音模型：请前往离线模型管理下载「Dolphin-Small 多语种（泰/越/印尼/阿/印）」以识别该语种直播。';
+      }
+      return '尚未下载离线语音识别模型：请前往离线模型管理下载对应语言包（中文 Paraformer / 英语 Parakeet / 多语 SenseVoice / 东南亚 Dolphin）。';
     }
   }
   if (prefs.enabled && host.activeRoomKey.isNotEmpty) {
@@ -130,6 +149,11 @@ class TranslationEngineStatusStrip extends StatelessWidget {
             !prefs.enabled ? '开启后按当前引擎运行' : issue ?? guard?.message ?? host.latencyMetrics.summary,
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          if (prefs.enabled && issue == null && host.vadFallbackNotice != null)
+            Text(
+              '语音门控提示：${host.vadFallbackNotice}',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.error),
+            ),
           if (needsSetup || failed)
             FilledButton.icon(
               onPressed: onOpenSettings,

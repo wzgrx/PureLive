@@ -6,14 +6,14 @@ All toolchain versions are pinned in [`toolchain.env`](../../toolchain.env) (the
 
 | Component | Version (`toolchain.env`) |
 |---|---|
-| Flutter | `3.50.4` (rev `fd84ba6db8`, with official semantics patch via `tools/flutter_sdk/prepare.py`) |
+| Flutter | `3.50.4` (rev `fd84ba6db8`, semantics fix #198077 included natively) |
 | Dart | `3.14.4` |
 | JDK | Temurin `27` (`27.0.1.1+4`) |
 | Gradle / AGP / Kotlin | Gradle `9.9.4` · AGP `9.5.3` · Kotlin `2.5.0` |
 | Android SDK / NDK | `compileSdk 37.2` · `build-tools 37.0.0` · `NDK 30.0.16248370` · `platform-tools 37.0.3` |
-| Native Desktop / Media | Clang `23.1.6` · CMake `4.5.1` · Ninja `1.13.2` · libmpv `0.42.0` · FFmpeg `9.1` |
-| Apple Cloud Build | Xcode `27.2` · CocoaPods `1.17.0` |
-| Python (tooling & CI) | `3.15.2` (CI scripts use stdlib only and work on Python 3.10+) |
+| Native Desktop / Media | Clang `23.1.8` · CMake `4.5.2` · Ninja `1.13.2` · libmpv `0.42.0` · FFmpeg `9.1` |
+| Apple Cloud Build | Xcode `27.3` · CocoaPods `1.17.0` |
+| Python (tooling & CI) | `3.15.3` (CI scripts use stdlib only and work on Python 3.10+) |
 
 Check upstream updates with:
 
@@ -27,8 +27,7 @@ GITHUB_TOKEN=$(gh auth token) dart run tools/check_latest/bin/check_latest.dart
 
 ```bash
 # Load local toolchain (or ensure Flutter 3.50.4 & JDK 27 are on PATH)
-source ~/tools/purelive-env.sh 2>/dev/null || true
-export PATH="$HOME/tools/flutter-sdk/3.50.4/bin:$PATH"
+source ~/tools/dev-env.sh 2>/dev/null || true
 
 # Verify SDK + fetch shared workspace packages
 flutter --version
@@ -48,13 +47,6 @@ pwsh -NoProfile -File tools\ffmpeg_kit\fetch.ps1 windows
 flutter pub get --enforce-lockfile
 ```
 
-### Isolated Flutter SDK Semantics Patch
-
-Never mutate a globally shared Flutter SDK unexpectedly; prepare or verify the isolated SDK copy using:
-
-```bash
-python3 tools/flutter_sdk/prepare.py --test
-```
 
 ## 3. Running Tests & Quality Gates
 

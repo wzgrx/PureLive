@@ -12,6 +12,7 @@ import UIKit
   /// A room is on top: its ⌘R is offered.
   private var roomOpen = false
   private var deviceControls: PlayerDeviceControls?
+  private var aacDecoder: AacPcmDecoderChannel?
 
   override func application(
     _ application: UIApplication,
@@ -27,6 +28,18 @@ import UIKit
       deviceControls = controls
       FlutterMethodChannel(name: "pure_live/device_controls", binaryMessenger: registrar.messenger())
         .setMethodCallHandler(controls.handle)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PureLiveAacPcmDecoder") {
+      let decoder = AacPcmDecoderChannel()
+      aacDecoder = decoder
+      FlutterMethodChannel(name: "pure_live/aac_pcm_decoder", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler(decoder.handle)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PureLiveAppleSpeechAnalyzer") {
+      AppleSpeechAnalyzerChannel.register(with: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PureLiveAppleTranslation") {
+      AppleTranslationChannel.register(with: registrar.messenger())
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PureLiveSecretCipher") {
       FlutterMethodChannel(name: "pure_live/secret_cipher", binaryMessenger: registrar.messenger())

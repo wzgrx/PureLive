@@ -97,10 +97,14 @@ void main() {
     });
   });
 
-  test('issue310: GitHub-managed resources stay on the official raw origin', () {
+  test('issue362: GitHubMirror exposes official raw origin plus verified CDN/proxy mirrors without duplicates', () {
     final mirrors = const GitHubMirror(owner: 'o', repo: 'r').mirrors('assets/a.json');
     const raw = 'https://raw.githubusercontent.com/o/r/master/assets/a.json';
-    expect(mirrors.map((url) => url.toString()), [raw]);
-    expect(GitHubMirror.rawPrefixes, isEmpty);
+    final urls = mirrors.map((url) => url.toString()).toList();
+    expect(urls.first, raw);
+    expect(GitHubMirror.rawPrefixes, isNotEmpty);
+    expect(urls.toSet().length, urls.length);
+    expect(urls, contains('https://fastly.jsdelivr.net/gh/o/r@master/assets/a.json'));
+    expect(urls, contains('https://cdn.jsdelivr.net/gh/o/r@master/assets/a.json'));
   });
 }

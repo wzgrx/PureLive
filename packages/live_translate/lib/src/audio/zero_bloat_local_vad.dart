@@ -28,7 +28,7 @@ final class VadDecision {
   /// Loudness in dBFS.
   final double dbfs;
 
-  /// Normalized zero-crossing rate.
+  /// Zero-crossing rate normalized to a 16 kHz sample rate.
   final double zeroCrossingRate;
 
   /// Heuristic speech probability in `[0, 1]`.
@@ -54,9 +54,10 @@ final class ZeroBloatLocalVad {
   new({
     this.level = SilenceGateLevel.standard,
     this.onsetFrames = 2,
+    int? onsetDurationUs,
     this.hangoverUs = 360000,
     this.endOfSpeechSilenceUs = 600000,
-  });
+  }) : onsetDurationUs = onsetDurationUs ?? onsetFrames * 20000;
 
   /// Creates a low-latency VAD tuned for real-time livestream speech segmentation,
   /// cutting speech-end detection wait by ~280 ms.
@@ -66,8 +67,11 @@ final class ZeroBloatLocalVad {
   /// Strictness level controlling RMS and ZCR thresholds.
   final SilenceGateLevel level;
 
-  /// Consecutive candidate speech frames required for onset.
+  /// Consecutive candidate speech frames sufficient for onset.
   final int onsetFrames;
+
+  /// Candidate speech duration that can trigger onset before [onsetFrames].
+  final int onsetDurationUs;
 
   /// Hangover duration in microseconds keeping speech active over brief pauses.
   final int hangoverUs;
@@ -77,8 +81,10 @@ final class ZeroBloatLocalVad {
 
   double _noiseFloorRms = 0.004;
   int _consecutiveSpeechCandidate = 0;
+  int _consecutiveSpeechUs = 0;
   int _consecutiveSilenceUs = 0;
   bool _inSpeech = false;
+  bool _hasSpeechSinceLastEnd = false;
   TranslationEpoch? _lastEpoch;
 
   /// Current adaptive noise floor RMS estimate.
@@ -98,15 +104,19 @@ final class ZeroBloatLocalVad {
   void reset() {
     _noiseFloorRms = 0.004;
     _consecutiveSpeechCandidate = 0;
+    _consecutiveSpeechUs = 0;
     _consecutiveSilenceUs = 0;
     _inSpeech = false;
+    _hasSpeechSinceLastEnd = false;
   }
 
   /// Resets speech/hangover state on upstream [AudioGap]s.
   void onGap(AudioGap gap) {
     _consecutiveSpeechCandidate = 0;
+    _consecutiveSpeechUs = 0;
     _consecutiveSilenceUs = 0;
     _inSpeech = false;
+    _hasSpeechSinceLastEnd = false;
     _lastEpoch = gap.epoch;
   }
 
@@ -155,7 +165,11 @@ final class ZeroBloatLocalVad {
     var prevSample = 0.0;
 
     for (var i = 0; i < frameCount; i++) {
-      final normalized = view.getInt16(i * stride * 2, Endian.little) / 32768.0;
+      var sum = 0;
+      for (var channel = 0; channel < stride; channel++) {
+        sum += view.getInt16((i * stride + channel) * 2, Endian.little);
+      }
+      final normalized = sum / (stride * 32768.0);
       sumSquares += normalized * normalized;
       if (i > 0 && ((normalized >= 0 && prevSample < 0) || (normalized < 0 && prevSample >= 0))) {
         zeroCrossings++;
@@ -164,7 +178,7 @@ final class ZeroBloatLocalVad {
     }
 
     final rms = math.sqrt(sumSquares / frameCount);
-    final zcr = frameCount > 1 ? zeroCrossings / (frameCount - 1) : 0.0;
+    final zcr = _normalizedZcr(zeroCrossings, frameCount, sampleRate);
     return _finalize(rms: rms, zcr: zcr, durationUs: effectiveDurationUs);
   }
 
@@ -181,8 +195,12 @@ final class ZeroBloatLocalVad {
     var prevSample = 0.0;
 
     for (var i = 0; i < frameCount; i++) {
-      final sample = view.getFloat32(i * stride * 4, Endian.little);
-      final normalized = sample.isFinite ? sample.clamp(-1.0, 1.0) : 0.0;
+      var sum = 0.0;
+      for (var channel = 0; channel < stride; channel++) {
+        final sample = view.getFloat32((i * stride + channel) * 4, Endian.little);
+        if (sample.isFinite) sum += sample.clamp(-1.0, 1.0);
+      }
+      final normalized = sum / stride;
       sumSquares += normalized * normalized;
       if (i > 0 && ((normalized >= 0 && prevSample < 0) || (normalized < 0 && prevSample >= 0))) {
         zeroCrossings++;
@@ -191,8 +209,13 @@ final class ZeroBloatLocalVad {
     }
 
     final rms = math.sqrt(sumSquares / frameCount);
-    final zcr = frameCount > 1 ? zeroCrossings / (frameCount - 1) : 0.0;
+    final zcr = _normalizedZcr(zeroCrossings, frameCount, sampleRate);
     return _finalize(rms: rms, zcr: zcr, durationUs: effectiveDurationUs);
+  }
+
+  static double _normalizedZcr(int zeroCrossings, int frameCount, int sampleRate) {
+    final rawZcr = frameCount > 1 ? zeroCrossings / (frameCount - 1) : 0.0;
+    return rawZcr * (sampleRate > 0 ? sampleRate / 16000.0 : 1.0);
   }
 
   VadDecision _finalize({required double rms, required double zcr, required int durationUs}) {
@@ -213,18 +236,21 @@ final class ZeroBloatLocalVad {
     final safeDurationUs = math.max<int>(0, durationUs);
     if (rawSpeech) {
       _consecutiveSpeechCandidate++;
+      _consecutiveSpeechUs += safeDurationUs;
       _consecutiveSilenceUs = 0;
-      if (_consecutiveSpeechCandidate >= onsetFrames) _inSpeech = true;
+      if (_consecutiveSpeechCandidate >= onsetFrames ||
+          (onsetFrames > 1 && safeDurationUs > 0 && _consecutiveSpeechUs >= onsetDurationUs)) {
+        _inSpeech = true;
+        _hasSpeechSinceLastEnd = true;
+      }
     } else {
       _consecutiveSpeechCandidate = 0;
+      _consecutiveSpeechUs = 0;
       _consecutiveSilenceUs += safeDurationUs;
-      if (_inSpeech && _consecutiveSilenceUs >= hangoverUs) {
-        _inSpeech = false;
-        if (_consecutiveSilenceUs >= endOfSpeechSilenceUs) isEndOfSpeech = true;
-      } else if (!_inSpeech &&
-          _consecutiveSilenceUs >= endOfSpeechSilenceUs &&
-          _consecutiveSilenceUs - safeDurationUs < endOfSpeechSilenceUs) {
+      if (_consecutiveSilenceUs >= hangoverUs) _inSpeech = false;
+      if (_hasSpeechSinceLastEnd && !_inSpeech && _consecutiveSilenceUs >= endOfSpeechSilenceUs) {
         isEndOfSpeech = true;
+        _hasSpeechSinceLastEnd = false;
       }
     }
 

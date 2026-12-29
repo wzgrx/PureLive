@@ -29,6 +29,34 @@ final class _StubOfflineSpeech implements SpeechProvider {
       const ProviderHealthResult(ok: true, authenticated: true, latencyMs: 1);
 }
 
+final class _SseHttp implements StreamingTranslationHttpClient {
+  new(this.frames);
+
+  final List<String> frames;
+  late TranslationJson sent;
+  late Map<String, String> sentHeaders;
+
+  @override
+  Stream<TranslationSseEvent> postJsonSse(
+    Uri uri,
+    TranslationJson body, {
+    Map<String, String> headers = const {},
+    Duration timeout = const Duration(seconds: 30),
+    TranslationCancelToken? cancelToken,
+  }) async* {
+    sent = body;
+    sentHeaders = headers;
+    for (final data in frames) {
+      yield TranslationSseEvent(data: data);
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(invocation.memberName.toString());
+}
+
+String _delta(String text) => '{"choices":[{"delta":{"content":${jsonEncode(text)}}}]}';
+
 void main() {
   group('OpenAiCompatibleTextTranslator', () {
     test('injects 3-5 sentence context + glossary, parses structured JSON, and reports usage', () async {
@@ -77,7 +105,7 @@ void main() {
             const TranslationRequest(
               requestId: 'req1',
               epoch: TranslationEpoch(),
-              items: [TranslationItem(id: 'u1', text: '皆さんおはようございます')],
+              items: [TranslationItem(id: 'u1', text: '朝活の皆さんおはようございます')],
               sourceLanguage: 'ja',
               targetLanguage: 'zh-CN',
               context: TranslationContext(
@@ -91,14 +119,161 @@ void main() {
           .toList();
 
       final posted = http.calls.last.body! as TranslationJson;
-      final sysPrompt = ((posted['messages']! as List<Object?>).first! as TranslationJson)['content']! as String;
-      expect(sysPrompt, contains('早间杂谈'));
-      expect(sysPrompt, contains('配信始まったよ'));
-      expect(sysPrompt, contains('Hoshino'));
+      final messages = posted['messages']! as List<TranslationJson>;
+      final user = jsonDecode(messages.last['content']! as String) as TranslationJson;
+      expect(user['glossary'], {'朝活': '早间杂谈'});
+      expect(user['recent_context'].toString(), contains('配信始まったよ'));
+      expect(user['livestream_metadata'].toString(), contains('Hoshino'));
 
       expect(events.whereType<TranslationResult>().single.translatedText, '大家早上好！');
       expect(events.whereType<TranslationUsage>().single.inputTokens, 120);
       expect(events.whereType<TranslationUsage>().single.isServerConfirmed, isTrue);
+    });
+
+    const sample = TranslationRequest(
+      requestId: 'r',
+      epoch: TranslationEpoch(),
+      items: [TranslationItem(id: '1', text: 'Alpha')],
+      sourceLanguage: 'en-US',
+      targetLanguage: 'zh-TW',
+      context: TranslationContext(builtInSlangEnabled: false),
+    );
+
+    test('both system prompts stay identical as glossary, dialogue and metadata change', () {
+      final rich = TranslationRequest(
+        requestId: 'rich',
+        epoch: sample.epoch,
+        items: sample.items,
+        sourceLanguage: sample.sourceLanguage,
+        targetLanguage: sample.targetLanguage,
+        context: TranslationContext(
+          streamerName: 'Alice',
+          category: 'FPS',
+          roomTitle: 'Finals',
+          glossary: const {'Alpha': '甲', 'Beta': '乙'},
+          recentSentences: [
+            for (var i = 0; i < 6; i++)
+              CommittedSentence(utteranceId: '$i', sourceText: 'line$i', translatedText: '译$i'),
+          ],
+        ),
+      );
+      for (final build in [
+        OpenAiCompatibleTextTranslator.buildMessages,
+        OpenAiCompatibleTextTranslator.buildSingleStreamingMessages,
+      ]) {
+        final messages = build(rich);
+        expect(messages.first, build(sample).first);
+        final user = messages.last['content']! as String;
+        expect(user, allOf(contains('Alice'), contains('FPS'), contains('Finals'), contains('甲'), contains('译5')));
+        expect(user, isNot(contains('乙')));
+        expect(user, isNot(contains('line0')));
+      }
+      const single = OpenAiCompatibleTextTranslator.buildSingleStreamingMessages;
+      expect(single(sample).last['content'], 'Alpha');
+      expect(
+        single(rich).last['content'],
+        allOf(contains('line3'), isNot(contains('line2')), endsWith('Text:\nAlpha')),
+      );
+      final batch = OpenAiCompatibleTextTranslator.buildMessages(rich);
+      expect((jsonDecode(batch.last['content']! as String) as TranslationJson)['recent_context'], hasLength(5));
+    });
+
+    test('local caching is independent of thinking and cloud effort respects model limits', () async {
+      for (final (preset, model, disable, key, value) in [
+        (OpenAiProviderPreset.llamaServer, 'local', false, 'cache_prompt', true),
+        (OpenAiProviderPreset.ollama, 'local', false, 'keep_alive', '15m'),
+        (OpenAiProviderPreset.qwen, 'qwen3-plus', true, 'enable_thinking', false),
+        (OpenAiProviderPreset.gemini, 'gemini-2.5-flash', true, 'reasoning_effort', 'none'),
+        (OpenAiProviderPreset.gemini, 'gemini-2.5-pro', true, 'reasoning_effort', 'low'),
+      ]) {
+        final http = _SseHttp([_delta('OK'), '[DONE]']);
+        final translator = OpenAiCompatibleTextTranslator.fromPreset(
+          preset,
+          model: model,
+          apiKey: 'test',
+          disableThinking: disable,
+          httpClient: http,
+        );
+        await translator.translate(sample).drain<void>();
+        expect(http.sent[key], value);
+        if (!disable) expect(http.sent.keys, isNot(anyOf(contains('think'), contains('chat_template_kwargs'))));
+      }
+    });
+
+    test('truncation and broken SSE frames invalidate even nonempty translations', () async {
+      for (final tail in [
+        <String>[],
+        ['{', '[DONE]'],
+        ['[]', '[DONE]'],
+        ['{"error":{"message":"boom"}}', '[DONE]'],
+        ['{"error":"bad"}', '[DONE]'],
+        ['{"error":{"message":"  "},"choices":[{"finish_reason":"stop"}]}', '[DONE]'],
+        for (final reason in ['length', 'content_filter', 'error'])
+          ['{"choices":[{"finish_reason":"$reason"}]}', '{"choices":[{"finish_reason":""}]}', '[DONE]'],
+      ]) {
+        final translator = OpenAiCompatibleTextTranslator.fromPreset(
+          OpenAiProviderPreset.llamaServer,
+          httpClient: _SseHttp([_delta('partial'), ...tail]),
+        );
+        final events = await translator.translate(sample).toList();
+        expect(events.whereType<TranslationFailure>().single.error.kind, TranslationErrorKind.protocol);
+        expect(events.whereType<TranslationResult>(), isEmpty);
+      }
+    });
+
+    test('Qwen-MT streams clean subtitles, normalizes languages and scopes terms per item', () async {
+      final frames = [
+        for (final token in ['`', '``te', 'xt\n', '甲', '\n`', '`', '`']) _delta(token),
+        '{"choices":[{"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":1}}',
+        '{"choices":[{"finish_reason":"  "}]}',
+      ];
+      final http = _SseHttp(frames);
+      final buffered = FakeHttpClient()
+        ..handler = (_, _, _) async => TranslationHttpResponse(
+          statusCode: 200,
+          headers: const {'content-type': 'text/event-stream; charset=UTF-8'},
+          body: frames.map((data) => 'data: $data\n\n').join(),
+        );
+      const request = TranslationRequest(
+        requestId: 'q',
+        epoch: TranslationEpoch(),
+        items: [
+          TranslationItem(id: '1', text: 'Alpha'),
+          TranslationItem(id: '2', text: 'Beta'),
+        ],
+        sourceLanguage: 'en-GB',
+        targetLanguage: 'zh-Hant',
+        context: TranslationContext(
+          category: 'FPS',
+          streamerName: 'Alice',
+          roomTitle: 'Finals',
+          glossary: {'Alpha': '甲', 'Beta': '乙'},
+          builtInSlangEnabled: false,
+        ),
+      );
+      for (final client in <TranslationHttpClient>[http, buffered]) {
+        final translator = OpenAiCompatibleTextTranslator.fromPreset(
+          OpenAiProviderPreset.qwen,
+          apiKey: 'test',
+          model: 'qwen-mt-turbo',
+          httpClient: client,
+        );
+        final events = await translator.translate(request).toList();
+        expect(events.whereType<TranslationPartial>().map((e) => e.text), ['甲', '甲']);
+        expect(events.whereType<TranslationResult>().map((e) => e.translatedText), ['甲', '甲']);
+        expect(events.whereType<TranslationUsage>().map((e) => e.inputTokens), [5, 5]);
+      }
+      expect(http.sent['stream'], isTrue);
+      expect(http.sentHeaders['X-DashScope-SSE'], 'enable');
+      for (final (i, call) in buffered.calls.indexed) {
+        final options = (call.body! as TranslationJson)['translation_options']! as TranslationJson;
+        expect(options['source_lang'], 'English');
+        expect(options['target_lang'], 'Traditional Chinese');
+        expect(options['domains'], allOf(contains('FPS'), contains('Alice'), contains('Finals')));
+        expect(options['terms'], [
+          {'source': request.items[i].text, 'target': i == 0 ? '甲' : '乙'},
+        ]);
+      }
     });
 
     test('local llama-server & Ollama presets work without API keys', () async {
@@ -204,7 +379,7 @@ void main() {
           );
         };
 
-      final deepl = DeepLTextTranslator(apiKey: 'abc-deepl-key:fx', httpClient: http);
+      final deepl = DeepLTextTranslator(apiKey: 'abc-deepl-key:fx', glossaryId: ' terms ', httpClient: http);
       expect(deepl.isPro, isFalse);
       expect((await deepl.testConnection()).ok, isTrue);
       expect(http.calls.first.uri.host, 'api-free.deepl.com');
@@ -223,7 +398,11 @@ void main() {
           )
           .toList();
 
-      expect((http.calls.last.body! as TranslationJson)['target_lang'], 'ZH-HANS');
+      final body = http.calls.last.body! as TranslationJson;
+      expect(body['target_lang'], 'ZH-HANS');
+      expect(body['model_type'], 'prefer_quality_optimized');
+      expect(body['glossary_id'], 'terms');
+      expect(deepl.capabilities.supportsGlossary, isTrue);
       final results = events.whereType<TranslationResult>().toList();
       expect(results[0].translatedText, '你好世界');
       expect(results[1].translatedText, '谢谢大家');
@@ -271,7 +450,7 @@ void main() {
               statusCode: 200,
               latencyMs: 5,
               body: jsonEncode({
-                'models': ['streaming-zipformer-int8', 'marian-mt-ja-zh-int8'],
+                'models': ['paraformer-zh-2024-03-09', 'hy-mt1.5-1.8b-q4km'],
               }),
             );
           }
@@ -301,7 +480,7 @@ void main() {
       final health = await client.testConnection();
       expect(health.ok, isTrue);
       expect(health.supportsNativeFinal, isTrue);
-      expect(health.availableModels, contains('streaming-zipformer-int8'));
+      expect(health.availableModels, ['paraformer-zh-2024-03-09', 'hy-mt1.5-1.8b-q4km']);
 
       final textEvents = await client
           .asTextTranslator()
@@ -371,13 +550,94 @@ void main() {
   });
 
   group('OpenAiCompatibleSpeechProvider & TranslationProviderRegistry', () {
+    test('chat input audio rejects AAC and transcribes full PCM chunks from string or text parts', () async {
+      const epoch = TranslationEpoch();
+      const mode = SpeechMode.chunkedAsr;
+      const aac = AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 2);
+      final http = FakeHttpClient();
+      final speech = OpenAiCompatibleSpeechProvider(
+        wireProtocol: SpeechWireProtocol.chatInputAudio,
+        model: 'qwen3-asr-flash',
+        requiresApiKey: false,
+        httpClient: http,
+      );
+      final caps = speech.capabilities;
+      expect(caps.acceptedFormats, [AudioFormat.pcm16kMono, AudioFormat.pcm24kMono]);
+      expect(caps.acceptedFormatsByMode[mode], caps.acceptedFormats);
+      expect(caps.timestamps, TimestampSupport.none);
+      expect(caps.providesAvgLogProb || caps.providesNoSpeechProb, isFalse);
+      final unsupported = throwsA(
+        isA<TranslationError>().having((e) => e.kind, 'kind', TranslationErrorKind.unsupportedFormat),
+      );
+      await expectLater(speech.open(const SpeechRequest(epoch: epoch, mode: mode, format: aac)), unsupported);
+      final aacFrame = TimedAudioFrame(
+        epoch: epoch,
+        sequence: 0,
+        mediaStartUs: const MediaTimeUs(980000),
+        durationUs: 20000,
+        format: aac,
+        data: Uint8List(8),
+      );
+
+      final pcm = makeSpeechPcm16(320, 1200);
+      final wav = encodePcm16LeToWav(pcm, sampleRate: 16000, channels: 1);
+      for (final (language, content) in [('ja', '"初音"'), ('auto', '[{"text":"初"},{"text":"音"}]')]) {
+        http.handler = (_, _, _) async =>
+            TranslationHttpResponse(statusCode: 200, body: '{"choices":[{"message":{"content":$content}}]}');
+        final session = await speech.open(
+          SpeechRequest(epoch: epoch, mode: mode, effectiveAsrLanguage: language, prompt: ' 初音 '),
+        );
+        final events = session.events.toList();
+        await expectLater(session.send(aacFrame), unsupported);
+        await session.send(
+          TimedAudioFrame(
+            epoch: epoch,
+            sequence: 1,
+            mediaStartUs: const MediaTimeUs(1000000),
+            durationUs: 20000,
+            format: AudioFormat.pcm16kMono,
+            data: pcm,
+          ),
+        );
+        await session.finishInput();
+        await session.cancel();
+        final call = http.calls.last;
+        expect((call.method, call.uri.path), ('POST_JSON', '/v1/chat/completions'));
+        final body = call.body! as TranslationJson;
+        expect(body['model'], speech.model);
+        expect(body['stream'], isFalse);
+        expect(body.containsKey('asr_options'), language != 'auto');
+        if (language != 'auto') expect(body['asr_options'], {'language': language, 'enable_itn': true});
+        final messages = body['messages']! as List<TranslationJson>;
+        expect(messages.first, {'role': 'system', 'content': '初音'});
+        expect(messages.last['role'], 'user');
+        expect((messages.last['content']! as List).single, {
+          'type': 'input_audio',
+          'input_audio': {'data': 'data:audio/wav;base64,${base64Encode(wav)}'},
+        });
+        final received = await events;
+        expect(received.whereType<SpeechUsage>().single.audioSeconds, 0.02);
+        final result = received.whereType<SpeechFinal>().single;
+        expect((result.text, result.startUs, result.endUs), ('初音', 1000000, 1020000));
+        expect(result.detectedLanguage, language == 'auto' ? '' : language);
+      }
+    });
+
     test(
       'uploads RIFF/WAVE in chunked Whisper mode, handles Realtime GA 24kHz, cancel tokens, and late source merge',
       () async {
         final http = FakeHttpClient()
           ..handler = (method, uri, body) async {
             expect(method, 'POST_MULTIPART');
-            final wav = (body! as Map<String, Object?>)['fileBytes']! as Uint8List;
+            expect(uri.path, '/v1/audio/transcriptions');
+            final upload = body! as TranslationJson;
+            final fields = upload['fields']! as Map<String, String>;
+            expect(fields['language'], 'ja');
+            final prompt = fields['prompt']!;
+            expect(prompt, startsWith('初音, Hatsune Miku, term0'));
+            expect(prompt.split(', '), hasLength(16));
+            expect(prompt.length, lessThanOrEqualTo(180));
+            final wav = upload['fileBytes']! as Uint8List;
             expect(utf8.decode(wav.sublist(0, 4)), 'RIFF');
             expect(utf8.decode(wav.sublist(8, 12)), 'WAVE');
             return TranslationHttpResponse(
@@ -397,7 +657,15 @@ void main() {
           chunkFlushDuration: const Duration(milliseconds: 500),
           httpClient: http,
         );
-        final wSession = await speech.open(const SpeechRequest(epoch: TranslationEpoch(), mode: SpeechMode.chunkedAsr));
+        final wSession = await speech.open(
+          SpeechRequest(
+            epoch: const TranslationEpoch(),
+            mode: SpeechMode.chunkedAsr,
+            sourceLanguage: 'en',
+            effectiveAsrLanguage: 'ja-JP',
+            glossary: {'初音': 'Hatsune\nMiku', '初音\x00': 'x' * 181, for (var i = 0; i < 20; i++) 'term$i': '初音'},
+          ),
+        );
         final wEvents = <SpeechEvent>[];
         final wSub = wSession.events.listen(wEvents.add);
         await wSession.send(

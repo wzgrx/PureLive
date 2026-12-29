@@ -89,8 +89,8 @@ void main() {
       expect(AudioFormat.pcm24kMono.bytesPerSecond, 48000);
     });
 
-    test('OfflineModelCatalog exposes exact 5 models and VAD role', () {
-      expect(OfflineModelCatalog.pureLiveAiModels.length, 5);
+    test('OfflineModelCatalog exposes exact 6 models and VAD role', () {
+      expect(OfflineModelCatalog.pureLiveAiModels.length, 6);
       expect(OfflineModelCatalog.sileroVad.kind, OfflineModelKind.vad);
       expect(OfflineModelCatalog.pureLiveAiModels.any((m) => m.modelId == 'unknown-model'), isFalse);
     });

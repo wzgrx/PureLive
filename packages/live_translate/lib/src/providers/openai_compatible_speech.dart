@@ -24,8 +24,8 @@ enum RealtimeSpeechProtocol {
   customCompatible,
 }
 
-/// OpenAI-compatible [SpeechProvider] supporting both chunked Whisper HTTP uploads
-/// (`/v1/audio/transcriptions`) and streaming WebSocket ASR/direct translation
+/// OpenAI-compatible [SpeechProvider] supporting chunked transcription or chat audio
+/// uploads and streaming WebSocket ASR/direct translation
 /// (`openaiRealtime` 24 kHz GA or `customCompatible`).
 final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvider {
   /// Creates an OpenAI-compatible speech provider.
@@ -34,6 +34,7 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
     this.displayName = 'OpenAI 兼容语音识别',
     Uri? baseUri,
     Uri? realtimeWsUri,
+    this.wireProtocol = SpeechWireProtocol.multipartTranscriptions,
     this.realtimeProtocol = RealtimeSpeechProtocol.openaiRealtime,
     this.model = 'whisper-1',
     this.apiKey = '',
@@ -53,39 +54,33 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
        _realtimeWsUri = realtimeWsUri,
        _http = httpClient ?? IoTranslationHttpClient(),
        _capabilities =
-           capabilities ??
+           (wireProtocol == SpeechWireProtocol.multipartTranscriptions ? capabilities : null) ??
            SpeechCapabilities(
              modes: {
                SpeechMode.chunkedAsr,
                if (realtimeWsUri != null) SpeechMode.streamingAsr,
                if (realtimeWsUri != null) SpeechMode.directTranslation,
              },
-             acceptedFormats: [
-               if (realtimeWsUri != null && realtimeProtocol == RealtimeSpeechProtocol.openaiRealtime)
-                 AudioFormat.pcm24kMono,
-               AudioFormat.pcm16kMono,
-               if (realtimeWsUri != null && realtimeProtocol != RealtimeSpeechProtocol.openaiRealtime)
-                 AudioFormat.pcm24kMono,
-               const AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 2),
-               const AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 2),
-               const AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 1),
-               const AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 1),
-             ],
+             acceptedFormats: wireProtocol == SpeechWireProtocol.chatInputAudio
+                 ? _pcmFormats
+                 : [
+                     if (realtimeWsUri != null && realtimeProtocol == RealtimeSpeechProtocol.openaiRealtime)
+                       AudioFormat.pcm24kMono,
+                     AudioFormat.pcm16kMono,
+                     if (realtimeWsUri != null && realtimeProtocol != RealtimeSpeechProtocol.openaiRealtime)
+                       AudioFormat.pcm24kMono,
+                     ..._aacFormats,
+                   ],
              acceptedFormatsByMode: {
-               SpeechMode.chunkedAsr: const [
-                 AudioFormat.pcm16kMono,
-                 AudioFormat.pcm24kMono,
-                 AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 2),
-                 AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 2),
-                 AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 1),
-                 AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 1),
-               ],
+               SpeechMode.chunkedAsr: wireProtocol == SpeechWireProtocol.chatInputAudio
+                   ? _pcmFormats
+                   : const [..._pcmFormats, ..._aacFormats],
                if (realtimeWsUri != null && realtimeProtocol == RealtimeSpeechProtocol.openaiRealtime) ...const {
                  SpeechMode.streamingAsr: [AudioFormat.pcm24kMono],
                  SpeechMode.directTranslation: [AudioFormat.pcm24kMono],
                } else if (realtimeWsUri != null) ...const {
-                 SpeechMode.streamingAsr: [AudioFormat.pcm16kMono, AudioFormat.pcm24kMono],
-                 SpeechMode.directTranslation: [AudioFormat.pcm16kMono, AudioFormat.pcm24kMono],
+                 SpeechMode.streamingAsr: _pcmFormats,
+                 SpeechMode.directTranslation: _pcmFormats,
                },
              },
              modeOverrides: {
@@ -116,7 +111,7 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
                  ),
                },
              },
-             timestamps: _usesSimpleJsonFormat(model) ? TimestampSupport.none : TimestampSupport.segment,
+             timestamps: _supportsVerboseJson(wireProtocol, model) ? TimestampSupport.segment : TimestampSupport.none,
              emitsTranslatedText: realtimeWsUri != null,
              supportsInterim: realtimeWsUri != null,
              supportsNativeFinal: realtimeWsUri != null,
@@ -124,8 +119,8 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
              silencePolicy: realtimeWsUri != null
                  ? SilenceHandlingPolicy.preserveSilenceContext
                  : SilenceHandlingPolicy.dropSilenceChunks,
-             providesNoSpeechProb: !_usesSimpleJsonFormat(model),
-             providesAvgLogProb: !_usesSimpleJsonFormat(model),
+             providesNoSpeechProb: _supportsVerboseJson(wireProtocol, model),
+             providesAvgLogProb: _supportsVerboseJson(wireProtocol, model),
            ) {
     if (mode == TranslationMode.localOffline) {
       throw ArgumentError.value(
@@ -148,6 +143,9 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
   final Uri _baseUri;
   final Uri? _realtimeWsUri;
 
+  /// Chunked HTTP protocol. Chat audio always uses the built-in PCM-only capabilities.
+  final SpeechWireProtocol wireProtocol;
+
   /// Streaming WebSocket protocol dialect.
   final RealtimeSpeechProtocol realtimeProtocol;
 
@@ -160,7 +158,7 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
   /// Whether [apiKey] is mandatory.
   final bool requiresApiKey;
 
-  /// Audio accumulation duration before flushing a Whisper multipart chunk.
+  /// Audio accumulation duration before flushing a chunk.
   final Duration chunkFlushDuration;
 
   /// When true, uses [ZeroBloatLocalVad.lowLatency] to flush chunks immediately
@@ -170,7 +168,7 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
   /// Minimum speech duration before VAD end-of-speech triggers an early chunk upload.
   final Duration minVadFlushDuration;
 
-  /// Maximum pipelined concurrent multipart Whisper chunk uploads.
+  /// Maximum number of concurrent chunk uploads.
   final int maxConcurrentUploads;
 
   /// WebSocket dial timeout.
@@ -191,9 +189,18 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
   @override
   double get estimatedCentsPerMinute => centsPerMinute;
 
-  static bool _usesSimpleJsonFormat(String modelName) {
+  static const List<AudioFormat> _pcmFormats = [AudioFormat.pcm16kMono, AudioFormat.pcm24kMono];
+  static const List<AudioFormat> _aacFormats = [
+    AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 2),
+    AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 2),
+    AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 1),
+    AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 1),
+  ];
+
+  static bool _supportsVerboseJson(SpeechWireProtocol protocol, String modelName) {
+    if (protocol == SpeechWireProtocol.chatInputAudio) return false;
     final lower = modelName.trim().toLowerCase();
-    return lower.contains('gpt-4o') && lower.contains('transcribe');
+    return !(lower.contains('gpt-4o') && lower.contains('transcribe'));
   }
 
   Map<String, String> _headers() => {
@@ -213,12 +220,12 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
     if (!_capabilities.modes.contains(request.mode)) {
       throw TranslationError(TranslationErrorKind.unsupportedFormat, '当前语音服务不支持模式 ${request.mode.name}');
     }
-    final supportsAacChunk = request.mode == SpeechMode.chunkedAsr && request.format.encoding == AudioEncoding.aac;
+    final supportsAacChunk =
+        wireProtocol == SpeechWireProtocol.multipartTranscriptions &&
+        request.mode == SpeechMode.chunkedAsr &&
+        request.format.encoding == AudioEncoding.aac;
     if (request.format.encoding != AudioEncoding.pcmS16le && !supportsAacChunk) {
-      throw TranslationError(
-        TranslationErrorKind.unsupportedFormat,
-        '语音服务仅接受 PCM16LE 或分块 AAC 音频格式，拒绝 ${request.format.encoding.name}',
-      );
+      throw TranslationError(TranslationErrorKind.unsupportedFormat, '当前语音协议不支持 ${request.format.encoding.name} 音频格式');
     }
     final allowedFormats = _capabilities.formatsForMode(request.mode);
     if (!allowedFormats.contains(request.format)) {

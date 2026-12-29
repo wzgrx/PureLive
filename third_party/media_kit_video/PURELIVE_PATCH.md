@@ -186,3 +186,9 @@ Native retirement has no inner timeout that pretends to cancel queued mpv work: 
 - Added runtime D3D11 → `MPV_RENDER_API_TYPE_SW` pixel-buffer fallback (`VideoOutput::FallbackToSoftware`): when `MailboxSwapChain` reports sticky submission failure, `DXGI_ERROR_DEVICE_REMOVED`/`RESET`/`HUNG`, device loss during `Resize()`, or repeated `mpv_render_context_render` errors, the GPU texture is retired via `UnregisterTexture` before freeing the D3D11 render context and device, then seamlessly switches to `FlutterDesktopPixelBuffer` and emits a fresh `VideoOutput.Resize` texture ID to Dart instead of stranding playback on a black screen.
 - Fixed S/W dimension clamping (`windows/sw_dimensions.h`) so portrait and ultrawide streams preserve aspect ratio instead of collapsing to `0px` from integer division.
 - Added structured single-line DXGI adapter/LUID/multi-GPU/VDD diagnostics (`D3D11AdapterDiagnostics`, hardware identifiers only, no URLs/secrets/paths) on D3D11 initialization and fallback, covered by `windows/tests/d3d11_diagnostics_and_fallback_test.cc`.
+
+## 2026-12-29: Upstream Predidit/media-kit sync (733f5d6b)
+
+Synced onto Predidit/media-kit `733f5d6b87fdec8773bd13b89225cbd54df2ccc3`:
+- Integrated `feat(linux): desktop gl (#47)` in `media_kit_video/linux/` (prefer desktop OpenGL core profile for libplacebo `gpu-next` compute shaders, falling back to GLES 3 then GLES 2) while preserving PureLive's EGL 1.5 core `eglGetPlatformDisplay` fallback.
+- Updated upstream-sourced `android_ia32` (`v1.3.2`) and `linux_arm64` (`20261224`) entries in `media_kit/hook/native_bundles.json`, retaining PureLive's self-built mpv 0.42.0 + FFmpeg 9.1 bundles for Android arm64/arm/x64, Windows x64/arm64, Linux x64, iOS, and macOS.

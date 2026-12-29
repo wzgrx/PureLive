@@ -77,34 +77,38 @@ Future<AppServices> _pump(WidgetTester tester, LiveHttp http) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('legacy source preference changes retain official URLs and unchanged emission preserves the feed', () async {
-    final http = _Http((_) async => _current());
-    final services = await _services(http);
-    addTearDown(services.close);
-    final container = ProviderContainer(overrides: [appServicesProvider.overrideWithValue(services)]);
-    addTearDown(container.dispose);
-    final subscription = container.listen(updateFeedProvider, (_, _) {});
-    addTearDown(subscription.close);
-    final first = container.read(updateFeedProvider);
-    await pumpEventQueue();
-    expect(container.read(updateFeedProvider), same(first));
-    await first.latest();
-    // A stored false preference must not restore the retired proxy list.
-    await pumpEventQueue();
-    expect(http.requests, hasLength(1));
-    expect(http.requests.single.url.host, 'raw.githubusercontent.com');
-    await services.store.settings.set(Settings.useGitHubOriginForUpdates, true);
-    await pumpEventQueue();
-    final origin = container.read(updateFeedProvider);
-    expect(origin, isNot(same(first)));
-    http.requests.clear();
-    await origin.latest();
-    expect(http.requests, hasLength(1));
-    expect(http.requests.single.url.host, 'raw.githubusercontent.com');
-    await services.store.settings.set(Settings.useGitHubOriginForUpdates, true);
-    await pumpEventQueue();
-    expect(container.read(updateFeedProvider), same(origin));
-  });
+  test(
+    'source preference switches between mirrors and official origin and unchanged emission preserves the feed',
+    () async {
+      final http = _Http((_) async => _current());
+      final services = await _services(http);
+      addTearDown(services.close);
+      final container = ProviderContainer(overrides: [appServicesProvider.overrideWithValue(services)]);
+      addTearDown(container.dispose);
+      final subscription = container.listen(updateFeedProvider, (_, _) {});
+      addTearDown(subscription.close);
+      final first = container.read(updateFeedProvider);
+      await pumpEventQueue();
+      expect(container.read(updateFeedProvider), same(first));
+      await first.latest();
+      // Default (githubOrigin=false) races official origin plus verified mirrors.
+      await pumpEventQueue();
+      expect(http.requests.length, greaterThan(1));
+      expect(http.requests.any((request) => request.url.host == 'raw.githubusercontent.com'), isTrue);
+      expect(http.requests.any((request) => request.url.host != 'raw.githubusercontent.com'), isTrue);
+      await services.store.settings.set(Settings.useGitHubOriginForUpdates, true);
+      await pumpEventQueue();
+      final origin = container.read(updateFeedProvider);
+      expect(origin, isNot(same(first)));
+      http.requests.clear();
+      await origin.latest();
+      expect(http.requests, hasLength(1));
+      expect(http.requests.single.url.host, 'raw.githubusercontent.com');
+      await services.store.settings.set(Settings.useGitHubOriginForUpdates, true);
+      await pumpEventQueue();
+      expect(container.read(updateFeedProvider), same(origin));
+    },
+  );
 
   test('an old source-policy response cannot be returned after the provider is replaced', () async {
     final delayed = Completer<Object?>();

@@ -46,7 +46,7 @@ const _file = ReleaseFile(
   name: 'PureLive-9.0.0-5123-android-arm64-v8a-release.apk',
   size: '4 MB',
   downloads: 0,
-  url: 'https://example.com/PureLive-9.0.0-5123-android-arm64-v8a-release.apk',
+  url: 'https://github.com/wzgrx/PureLive/releases/download/v9.0.0/PureLive-9.0.0-5123-android-arm64-v8a-release.apk',
 );
 
 UpdateSnapshot _newer() => UpdateSnapshot(

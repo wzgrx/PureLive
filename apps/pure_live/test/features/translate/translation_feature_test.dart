@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/translate/translate_page.dart';
 import 'package:pure_live/features/translate/translation_engine_section.dart';
+import 'package:pure_live/features/translate/translation_offline_section.dart';
 import 'package:pure_live/platform/offline_translate.dart';
 import 'package:pure_live/routes/app_router.dart';
 import 'package:pure_live/routes/route_args.dart';
@@ -109,7 +110,9 @@ Future<({LiveStore store, AppServices services, Directory tempDir, TranslationHo
 }
 
 Future<void> _flushStore(WidgetTester tester) async {
-  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+  await tester.pump();
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
   await tester.pump();
 }
 
@@ -242,6 +245,43 @@ void main() {
       expect(completed, isTrue);
       expect(committed, isNotNull);
       expect(committed!.dy, lessThan(1));
+    });
+
+    testWidgets('playbackClockSynced transitions immediately on translated lines and uses 350ms draft dwell', (
+      tester,
+    ) async {
+      const geo = CaptionLayoutGeometry(
+        viewport: Rect.fromLTWH(0, 0, 400, 800),
+        videoContent: Rect.fromLTWH(0, 0, 400, 800),
+      );
+      Widget buildOverlay(CaptionLineModel caption) => MaterialApp(
+        home: Scaffold(
+          body: LiveCaptionOverlay(
+            enabled: true,
+            playbackClockSynced: true,
+            geometry: geo,
+            appearance: const CaptionAppearanceConfig(),
+            caption: caption,
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        buildOverlay(
+          const CaptionLineModel(utteranceId: 'u1', phase: CaptionPhase.committed, sourceText: '一', targetText: 'One'),
+        ),
+      );
+      expect(find.text('One'), findsOneWidget);
+      await tester.pumpWidget(
+        buildOverlay(
+          const CaptionLineModel(utteranceId: 'u2', phase: CaptionPhase.committed, sourceText: '二', targetText: 'Two'),
+        ),
+      );
+      expect(find.text('Two'), findsOneWidget);
+      await tester.pumpWidget(
+        buildOverlay(const CaptionLineModel(utteranceId: 'u3', phase: CaptionPhase.draft, sourceText: '三')),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('三'), findsOneWidget);
     });
   });
 
@@ -395,6 +435,12 @@ void main() {
       expect(find.byKey(const ValueKey('offline-model-sensevoice-small-int8-2025')), findsOneWidget);
       expect(find.byKey(const ValueKey('offline-model-nemotron-streaming-en-0.6b-int8')), findsOneWidget);
       await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('offline-model-hy-mt3-1.8b-q4km')),
+        250,
+        scrollable: settingsScroll,
+      );
+      expect(find.byKey(const ValueKey('offline-model-hy-mt3-1.8b-q4km')), findsOneWidget);
+      await tester.scrollUntilVisible(
         find.byKey(const ValueKey('offline-model-hy-mt1.5-1.8b-q4km')),
         250,
         scrollable: settingsScroll,
@@ -403,6 +449,7 @@ void main() {
       // Legacy uninstalled Zipformer & dead Silero/Marian rows stay completely hidden (zero choice paralysis).
       expect(find.byKey(const ValueKey('offline-model-streaming-zipformer-en-20m')), findsNothing);
       expect(find.byKey(const ValueKey('offline-model-silero-vad-v5')), findsNothing);
+      expect(find.byKey(const ValueKey('offline-model-silero-vad-v6')), findsNothing);
       expect(find.byKey(const ValueKey('offline-model-marian-mt-ko-zh-int8')), findsNothing);
       // Confirm pinned preview never moved while scrolling down!
       final previewTopAfter = tester.getTopLeft(find.byKey(const ValueKey('translate-pinned-preview-dock'))).dy;
@@ -421,7 +468,9 @@ void main() {
 
       // Verify 7-category WebDAV isolation dialog opens cleanly.
       final isolationRow = find.byKey(const ValueKey('settings-translate-isolation'));
-      await tester.scrollUntilVisible(isolationRow, 300, scrollable: settingsScroll);
+      await tester.drag(settingsScroll.first, const Offset(0, 1200));
+      await tester.pump();
+      await tester.scrollUntilVisible(isolationRow, 300, scrollable: settingsScroll.first);
       await tester.ensureVisible(isolationRow);
       await tester.pump();
       await tester.tap(isolationRow);
@@ -429,6 +478,68 @@ void main() {
       expect(find.byKey(const ValueKey('translation-isolation-dialog')), findsOneWidget);
       expect(find.text('双向禁止'), findsNWidgets(5));
       expect(find.text('允许同步'), findsNWidgets(2));
+    });
+
+    testWidgets('Offline section splits ML Kit, embedded GGUF, Apple MT, and 7B/30B-A3B desktop gates', (tester) async {
+      final env = await _makeWidgetEnv(tester);
+      final host = env.host;
+      await tester.runAsync(
+        () => host.updatePreferences(host.preferences.copyWith(mode: TranslationMode.localOffline)),
+      );
+      await tester.pumpWidget(
+        _wrapWithHost(
+          env.services,
+          host,
+          Scaffold(
+            body: SingleChildScrollView(child: TranslationOfflineSection(host: host)),
+          ),
+        ),
+      );
+      await tester.pump();
+      final rootScroll = find.byType(Scrollable).first;
+      final clientStrip = find.descendant(
+        of: find.byKey(const ValueKey('offline-client-formfactor-strip')),
+        matching: find.byType(Scrollable),
+      );
+      // Windows: no ML Kit, embedded Hy-MT3 + HY-MT1.5 rollback unlocked, 7B/30B-A3B VRAM gates shown.
+      final winChip = find.byKey(const ValueKey('offline-client-windows'));
+      await tester.scrollUntilVisible(winChip, 120, scrollable: clientStrip);
+      await tester.ensureVisible(winChip);
+      await tester.pump();
+      await tester.tap(winChip);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('offline-mt-mlkit-card')), findsNothing);
+      expect(find.byKey(const ValueKey('offline-apple-mt-card')), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('offline-model-hy-mt3-1.8b-q4km')),
+        250,
+        scrollable: rootScroll,
+      );
+      expect(find.byKey(const ValueKey('offline-model-hy-mt3-1.8b-q4km')), findsOneWidget);
+      expect(find.byKey(const ValueKey('offline-model-hy-mt1.5-1.8b-q4km')), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('offline-companion-gate-hy-mt3-30b-a3b-q4km')),
+        250,
+        scrollable: rootScroll,
+      );
+      expect(find.byKey(const ValueKey('offline-companion-gate-hy-mt3-7b-q4km')), findsOneWidget);
+      expect(find.byKey(const ValueKey('offline-companion-gate-hy-mt3-30b-a3b-q4km')), findsOneWidget);
+      // iPhone: Apple native Translation shown, no ML Kit, no embedded GGUF.
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('offline-client-formfactor-strip')),
+        -250,
+        scrollable: rootScroll,
+      );
+      final iosChip = find.byKey(const ValueKey('offline-client-iosPhone'));
+      await tester.scrollUntilVisible(iosChip, -120, scrollable: clientStrip);
+      await tester.ensureVisible(iosChip);
+      await tester.pump();
+      await tester.tap(iosChip);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('offline-mt-mlkit-card')), findsNothing);
+      expect(find.byKey(const ValueKey('offline-model-hy-mt3-1.8b-q4km')), findsNothing);
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('offline-apple-mt-card')), 250, scrollable: rootScroll);
+      expect(find.byKey(const ValueKey('offline-apple-mt-card')), findsOneWidget);
     });
 
     testWidgets('TV translation D-Pad dialog toggles enabled & closes on Escape', (tester) async {
@@ -1814,7 +1925,7 @@ void main() {
     );
 
     test(
-      'Batch 5 regressions: manual offline ASR preference & HY-MT1.5 toggle persist without deleting files',
+      'Offline ASR selection, Hy-MT3 default and HY-MT1.5 rollback preserve installed models and preferences',
       () async {
         final env = await _makeEnv();
         addTearDown(() async {
@@ -1844,6 +1955,21 @@ void main() {
         await host.ready;
         expect(host.offline.resolveInstalledAsrBundle()?.modelId, 'sensevoice-small-int8-2025');
         expect(host.offline.hasInstalledHyMtModel, isTrue);
+        expect(host.offline.resolveInstalledHyMtModelId(), 'hy-mt1.5-1.8b-q4km');
+
+        final hy3 = Directory('${env.tempDir.path}/${OfflineModelCatalog.hyMt3_18bQ4Km.modelId}')..createSync();
+        File('${hy3.path}/Hy-MT3-1.8B-Q4_K_M.gguf').writeAsStringSync('GGUF');
+        File('${hy3.path}/.ready').writeAsStringSync('cafebabe');
+        final asrRam = host.offline.estimatedRunningRamBytesFor(includeHyMt: false);
+        expect(host.offline.resolveInstalledHyMtModelId(), 'hy-mt3-1.8b-q4km');
+        expect(host.offline.estimatedRunningRamBytes, asrRam + 140 * 1024 * 1024);
+        await host.setPreferredHyMtModelId('hy-mt1.5-1.8b-q4km');
+        expect(host.offline.resolveInstalledHyMtModelId(), 'hy-mt1.5-1.8b-q4km');
+        expect(host.offline.estimatedRunningRamBytes, asrRam + 96 * 1024 * 1024);
+        final restored = TranslationHost(store: env.store, modelRootDir: env.tempDir, observeLifecycle: false);
+        addTearDown(restored.dispose);
+        await restored.ready;
+        expect(restored.offline.resolveInstalledHyMtModelId(), 'hy-mt1.5-1.8b-q4km');
 
         await host.setPreferredAsrModelId('parakeet-tdt-110m-en-int8');
         expect(host.offline.resolveInstalledAsrBundle()?.modelId, 'parakeet-tdt-110m-en-int8');
@@ -1852,6 +1978,7 @@ void main() {
         expect(host.offline.hasInstalledHyMtFile, isTrue);
         expect(host.offline.hasInstalledHyMtModel, isFalse);
         expect(host.offline.resolveInstalledHyMtModelPath(), isNull);
+        expect(host.offline.resolveInstalledHyMtModelId(), isNull);
       },
     );
 
@@ -1877,6 +2004,58 @@ void main() {
       await _flushStore(tester);
       await tester.pump();
       expect(find.textContaining('连接成功'), findsOneWidget);
+    });
+
+    testWidgets('Class-2 UI: decoupled cloud speech config & Dolphin/CT-Transformer model cards', (tester) async {
+      final env = await _makeWidgetEnv(tester);
+      final host = env.host;
+      await tester.runAsync(() async {
+        await host.saveCloudConfig(
+          selection: host.cloudSelection.copyWith(
+            textPreset: OpenAiProviderPreset.deepseek,
+            speechPreset: CloudSpeechPreset.dashscopeQwenAsr,
+          ),
+          apiKey: 'sk-text-deepseek',
+          speechApiKey: 'sk-speech-dashscope',
+        );
+        await host.updatePreferences(host.preferences.copyWith(enabled: true, mode: TranslationMode.cloudByok));
+      });
+
+      await tester.pumpWidget(_wrapWithHost(env.services, host, const TranslationSettingsPage()));
+      await tester.pump();
+
+      final settingsScroll = find.descendant(
+        of: find.byKey(const ValueKey('settings-translate-scroll')),
+        matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down),
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('settings-translate-cloud-speech')),
+        200,
+        scrollable: settingsScroll,
+      );
+      expect(find.byKey(const ValueKey('settings-translate-cloud-speech')), findsOneWidget);
+      expect(find.textContaining('Qwen3-ASR'), findsWidgets);
+
+      // Switch to localOffline and verify Dolphin + CT-Transformer cards render cleanly.
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('mode-localOffline')),
+        -200,
+        scrollable: settingsScroll,
+      );
+      await tester.tap(find.byKey(const ValueKey('mode-localOffline')));
+      await _flushStore(tester);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('offline-model-dolphin-small-ctc-int8-2025')),
+        250,
+        scrollable: settingsScroll,
+      );
+      expect(find.byKey(const ValueKey('offline-model-dolphin-small-ctc-int8-2025')), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('offline-model-punct-ct-transformer-zh-en-int8')),
+        250,
+        scrollable: settingsScroll,
+      );
+      expect(find.byKey(const ValueKey('offline-model-punct-ct-transformer-zh-en-int8')), findsOneWidget);
     });
   });
 }

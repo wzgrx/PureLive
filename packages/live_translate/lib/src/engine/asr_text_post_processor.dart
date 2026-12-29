@@ -5,11 +5,12 @@ abstract final class AsrTextPostProcessor {
     r'(?<=[\u3040-\u30FF\u4E00-\u9FFF\u3000-\u303F\uFF00-\uFFEF]) (?=[\u3040-\u30FF\u4E00-\u9FFF\u3000-\u303F\uFF00-\uFFEF])',
   );
   static final _grunt = RegExp(r'^(?:uhh?|umm?|ah|eh|hmm|er)[.!?,…。，！？]*$', caseSensitive: false);
-  static final _musicMicroHallucination = RegExp(
-    r'^(?:[\u3040-\u30FF]|the|a|an|i|oh|hm|mm|ha|la)[.!?,…。，！？~～♪♫]*$',
+  static final _musicMicroHallucination = RegExp(r'^(?:the|a|an|hm|mm|la)[.!?,…。，！？~～♪♫]*$', caseSensitive: false);
+  static final _repeat = RegExp(
+    r'\b(the|a|an|i|to|of|in|is|it)(?: \1\b)+'
+    r"|\b([a-z]+(?:['’][a-z]+)*)(?: \2\b){3,}",
     caseSensitive: false,
   );
-  static final _repeat = RegExp(r"\b([a-z]+(?:['’][a-z]+)*)(?: \1\b)+", caseSensitive: false);
   static final _latin = RegExp(r'\p{Script=Latin}', unicode: true);
   static final _tokens = RegExp(r'\p{Script=Latin}+|[.!?。！？]', unicode: true);
   static const _acronyms = {
@@ -34,6 +35,39 @@ abstract final class AsrTextPostProcessor {
     'PVP',
     'PVE',
     'OK',
+    'ID',
+    'HP',
+    'MP',
+    'XP',
+    'KD',
+    'MVP',
+    'CS',
+    'RTA',
+    'BGM',
+    'AFK',
+    'OP',
+    'DPS',
+    'RNG',
+    'MMR',
+    'ELO',
+    'LAN',
+    'USB',
+    'TV',
+    'HD',
+    'HDR',
+    'EZ',
+    'GGWP',
+    'VIP',
+    'DM',
+    'PM',
+    'EU',
+    'NA',
+    'KR',
+    'JP',
+    'CN',
+    'HK',
+    'TW',
+    'SEA',
   };
 
   /// Applies the same cleanup to partials and finals so committing does not change casing.
@@ -42,7 +76,7 @@ abstract final class AsrTextPostProcessor {
     if (text.isEmpty || _grunt.hasMatch(text)) return '';
     if (isFinal && _musicMicroHallucination.hasMatch(text)) return '';
     final deduped = text.replaceAllMapped(_repeat, (match) {
-      final word = match[1]!;
+      final word = match[1] ?? match[2]!;
       return word == 'i' ? 'I' : word;
     });
     if (_grunt.hasMatch(deduped)) return '';
