@@ -1,0 +1,462 @@
+{
+  "schema": "purelive-6.4-matrix-v1",
+  "seed": 20260604,
+  "target_min_tickets": 32000,
+  "dimensions": {
+    "client": [
+      "android_phone",
+      "android_tablet_fold",
+      "android_tv_firetv",
+      "ios",
+      "ipados",
+      "windows",
+      "macos",
+      "linux_wayland"
+    ],
+    "viewport": [
+      "narrow_320x640",
+      "phone_393x852",
+      "phone_large_125",
+      "phone_large_135",
+      "fold_712x840",
+      "ipad_1024x768",
+      "desktop_1280x800",
+      "desktop_4k_200",
+      "tv_1280x720",
+      "firetv_1280x720_125"
+    ],
+    "appearance": [
+      "light_liquid",
+      "dark_oled_liquid",
+      "dark_overvideo_static",
+      "high_contrast_aaa",
+      "colorblind_dual",
+      "motion_spring",
+      "motion_crisp",
+      "motion_ink_reduced"
+    ],
+    "platform": [
+      "acfun",
+      "baidulive",
+      "bilibili",
+      "cc",
+      "douyin",
+      "douyu",
+      "huya",
+      "inke",
+      "jdlive",
+      "kilakila",
+      "kuaishou",
+      "kugoulive",
+      "looklive",
+      "missevan",
+      "sixroom",
+      "weibo",
+      "xiaohongshu",
+      "yy",
+      "17live",
+      "bigo",
+      "chzzk",
+      "fc2live",
+      "kick",
+      "liveme",
+      "niconico",
+      "pandalive",
+      "picarto",
+      "showroom",
+      "soop",
+      "steambroadcast",
+      "tiktok",
+      "twitcasting",
+      "twitch",
+      "youtube",
+      "iptv",
+      "iptv_rtp"
+    ],
+    "network_proxy": [
+      "domestic_direct",
+      "loopback_singbox_tun_free",
+      "vpn_failover_auto",
+      "proxy_3stage_speedtest",
+      "ws_exp_backoff_326",
+      "weak_net_abr_downgrade",
+      "audio_only_94pct",
+      "agegate_risk_343_228",
+      "offline_no_network"
+    ],
+    "media_playback": [
+      "libmpv_hwdec",
+      "libmpv_swdec",
+      "media3_surfaceview_tv_339",
+      "hls_fmp4",
+      "flv_low_latency",
+      "dash_av1",
+      "srt_webrtc",
+      "multiview_2x2_32",
+      "pip_mini_325",
+      "vod_rewind_215_360",
+      "record_ts_remux_239",
+      "volume_gain_150_349"
+    ],
+    "input_modality": [
+      "touch_gesture_pinch_316",
+      "dpad_2step_lock_362",
+      "back_single_pop_357",
+      "keyboard_ime_isolated_238",
+      "mouse_drag_scaled_055",
+      "a11y_talkback_voiceover"
+    ],
+    "chat_format": [
+      "danmaku_normal_48msg",
+      "danmaku_storm_500msg_355",
+      "sc_7tier_multicurrency_341",
+      "gift_3tier_merge_combo",
+      "badges_7tv_wide_274",
+      "bot_cmd_monospace",
+      "vod_timestamp_seek",
+      "deletion_strike_audit",
+      "rtl_bidi_overflow",
+      "i18n_de_ru_250pct"
+    ],
+    "translation": [
+      "off",
+      "hymt_local_4zone",
+      "sherpa_asr_vad_silence",
+      "mlkit_ondevice",
+      "deepseek_cloud_fallback",
+      "bilingual_flip_4zone",
+      "multiview_captions_363",
+      "audio_tap_4domain_sync"
+    ],
+    "zones_custom": [
+      "roomplan_default_vpn_cap_flip",
+      "zone123_drag_swap_undo",
+      "zone4_5tabs_cursor",
+      "zone4_filter_marked_244_320",
+      "zone5_gift_merge_toggle",
+      "room_note_232_fullscreen",
+      "privacy_bosskey_webdav7"
+    ],
+    "fault_concurrency": [
+      "steady_nominal",
+      "dual_gpu_fallback_327",
+      "bt_disconnect_autopause_110",
+      "low_disk_5gb_pause_239",
+      "thermal_throttle_ai_43c",
+      "unfocused_wallpaper_315_356",
+      "multi_monitor_push_102_214",
+      "sleep_conflict_arbitration_351"
+    ],
+    "lifecycle": [
+      "cold_start_first_frame",
+      "route_push_pop_leak",
+      "wm_close_endsession_exit0",
+      "app_background_occlusion_58",
+      "sig_upgrade_guard_361",
+      "tray_icon_dpi_359",
+      "soak_2h_mem_drift"
+    ]
+  },
+  "constraints": [
+    {
+      "if": {
+        "client": ["android_phone"]
+      },
+      "require": {
+        "viewport": [
+          "narrow_320x640",
+          "phone_393x852",
+          "phone_large_125",
+          "phone_large_135"
+        ]
+      },
+      "forbid": {
+        "media_playback": ["media3_surfaceview_tv_339"],
+        "input_modality": ["dpad_2step_lock_362"],
+        "lifecycle": [
+          "wm_close_endsession_exit0",
+          "tray_icon_dpi_359"
+        ],
+        "fault_concurrency": [
+          "dual_gpu_fallback_327",
+          "multi_monitor_push_102_214"
+        ]
+      }
+    },
+    {
+      "if": {
+        "client": ["android_tablet_fold"]
+      },
+      "require": {
+        "viewport": [
+          "fold_712x840",
+          "ipad_1024x768"
+        ]
+      },
+      "forbid": {
+        "media_playback": ["media3_surfaceview_tv_339"],
+        "input_modality": ["dpad_2step_lock_362"],
+        "lifecycle": [
+          "wm_close_endsession_exit0",
+          "tray_icon_dpi_359"
+        ],
+        "fault_concurrency": ["dual_gpu_fallback_327"]
+      }
+    },
+    {
+      "if": {
+        "client": ["android_tv_firetv"]
+      },
+      "require": {
+        "viewport": [
+          "tv_1280x720",
+          "firetv_1280x720_125"
+        ],
+        "input_modality": [
+          "dpad_2step_lock_362",
+          "back_single_pop_357",
+          "a11y_talkback_voiceover"
+        ]
+      },
+      "forbid": {
+        "lifecycle": [
+          "wm_close_endsession_exit0",
+          "tray_icon_dpi_359"
+        ],
+        "fault_concurrency": [
+          "dual_gpu_fallback_327",
+          "multi_monitor_push_102_214"
+        ]
+      }
+    },
+    {
+      "if": {
+        "client": ["ios"]
+      },
+      "require": {
+        "viewport": [
+          "narrow_320x640",
+          "phone_393x852",
+          "phone_large_125",
+          "phone_large_135"
+        ]
+      },
+      "forbid": {
+        "media_playback": ["media3_surfaceview_tv_339"],
+        "input_modality": ["dpad_2step_lock_362"],
+        "lifecycle": [
+          "wm_close_endsession_exit0",
+          "tray_icon_dpi_359",
+          "sig_upgrade_guard_361"
+        ],
+        "fault_concurrency": [
+          "dual_gpu_fallback_327",
+          "multi_monitor_push_102_214"
+        ]
+      }
+    },
+    {
+      "if": {
+        "client": ["ipados"]
+      },
+      "require": {
+        "viewport": [
+          "fold_712x840",
+          "ipad_1024x768"
+        ]
+      },
+      "forbid": {
+        "media_playback": ["media3_surfaceview_tv_339"],
+        "input_modality": ["dpad_2step_lock_362"],
+        "lifecycle": [
+          "wm_close_endsession_exit0",
+          "tray_icon_dpi_359",
+          "sig_upgrade_guard_361"
+        ],
+        "fault_concurrency": ["dual_gpu_fallback_327"]
+      }
+    },
+    {
+      "if": {
+        "client": ["windows"]
+      },
+      "require": {
+        "viewport": [
+          "desktop_1280x800",
+          "desktop_4k_200"
+        ]
+      },
+      "forbid": {
+        "media_playback": ["media3_surfaceview_tv_339"],
+        "input_modality": ["dpad_2step_lock_362"],
+        "lifecycle": ["sig_upgrade_guard_361"]
+      }
+    },
+    {
+      "if": {
+        "client": ["macos"]
+      },
+      "require": {
+        "viewport": [
+          "desktop_1280x800",
+          "desktop_4k_200"
+        ]
+      },
+      "forbid": {
+        "media_playback": ["media3_surfaceview_tv_339"],
+        "input_modality": ["dpad_2step_lock_362"],
+        "lifecycle": [
+          "wm_close_endsession_exit0",
+          "sig_upgrade_guard_361"
+        ],
+        "fault_concurrency": ["dual_gpu_fallback_327"]
+      }
+    },
+    {
+      "if": {
+        "client": ["linux_wayland"]
+      },
+      "require": {
+        "viewport": [
+          "desktop_1280x800",
+          "desktop_4k_200"
+        ]
+      },
+      "forbid": {
+        "media_playback": ["media3_surfaceview_tv_339"],
+        "input_modality": ["dpad_2step_lock_362"],
+        "lifecycle": [
+          "wm_close_endsession_exit0",
+          "sig_upgrade_guard_361"
+        ]
+      }
+    }
+  ],
+  "tiers": [
+    "T0",
+    "T1",
+    "T2",
+    "T3",
+    "T4",
+    "T5"
+  ],
+  "milestones": [
+    "M0",
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5",
+    "M6",
+    "M7",
+    "M8"
+  ],
+  "platform_groups": {
+    "domestic": [
+      "acfun",
+      "baidulive",
+      "bilibili",
+      "cc",
+      "douyin",
+      "douyu",
+      "huya",
+      "inke",
+      "jdlive",
+      "kilakila",
+      "kuaishou",
+      "kugoulive",
+      "looklive",
+      "missevan",
+      "sixroom",
+      "weibo",
+      "xiaohongshu",
+      "yy"
+    ],
+    "overseas": [
+      "17live",
+      "bigo",
+      "chzzk",
+      "fc2live",
+      "kick",
+      "liveme",
+      "niconico",
+      "pandalive",
+      "picarto",
+      "showroom",
+      "soop",
+      "steambroadcast",
+      "tiktok",
+      "twitcasting",
+      "twitch",
+      "youtube"
+    ],
+    "iptv": [
+      "iptv",
+      "iptv_rtp"
+    ]
+  },
+  "issue_anchors": {
+    "#4": {"client": ["android_tablet_fold", "ipados"]},
+    "#6": {"platform": ["iptv_rtp"]},
+    "#8": {"zones_custom": ["privacy_bosskey_webdav7"]},
+    "#15": {"network_proxy": ["weak_net_abr_downgrade"]},
+    "#16": {"chat_format": ["sc_7tier_multicurrency_341"]},
+    "#19": {"media_playback": ["record_ts_remux_239"]},
+    "#28": {"platform": ["douyu"]},
+    "#32": {"media_playback": ["multiview_2x2_32"]},
+    "#48": {"platform": ["iptv"]},
+    "#51": {"zones_custom": ["privacy_bosskey_webdav7"]},
+    "#58": {"client": ["macos"], "lifecycle": ["app_background_occlusion_58"]},
+    "#102": {"fault_concurrency": ["multi_monitor_push_102_214"]},
+    "#108": {"media_playback": ["volume_gain_150_349"]},
+    "#110": {"fault_concurrency": ["bt_disconnect_autopause_110"]},
+    "#146": {"platform": ["huya"]},
+    "#147": {"platform": ["bilibili"]},
+    "#190": {"lifecycle": ["cold_start_first_frame"]},
+    "#207": {"chat_format": ["sc_7tier_multicurrency_341"]},
+    "#214": {"fault_concurrency": ["multi_monitor_push_102_214"]},
+    "#215": {"media_playback": ["vod_rewind_215_360"]},
+    "#225": {"fault_concurrency": ["sleep_conflict_arbitration_351"]},
+    "#228": {"platform": ["bilibili"], "network_proxy": ["agegate_risk_343_228"]},
+    "#232": {"zones_custom": ["room_note_232_fullscreen"]},
+    "#238": {"input_modality": ["keyboard_ime_isolated_238"]},
+    "#239": {"fault_concurrency": ["low_disk_5gb_pause_239"]},
+    "#244": {"zones_custom": ["zone4_filter_marked_244_320"]},
+    "#249": {"platform": ["huya"], "network_proxy": ["ws_exp_backoff_326", "weak_net_abr_downgrade"]},
+    "#266": {"client": ["linux_wayland"]},
+    "#274": {"platform": ["twitch"], "chat_format": ["badges_7tv_wide_274"]},
+    "#283": {"client": ["linux_wayland"]},
+    "#296": {"client": ["macos"]},
+    "#300": {"client": ["linux_wayland"], "media_playback": ["libmpv_hwdec"]},
+    "#302": {"chat_format": ["badges_7tv_wide_274"]},
+    "#311": {"media_playback": ["vod_rewind_215_360"]},
+    "#315": {"fault_concurrency": ["unfocused_wallpaper_315_356"]},
+    "#316": {"input_modality": ["touch_gesture_pinch_316"]},
+    "#320": {"zones_custom": ["zone4_filter_marked_244_320"]},
+    "#325": {"media_playback": ["pip_mini_325"]},
+    "#326": {"network_proxy": ["ws_exp_backoff_326"]},
+    "#327": {"client": ["windows"], "fault_concurrency": ["dual_gpu_fallback_327"]},
+    "#328": {"client": ["macos"]},
+    "#331": {"chat_format": ["badges_7tv_wide_274"]},
+    "#333": {"platform": ["iptv_rtp", "douyin", "bilibili"]},
+    "#339": {"client": ["android_tv_firetv"], "media_playback": ["media3_surfaceview_tv_339"]},
+    "#341": {"chat_format": ["sc_7tier_multicurrency_341"]},
+    "#343": {"platform": ["soop"], "network_proxy": ["agegate_risk_343_228"]},
+    "#345": {"fault_concurrency": ["unfocused_wallpaper_315_356"]},
+    "#347": {"client": ["windows"]},
+    "#349": {"media_playback": ["volume_gain_150_349"]},
+    "#351": {"fault_concurrency": ["sleep_conflict_arbitration_351"]},
+    "#352": {"media_playback": ["multiview_2x2_32"]},
+    "#355": {"chat_format": ["danmaku_storm_500msg_355"]},
+    "#356": {"fault_concurrency": ["unfocused_wallpaper_315_356"]},
+    "#357": {"input_modality": ["back_single_pop_357"]},
+    "#358": {"client": ["android_tv_firetv"]},
+    "#359": {"client": ["windows"], "lifecycle": ["tray_icon_dpi_359"]},
+    "#360": {"media_playback": ["vod_rewind_215_360"]},
+    "#361": {"client": ["android_phone", "android_tablet_fold", "android_tv_firetv"], "lifecycle": ["sig_upgrade_guard_361"]},
+    "#362": {"client": ["android_tv_firetv"], "input_modality": ["dpad_2step_lock_362"]},
+    "#363": {"translation": ["multiview_captions_363"]},
+    "#364": {"client": ["macos"]},
+    "#365": {"zones_custom": ["roomplan_default_vpn_cap_flip"]}
+  }
+}

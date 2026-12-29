@@ -1,0 +1,379 @@
+{
+  "counts_by_client": {
+    "android_phone": 3660,
+    "android_tablet_fold": 3338,
+    "android_tv_firetv": 8473,
+    "ios": 3615,
+    "ipados": 3151,
+    "linux_wayland": 3201,
+    "macos": 3247,
+    "windows": 3315
+  },
+  "counts_by_hotspot": {
+    "layout_stress": 4032,
+    "pairwise": 672,
+    "platform_profiles": 1728,
+    "resilience": 2160,
+    "three_way": 19376,
+    "tv_focus": 4032
+  },
+  "counts_by_milestone": {
+    "M0": 225,
+    "M1": 604,
+    "M2": 1164,
+    "M3": 841,
+    "M4": 1011,
+    "M5": 5885,
+    "M6": 3968,
+    "M7": 10540,
+    "M8": 7762
+  },
+  "counts_by_platform": {
+    "17live": 872,
+    "acfun": 890,
+    "baidulive": 913,
+    "bigo": 870,
+    "bilibili": 872,
+    "cc": 910,
+    "chzzk": 894,
+    "douyin": 891,
+    "douyu": 888,
+    "fc2live": 894,
+    "huya": 884,
+    "inke": 895,
+    "iptv": 859,
+    "iptv_rtp": 899,
+    "jdlive": 896,
+    "kick": 889,
+    "kilakila": 894,
+    "kuaishou": 892,
+    "kugoulive": 868,
+    "liveme": 880,
+    "looklive": 895,
+    "missevan": 871,
+    "niconico": 930,
+    "pandalive": 903,
+    "picarto": 932,
+    "showroom": 862,
+    "sixroom": 869,
+    "soop": 888,
+    "steambroadcast": 893,
+    "tiktok": 887,
+    "twitcasting": 881,
+    "twitch": 879,
+    "weibo": 870,
+    "xiaohongshu": 900,
+    "youtube": 891,
+    "yy": 899
+  },
+  "counts_by_priority": {
+    "P0": 9696,
+    "P1": 15839,
+    "P2": 6465
+  },
+  "counts_by_tier": {
+    "T0": 225,
+    "T1": 2967,
+    "T2": 5956,
+    "T3": 4692,
+    "T4": 9965,
+    "T5": 8195
+  },
+  "issue_anchors_covered": 62,
+  "issue_anchors_total": 62,
+  "milestone_tier_matrix": {
+    "M0": {
+      "T0": 225
+    },
+    "M1": {
+      "T1": 303,
+      "T2": 301
+    },
+    "M2": {
+      "T1": 620,
+      "T2": 544
+    },
+    "M3": {
+      "T1": 213,
+      "T2": 188,
+      "T3": 230,
+      "T4": 210
+    },
+    "M4": {
+      "T1": 251,
+      "T2": 274,
+      "T3": 225,
+      "T4": 261
+    },
+    "M5": {
+      "T1": 1580,
+      "T2": 1576,
+      "T3": 1322,
+      "T4": 1407
+    },
+    "M6": {
+      "T2": 2057,
+      "T3": 1911
+    },
+    "M7": {
+      "T2": 1016,
+      "T3": 1004,
+      "T4": 4265,
+      "T5": 4255
+    },
+    "M8": {
+      "T4": 3822,
+      "T5": 3940
+    }
+  },
+  "pairwise_coverage_pct": 100.0,
+  "sample_tickets": [
+    {
+      "dimensions": {
+        "appearance": "colorblind_dual",
+        "chat_format": "vod_timestamp_seek",
+        "client": "android_phone",
+        "fault_concurrency": "steady_nominal",
+        "input_modality": "mouse_drag_scaled_055",
+        "lifecycle": "soak_2h_mem_drift",
+        "media_playback": "flv_low_latency",
+        "network_proxy": "ws_exp_backoff_326",
+        "platform": "acfun",
+        "translation": "off",
+        "viewport": "narrow_320x640",
+        "zones_custom": "zone4_5tabs_cursor"
+      },
+      "hotspot": "pairwise",
+      "issue_anchors": [
+        "#326"
+      ],
+      "milestone": "M0",
+      "pass_predicates": {
+        "test_ratio": 1.2,
+        "tofu_glyphs": 0
+      },
+      "priority": "P0",
+      "required_artifacts": [
+        "dependency_graph",
+        "analyzer_log",
+        "cmap_report"
+      ],
+      "ticket_id": "PL64-M0-T0-000013",
+      "tier": "T0",
+      "tuple_hash": "2475ad8eee1cdc9c",
+      "verify_command_template": "python -B -X utf8 design/blueprint64/test_plan/verify_receipts.py --tickets {tickets} --receipt {receipts}/PL64-M0-T0-000013.receipt.json --artifact-root {artifact_root}"
+    },
+    {
+      "dimensions": {
+        "appearance": "colorblind_dual",
+        "chat_format": "gift_3tier_merge_combo",
+        "client": "android_phone",
+        "fault_concurrency": "bt_disconnect_autopause_110",
+        "input_modality": "keyboard_ime_isolated_238",
+        "lifecycle": "soak_2h_mem_drift",
+        "media_playback": "libmpv_swdec",
+        "network_proxy": "weak_net_abr_downgrade",
+        "platform": "17live",
+        "translation": "off",
+        "viewport": "narrow_320x640",
+        "zones_custom": "room_note_232_fullscreen"
+      },
+      "hotspot": "platform_profiles",
+      "issue_anchors": [
+        "#15",
+        "#110",
+        "#232",
+        "#238"
+      ],
+      "milestone": "M2",
+      "pass_predicates": {
+        "test_ratio": 1.2
+      },
+      "priority": "P1",
+      "required_artifacts": [
+        "test_report",
+        "fixture_coverage"
+      ],
+      "ticket_id": "PL64-M2-T1-000005",
+      "tier": "T1",
+      "tuple_hash": "5613a675c3856096",
+      "verify_command_template": "python -B -X utf8 design/blueprint64/test_plan/verify_receipts.py --tickets {tickets} --receipt {receipts}/PL64-M2-T1-000005.receipt.json --artifact-root {artifact_root}"
+    },
+    {
+      "dimensions": {
+        "appearance": "colorblind_dual",
+        "chat_format": "sc_7tier_multicurrency_341",
+        "client": "android_phone",
+        "fault_concurrency": "low_disk_5gb_pause_239",
+        "input_modality": "touch_gesture_pinch_316",
+        "lifecycle": "cold_start_first_frame",
+        "media_playback": "pip_mini_325",
+        "network_proxy": "agegate_risk_343_228",
+        "platform": "17live",
+        "translation": "multiview_captions_363",
+        "viewport": "narrow_320x640",
+        "zones_custom": "room_note_232_fullscreen"
+      },
+      "hotspot": "layout_stress",
+      "issue_anchors": [
+        "#16",
+        "#190",
+        "#207",
+        "#232",
+        "#239",
+        "#316",
+        "#325",
+        "#341",
+        "#363"
+      ],
+      "milestone": "M6",
+      "pass_predicates": {
+        "render_overflow": 0,
+        "test_ratio": 1.2,
+        "tofu_glyphs": 0
+      },
+      "priority": "P2",
+      "required_artifacts": [
+        "widget_report"
+      ],
+      "ticket_id": "PL64-M6-T2-000001",
+      "tier": "T2",
+      "tuple_hash": "71399d120e6213a0",
+      "verify_command_template": "python -B -X utf8 design/blueprint64/test_plan/verify_receipts.py --tickets {tickets} --receipt {receipts}/PL64-M6-T2-000001.receipt.json --artifact-root {artifact_root}"
+    },
+    {
+      "dimensions": {
+        "appearance": "colorblind_dual",
+        "chat_format": "sc_7tier_multicurrency_341",
+        "client": "android_phone",
+        "fault_concurrency": "steady_nominal",
+        "input_modality": "touch_gesture_pinch_316",
+        "lifecycle": "soak_2h_mem_drift",
+        "media_playback": "libmpv_swdec",
+        "network_proxy": "agegate_risk_343_228",
+        "platform": "acfun",
+        "translation": "hymt_local_4zone",
+        "viewport": "narrow_320x640",
+        "zones_custom": "privacy_bosskey_webdav7"
+      },
+      "hotspot": "layout_stress",
+      "issue_anchors": [
+        "#8",
+        "#16",
+        "#51",
+        "#207",
+        "#316",
+        "#341"
+      ],
+      "milestone": "M7",
+      "pass_predicates": {
+        "render_overflow": 0,
+        "ssim": 0.995,
+        "test_ratio": 1.2,
+        "tofu_glyphs": 0,
+        "unresolved_diffs": 0
+      },
+      "priority": "P2",
+      "required_artifacts": [
+        "screenshot",
+        "visual_diff"
+      ],
+      "ticket_id": "PL64-M7-T3-000006",
+      "tier": "T3",
+      "tuple_hash": "ead87ab9bf94bed1",
+      "verify_command_template": "python -B -X utf8 design/blueprint64/test_plan/verify_receipts.py --tickets {tickets} --receipt {receipts}/PL64-M7-T3-000006.receipt.json --artifact-root {artifact_root}"
+    },
+    {
+      "dimensions": {
+        "appearance": "colorblind_dual",
+        "chat_format": "danmaku_normal_48msg",
+        "client": "android_phone",
+        "fault_concurrency": "low_disk_5gb_pause_239",
+        "input_modality": "touch_gesture_pinch_316",
+        "lifecycle": "soak_2h_mem_drift",
+        "media_playback": "volume_gain_150_349",
+        "network_proxy": "loopback_singbox_tun_free",
+        "platform": "17live",
+        "translation": "multiview_captions_363",
+        "viewport": "narrow_320x640",
+        "zones_custom": "zone123_drag_swap_undo"
+      },
+      "hotspot": "three_way",
+      "issue_anchors": [
+        "#108",
+        "#239",
+        "#316",
+        "#349",
+        "#363"
+      ],
+      "milestone": "M8",
+      "pass_predicates": {
+        "orphan_procs": 0,
+        "p99_frame_ms": 16.6,
+        "render_overflow": 0,
+        "silence_hallucinations": 0,
+        "test_ratio": 1.2,
+        "wer_crashes": 0
+      },
+      "priority": "P1",
+      "required_artifacts": [
+        "runtime_metrics",
+        "frame_capture",
+        "process_snapshot"
+      ],
+      "ticket_id": "PL64-M8-T4-000003",
+      "tier": "T4",
+      "tuple_hash": "cc376f69b0085482",
+      "verify_command_template": "python -B -X utf8 design/blueprint64/test_plan/verify_receipts.py --tickets {tickets} --receipt {receipts}/PL64-M8-T4-000003.receipt.json --artifact-root {artifact_root}"
+    },
+    {
+      "dimensions": {
+        "appearance": "colorblind_dual",
+        "chat_format": "rtl_bidi_overflow",
+        "client": "android_phone",
+        "fault_concurrency": "bt_disconnect_autopause_110",
+        "input_modality": "a11y_talkback_voiceover",
+        "lifecycle": "soak_2h_mem_drift",
+        "media_playback": "libmpv_swdec",
+        "network_proxy": "audio_only_94pct",
+        "platform": "acfun",
+        "translation": "hymt_local_4zone",
+        "viewport": "narrow_320x640",
+        "zones_custom": "roomplan_default_vpn_cap_flip"
+      },
+      "hotspot": "three_way",
+      "issue_anchors": [
+        "#110",
+        "#365"
+      ],
+      "milestone": "M8",
+      "pass_predicates": {
+        "crash_rate_pct": 0.0,
+        "orphan_procs": 0,
+        "p99_frame_ms": 16.6,
+        "render_overflow": 0,
+        "silence_hallucinations": 0,
+        "soak_mem_growth_mb": 10.0,
+        "unresolved_diffs": 0,
+        "wer_crashes": 0
+      },
+      "priority": "P0",
+      "required_artifacts": [
+        "device_log",
+        "soak_trace",
+        "screenshot"
+      ],
+      "ticket_id": "PL64-M8-T5-000007",
+      "tier": "T5",
+      "tuple_hash": "b661a4de3f86bee3",
+      "verify_command_template": "python -B -X utf8 design/blueprint64/test_plan/verify_receipts.py --tickets {tickets} --receipt {receipts}/PL64-M8-T5-000007.receipt.json --artifact-root {artifact_root}"
+    }
+  ],
+  "schema": "purelive-6.4-matrix-v1",
+  "seed": 20260604,
+  "tickets_sha256": "f04819f3a04856829849190895b423a151c9925481ea92a8ab62c9cf27640cc7",
+  "total_tickets": 32000,
+  "unique_tuples": 32000,
+  "valid_pairs_covered": 7096,
+  "valid_pairs_total": 7096
+}
