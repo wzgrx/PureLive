@@ -69,10 +69,18 @@ List<Object?> _jsonHistory(String version, int build) => [
 ];
 
 void main() {
-  test('an old version or same-version lower build never becomes a valid current snapshot', () async {
+  test('older remote metadata reports up-to-date while non-monotonic upgrades remain rejected', () async {
     for (final info in [
       const UpdateInfo(version: '1.0.0', buildNumber: 99999),
       UpdateInfo(version: appVersion, buildNumber: appBuild - 1),
+    ]) {
+      final snapshot = await _Feed(info: info, history: _history(info.version, info.buildNumber)).check();
+      expect(snapshot, isNotNull);
+      expect(snapshot!.info.isNewer, isFalse);
+      expect(snapshot.lastKnown, isFalse);
+      expect(snapshot.files, isEmpty);
+    }
+    for (final info in [
       const UpdateInfo(version: '9.0.0', buildNumber: 1),
       UpdateInfo(version: '9.0.0', buildNumber: appBuild),
     ]) {

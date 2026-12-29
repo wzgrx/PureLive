@@ -170,10 +170,21 @@ void main() {
     expect(clean('  iPhone   and OpenAI  '), 'iPhone and OpenAI');
     expect(clean('i i'), 'I');
     expect(clean('the the'), 'the');
+    expect(clean('CHECK HP AND MP ON EU LAN'), 'Check HP and MP on EU LAN');
     expect(clean('ABC'), 'ABC');
     expect(clean('ABCDEFGh'), 'Abcdefgh');
     expect(clean('ABCDEFgh'), 'ABCDEFgh');
     expect(clean('你好 WORLD'), '你好 World');
+  });
+
+  test('speech cleanup keeps short emphasis and collapses stutter loops', () {
+    const clean = AsrTextPostProcessor.cleanSpeechText;
+    for (final phrase in ['wait wait', 'no no no', 'go go go', 'stop stop']) {
+      expect(clean(phrase, isFinal: true), phrase);
+    }
+    expect(clean('wait wait wait wait!'), 'wait!');
+    expect(clean("don't don't don't don't go"), "don't go");
+    expect(clean('it it is is ready'), 'it is ready');
   });
 
   test('partials and finals suppress standalone fillers only', () {
@@ -191,10 +202,12 @@ void main() {
   });
 
   test('pure-music micro-hallucinations are dropped on final, CJK BPE spaces collapse without hurting Korean', () {
-    for (final noise in ['う.', 'あ。', 'ん.', 'ス.', 'The.', 'A.', 'I.', 'oh!']) {
+    for (final noise in ['The.', 'A.', 'An.', 'hm.', 'mm♪', 'la♫']) {
       expect(AsrTextPostProcessor.cleanSpeechText(noise, isFinal: true), isEmpty, reason: noise);
     }
-    // Partial drafts starting with "The" or "I" stay intact until finalized.
+    for (final reply in ['あ', 'え', 'ん.', 'う.', 'ス.', 'あ。', 'oh!', 'ha', 'I', 'I.']) {
+      expect(AsrTextPostProcessor.cleanSpeechText(reply, isFinal: true), reply);
+    }
     expect(AsrTextPostProcessor.cleanSpeechText('The'), 'The');
     // SenseVoice CJK/Kana inter-char BPE spaces collapse, while Korean word spacing stays intact.
     expect(AsrTextPostProcessor.cleanSpeechText('今 天 天 气 很 好', isFinal: true), '今天天气很好');

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:live_media/live_media.dart';
+import 'package:live_store/live_store.dart' show SealedTranslationSecretStore;
 import 'package:live_translate/live_translate.dart';
 import 'package:pure_live/shared/translate/translation_models.dart';
 import 'package:pure_live/shared/translate/translation_room_binding.dart';
@@ -69,25 +70,37 @@ Future<TextTranslator?> buildCloudTextTranslator({
   );
 }
 
+/// The sealed store accepts dots but excludes colons from provider identifiers.
+String speechSecretKey(CloudProviderSelection cloud, TranslationSecretStore secrets) =>
+    secrets is SealedTranslationSecretStore ? cloud.speechProviderKey.replaceFirst(':', '.') : cloud.speechProviderKey;
+
 /// Builds the configured cloud BYOK [SpeechProvider] when credentials exist.
 Future<SpeechProvider?> buildCloudSpeechProvider({
   required CloudProviderSelection cloud,
   required TranslationSecretStore secrets,
   required TranslationHttpClient http,
 }) async {
-  if (cloud.useDeepL || cloud.speechModel.isEmpty) return null;
-  final apiKey = await secrets.readApiKey(cloud.textProviderKey) ?? '';
-  if (cloud.textPreset.requiresApiKey && apiKey.isEmpty) return null;
-  final customEndpoint = await secrets.readCustomEndpoint(cloud.textProviderKey);
-  final baseUri = customEndpoint == null || customEndpoint.isEmpty
-      ? Uri.parse(cloud.textPreset.defaultBaseUrl)
-      : Uri.tryParse(customEndpoint);
+  final preset = cloud.speechPreset;
+  final inherit = preset == CloudSpeechPreset.inheritTextProvider;
+  if (inherit && (cloud.useDeepL || cloud.speechModel.isEmpty)) return null;
+  final key = speechSecretKey(cloud, secrets);
+  final apiKey = await secrets.readApiKey(key) ?? '';
+  final requiresApiKey = inherit ? cloud.textPreset.requiresApiKey : preset.requiresApiKey;
+  if (requiresApiKey && apiKey.isEmpty) return null;
+  final customEndpoint = await secrets.readCustomEndpoint(key) ?? '';
+  final defaultUrl = inherit ? cloud.textPreset.defaultBaseUrl : preset.defaultBaseUrl;
+  final baseUri = Uri.tryParse(customEndpoint.isEmpty ? defaultUrl : customEndpoint);
+  if (baseUri == null || !baseUri.hasScheme || !baseUri.hasAuthority || baseUri.host.isEmpty) return null;
   return OpenAiCompatibleSpeechProvider(
+    id: inherit ? 'openai_speech' : 'cloud-speech:${preset.id}',
+    displayName: inherit ? 'OpenAI 兼容语音识别' : preset.displayName,
     apiKey: apiKey,
     baseUri: baseUri,
-    model: cloud.speechModel,
+    model: inherit ? cloud.speechModel : cloud.effectiveSpeechModel,
     realtimeWsUri: cloud.realtimeWsUrl.isEmpty ? null : Uri.tryParse(cloud.realtimeWsUrl),
-    requiresApiKey: cloud.textPreset.requiresApiKey,
+    requiresApiKey: requiresApiKey,
+    wireProtocol: preset.wireProtocol,
+    centsPerMinute: preset.centsPerMinute,
     chunkFlushDuration: const Duration(milliseconds: 2200),
     vadAssistedFlush: true,
     httpClient: http,

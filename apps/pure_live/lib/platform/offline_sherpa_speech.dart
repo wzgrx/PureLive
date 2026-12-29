@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -7,9 +8,27 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:live_translate/live_translate.dart';
+import 'package:pure_live/platform/asr_glossary_corrector.dart';
+import 'package:pure_live/platform/asr_isolate_pool.dart';
+import 'package:pure_live/platform/asr_text_overlap.dart';
+import 'package:pure_live/platform/desktop_ffmpeg_aac_decoder.dart';
+import 'package:pure_live/platform/offline_vad_segmenter.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
-/// Resolved on-disk paths of a 4-file streaming Zipformer ONNX bundle.
+export 'package:pure_live/platform/asr_text_overlap.dart';
+
+bool _isSlidingModel(String type) =>
+    type == 'sense_voice' || type == 'paraformer' || type == 'nemo_transducer' || type == 'dolphin';
+
+bool _isPunctuatedStreamingModel(String modelType, String modelId) {
+  if (modelType == 'online_nemo_transducer') return true;
+  final id = modelId.toLowerCase();
+  return modelType == 'zipformer2' && id.contains('x-asr') && id.contains('punct');
+}
+
+int _samplesUs(int samples) => samples * 1000000 ~/ 16000;
+
+/// Resolved on-disk paths of a Sherpa ASR bundle.
 @immutable
 final class ZipformerBundlePaths {
   /// Creates bundle paths.
@@ -24,6 +43,9 @@ final class ZipformerBundlePaths {
 
   /// Sherpa model architecture for this bundle.
   final String modelType;
+
+  /// Whether this recognizer uses VAD and offline sliding windows.
+  bool get isOfflineSliding => _isSlidingModel(modelType);
 
   /// Catalog model identifier.
   final String modelId;
@@ -41,33 +63,45 @@ final class ZipformerBundlePaths {
   final String tokens;
 }
 
-/// Real on-device 100% offline streaming ASR [SpeechProvider] powered by
-/// `sherpa_onnx` (`OnlineRecognizer`, strictly <= 2 threads in a dedicated
-/// background [Isolate]) + Android hardware `MediaCodec` AAC decoder.
+/// Runs local speech recognition in a dedicated isolate.
 final class SherpaOnnxOfflineSpeechProvider implements DynamicAudioFormatSpeechProvider {
   /// Creates an offline streaming speech provider bound to [bundle].
   const new({
     required this.bundle,
     this.fallbackBundles = const [],
     this.sileroVadPath,
+    this.punctModelPath,
+    this.bundleFingerprint,
     this.modeOverride = TranslationMode.localOffline,
     this.onModelReady,
+    this.configEpochProvider,
     this.recognizerFactoryOverride,
     this.startupTimeout = const Duration(seconds: 15),
     this.latencyProfileProvider,
+    this.silenceGateLevelProvider,
+    this.onVadStatus,
     this.onAsrDecodeTiming,
     this.onAsrWorkSample,
     this.aacChannelOverride,
   });
 
-  /// Optional absolute path to bundled `silero_vad.onnx` (v5) for neural VAD endpointing.
+  /// Optional absolute path to bundled `silero_vad.onnx` (v6.3) for neural VAD endpointing.
   final String? sileroVadPath;
+
+  /// Optional CT-Transformer model for final Chinese captions.
+  final String? punctModelPath;
+
+  /// Identifies bundle revisions installed at the same paths.
+  final String? bundleFingerprint;
 
   /// Declared inference mode (`localOffline` by default; `cloudByok` in hybrid local-ASR + cloud-LLM mode).
   final TranslationMode modeOverride;
 
   /// Remaining compatible bundles, attempted sequentially after startup failure.
   final List<ZipformerBundlePaths> fallbackBundles;
+
+  /// Read at open time because a provider may be reused by a later room.
+  final int Function()? configEpochProvider;
 
   /// Reports the model actually loaded for memory accounting.
   final void Function(String modelId)? onModelReady;
@@ -81,6 +115,12 @@ final class SherpaOnnxOfflineSpeechProvider implements DynamicAudioFormatSpeechP
   /// Read once per session so the worker receives only primitive settings.
   final TranslationLatencyProfile Function()? latencyProfileProvider;
 
+  /// Defaults to standard sensitivity when the host supplies no preference.
+  final SilenceGateLevel Function()? silenceGateLevelProvider;
+
+  /// Reports the detector actually loaded by the selected recognizer.
+  final void Function({required bool active, String? fallbackReason})? onVadStatus;
+
   /// Duration of each chunk's Zipformer decode loop in milliseconds.
   final void Function(int decodeMs)? onAsrDecodeTiming;
 
@@ -91,16 +131,28 @@ final class SherpaOnnxOfflineSpeechProvider implements DynamicAudioFormatSpeechP
   /// Optional test MethodChannel override for AAC decoding.
   final MethodChannel? aacChannelOverride;
 
-  /// Verified 4-file Zipformer bundle on device storage.
+  /// Verified Sherpa bundle on device storage.
   final ZipformerBundlePaths bundle;
 
   static const MethodChannel _defaultAacChannel = MethodChannel('pure_live/aac_pcm_decoder');
 
+  static final Set<_SherpaSpeechSession> _activeSessions = {};
+  static int _shutdownEpoch = 0;
+
+  /// Retains one compatible native recognizer between sessions.
+  static final AsrIsolatePool warmPool = AsrIsolatePool();
+
+  /// Stops active and starting isolates before the desktop VM exits.
+  static Future<void> disposeAllActive() async {
+    _shutdownEpoch++;
+    await Future.wait([warmPool.beginShutdown(), ..._activeSessions.toList().map((session) => session.cancel())]);
+  }
+
   /// Count of worker kills caused by close-ack timeout (observable diagnostic).
-  static int get forcedWorkerKillCount => _SherpaOfflineSpeechSession._forcedWorkerKillCount;
+  static int get forcedWorkerKillCount => _SherpaSpeechSession._forcedWorkerKillCount;
 
   @override
-  String get id => 'offline_${bundle.modelId}';
+  String get id => ['offline', bundle.modelId].join('_');
 
   @override
   String get displayName => '本机离线流式语音 (${bundle.modelId})';
@@ -109,123 +161,114 @@ final class SherpaOnnxOfflineSpeechProvider implements DynamicAudioFormatSpeechP
   TranslationMode get mode => modeOverride;
 
   @override
-  SpeechCapabilities get capabilities => const SpeechCapabilities(
-    modes: {SpeechMode.streamingAsr},
-    acceptedFormats: [
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 96000, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 88200, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 64000, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 32000, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 24000, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 22050, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 16000, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 12000, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 11025, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 8000, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 7350, channels: 2),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 96000, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 88200, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 64000, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 48000, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 44100, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 32000, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 24000, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 22050, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 16000, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 12000, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 11025, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 8000, channels: 1),
-      AudioFormat(encoding: AudioEncoding.aac, sampleRate: 7350, channels: 1),
+  SpeechCapabilities get capabilities => _capabilities;
+
+  static final _capabilities = SpeechCapabilities(
+    modes: const {SpeechMode.streamingAsr},
+    acceptedFormats: List.unmodifiable([
+      for (final channels in [2, 1])
+        for (final rate in [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350])
+          AudioFormat(encoding: AudioEncoding.aac, sampleRate: rate, channels: channels),
       AudioFormat.pcm16kMono,
-    ],
+    ]),
     supportsInterim: true,
     supportsNativeFinal: true,
     requiresContinuousAudio: true,
     silencePolicy: SilenceHandlingPolicy.preserveSilenceContext,
   );
 
-  static const Set<int> _supportedAacSampleRates = {
-    7350,
-    8000,
-    11025,
-    12000,
-    16000,
-    22050,
-    24000,
-    32000,
-    44100,
-    48000,
-    64000,
-    88200,
-    96000,
-  };
+  @override
+  bool supportsDynamicAudioFormat(AudioFormat format) => capabilities.acceptedFormats.contains(format);
 
   @override
-  bool supportsDynamicAudioFormat(AudioFormat format) {
-    if (format == AudioFormat.pcm16kMono) return true;
-    return format.encoding == AudioEncoding.aac &&
-        _supportedAacSampleRates.contains(format.sampleRate) &&
-        format.channels >= 1 &&
-        format.channels <= 2;
+  Future<ProviderHealthResult> testConnection() async {
+    final paths = [
+      bundle.encoder,
+      bundle.tokens,
+      if (!const {'sense_voice', 'paraformer', 'dolphin'}.contains(bundle.modelType)) ...[
+        bundle.decoder,
+        bundle.joiner,
+      ],
+    ];
+    for (final path in paths) {
+      final file = File(path);
+      try {
+        if (file.existsSync() && file.lengthSync() > 0) continue;
+      } on FileSystemException {
+        // A bundle may be removed between the two checks.
+      }
+      return ProviderHealthResult(
+        ok: false,
+        authenticated: true,
+        latencyMs: 1,
+        errorKind: TranslationErrorKind.modelUnavailable,
+        message: '离线语音模型文件缺失或损坏: $path',
+      );
+    }
+    return ProviderHealthResult(ok: true, authenticated: true, latencyMs: 1, message: '本机离线流式语音就绪 (${bundle.modelId})');
   }
 
   @override
-  Future<ProviderHealthResult> testConnection() async =>
-      ProviderHealthResult(ok: true, authenticated: true, latencyMs: 1, message: '本机离线流式语音就绪 (${bundle.modelId})');
-
-  @override
   Future<SpeechSession> open(SpeechRequest request) async {
+    final configEpoch = configEpochProvider?.call();
+    final shutdownEpoch = _shutdownEpoch;
     final profile = latencyProfileProvider?.call() ?? TranslationLatencyProfile.ultraLow;
+    final silenceGateLevel = silenceGateLevelProvider?.call() ?? SilenceGateLevel.standard;
     final candidates = [bundle, ...fallbackBundles];
     for (final (index, candidate) in candidates.indexed) {
-      if (request.cancelToken?.isCancelled ?? false) {
+      if (shutdownEpoch != _shutdownEpoch || (request.cancelToken?.isCancelled ?? false)) {
         throw const TranslationError(TranslationErrorKind.cancelled, 'ASR startup cancelled');
       }
-      final session = _SherpaOfflineSpeechSession(
+      final session = _SherpaSpeechSession(
         bundle: candidate,
         sileroVadPath: sileroVadPath,
+        punctModelPath: punctModelPath,
+        bundleFingerprint: bundleFingerprint,
         aacChannel: aacChannelOverride ?? _defaultAacChannel,
         request: request,
         profile: profile,
+        silenceGateLevel: silenceGateLevel,
         onAsrDecodeTiming: onAsrDecodeTiming,
         onAsrWorkSample: onAsrWorkSample,
       );
+      _activeSessions.add(session);
       try {
         await session.start(startupTimeout, recognizerFactoryOverride);
       } on Object {
         if (index == candidates.length - 1 || (request.cancelToken?.isCancelled ?? false)) rethrow;
         continue;
       }
+      if (shutdownEpoch != _shutdownEpoch ||
+          (request.cancelToken?.isCancelled ?? false) ||
+          configEpochProvider?.call() != configEpoch) {
+        await session.cancel();
+        throw const TranslationError(TranslationErrorKind.cancelled, 'ASR startup superseded');
+      }
       onModelReady?.call(candidate.modelId);
+      onVadStatus?.call(active: session.vadActive, fallbackReason: session.vadFallbackReason);
       return session;
     }
     throw StateError('Missing ASR candidate');
   }
 }
 
-final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
+final class _SherpaSpeechSession implements ResettableSpeechSession {
   new({
     required this.bundle,
     required this.aacChannel,
     required this.request,
     required this.profile,
+    required this.silenceGateLevel,
     required this.onAsrDecodeTiming,
     required this.onAsrWorkSample,
     this.sileroVadPath,
-  }) : _sessionId = ++_nextSessionId;
+    this.punctModelPath,
+    this.bundleFingerprint,
+  }) : _sessionId = allocateNativeAacDecoderSessionId();
 
-  static int _nextSessionId = 0;
   static int _forcedWorkerKillCount = 0;
 
-  // Hard sender-side bounded backpressure:
-  // - Strictly <= 2 coalesced PCM batches in flight inside the worker isolate at any instant.
-  // - Byte-bounded pending PCM buffer (`<= 512 KiB` ~= 8.19s of 16 kHz float32) absorbs full
-  //   2s-6s HLS .ts bursts (94+ individual 21.3ms AAC frames) without falsely evicting frames
-  //   or wiping Silero VAD / ASR state mid-sentence.
-  // - Contiguous pending chunks coalesce up to `_maxCoalesceBytes` (~512 ms) per worker IPC
-  //   message while busy, and dispatch immediately (0 ms buffering delay) when idle.
+  // Coalesce up to 512 ms per batch and absorb HLS bursts of up to 8.19 s at 16 kHz.
   static const int _maxInFlightChunks = 2;
   static const int _maxPendingBytes = 512 * 1024;
   static const int _maxCoalesceBytes = 32 * 1024;
@@ -236,20 +279,30 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
 
   final int _sessionId;
   final TranslationLatencyProfile profile;
+  final SilenceGateLevel silenceGateLevel;
+  bool vadActive = false;
+  String? vadFallbackReason;
   final void Function(int decodeMs)? onAsrDecodeTiming;
   final void Function(int decodeUs, int audioUs)? onAsrWorkSample;
 
   final ZipformerBundlePaths bundle;
   final String? sileroVadPath;
+  final String? punctModelPath;
+  final String? bundleFingerprint;
   final MethodChannel aacChannel;
   final SpeechRequest request;
+  DesktopFfmpegAacDecoder? _desktopAacDecoder;
 
   final StreamController<SpeechEvent> _events = StreamController<SpeechEvent>.broadcast();
-  ReceivePort? _receivePort;
-  ReceivePort? _errorPort;
+  RawReceivePort? _receivePort;
+  RawReceivePort? _errorPort;
+  WarmAsrWorkerEntry? _entry;
+  bool _failed = false;
   SendPort? _workerPort;
   Isolate? _isolate;
-  final _disposedAck = Completer<bool>();
+  final _spawned = Completer<void>();
+  Future<void>? _closing;
+  var _disposedAck = Completer<bool>();
   final Map<int, Completer<bool>> _pendingControlAcks = {};
 
   final Queue<({Uint8List pcm, int tsUs, bool discontinuity})> _pendingPcm = Queue();
@@ -270,6 +323,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
   MediaTimeUs? _utteranceStart;
 
   // Monotonic PCM output timeline anchored to stream media time + native output PTS.
+  final Queue<int> _pendingNativeAacInputPtsUs = Queue<int>();
   int? _pcmTimelineOriginMediaUs;
   int? _pcmTimelineOriginNativePtsUs;
   int _pcmEmittedSamplesSinceAnchor = 0;
@@ -300,6 +354,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
   }
 
   void _resetPcmTimeline() {
+    _pendingNativeAacInputPtsUs.clear();
     _pcmTimelineOriginMediaUs = null;
     _pcmTimelineOriginNativePtsUs = null;
     _pcmEmittedSamplesSinceAnchor = 0;
@@ -342,7 +397,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
     }
     if (evictedAny) {
       _needsBackpressureReset = true;
-      debugPrint('SherpaASR backpressure_reset pendingBytes=$_pendingPcmBytes');
+      debugPrint('SherpaASR backpressure reset');
     }
     _pendingPcm.addLast((pcm: pcm, tsUs: tsUs, discontinuity: isDiscontinuity));
     _pendingPcmBytes += pcm.lengthInBytes;
@@ -362,7 +417,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
       }
       final batch = <Uint8List>[];
       var batchBytes = 0;
-      var batchTsUs = 0;
+      final batchTsUs = _pendingPcm.first.tsUs;
       while (_pendingPcm.isNotEmpty) {
         final head = _pendingPcm.first;
         if (batch.isNotEmpty && (head.discontinuity || batchBytes + head.pcm.lengthInBytes > _maxCoalesceBytes)) {
@@ -372,7 +427,6 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
         _pendingPcmBytes = (_pendingPcmBytes - head.pcm.lengthInBytes).clamp(0, 1 << 30);
         batch.add(head.pcm);
         batchBytes += head.pcm.lengthInBytes;
-        batchTsUs = head.tsUs;
       }
       if (batch.isEmpty) break;
       _inFlightChunks++;
@@ -387,11 +441,35 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
     }
   }
 
+  // Keep model identity and endpoint settings identical for new and pooled workers.
+  Map<String, Object?> _workerConfig() {
+    final isPunctuatedStreaming = _isPunctuatedStreamingModel(bundle.modelType, bundle.modelId);
+    final (rule1, rule2) = switch (profile) {
+      TranslationLatencyProfile.ultraLow => isPunctuatedStreaming ? (1.8, 0.90) : (1.5, 0.45),
+      TranslationLatencyProfile.balanced => isPunctuatedStreaming ? (2.1, 1.08) : (1.9, 0.72),
+      TranslationLatencyProfile.accurate => isPunctuatedStreaming ? (2.4, 1.15) : (2.4, 1.05),
+    };
+    return {
+      'modelId': bundle.modelId,
+      'modelType': bundle.modelType,
+      'profileName': profile.name,
+      'silenceGateLevel': silenceGateLevel.name,
+      'sourceLanguage': request.resolvedAsrLanguage,
+      'sileroVadPath': ?sileroVadPath,
+      'punctModelPath': ?punctModelPath,
+      'rule1MinTrailingSilence': rule1,
+      'rule2MinTrailingSilence': rule2,
+      'threads': defaultTargetPlatform == TargetPlatform.android
+          ? request.maxThreads.clamp(1, 2)
+          : request.maxThreads.clamp(1, (Platform.numberOfProcessors ~/ 4).clamp(2, 4)),
+      'encoder': bundle.encoder,
+      'decoder': bundle.decoder,
+      'joiner': bundle.joiner,
+      'tokens': bundle.tokens,
+    };
+  }
+
   Future<void> start(Duration timeout, sherpa.OnlineRecognizer Function(sherpa.OnlineRecognizerConfig)? factory) async {
-    final rx = ReceivePort();
-    final errPort = ReceivePort();
-    _receivePort = rx;
-    _errorPort = errPort;
     final ready = Completer<void>();
     // A fast worker may fail before Isolate.spawn returns.
     ready.future.ignore();
@@ -402,32 +480,26 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
       }
     }
 
-    void failSession(String message, {bool startup = false}) {
+    void failSession(String message) {
+      _failed = true;
+      // A failed warm probe must leave startup pending for the fresh isolate.
+      if (!started && _entry != null) return _completePendingControls(ok: false);
       if (!ready.isCompleted) {
         ready.completeError(TranslationError(TranslationErrorKind.modelUnavailable, message));
-      } else if (!_closed && !_events.isClosed) {
-        _events.add(
-          SpeechFailure(
-            TranslationError(startup ? TranslationErrorKind.modelUnavailable : TranslationErrorKind.protocol, message),
-          ),
-        );
+      } else if (!_closed) {
+        _failure(message);
       }
     }
 
-    errPort.listen((err) {
-      failSession('离线语音 Isolate 异常：$err');
-    });
+    void onError(Object? error) => failSession('离线语音 Isolate 异常：$error');
 
-    rx.listen((msg) {
-      // Receive exit on the same port, after the worker's final disposal acknowledgement.
+    void onMessage(Object? msg) {
       if (msg == null) {
         if (!_disposedAck.isCompleted) _disposedAck.complete(false);
         _completePendingControls(ok: false);
-        if (!ready.isCompleted) {
-          failSession('离线语音引擎启动后意外退出', startup: true);
-        } else if (started && !_closed) {
-          unawaited(_cleanupAfterUnexpectedExit('离线语音引擎运行期意外退出'));
-        }
+        _isolate = null;
+        if (!_closed) failSession('离线语音引擎意外退出');
+        if (started) unawaited(cancel());
         return;
       }
       if (msg is! Map) return;
@@ -438,7 +510,15 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
         return;
       }
       if (kind == 'disposed') {
+        if (_closed) cancelStartup();
         if (!_disposedAck.isCompleted) _disposedAck.complete(msg['freeOk'] == true);
+        return;
+      }
+      if (kind == 'error') _failed = true;
+      if (kind == 'discard_ack' || kind == 'reset_ack' || kind == 'flush_ack' || kind == 'ping_ack') {
+        final ok = msg['ok'] == true && (kind != 'discard_ack' || !_failed);
+        _pendingControlAcks.remove(msg['reqId'])?.complete(ok);
+        if (kind == 'reset_ack') _resetLocalUtteranceState(advanceIfActive: true);
         return;
       }
       if (_closed) return;
@@ -447,26 +527,19 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
         final steps = (msg['decodedSteps'] as int?) ?? 0;
         if (_workerPort != null && steps >= 1) {
           started = true;
-          debugPrint('SherpaASR ready model=${bundle.modelId} type=${bundle.modelType} vad=${sileroVadPath != null}');
+          vadActive = msg['vadActive'] == true;
+          vadFallbackReason = msg['vadFallbackReason'] as String?;
+          debugPrint('SherpaASR ready model=${bundle.modelId} vad=$vadActive fallback=$vadFallbackReason');
           ready.complete();
         } else {
-          failSession('离线语音引擎自检未执行有效推理步', startup: true);
+          failSession('离线语音引擎自检未执行有效推理步');
         }
         return;
       }
       if (kind == 'init_error') {
-        failSession((msg['message'] as String?) ?? '离线语音引擎初始化失败', startup: true);
+        failSession((msg['message'] as String?) ?? '离线语音引擎初始化失败');
         return;
       }
-      if (kind == 'reset_ack' || kind == 'flush_ack') {
-        final reqId = (msg['reqId'] as int?) ?? 0;
-        final ok = msg['ok'] != false;
-        final waiter = _pendingControlAcks.remove(reqId);
-        if (waiter != null && !waiter.isCompleted) waiter.complete(ok);
-        if (kind == 'reset_ack') _resetLocalUtteranceState(advanceIfActive: true);
-        return;
-      }
-      if (_closed || _events.isClosed) return;
       if (kind == 'ack') {
         if (_inFlightChunks > 0) _inFlightChunks--;
         final decodeUs = (msg['decodeUs'] as int?) ?? 0;
@@ -492,9 +565,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
         return;
       }
       if (kind == 'error') {
-        _events.add(
-          SpeechFailure(TranslationError(TranslationErrorKind.protocol, (msg['message'] as String?) ?? '离线语音引擎异常')),
-        );
+        _failure((msg['message'] as String?) ?? '离线语音引擎异常');
         return;
       }
       if (kind == 'endpoint_empty') {
@@ -502,88 +573,106 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
         return;
       }
       if (kind == 'result') {
-        final text = ((msg['text'] as String?) ?? '').trim();
+        final raw = (msg['text'] as String? ?? '').trim();
+        final text = AsrGlossaryCorrector.repairSameScriptTerms(raw, request.glossary);
         final isFinal = msg['isFinal'] == true;
-        final tsUs = (msg['tsUs'] as int?) ?? 0;
-        final reportedLang = ((msg['lang'] as String?) ?? '').trim().toLowerCase();
         if (text.isEmpty) {
           if (isFinal) _resetLocalUtteranceState(advanceIfActive: true);
           return;
         }
         if (!isFinal && text == _lastText) return;
         _lastText = text;
-        final uttId = 'offline-utt-$_utteranceSeq';
-        _utteranceStart ??= MediaTimeUs(tsUs);
+        final seq = _utteranceSeq;
+        final uttId = 'offline-utt-$seq';
+        final tsUs = msg['tsUs'] as int? ?? 0;
+        final start = MediaTimeUs(msg['startUs'] as int? ?? _utteranceStart?.us ?? tsUs);
+        final end = MediaTimeUs(math.max(start.us + 1, msg['endUs'] as int? ?? tsUs));
+        _utteranceStart = start;
         if (isFinal) {
-          final detectedLang = const {'en', 'ja', 'ko', 'zh'}.contains(reportedLang)
-              ? reportedLang
-              : _inferModelLanguage(text);
-          debugPrint('SherpaASR final id=$uttId lang=$detectedLang chars=${text.length}');
+          final lang = (msg['lang'] as String? ?? '').trim().toLowerCase();
           _events.add(
             SpeechFinal(
               utteranceId: uttId,
               text: text,
-              startUs: _utteranceStart,
-              endUs: MediaTimeUs(tsUs),
-              detectedLanguage: detectedLang,
+              startUs: start,
+              endUs: end,
+              detectedLanguage: _languageTag.hasMatch(lang) ? lang : _inferModelLanguage(text),
             ),
           );
           _utteranceSeq++;
           _resetLocalUtteranceState();
         } else {
-          _revision++;
-          _events.add(
-            SpeechPartial(
-              utteranceId: uttId,
-              revision: _revision,
-              text: text,
-              startUs: _utteranceStart,
-              endUs: MediaTimeUs(tsUs),
-            ),
-          );
+          _events.add(SpeechPartial(utteranceId: uttId, revision: ++_revision, text: text, startUs: start, endUs: end));
         }
       }
-    });
+    }
 
-    final isOnlineNemo = bundle.modelType == 'online_nemo_transducer';
-    final isOfflineSliding = bundle.modelType == 'sense_voice' || bundle.modelType == 'nemo_transducer';
-    final (rule1, rule2, rule3) = switch (profile) {
-      TranslationLatencyProfile.ultraLow =>
-        isOnlineNemo ? (1.8, 0.90, 6.4) : (isOfflineSliding ? (1.5, 0.52, 5.2) : (1.5, 0.45, 5.5)),
-      TranslationLatencyProfile.balanced => isOnlineNemo ? (2.1, 1.08, 8.0) : (1.9, 0.72, 7.5),
-      TranslationLatencyProfile.accurate => isOnlineNemo ? (2.4, 1.15, 10.0) : (2.4, 1.05, 10.5),
-    };
+    final config = _workerConfig();
     try {
+      final poolKey = jsonEncode([bundle.modelId, bundleFingerprint, config]);
+      final warm = factory == null ? SherpaOnnxOfflineSpeechProvider.warmPool.take(poolKey) : null;
+      if (warm != null) {
+        _entry = warm;
+        _workerPort = warm.controlPort;
+        _isolate = warm.isolate;
+        vadActive = warm.vadActive;
+        vadFallbackReason = warm.vadFallbackReason;
+        warm
+          ..onMessage = onMessage
+          ..onError = onError;
+        final alive =
+            warm.isAlive &&
+            await _sendWorkerControlAndAwait('ping', epoch: 1, timeout: const Duration(milliseconds: 500));
+        if (alive) {
+          started = true;
+          ready.complete();
+          _spawned.complete();
+          return;
+        }
+        await _disposeWorker();
+        _disposedAck = Completer<bool>();
+        _entry = null;
+        _workerPort = null;
+        _isolate = null;
+        _failed = false;
+      }
+      // Bind the startup ports once, then transfer their handlers to the native lease.
+      final rx = _receivePort = RawReceivePort(onMessage);
+      final err = _errorPort = RawReceivePort(onError);
       _isolate = await Isolate.spawn(
         _sherpaWorkerEntry,
-        {
-          'factory': ?factory,
-          'modelType': bundle.modelType,
-          'profileName': profile.name,
-          'sourceLanguage': request.sourceLanguage,
-          'sileroVadPath': ?sileroVadPath,
-          'rule1MinTrailingSilence': rule1,
-          'rule2MinTrailingSilence': rule2,
-          'rule3MinUtteranceLength': rule3,
-          'threads': request.maxThreads.clamp(1, 2),
-          'replyPort': rx.sendPort,
-          'encoder': bundle.encoder,
-          'decoder': bundle.decoder,
-          'joiner': bundle.joiner,
-          'tokens': bundle.tokens,
-        },
-        onError: errPort.sendPort,
+        {...config, 'factory': ?factory, 'replyPort': rx.sendPort},
+        onError: err.sendPort,
         onExit: rx.sendPort,
       );
+      _spawned.complete();
+      if (_closed) cancelStartup();
       request.cancelToken?.addListener(cancelStartup);
       await ready.future.timeout(
         timeout,
         onTimeout: () => throw const TranslationError(TranslationErrorKind.modelUnavailable, '离线语音引擎启动超时'),
       );
-      if (request.cancelToken?.isCancelled ?? false) {
+      if (_closed || (request.cancelToken?.isCancelled ?? false)) {
         throw const TranslationError(TranslationErrorKind.cancelled, 'ASR startup cancelled');
       }
+      if (factory == null) {
+        _entry =
+            WarmAsrWorkerEntry(
+                key: poolKey,
+                workerId: _sessionId,
+                isolate: _isolate!,
+                controlPort: _workerPort!,
+                receivePort: ReceivePort.fromRawReceivePort(rx),
+                errorPort: ReceivePort.fromRawReceivePort(err),
+                vadActive: vadActive,
+                vadFallbackReason: vadFallbackReason,
+              )
+              ..onMessage = onMessage
+              ..onError = onError;
+      }
     } on Object {
+      _failed = true;
+      if (!_spawned.isCompleted) _spawned.complete();
       await cancel();
       rethrow;
     } finally {
@@ -591,6 +680,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
     }
   }
 
+  static final _languageTag = RegExp(r'^[a-z]{2,3}$');
   static final _kana = RegExp(r'[\p{Script=Hiragana}\p{Script=Katakana}]', unicode: true);
   static final _hangul = RegExp(r'\p{Script=Hangul}', unicode: true);
   static final _han = RegExp(r'\p{Script=Han}', unicode: true);
@@ -603,16 +693,56 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
         bundle.modelId.contains('en-20m')) {
       return 'en';
     }
+    final explicit = request.resolvedAsrLanguage.trim().toLowerCase().split(RegExp('[-_]')).first;
     if (_kana.hasMatch(text)) return 'ja';
     if (_hangul.hasMatch(text)) return 'ko';
+    if (RegExp(r'\p{Script=Thai}', unicode: true).hasMatch(text)) return 'th';
+    if (RegExp(r'\p{Script=Cyrillic}', unicode: true).hasMatch(text)) return explicit == 'uk' ? 'uk' : 'ru';
+    if (RegExp(r'\p{Script=Arabic}', unicode: true).hasMatch(text)) return 'ar';
+    if (RegExp(r'\p{Script=Devanagari}', unicode: true).hasMatch(text)) return 'hi';
     final latin = _latin.allMatches(text).length;
-    if (_han.allMatches(text).length > latin) return 'zh';
-    if (latin > 0) return 'en';
-    return 'auto';
+    if (_han.allMatches(text).length > latin) return explicit == 'yue' || explicit == 'ja' ? explicit : 'zh';
+    const latinLanguages = {
+      'fr',
+      'es',
+      'de',
+      'it',
+      'pt',
+      'nl',
+      'pl',
+      'sv',
+      'vi',
+      'id',
+      'ms',
+      'tl',
+      'da',
+      'fi',
+      'hu',
+      'cs',
+      'sk',
+      'ro',
+      'hr',
+      'sl',
+      'et',
+      'lv',
+      'lt',
+      'mt',
+      'en',
+    };
+    if (latin > 0) return latinLanguages.contains(explicit) ? explicit : 'en';
+    return _languageTag.hasMatch(explicit) ? explicit : 'auto';
   }
 
+  bool get _usesNativeAac =>
+      defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
   Future<void> _closeAacIfAttempted() async {
-    if ((_aacOpened || _aacOpenAttempted) && defaultTargetPlatform == TargetPlatform.android) {
+    final desktopDec = _desktopAacDecoder;
+    _desktopAacDecoder = null;
+    if (desktopDec != null) {
+      await desktopDec.close();
+    }
+    if ((_aacOpened || _aacOpenAttempted) && _usesNativeAac) {
       _aacOpened = false;
       _aacOpenAttempted = false;
       try {
@@ -623,42 +753,27 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
     }
   }
 
-  void _closePorts() {
-    _receivePort?.close();
-    _receivePort = null;
-    _errorPort?.close();
-    _errorPort = null;
-  }
-
-  Future<void> _cleanupAfterUnexpectedExit(String message) async {
-    if (_closed) return;
-    _closed = true;
-    _workerPort = null;
-    _isolate = null;
-    _clearPendingPcm();
-    _completePendingControls(ok: false);
-    if (!_events.isClosed) {
-      _events.add(SpeechFailure(TranslationError(TranslationErrorKind.protocol, message)));
-    }
-    await _closeAacIfAttempted();
-    _closePorts();
-    if (!_events.isClosed) await _events.close();
+  void _failure(String message, [TranslationErrorKind kind = TranslationErrorKind.protocol]) {
+    _failed = true;
+    if (!_closed) _events.add(SpeechFailure(TranslationError(kind, message)));
   }
 
   Future<bool> _sendWorkerControlAndAwait(
     String cmd, {
     required int epoch,
+    bool poolRelease = false,
     Duration timeout = const Duration(milliseconds: 800),
   }) async {
     final port = _workerPort;
-    if (_closed || port == null) return false;
+    if ((_closed && cmd != 'discard') || port == null) return false;
     final reqId = ++_reqSeq;
     final waiter = Completer<bool>();
     _pendingControlAcks[reqId] = waiter;
-    port.send({'cmd': cmd, 'reqId': reqId, 'epoch': epoch});
+    port.send({'cmd': cmd, 'reqId': reqId, 'epoch': epoch, if (poolRelease) 'poolRelease': true});
     try {
       return await waiter.future.timeout(timeout);
-    } on Object {
+    } on TimeoutException {
+      _failed = true;
       _pendingControlAcks.remove(reqId);
       return false;
     }
@@ -672,7 +787,10 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
     _clearPendingPcm();
     _resetLocalUtteranceState(advanceIfActive: true);
     _resetPcmTimeline();
-    if (_aacOpened && defaultTargetPlatform == TargetPlatform.android) {
+    if (_desktopAacDecoder != null) {
+      await _desktopAacDecoder!.reset();
+    }
+    if (_aacOpened && _usesNativeAac) {
       try {
         await aacChannel.invokeMethod<Object?>('reset', {'sessionId': _sessionId}).timeout(_aacCallTimeout);
       } on Object {
@@ -682,7 +800,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
     if (_closed || _workerPort == null || _explicitResetGen != myResetGen) return;
     final acked = await _sendWorkerControlAndAwait('reset', epoch: resetEpoch);
     if (!acked && !_closed && _explicitResetGen == myResetGen && !_events.isClosed) {
-      _events.add(const SpeechFailure(TranslationError(TranslationErrorKind.timeout, '离线语音重置确认超时')));
+      _failure('离线语音重置确认超时', TranslationErrorKind.timeout);
     }
   }
 
@@ -691,21 +809,24 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
     required int firstOutputPtsUs,
     required int sampleCount,
   }) {
-    if (_pcmTimelineOriginMediaUs == null) {
-      _pcmTimelineOriginMediaUs = fallbackMediaStartUs;
-      _pcmTimelineOriginNativePtsUs = firstOutputPtsUs >= 0 ? firstOutputPtsUs : null;
-      _pcmEmittedSamplesSinceAnchor = 0;
+    // Anchor the first output to the oldest buffered input, even if its native
+    // timestamp is relative to codec startup rather than the media timeline.
+    final originUs = _pcmTimelineOriginMediaUs ??= fallbackMediaStartUs;
+    if (_pcmEmittedSamplesSinceAnchor == 0 && firstOutputPtsUs >= 0) {
+      _pcmTimelineOriginNativePtsUs = firstOutputPtsUs;
     }
-    final int resolvedUs;
-    if (firstOutputPtsUs >= 0 && _pcmTimelineOriginNativePtsUs != null) {
-      final delta = firstOutputPtsUs - _pcmTimelineOriginNativePtsUs!;
-      resolvedUs = delta >= 0 ? _pcmTimelineOriginMediaUs! + delta : fallbackMediaStartUs;
-    } else {
-      resolvedUs = _pcmTimelineOriginMediaUs! + ((_pcmEmittedSamplesSinceAnchor * 1000000) ~/ 16000);
-    }
+    final emitted = _pcmEmittedSamplesSinceAnchor;
     _pcmEmittedSamplesSinceAnchor += sampleCount;
-    return resolvedUs;
+    final nativeOriginUs = _pcmTimelineOriginNativePtsUs;
+    if (nativeOriginUs == null || firstOutputPtsUs < 0) {
+      return originUs + _samplesUs(emitted);
+    }
+    final deltaUs = firstOutputPtsUs - nativeOriginUs;
+    return deltaUs < 0 ? fallbackMediaStartUs : originUs + deltaUs;
   }
+
+  int _takeNativeAacInputPtsUs(int fallbackUs) =>
+      _pendingNativeAacInputPtsUs.isNotEmpty ? _pendingNativeAacInputPtsUs.removeFirst() : fallbackUs;
 
   @override
   Future<void> send(TimedAudioFrame frame) async {
@@ -719,9 +840,34 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
 
     Uint8List floatBytes;
     var firstOutputPtsUs = -1;
+    var fallbackMediaStartUs = frame.mediaStartUs.us;
     var decoderDiscontinuity = false;
     if (frame.format.encoding == AudioEncoding.aac) {
-      if (defaultTargetPlatform != TargetPlatform.android) return;
+      if (!_usesNativeAac) {
+        _aacFramesSubmitted++;
+        final decoder = _desktopAacDecoder ??= DesktopFfmpegAacDecoder(
+          onPcm: (pcm, mediaTsUs) {
+            if (_closed || _workerPort == null || pcm.lengthInBytes < 4) return;
+            final samples = pcm.lengthInBytes ~/ 4;
+            _aacFramesDecoded++;
+            _pcmSamplesEmitted += samples;
+            final resolvedUs = _resolveOutputTimestampUs(
+              fallbackMediaStartUs: mediaTsUs,
+              firstOutputPtsUs: -1,
+              sampleCount: samples,
+            );
+            _enqueuePendingPcm(pcm, resolvedUs);
+            _pumpPendingToWorker();
+          },
+          onError: (msg) {
+            if (!_closed && !_events.isClosed) {
+              _failure(msg);
+            }
+          },
+        );
+        await decoder.addFrame(frame);
+        return;
+      }
       _aacFramesSubmitted++;
       try {
         if (!_aacOpened) {
@@ -738,12 +884,15 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
           if (_closed || _explicitResetGen != expectedResetGen) return;
           if (opened != true) {
             if (!_events.isClosed) {
-              _events.add(const SpeechFailure(TranslationError(TranslationErrorKind.protocol, '硬件 AAC 解码所有权已失效')));
+              _failure('硬件 AAC 解码所有权已失效');
             }
             return;
           }
           _aacOpened = true;
         }
+        // MediaCodec may buffer several inputs before producing the first PCM.
+        _pendingNativeAacInputPtsUs.addLast(frame.mediaStartUs.us);
+        if (_pendingNativeAacInputPtsUs.length > 16) _pendingNativeAacInputPtsUs.removeFirst();
         final res = await aacChannel
             .invokeMapMethod<String, Object?>('decodeWithMeta', {
               'sessionId': _sessionId,
@@ -759,7 +908,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
         if (res == null || res['owned'] == false) {
           _aacOpened = false;
           if (!_events.isClosed) {
-            _events.add(const SpeechFailure(TranslationError(TranslationErrorKind.protocol, '硬件 AAC 解码通道已被新会话接管')));
+            _failure('硬件 AAC 解码通道已被新会话接管');
           }
           return;
         }
@@ -781,19 +930,18 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
               !_closed &&
               _explicitResetGen == expectedResetGen &&
               !_events.isClosed) {
-            _events.add(
-              const SpeechFailure(TranslationError(TranslationErrorKind.protocol, '硬件 AAC 解码持续无 PCM 输出，请切换线路或重启字幕')),
-            );
+            _failure('硬件 AAC 解码持续无 PCM 输出，请切换线路或重启字幕');
           }
           return;
         }
         _consecutiveEmptyDecodes = 0;
         _consecutiveBadFrames = 0;
         _aacFramesDecoded++;
+        fallbackMediaStartUs = _takeNativeAacInputPtsUs(frame.mediaStartUs.us);
         floatBytes = decoded;
       } on MissingPluginException catch (e) {
         if (!_closed && _explicitResetGen == expectedResetGen && !_events.isClosed) {
-          _events.add(SpeechFailure(TranslationError(TranslationErrorKind.protocol, '本机缺少 AAC 解码通道：$e')));
+          _failure('本机缺少 AAC 解码通道：$e');
         }
         return;
       } on Object catch (e) {
@@ -807,7 +955,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
             !_closed &&
             _explicitResetGen == expectedResetGen &&
             !_events.isClosed) {
-          _events.add(SpeechFailure(TranslationError(TranslationErrorKind.protocol, '硬件 AAC 解码连续失败：$e')));
+          _failure('硬件 AAC 解码连续失败：$e');
         }
         return;
       }
@@ -828,7 +976,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
     if (sampleCount <= 0) return;
     _pcmSamplesEmitted += sampleCount;
     final resolvedTsUs = _resolveOutputTimestampUs(
-      fallbackMediaStartUs: frame.mediaStartUs.us,
+      fallbackMediaStartUs: fallbackMediaStartUs,
       firstOutputPtsUs: firstOutputPtsUs,
       sampleCount: sampleCount,
     );
@@ -841,7 +989,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
   }
 
   Future<void> _recoverAacDecoderAtomically(TimedAudioFrame frame, {required int expectedResetGen}) async {
-    if (_closed || _explicitResetGen != expectedResetGen || defaultTargetPlatform != TargetPlatform.android) return;
+    if (_closed || _explicitResetGen != expectedResetGen || !_usesNativeAac) return;
     try {
       final recovered = await aacChannel
           .invokeMethod<bool>('recover', {
@@ -865,7 +1013,11 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
   Future<void> finishInput() async {
     if (_closed) return;
     final flushResetGen = _explicitResetGen;
-    if (_aacOpened && defaultTargetPlatform == TargetPlatform.android) {
+    if (_desktopAacDecoder != null) {
+      await _desktopAacDecoder!.finishInput();
+      if (_closed || _explicitResetGen != flushResetGen) return;
+    }
+    if (_aacOpened && _usesNativeAac) {
       try {
         final tail = await aacChannel
             .invokeMapMethod<String, Object?>('flush', {'sessionId': _sessionId})
@@ -873,14 +1025,14 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
         if (_closed || _explicitResetGen != flushResetGen) return;
         final dropped = (tail?['droppedFrames'] as num?)?.toInt() ?? 0;
         if ((dropped > 0 || tail?['discontinuity'] == true) && !_closed && !_events.isClosed) {
-          _events.add(const SpeechFailure(TranslationError(TranslationErrorKind.protocol, '硬件 AAC 尾音排空不完整，存在丢帧')));
+          _failure('硬件 AAC 尾音排空不完整，存在丢帧');
         }
         final pcm = tail?['pcm'] as Uint8List?;
         if (pcm != null && pcm.lengthInBytes >= 4 && !_closed && _workerPort != null) {
           final sampleCount = pcm.lengthInBytes ~/ 4;
           _pcmSamplesEmitted += sampleCount;
           final tsUs = _resolveOutputTimestampUs(
-            fallbackMediaStartUs: _pcmTimelineOriginMediaUs ?? 0,
+            fallbackMediaStartUs: _takeNativeAacInputPtsUs(_pcmTimelineOriginMediaUs ?? 0),
             firstOutputPtsUs: (tail?['firstOutputPtsUs'] as num?)?.toInt() ?? -1,
             sampleCount: sampleCount,
           );
@@ -888,7 +1040,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
         }
       } on Object catch (e) {
         if (!_closed && _explicitResetGen == flushResetGen && !_events.isClosed) {
-          _events.add(SpeechFailure(TranslationError(TranslationErrorKind.protocol, '硬件 AAC 尾音刷新失败：$e')));
+          _failure('硬件 AAC 尾音刷新失败：$e');
         }
       }
     }
@@ -907,7 +1059,7 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
           if (_closed || _explicitResetGen != flushResetGen) return;
           _clearPendingPcm();
           if (!_events.isClosed) {
-            _events.add(const SpeechFailure(TranslationError(TranslationErrorKind.timeout, '离线语音尾音排空超时')));
+            _failure('离线语音尾音排空超时', TranslationErrorKind.timeout);
           }
           return;
         }
@@ -920,18 +1072,43 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
       timeout: const Duration(milliseconds: 1500),
     );
     if (!flushed && !_closed && _explicitResetGen == flushResetGen && !_events.isClosed) {
-      _events.add(const SpeechFailure(TranslationError(TranslationErrorKind.timeout, '离线语音尾音刷新确认超时')));
+      _failure('离线语音尾音刷新确认超时', TranslationErrorKind.timeout);
     }
   }
 
   @override
-  Future<void> cancel() async {
-    if (_closed) return;
+  Future<void> cancel() => _closing ??= _close().whenComplete(() {
+    SherpaOnnxOfflineSpeechProvider._activeSessions.remove(this);
+  });
+
+  Future<void> _close() async {
     _closed = true;
     _clearPendingPcm();
     _completePendingControls(ok: false);
+    await _spawned.future;
+    final entry = _entry;
+    if (entry != null && !_failed && _isolate != null) {
+      await SherpaOnnxOfflineSpeechProvider.warmPool.release(
+        entry,
+        resetWorker: () => _sendWorkerControlAndAwait('discard', epoch: 1, poolRelease: true),
+        disposeWorker: _disposeWorker,
+      );
+    } else {
+      await _disposeWorker();
+    }
+    await _closeAacIfAttempted();
+    await _events.close();
+  }
+
+  Future<void> _disposeWorker() async {
     final isolate = _isolate;
-    if (isolate != null) {
+    if (isolate != null && (_entry?.isAlive ?? true)) {
+      // An idle slot has no lease callbacks. Restore the disposal acknowledgement route.
+      _entry?.onMessage = (msg) {
+        if (!_disposedAck.isCompleted && (msg == null || msg is Map && msg['type'] == 'disposed')) {
+          _disposedAck.complete(msg is Map && msg['freeOk'] == true);
+        }
+      };
       _workerPort?.send({'cmd': 'dispose'});
       try {
         final freed = await _disposedAck.future.timeout(const Duration(seconds: 2));
@@ -941,11 +1118,41 @@ final class _SherpaOfflineSpeechSession implements ResettableSpeechSession {
         isolate.kill(priority: Isolate.immediate);
       }
     }
-    _workerPort = null;
-    _isolate = null;
-    await _closeAacIfAttempted();
-    _closePorts();
-    if (!_events.isClosed) await _events.close();
+    _entry?.receivePort.close();
+    _entry?.errorPort.close();
+    if (_entry == null) {
+      _receivePort?.close();
+      _errorPort?.close();
+    }
+  }
+}
+
+VadTuningConfig _vadPolicy(Map<String, Object?> init) => VadPolicy.resolve(
+  profile: TranslationLatencyProfile.values.byName(init['profileName']! as String),
+  silenceGateLevel: SilenceGateLevel.values.byName(init['silenceGateLevel']! as String),
+  effectiveAsrLanguage: init['sourceLanguage']! as String,
+  modelType: init['modelType']! as String,
+);
+
+(NeuralVadBackend?, String?) _openVad(String? path, VadTuningConfig policy, {required double threshold}) {
+  if (path == null || path.isEmpty || !File(path).existsSync()) return (null, 'silero_model_missing');
+  try {
+    final detector = sherpa.VoiceActivityDetector(
+      config: sherpa.VadModelConfig(
+        sileroVad: sherpa.SileroVadModelConfig(
+          model: path,
+          threshold: threshold,
+          minSilenceDuration: policy.minSilenceDurationSec,
+          minSpeechDuration: policy.minSpeechDurationSec,
+          maxSpeechDuration: policy.maxSpeechDurationSec,
+        ),
+        debug: false,
+      ),
+      bufferSizeInSeconds: 20,
+    );
+    return (SherpaNeuralVadBackend(detector), null);
+  } on Object catch (error) {
+    return (null, ['silero_init_failed', error].join(': '));
   }
 }
 
@@ -953,243 +1160,280 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
   final reply = init['replyPort']! as SendPort;
   final rx = ReceivePort();
   reply.send({'type': 'control', 'port': rx.sendPort});
+  final factory = init['factory'] as sherpa.OnlineRecognizer Function(sherpa.OnlineRecognizerConfig)?;
   final modelType = init['modelType']! as String;
-  if ((modelType == 'nemo_transducer' || modelType == 'sense_voice') && init['factory'] == null) {
-    await _runNemoOfflineSlidingWorker(init, reply, rx);
-    return;
-  }
+  final policy = _vadPolicy(init);
+  final vadPath = init['sileroVadPath'] as String?;
+  final encoder = init['encoder']! as String;
+  final tokens = init['tokens']! as String;
+  final threads = init['threads']! as int;
   var disposed = false;
-  sherpa.OnlineRecognizer? recognizer;
-  sherpa.OnlineStream? stream;
-  var lastTsUs = 0;
+  final releases = <void Function()>[];
   var activeEpoch = 1;
+  int? epochMediaOriginUs;
+  var fedSamplesSinceEpoch = 0;
+  var streamStartSample = 0;
   var pendingAudioUs = 0;
-  var utteranceAudioUs = 0;
-  var lastOnlineCommittedText = '';
-  var prevOnlineHardSplit = false;
-  final isUltraLowProfile = ((init['profileName'] as String?) ?? 'ultraLow') == 'ultraLow';
-  final rule3HardCeilingUs = (((init['rule3MinUtteranceLength'] as double?) ?? 5.2) * 1000000).round();
+  late VadStep Function(Float32List samples) processAudio;
+  late void Function(String cmd) control;
+  sherpa.OfflinePunctuation? punct;
+  final overlap = AsrSplitOverlap();
 
   void dispose() {
     if (disposed) return;
     disposed = true;
     var freeOk = true;
-    try {
-      stream?.free();
-    } on Object {
-      freeOk = false;
+    for (final free in releases.reversed) {
+      try {
+        free();
+      } on Object {
+        freeOk = false;
+      }
     }
-    try {
-      recognizer?.free();
-    } on Object {
-      freeOk = false;
-    }
-    stream = null;
-    recognizer = null;
     reply.send({'type': 'disposed', 'freeOk': freeOk});
     rx.close();
   }
 
+  String punctuate(String text) {
+    final model = punct;
+    if (model == null ||
+        !_SherpaSpeechSession._han.hasMatch(text) ||
+        _SherpaSpeechSession._kana.hasMatch(text) ||
+        RegExp(r'[。？！.?!]$').hasMatch(text) ||
+        RegExp(r'[^\s\p{P}]', unicode: true).allMatches(text).length < 4) {
+      return text;
+    }
+    try {
+      final result = model.addPunct(text).trim();
+      if (result.isEmpty) return text;
+      final strip = RegExp(r'[\s\p{P}]', unicode: true);
+      if (result.replaceAll(strip, '').toLowerCase() != text.replaceAll(strip, '').toLowerCase()) {
+        return text;
+      }
+      return result;
+    } on Object {
+      return text;
+    }
+  }
+
+  void emit(VadStep step) {
+    for (final result in step.emissions) {
+      final originUs = epochMediaOriginUs!;
+      final mediaEndUs = originUs + _samplesUs(fedSamplesSinceEpoch);
+      final startUs = math.min(originUs + _samplesUs(result.startSample), mediaEndUs - 1);
+      // Decoder flush padding is synthetic, even for a sub-millisecond final suffix.
+      final endUs = math.min(mediaEndUs, startUs + math.max(1000, _samplesUs(result.sampleCount)));
+      reply.send({
+        'type': 'result',
+        'epoch': activeEpoch,
+        'text': result.isFinal ? punctuate(result.text) : result.text,
+        'lang': result.lang,
+        'isFinal': result.isFinal,
+        'startUs': startUs,
+        'endUs': endUs,
+      });
+    }
+    if (step.endpointEmpty) {
+      overlap.reset();
+      reply.send({'type': 'endpoint_empty', 'epoch': activeEpoch});
+    }
+  }
+
+  void handleControl(Map<Object?, Object?> msg, String cmd, int epoch) {
+    // Only a warm-pool handoff may rewind the epoch for a new session.
+    final accepted = epoch >= activeEpoch || (cmd == 'discard' && msg['poolRelease'] == true);
+    var ok = false;
+    try {
+      if (accepted) {
+        activeEpoch = epoch;
+        control(cmd);
+        ok = true;
+      }
+    } on Object catch (e) {
+      reply.send({'type': 'error', 'epoch': activeEpoch, 'message': '离线语音控制异常：$e'});
+    } finally {
+      if (accepted) {
+        epochMediaOriginUs = null;
+        fedSamplesSinceEpoch = streamStartSample = pendingAudioUs = 0;
+        overlap.reset();
+      }
+      final ack = switch (cmd) {
+        'discard' => 'discard_ack',
+        'flush' => 'flush_ack',
+        _ => 'reset_ack',
+      };
+      reply.send({'type': ack, 'reqId': msg['reqId'], 'epoch': activeEpoch, 'ok': ok});
+    }
+  }
+
   rx.listen((msg) {
-    if (msg is! Map) return;
-    final cmd = msg['cmd'] as String?;
-    final reqId = (msg['reqId'] as int?) ?? 0;
-    final msgEpoch = (msg['epoch'] as int?) ?? activeEpoch;
-
-    if (cmd == 'dispose') {
-      dispose();
-      return;
-    }
-
-    final rec = recognizer;
-    final st = stream;
-    if (rec == null || st == null) {
-      if (cmd == 'audio') {
-        reply.send({
-          'type': 'ack',
-          'reqId': reqId,
-          'epoch': msgEpoch,
-          'bytes': (msg['bytes'] as int?) ?? 0,
-          'decodeUs': 0,
-          'audioUs': 0,
-          'decodedSteps': 0,
-        });
-      } else if (cmd == 'reset') {
-        reply.send({'type': 'reset_ack', 'reqId': reqId, 'epoch': msgEpoch, 'ok': false});
-      } else if (cmd == 'flush') {
-        reply.send({'type': 'flush_ack', 'reqId': reqId, 'epoch': msgEpoch, 'ok': false});
+    if (msg is! Map || disposed) return;
+    final cmd = msg['cmd']! as String;
+    if (cmd == 'dispose') return dispose();
+    final epoch = msg['epoch']! as int;
+    final reqId = msg['reqId'];
+    if (cmd == 'ping') return reply.send({'type': 'ping_ack', 'reqId': reqId, 'ok': true});
+    if (cmd != 'audio') return handleControl(msg, cmd, epoch);
+    VadStep? step;
+    var audioUs = 0;
+    try {
+      if (epoch < activeEpoch) return;
+      final pcm = (msg['pcm']! as TransferableTypedData).materialize().asFloat32List();
+      if (pcm.isEmpty) return;
+      final tsUs = msg['tsUs']! as int;
+      epochMediaOriginUs ??= tsUs.clamp(0, 1 << 62);
+      fedSamplesSinceEpoch += pcm.length;
+      step = processAudio(pcm);
+      emit(step);
+      if (step.decodedSteps > 0) {
+        audioUs = pendingAudioUs;
+        pendingAudioUs = 0;
       }
-      return;
-    }
-
-    if (cmd == 'reset') {
-      if (msgEpoch >= activeEpoch) activeEpoch = msgEpoch;
-      pendingAudioUs = 0;
-      utteranceAudioUs = 0;
-      lastOnlineCommittedText = '';
-      prevOnlineHardSplit = false;
-      var ok = true;
-      try {
-        rec.reset(st);
-      } on Object catch (e) {
-        ok = false;
-        reply.send({'type': 'error', 'epoch': activeEpoch, 'message': '离线语音重置异常：$e'});
-      } finally {
-        reply.send({'type': 'reset_ack', 'reqId': reqId, 'epoch': activeEpoch, 'ok': ok});
-      }
-      return;
-    }
-
-    if (cmd == 'flush') {
-      var ok = true;
-      pendingAudioUs = 0;
-      utteranceAudioUs = 0;
-      try {
-        if (msgEpoch >= activeEpoch) {
-          final tail = Float32List(4800);
-          st.acceptWaveform(samples: tail, sampleRate: 16000);
-          while (rec.isReady(st)) {
-            rec.decode(st);
-          }
-          final rawText = rec.getResult(st).text.trim();
-          final text = prevOnlineHardSplit ? dedupAsrBoundaryOverlap(lastOnlineCommittedText, rawText) : rawText;
-          lastOnlineCommittedText = '';
-          prevOnlineHardSplit = false;
-          if (text.isNotEmpty) {
-            reply.send({'type': 'result', 'epoch': activeEpoch, 'text': text, 'isFinal': true, 'tsUs': lastTsUs});
-          } else {
-            reply.send({'type': 'endpoint_empty', 'epoch': activeEpoch});
-          }
-          rec.reset(st);
-        }
-      } on Object catch (e) {
-        ok = false;
-        reply.send({'type': 'error', 'epoch': activeEpoch, 'message': '离线语音尾音刷新异常：$e'});
-      } finally {
-        reply.send({'type': 'flush_ack', 'reqId': reqId, 'epoch': activeEpoch, 'ok': ok});
-      }
-      return;
-    }
-
-    if (cmd == 'audio') {
-      final byteCount = (msg['bytes'] as int?) ?? 0;
-      var decodeUs = 0;
-      var reportedAudioUs = 0;
-      var decodedSteps = 0;
-      try {
-        if (msgEpoch < activeEpoch) return;
-        final ttd = msg['pcm']! as TransferableTypedData;
-        lastTsUs = (msg['tsUs'] as int?) ?? lastTsUs;
-        final byteBuf = ttd.materialize();
-        final floatCount = byteBuf.lengthInBytes ~/ 4;
-        if (floatCount <= 0) return;
-        final samples = byteBuf.asFloat32List(0, floatCount);
-        final chunkAudioUs = ((floatCount * 1000000) / 16000.0).round().clamp(1, 60000000);
-        pendingAudioUs += chunkAudioUs;
-        st.acceptWaveform(samples: samples, sampleRate: 16000);
-        final stopwatch = Stopwatch()..start();
-        while (rec.isReady(st)) {
-          rec.decode(st);
-          decodedSteps++;
-        }
-        stopwatch.stop();
-        if (decodedSteps > 0) {
-          decodeUs = stopwatch.elapsedMicroseconds;
-          // Report full accumulated audio since previous decode step so RTF denominator is exact.
-          reportedAudioUs = pendingAudioUs;
-          pendingAudioUs = 0;
-        }
-        final rawText = rec.getResult(st).text.trim();
-        if (rawText.isNotEmpty) {
-          utteranceAudioUs += chunkAudioUs;
-        } else {
-          utteranceAudioUs = 0;
-        }
-        final nativeEndpoint = rec.isEndpoint(st);
-        final clauseCommit =
-            !nativeEndpoint &&
-            modelType == 'online_nemo_transducer' &&
-            shouldEarlyCommitOnlineUtterance(
-              rawText,
-              utteranceAudioUs: utteranceAudioUs,
-              isUltraLow: isUltraLowProfile,
-            );
-        final shouldFinalize = nativeEndpoint || clauseCommit;
-        if (rawText.isNotEmpty) {
-          final text = shouldFinalize && prevOnlineHardSplit
-              ? dedupAsrBoundaryOverlap(lastOnlineCommittedText, rawText)
-              : rawText;
-          if (text.isNotEmpty) {
-            reply.send({
-              'type': 'result',
-              'epoch': activeEpoch,
-              'text': text,
-              'isFinal': shouldFinalize,
-              'tsUs': lastTsUs,
-            });
-          } else if (shouldFinalize) {
-            reply.send({'type': 'endpoint_empty', 'epoch': activeEpoch});
-          }
-          if (shouldFinalize) {
-            lastOnlineCommittedText = text;
-            prevOnlineHardSplit = nativeEndpoint && !clauseCommit && utteranceAudioUs >= rule3HardCeilingUs - 250000;
-          }
-        } else if (shouldFinalize) {
-          reply.send({'type': 'endpoint_empty', 'epoch': activeEpoch});
-          prevOnlineHardSplit = false;
-        }
-        if (shouldFinalize) {
-          rec.reset(st);
-          pendingAudioUs = 0;
-          utteranceAudioUs = 0;
-        }
-      } on Object catch (e) {
-        reply.send({'type': 'error', 'epoch': activeEpoch, 'message': '离线语音推理异常：$e'});
-      } finally {
-        reply.send({
-          'type': 'ack',
-          'reqId': reqId,
-          'epoch': msgEpoch,
-          'bytes': byteCount,
-          'decodeUs': decodeUs,
-          'audioUs': reportedAudioUs,
-          'decodedSteps': decodedSteps,
-        });
-      }
+    } on Object catch (e) {
+      overlap.reset();
+      reply.send({'type': 'error', 'epoch': activeEpoch, 'message': '离线语音推理异常：$e'});
+    } finally {
+      reply.send({
+        'type': 'ack',
+        'reqId': reqId,
+        'epoch': epoch,
+        'decodeUs': step?.decodeUs ?? 0,
+        'audioUs': audioUs,
+        'decodedSteps': step?.decodedSteps ?? 0,
+      });
     }
   });
 
-  try {
-    final factory = init['factory'] as sherpa.OnlineRecognizer Function(sherpa.OnlineRecognizerConfig)?;
-    if (factory == null) sherpa.initBindings();
-    final isOnlineNemo = modelType == 'online_nemo_transducer';
-    final effectiveModelType = isOnlineNemo ? 'nemo_transducer' : modelType;
-    final cfg = sherpa.OnlineRecognizerConfig(
-      model: sherpa.OnlineModelConfig(
-        transducer: sherpa.OnlineTransducerModelConfig(
-          encoder: init['encoder']! as String,
+  Future<void> runSlidingWorker() async {
+    final language = (init['sourceLanguage']! as String).trim().toLowerCase().split(RegExp('[-_]')).first;
+    final model = switch (modelType) {
+      'paraformer' => sherpa.OfflineModelConfig(
+        paraformer: sherpa.OfflineParaformerModelConfig(model: encoder),
+        tokens: tokens,
+        numThreads: threads,
+        debug: false,
+      ),
+      'dolphin' => sherpa.OfflineModelConfig(
+        dolphin: sherpa.OfflineDolphinModelConfig(model: encoder),
+        tokens: tokens,
+        numThreads: threads,
+        debug: false,
+      ),
+      'sense_voice' => sherpa.OfflineModelConfig(
+        senseVoice: sherpa.OfflineSenseVoiceModelConfig(
+          model: encoder,
+          language: const {'zh', 'en', 'ja', 'ko', 'yue'}.contains(language) ? language : 'auto',
+          useInverseTextNormalization: true,
+        ),
+        tokens: tokens,
+        numThreads: threads,
+        debug: false,
+      ),
+      'nemo_transducer' => sherpa.OfflineModelConfig(
+        transducer: sherpa.OfflineTransducerModelConfig(
+          encoder: encoder,
           decoder: init['decoder']! as String,
           joiner: init['joiner']! as String,
         ),
-        tokens: init['tokens']! as String,
-        numThreads: init['threads']! as int,
-        modelType: effectiveModelType,
+        tokens: tokens,
+        numThreads: threads,
+        modelType: modelType,
+        debug: false,
       ),
-      decodingMethod: isOnlineNemo ? 'greedy_search' : 'modified_beam_search',
-      // Pin the beam width even if the Sherpa default changes.
-      // ignore: avoid_redundant_argument_values
-      maxActivePaths: 4,
-      rule1MinTrailingSilence: init['rule1MinTrailingSilence']! as double,
-      rule2MinTrailingSilence: init['rule2MinTrailingSilence']! as double,
-      rule3MinUtteranceLength: init['rule3MinUtteranceLength']! as double,
-    );
-    final rec = recognizer = (factory ?? sherpa.OnlineRecognizer.new)(cfg);
+      _ => throw ArgumentError.value(modelType, 'modelType', 'Unsupported offline ASR modelType'),
+    };
+    final rec = sherpa.OfflineRecognizer(sherpa.OfflineRecognizerConfig(model: model));
+    releases.add(rec.free);
     await Future<void>.delayed(Duration.zero);
     if (disposed) return;
 
-    // The probe is owned by the same disposal path as the live stream.
-    final probe = stream = rec.createStream();
-    final chunk = Float32List(3200); // 200 ms at 16 kHz
+    VadDecodeResult decodeWindow(Float32List samples, {bool? hardSplit, int? start}) {
+      final window = hardSplit == null ? samples : overlap.window(samples, start: start);
+      final buf = window is Float32List ? window : Float32List.fromList(window);
+      final st = rec.createStream();
+      try {
+        st.acceptWaveform(samples: buf, sampleRate: 16000);
+        final sw = Stopwatch()..start();
+        rec.decode(st);
+        sw.stop();
+        return overlap.resolve(
+          rec.getResult(st),
+          samples,
+          modelType: modelType,
+          strict: init['silenceGateLevel'] == SilenceGateLevel.strict.name,
+          decodeUs: sw.elapsedMicroseconds,
+          hardSplit: hardSplit,
+          start: start,
+        );
+      } finally {
+        st.free();
+      }
+    }
+
+    decodeWindow(Float32List(8000));
+    final path = init['punctModelPath'] as String?;
+    if ((modelType == 'paraformer' || modelType == 'dolphin') &&
+        path != null &&
+        path.isNotEmpty &&
+        File(path).existsSync()) {
+      try {
+        punct = sherpa.OfflinePunctuation(
+          config: sherpa.OfflinePunctuationConfig(
+            model: sherpa.OfflinePunctuationModelConfig(ctTransformer: path, debug: false),
+          ),
+        );
+        releases.add(punct!.free);
+      } on Object {
+        // Punctuation is optional. Keep recognizer output intact on load failure.
+      }
+    }
+    final (backend, reason) = _openVad(vadPath, policy, threshold: policy.threshold);
+    final vad = OfflineVadSegmenter(policy: policy, language: language, neuralVad: backend, decodeWindow: decodeWindow);
+    releases.add(vad.dispose);
+    processAudio = (samples) {
+      pendingAudioUs += _samplesUs(samples.length);
+      return vad.processAudio(samples);
+    };
+    control = (cmd) {
+      if (cmd == 'discard') return vad.discard();
+      emit(cmd == 'flush' ? vad.flush() : vad.reset());
+    };
+    reply.send({'type': 'ready', 'decodedSteps': 1, 'vadActive': backend != null, 'vadFallbackReason': reason});
+  }
+
+  try {
+    if (factory == null) {
+      sherpa.initBindings();
+      if (!const {'zipformer', 'zipformer2', 'transducer', 'online_nemo_transducer'}.contains(modelType)) {
+        return await runSlidingWorker();
+      }
+    }
+    final isOnlineNemo = modelType == 'online_nemo_transducer';
+    final isPunctuatedStreaming = _isPunctuatedStreamingModel(modelType, init['modelId'] as String? ?? '');
+    final cfg = sherpa.OnlineRecognizerConfig(
+      model: sherpa.OnlineModelConfig(
+        transducer: sherpa.OnlineTransducerModelConfig(
+          encoder: encoder,
+          decoder: init['decoder']! as String,
+          joiner: init['joiner']! as String,
+        ),
+        tokens: tokens,
+        numThreads: threads,
+        modelType: isOnlineNemo ? 'nemo_transducer' : modelType,
+      ),
+      decodingMethod: isPunctuatedStreaming ? 'greedy_search' : 'modified_beam_search',
+      maxActivePaths: isPunctuatedStreaming ? 1 : 4,
+      rule1MinTrailingSilence: init['rule1MinTrailingSilence']! as double,
+      rule2MinTrailingSilence: init['rule2MinTrailingSilence']! as double,
+      rule3MinUtteranceLength: policy.maxSpeechDurationSec,
+    );
+    final rec = (factory ?? sherpa.OnlineRecognizer.new)(cfg);
+    releases.add(rec.free);
+    await Future<void>.delayed(Duration.zero);
+    if (disposed) return;
+    final probe = rec.createStream();
+    releases.add(probe.free);
+    final chunk = Float32List(3200);
     var decodedSteps = 0;
     for (var step = 0; step < 12 && decodedSteps == 0; step++) {
       probe.acceptWaveform(samples: chunk, sampleRate: 16000);
@@ -1201,716 +1445,160 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
       if (disposed) return;
     }
     if (decodedSteps == 0) throw StateError('Zipformer self-test executed 0 decode steps across 2.4s silence probe');
-    stream = null;
-    probe.free();
-    stream = rec.createStream();
-    reply.send({'type': 'ready', 'decodedSteps': decodedSteps});
+    releases.removeLast()();
+    var st = rec.createStream();
+    var streamFinalized = false;
+    // A flush replaces the stream, so release the current instance at shutdown.
+    releases.add(() => st.free());
+    ShadowVadSpeechGate? shadowGate;
+    String? fallbackReason;
+    if (isPunctuatedStreaming && factory == null) {
+      final (backend, reason) = _openVad(vadPath, policy, threshold: policy.shadowThreshold);
+      fallbackReason = reason;
+      if (backend != null) {
+        shadowGate = ShadowVadSpeechGate(vad: backend, policy: policy);
+        releases.add(shadowGate.dispose);
+      }
+    }
+
+    final rule3Us = (policy.maxSpeechDurationSec * 1000000).round();
+    int? utteranceStartSample;
+    var utteranceAudioUs = 0;
+    var committedPrefixLen = 0;
+    var committedPrefix = '';
+    var lastOnlineCommittedText = '';
+    var pendingHypothesis = false;
+    var streamSamples = 0;
+
+    void resetStream() {
+      if (streamFinalized) {
+        // Sherpa's reset does not reopen input after inputFinished().
+        st.free();
+        st = rec.createStream();
+        streamFinalized = false;
+      } else {
+        rec.reset(st);
+      }
+      streamStartSample = fedSamplesSinceEpoch;
+      committedPrefixLen = streamSamples = utteranceAudioUs = 0;
+      committedPrefix = '';
+      utteranceStartSample = null;
+      pendingHypothesis = false;
+    }
+
+    String remaining(String rawText) {
+      if (committedPrefixLen == 0) return dedupAsrBoundaryOverlap(lastOnlineCommittedText, rawText);
+      if (committedPrefixLen <= rawText.length && rawText.startsWith(committedPrefix)) {
+        return rawText.substring(committedPrefixLen).trimLeft();
+      }
+      if (committedPrefix.startsWith(rawText)) return '';
+      // Revised punctuation or joined/split words can shift boundaries in a cumulative hypothesis:
+      // walk normalized code units in rawText so partial-word edits (e.g. "work." -> "workflow")
+      // never swallow the trailing suffix.
+      final strip = RegExp(r'[^\p{L}\p{N}]', unicode: true);
+      final targetNorm = committedPrefix.replaceAll(strip, '').toLowerCase();
+      if (targetNorm.isNotEmpty) {
+        final acc = StringBuffer();
+        for (final match in RegExp(r'[\p{L}\p{N}]', unicode: true).allMatches(rawText)) {
+          acc.write(match.group(0)!.toLowerCase());
+          final cur = acc.toString();
+          if (cur == targetNorm) return rawText.substring(match.end).trimLeft();
+          if (!targetNorm.startsWith(cur)) break;
+        }
+      }
+      return dedupAsrBoundaryOverlap(lastOnlineCommittedText, rawText);
+    }
+
+    VadStep decode(Float32List samples, {bool flush = false}) {
+      final step = VadStep();
+      st.acceptWaveform(samples: samples, sampleRate: 16000);
+      if (flush) {
+        streamFinalized = true;
+        st.inputFinished();
+      }
+      final watch = Stopwatch()..start();
+      while (rec.isReady(st)) {
+        rec.decode(st);
+        step.decodedSteps++;
+      }
+      step.decodeUs = watch.elapsedMicroseconds;
+      final rawText = cleanAsrText(rec.getResult(st).text);
+      final deltaText = remaining(rawText);
+      pendingHypothesis = deltaText.isNotEmpty;
+      final nativeEndpoint = flush || rec.isEndpoint(st);
+      final clauseCommit =
+          !nativeEndpoint &&
+          isPunctuatedStreaming &&
+          shouldEarlyCommitOnlineUtterance(
+            deltaText,
+            utteranceAudioUs: utteranceAudioUs,
+            isUltraLow: init['profileName'] == 'ultraLow',
+          );
+      final mediaSamplesFed = fedSamplesSinceEpoch;
+      if (deltaText.isNotEmpty && mediaSamplesFed > 0) {
+        final start = utteranceStartSample ??= flush
+            ? streamStartSample
+            : math.max(streamStartSample, mediaSamplesFed - samples.length);
+        final count = math.max(1, mediaSamplesFed - start);
+        step.emit(
+          (text: deltaText, lang: '', decodeUs: step.decodeUs),
+          isFinal: nativeEndpoint || clauseCommit,
+          startSample: start,
+          sampleCount: count,
+        );
+      } else if (nativeEndpoint) {
+        step.endpointEmpty = true;
+      }
+      if (clauseCommit) {
+        // Preserve the transducer cache. Only the uncommitted suffix belongs to the next caption.
+        committedPrefix = rawText;
+        committedPrefixLen = rawText.length;
+        lastOnlineCommittedText = deltaText;
+        utteranceStartSample = streamStartSample = fedSamplesSinceEpoch;
+        utteranceAudioUs = 0;
+        pendingHypothesis = false;
+      } else if (nativeEndpoint) {
+        lastOnlineCommittedText = !flush && _samplesUs(streamSamples) >= rule3Us - 250000 ? deltaText : '';
+        resetStream();
+      }
+      return step;
+    }
+
+    processAudio = (pcm) {
+      final gate = shadowGate;
+      final wasPaused = gate?.isPaused ?? false;
+      final samples = gate == null ? pcm : gate.filterChunk(pcm, hasActiveHypothesis: pendingHypothesis);
+      if (samples == null) {
+        utteranceStartSample = null;
+        utteranceAudioUs = 0;
+        return VadStep();
+      }
+      final chunkStart = fedSamplesSinceEpoch - pcm.length;
+      if (wasPaused || gate?.vad?.isDetected() == true || gate == null && pcm.any((s) => s.abs() >= 0.01)) {
+        utteranceStartSample ??= chunkStart;
+      }
+      if (utteranceStartSample != null) utteranceAudioUs += _samplesUs(pcm.length);
+      pendingAudioUs += _samplesUs(samples.length);
+      streamSamples += samples.length;
+      return decode(samples);
+    };
+    control = (cmd) {
+      shadowGate?.reset();
+      if (cmd == 'flush') {
+        emit(decode(Float32List(12800), flush: true));
+      } else {
+        lastOnlineCommittedText = '';
+        resetStream();
+      }
+    };
+    reply.send({
+      'type': 'ready',
+      'decodedSteps': decodedSteps,
+      'vadActive': shadowGate != null,
+      'vadFallbackReason': fallbackReason,
+    });
   } on Object catch (e) {
     reply.send({'type': 'init_error', 'message': '离线语音引擎初始化失败：$e'});
-    dispose();
-  }
-}
-
-/// Strips 1..3 duplicated boundary words when an ASR segment splits across a hard
-/// length ceiling (eliminates stutter like `"tell them" / "tell them that..."`).
-@visibleForTesting
-String dedupAsrBoundaryOverlap(String previousFinal, String nextSegment) {
-  final prev = previousFinal.trim();
-  final next = nextSegment.trim();
-  if (prev.isEmpty || next.isEmpty) return next;
-  String normWord(String w) => w.toLowerCase().replaceAll(RegExp(r'^[^a-z0-9]+|[^a-z0-9]+$'), '');
-  final prevWords = prev.split(RegExp(r'\s+'));
-  final nextWords = next.split(RegExp(r'\s+'));
-  if (prevWords.isEmpty || nextWords.length < 2) return next;
-  final maxK = math.min<int>(3, math.min<int>(prevWords.length, nextWords.length - 1));
-  for (var k = maxK; k >= 1; k--) {
-    var matched = true;
-    for (var i = 0; i < k; i++) {
-      final a = normWord(prevWords[prevWords.length - k + i]);
-      final b = normWord(nextWords[i]);
-      if (a.isEmpty || a != b) {
-        matched = false;
-        break;
-      }
-    }
-    if (matched) {
-      return nextWords.sublist(k).join(' ').trim();
-    }
-  }
-  return next;
-}
-
-const Set<String> _danglingEnglishConnectors = {
-  'because',
-  'and',
-  'but',
-  'that',
-  'if',
-  'so',
-  'to',
-  'the',
-  'of',
-  'with',
-  'or',
-  'when',
-  'like',
-  'just',
-  'for',
-  'in',
-  'on',
-  'at',
-};
-
-/// Returns true when a fast continuous streaming utterance has reached a clean natural
-/// sentence or clause boundary so ultra-fast talkers (~220-280 WPM) commit smoothly every
-/// ~2.4-4.5 s instead of accumulating 30-word walls of text until the hard length ceiling.
-@visibleForTesting
-bool shouldEarlyCommitOnlineUtterance(String text, {required int utteranceAudioUs, required bool isUltraLow}) {
-  final trimmed = text.trim();
-  if (trimmed.isEmpty) return false;
-  final last = trimmed[trimmed.length - 1];
-  final isTerminal = last == '.' || last == '?' || last == '!' || last == '。' || last == '？' || last == '！';
-  final isClause = last == ',' || last == ';' || last == '，' || last == '；';
-  if (!isTerminal && !isClause) return false;
-  final words = trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
-  final chars = trimmed.runes.length;
-  if (isTerminal) {
-    final minUs = isUltraLow ? 2400000 : 3200000;
-    final minWords = isUltraLow ? 11 : 14;
-    final minChars = isUltraLow ? 18 : 24;
-    return utteranceAudioUs >= minUs && (words >= minWords || chars >= minChars);
-  }
-  final minClauseUs = isUltraLow ? 3600000 : 4800000;
-  final minClauseWords = isUltraLow ? 17 : 22;
-  final minClauseChars = isUltraLow ? 28 : 36;
-  return utteranceAudioUs >= minClauseUs &&
-      (words >= minClauseWords || chars >= minClauseChars) &&
-      !endsWithDanglingConnector(trimmed.substring(0, trimmed.length - 1));
-}
-
-/// Returns true when [text] ends with a dangling clause connector (`because`, `and`, `but`, ...),
-/// signalling the VAD should allow a short breath hold rather than chopping mid-sentence.
-@visibleForTesting
-bool endsWithDanglingConnector(String text) {
-  final trimmed = text.trim();
-  if (trimmed.isEmpty) return false;
-  final lastChar = trimmed[trimmed.length - 1];
-  if (lastChar == '.' || lastChar == '?' || lastChar == '!' || lastChar == '。' || lastChar == '？' || lastChar == '！') {
-    return false;
-  }
-  final words = trimmed.split(RegExp(r'\s+'));
-  if (words.isEmpty) return false;
-  final last = words.last.toLowerCase().replaceAll(RegExp('[^a-z]'), '');
-  return _danglingEnglishConnectors.contains(last);
-}
-
-/// Sliding-window + Neural Silero VAD v5 speech endpointing worker for NVIDIA Parakeet TDT
-/// (`nemo_transducer`) running in `sherpa_onnx.OfflineRecognizer` (strictly `<= 2` threads).
-///
-/// Uses bundled MIT Silero VAD v5 (629 KB) when available to reject 100% of loud vocal music BGM
-/// while emitting responsive live partial captions every ~0.34–0.85s, guarding dangling connectors,
-/// and deduplicating cross-split word overlaps cleanly. Falls back automatically to adaptive RMS
-/// energy VAD if the VAD asset is absent.
-Future<void> _runNemoOfflineSlidingWorker(Map<String, Object?> init, SendPort reply, ReceivePort rx) async {
-  const sampleRate = 16000;
-  const frameSamples = 320; // 20 ms
-  const vadWindowSamples = 512; // 32 ms Silero VAD v5 native window
-  const preRollSamples = 4096; // 256 ms
-  const minSpeechEmitSamples = 6400; // 400 ms before first partial
-  const minFinalSamples = 3200; // 200 ms minimum utterance
-
-  final rule2SilenceSec = (init['rule2MinTrailingSilence']! as double).clamp(0.32, 2.0);
-  final rule3MaxSec = (init['rule3MinUtteranceLength']! as double).clamp(4.0, 15.0);
-  final trailingSilenceLimit = (rule2SilenceSec * sampleRate).round();
-  final connectorGraceLimit = ((rule2SilenceSec + 0.42) * sampleRate).round();
-  final punctSilenceLimit = (math.min<double>(0.32, rule2SilenceSec * 0.55) * sampleRate).round();
-  final maxUtteranceSamples = (rule3MaxSec * sampleRate).round();
-  final profileName = (init['profileName'] as String?) ?? 'ultraLow';
-  final previewStepSamples =
-      ((switch (profileName) {
-                'ultraLow' => 0.42,
-                'balanced' => 0.58,
-                _ => 0.85,
-              }) *
-              sampleRate)
-          .round();
-
-  var disposed = false;
-  sherpa.OfflineRecognizer? recognizer;
-  sherpa.VoiceActivityDetector? neuralVad;
-  var lastTsUs = 0;
-  var activeEpoch = 1;
-  var pendingAudioUs = 0;
-
-  // Speech-activity & sliding-window state.
-  var noiseFloorRms = 0.008;
-  var inSpeech = false;
-  var speechFramesRun = 0;
-  var trailingSilenceSamples = 0;
-  var samplesSinceLastPreview = 0;
-  var lastPreviewText = '';
-  var lastCommittedText = '';
-  var prevSegmentWasHardSplit = false;
-  final preRoll = <double>[];
-  final uttSamples = <double>[];
-  final vadCarry = <double>[];
-
-  void resetBuffers() {
-    inSpeech = false;
-    speechFramesRun = 0;
-    trailingSilenceSamples = 0;
-    samplesSinceLastPreview = 0;
-    lastPreviewText = '';
-    lastCommittedText = '';
-    prevSegmentWasHardSplit = false;
-    preRoll.clear();
-    uttSamples.clear();
-    vadCarry.clear();
-    pendingAudioUs = 0;
-    neuralVad?.reset();
-  }
-
-  void dispose() {
-    if (disposed) return;
-    disposed = true;
-    var freeOk = true;
-    try {
-      neuralVad?.free();
-    } on Object {
-      freeOk = false;
-    }
-    try {
-      recognizer?.free();
-    } on Object {
-      freeOk = false;
-    }
-    neuralVad = null;
-    recognizer = null;
-    inSpeech = false;
-    preRoll.clear();
-    uttSamples.clear();
-    vadCarry.clear();
-    pendingAudioUs = 0;
-    reply.send({'type': 'disposed', 'freeOk': freeOk});
-    rx.close();
-  }
-
-  final modelType = (init['modelType'] as String?) ?? 'nemo_transducer';
-  final isSenseVoice = modelType == 'sense_voice';
-  final rawSourceLang = ((init['sourceLanguage'] as String?) ?? 'auto')
-      .trim()
-      .toLowerCase()
-      .split(RegExp('[-_]'))
-      .first;
-  final senseVoiceLang = const {'zh', 'en', 'ja', 'ko', 'yue'}.contains(rawSourceLang) ? rawSourceLang : 'auto';
-  final senseVoiceTagRe = RegExp(r'<\|[^|]+\|>');
-
-  ({String text, String lang, int decodeUs}) decodeWindow(sherpa.OfflineRecognizer rec, List<double> samples) {
-    final buf = samples is Float32List ? samples : Float32List.fromList(samples);
-    final st = rec.createStream();
-    try {
-      st.acceptWaveform(samples: buf, sampleRate: sampleRate);
-      final sw = Stopwatch()..start();
-      rec.decode(st);
-      sw.stop();
-      final raw = rec.getResult(st);
-      var text = raw.text;
-      if (isSenseVoice && text.contains('<|')) {
-        text = text.replaceAll(senseVoiceTagRe, ' ');
-      }
-      var lang = '';
-      if (isSenseVoice && raw.lang.isNotEmpty) {
-        lang = raw.lang.replaceAll('<|', '').replaceAll('|>', '').trim().toLowerCase();
-      }
-      return (text: text.replaceAll(RegExp(r'\s+'), ' ').trim(), lang: lang, decodeUs: sw.elapsedMicroseconds);
-    } finally {
-      st.free();
-    }
-  }
-
-  void emitCommitted(String rawText, {required bool currentEndedByHardSplit, String lang = ''}) {
-    final cleaned = prevSegmentWasHardSplit ? dedupAsrBoundaryOverlap(lastCommittedText, rawText) : rawText.trim();
-    prevSegmentWasHardSplit = currentEndedByHardSplit;
-    if (cleaned.isNotEmpty) {
-      lastCommittedText = cleaned;
-      reply.send({
-        'type': 'result',
-        'epoch': activeEpoch,
-        'text': cleaned,
-        'lang': lang,
-        'isFinal': true,
-        'tsUs': lastTsUs,
-      });
-    } else {
-      reply.send({'type': 'endpoint_empty', 'epoch': activeEpoch});
-    }
-  }
-
-  int findQuietSplitIndex(List<double> samples) {
-    const winSamples = 1280; // 80 ms
-    final searchBack = math.min<int>(samples.length ~/ 3, 19200); // last 1.2s
-    final start = math.max<int>(samples.length - searchBack, winSamples);
-    var bestIdx = samples.length - winSamples;
-    var bestEnergy = double.infinity;
-    for (var i = start; i + winSamples <= samples.length; i += 320) {
-      var sumSq = 0.0;
-      for (var j = i; j < i + winSamples; j++) {
-        final s = samples[j];
-        sumSq += s * s;
-      }
-      if (sumSq < bestEnergy) {
-        bestEnergy = sumSq;
-        bestIdx = i + (winSamples ~/ 2);
-      }
-    }
-    return bestIdx.clamp(minFinalSamples, samples.length);
-  }
-
-  bool endsWithTerminalPunctuation(String s) {
-    if (s.isEmpty) return false;
-    final last = s[s.length - 1];
-    return last == '.' || last == '?' || last == '!' || last == '。' || last == '？' || last == '！';
-  }
-
-  rx.listen((msg) {
-    if (msg is! Map) return;
-    final cmd = msg['cmd'] as String?;
-    final reqId = (msg['reqId'] as int?) ?? 0;
-    final msgEpoch = (msg['epoch'] as int?) ?? activeEpoch;
-
-    if (cmd == 'dispose') {
-      dispose();
-      return;
-    }
-
-    final rec = recognizer;
-    if (rec == null) {
-      if (cmd == 'audio') {
-        reply.send({
-          'type': 'ack',
-          'reqId': reqId,
-          'epoch': msgEpoch,
-          'bytes': (msg['bytes'] as int?) ?? 0,
-          'decodeUs': 0,
-          'audioUs': 0,
-          'decodedSteps': 0,
-        });
-      } else if (cmd == 'reset') {
-        reply.send({'type': 'reset_ack', 'reqId': reqId, 'epoch': msgEpoch, 'ok': false});
-      } else if (cmd == 'flush') {
-        reply.send({'type': 'flush_ack', 'reqId': reqId, 'epoch': msgEpoch, 'ok': false});
-      }
-      return;
-    }
-
-    if (cmd == 'reset') {
-      if (msgEpoch >= activeEpoch) activeEpoch = msgEpoch;
-      resetBuffers();
-      reply.send({'type': 'reset_ack', 'reqId': reqId, 'epoch': activeEpoch, 'ok': true});
-      return;
-    }
-
-    if (cmd == 'flush') {
-      var ok = true;
-      try {
-        if (msgEpoch >= activeEpoch) {
-          final vad = neuralVad;
-          if (vad != null) {
-            if (vadCarry.isNotEmpty) {
-              final padded = Float32List(vadWindowSamples);
-              for (var i = 0; i < vadCarry.length && i < vadWindowSamples; i++) {
-                padded[i] = vadCarry[i];
-              }
-              vad.acceptWaveform(padded);
-              vadCarry.clear();
-            }
-            vad.flush();
-            var emitted = false;
-            while (!vad.isEmpty()) {
-              final seg = vad.front();
-              vad.pop();
-              if (seg.samples.length >= minFinalSamples) {
-                final res = decodeWindow(rec, seg.samples);
-                if (res.text.isNotEmpty) {
-                  emitCommitted(res.text, currentEndedByHardSplit: false, lang: res.lang);
-                  emitted = true;
-                }
-              }
-            }
-            if (!emitted) reply.send({'type': 'endpoint_empty', 'epoch': activeEpoch});
-          } else if (uttSamples.length >= minFinalSamples) {
-            final res = decodeWindow(rec, uttSamples);
-            emitCommitted(res.text, currentEndedByHardSplit: false, lang: res.lang);
-          } else {
-            reply.send({'type': 'endpoint_empty', 'epoch': activeEpoch});
-          }
-          resetBuffers();
-        }
-      } on Object catch (e) {
-        ok = false;
-        reply.send({'type': 'error', 'epoch': activeEpoch, 'message': '离线语音尾音刷新异常：$e'});
-      } finally {
-        reply.send({'type': 'flush_ack', 'reqId': reqId, 'epoch': activeEpoch, 'ok': ok});
-      }
-      return;
-    }
-
-    if (cmd == 'audio') {
-      final byteCount = (msg['bytes'] as int?) ?? 0;
-      var decodeUs = 0;
-      var reportedAudioUs = 0;
-      var decodedSteps = 0;
-      try {
-        if (msgEpoch < activeEpoch) return;
-        final ttd = msg['pcm']! as TransferableTypedData;
-        lastTsUs = (msg['tsUs'] as int?) ?? lastTsUs;
-        final byteBuf = ttd.materialize();
-        final floatCount = byteBuf.lengthInBytes ~/ 4;
-        if (floatCount <= 0) return;
-        final samples = byteBuf.asFloat32List(0, floatCount);
-        pendingAudioUs += ((floatCount * 1000000) / sampleRate).round().clamp(1, 60000000);
-
-        final vad = neuralVad;
-        if (vad != null) {
-          // Neural Silero VAD v5 mode (32 ms exact frames): rejects vocal pop BGM & emits crisp speech finals.
-          for (var i = 0; i < floatCount; i++) {
-            vadCarry.add(samples[i]);
-          }
-          var consumed = 0;
-          var emittedFinalInBatch = false;
-          while (vadCarry.length - consumed >= vadWindowSamples) {
-            final win = Float32List(vadWindowSamples);
-            for (var j = 0; j < vadWindowSamples; j++) {
-              win[j] = vadCarry[consumed + j];
-            }
-            consumed += vadWindowSamples;
-            vad.acceptWaveform(win);
-            final detected = vad.isDetected();
-
-            if (!detected && !inSpeech) {
-              for (var j = 0; j < vadWindowSamples; j++) {
-                preRoll.add(win[j]);
-              }
-              if (preRoll.length > preRollSamples) {
-                preRoll.removeRange(0, preRoll.length - preRollSamples);
-              }
-            } else if (detected) {
-              if (!inSpeech) {
-                inSpeech = true;
-                samplesSinceLastPreview = 0;
-                lastPreviewText = '';
-                uttSamples
-                  ..clear()
-                  ..addAll(preRoll);
-                preRoll.clear();
-              }
-              for (var j = 0; j < vadWindowSamples; j++) {
-                uttSamples.add(win[j]);
-              }
-              samplesSinceLastPreview += vadWindowSamples;
-            } else if (inSpeech) {
-              for (var j = 0; j < vadWindowSamples; j++) {
-                uttSamples.add(win[j]);
-              }
-              samplesSinceLastPreview += vadWindowSamples;
-            }
-
-            // Drain any speech segment finalized by Silero VAD v5 immediately on its exact boundary.
-            var emittedFinal = false;
-            while (!vad.isEmpty()) {
-              final seg = vad.front();
-              vad.pop();
-              if (seg.samples.length < minFinalSamples) continue;
-              final hitHardMax = seg.samples.length >= maxUtteranceSamples - vadWindowSamples * 4;
-              final res = decodeWindow(rec, seg.samples);
-              decodeUs += res.decodeUs;
-              decodedSteps++;
-              reportedAudioUs += pendingAudioUs;
-              pendingAudioUs = 0;
-              emitCommitted(res.text, currentEndedByHardSplit: hitHardMax, lang: res.lang);
-              emittedFinal = true;
-              emittedFinalInBatch = true;
-            }
-            if (emittedFinal) {
-              inSpeech = vad.isDetected();
-              uttSamples.clear();
-              samplesSinceLastPreview = 0;
-              lastPreviewText = '';
-            } else if (inSpeech && uttSamples.length >= maxUtteranceSamples + sampleRate * 2) {
-              // Defensive ceiling: flush Silero VAD first so it cannot double-emit later.
-              vad.flush();
-              var flushedAny = false;
-              while (!vad.isEmpty()) {
-                final seg = vad.front();
-                vad.pop();
-                if (seg.samples.length < minFinalSamples) continue;
-                final res = decodeWindow(rec, seg.samples);
-                decodeUs += res.decodeUs;
-                decodedSteps++;
-                reportedAudioUs += pendingAudioUs;
-                pendingAudioUs = 0;
-                emitCommitted(res.text, currentEndedByHardSplit: true, lang: res.lang);
-                flushedAny = true;
-                emittedFinalInBatch = true;
-              }
-              if (flushedAny) {
-                inSpeech = vad.isDetected();
-                uttSamples.clear();
-              } else {
-                vad.reset();
-                final splitAt = findQuietSplitIndex(uttSamples);
-                final segment = uttSamples.sublist(0, splitAt);
-                final carry = uttSamples.sublist(splitAt);
-                final res = decodeWindow(rec, segment);
-                decodeUs += res.decodeUs;
-                decodedSteps++;
-                reportedAudioUs += pendingAudioUs;
-                pendingAudioUs = 0;
-                emitCommitted(res.text, currentEndedByHardSplit: true, lang: res.lang);
-                uttSamples
-                  ..clear()
-                  ..addAll(carry);
-                emittedFinalInBatch = true;
-              }
-              samplesSinceLastPreview = 0;
-              lastPreviewText = '';
-            }
-          }
-          if (consumed > 0) vadCarry.removeRange(0, consumed);
-          // Emit at most one freshest interim preview per coalesced batch so HLS bursts never waste CPU
-          // decoding superseded intermediate previews while keeping live caption response crisp.
-          if (!emittedFinalInBatch &&
-              inSpeech &&
-              uttSamples.length >= minSpeechEmitSamples &&
-              samplesSinceLastPreview >= previewStepSamples) {
-            samplesSinceLastPreview = 0;
-            final previewSlice = uttSamples.length > maxUtteranceSamples
-                ? uttSamples.sublist(uttSamples.length - maxUtteranceSamples)
-                : uttSamples;
-            final res = decodeWindow(rec, previewSlice);
-            decodeUs += res.decodeUs;
-            decodedSteps++;
-            reportedAudioUs += pendingAudioUs;
-            pendingAudioUs = 0;
-            if (res.text.isNotEmpty && res.text != lastPreviewText) {
-              lastPreviewText = res.text;
-              reply.send({
-                'type': 'result',
-                'epoch': activeEpoch,
-                'text': res.text,
-                'lang': res.lang,
-                'isFinal': false,
-                'tsUs': lastTsUs,
-              });
-            }
-          }
-        } else {
-          // Fallback adaptive RMS energy VAD (unit tests or missing VAD asset) with connector guard + overlap dedup.
-          for (var off = 0; off < floatCount; off += frameSamples) {
-            final end = math.min<int>(off + frameSamples, floatCount);
-            final len = end - off;
-            var sumSq = 0.0;
-            var hpSumSq = 0.0;
-            var prev = samples[off];
-            for (var i = off; i < end; i++) {
-              final s = samples[i];
-              sumSq += s * s;
-              final diff = s - prev;
-              hpSumSq += diff * diff;
-              prev = s;
-            }
-            final rms = math.sqrt(sumSq / len);
-            final hpRms = math.sqrt(hpSumSq / len);
-            final threshold = math.max<double>(0.011, noiseFloorRms * 2.25);
-            final isSpeechFrame = rms >= threshold && (hpRms >= rms * 0.14 || rms >= 0.045);
-
-            if (!isSpeechFrame) {
-              final alpha = rms < noiseFloorRms ? 0.08 : 0.015;
-              noiseFloorRms = (noiseFloorRms + alpha * (rms - noiseFloorRms)).clamp(0.004, 0.055);
-            }
-
-            if (!inSpeech) {
-              for (var i = off; i < end; i++) {
-                preRoll.add(samples[i]);
-              }
-              if (preRoll.length > preRollSamples) {
-                preRoll.removeRange(0, preRoll.length - preRollSamples);
-              }
-              if (isSpeechFrame) {
-                speechFramesRun++;
-                if (speechFramesRun >= 2) {
-                  inSpeech = true;
-                  trailingSilenceSamples = 0;
-                  samplesSinceLastPreview = 0;
-                  lastPreviewText = '';
-                  uttSamples
-                    ..clear()
-                    ..addAll(preRoll);
-                  preRoll.clear();
-                }
-              } else {
-                speechFramesRun = 0;
-              }
-              continue;
-            }
-
-            for (var i = off; i < end; i++) {
-              uttSamples.add(samples[i]);
-            }
-            samplesSinceLastPreview += len;
-            if (isSpeechFrame) {
-              trailingSilenceSamples = 0;
-            } else {
-              trailingSilenceSamples += len;
-            }
-
-            final hitMaxLen = uttSamples.length >= maxUtteranceSamples;
-            final effectiveSilenceLimit =
-                endsWithDanglingConnector(lastPreviewText) && uttSamples.length < maxUtteranceSamples - 16000
-                ? connectorGraceLimit
-                : trailingSilenceLimit;
-            final hitSilenceEnd =
-                trailingSilenceSamples >= effectiveSilenceLimit && uttSamples.length >= minFinalSamples;
-            final hitPunctFastEnd =
-                lastPreviewText.isNotEmpty &&
-                endsWithTerminalPunctuation(lastPreviewText) &&
-                trailingSilenceSamples >= punctSilenceLimit;
-
-            if (hitMaxLen) {
-              final splitAt = findQuietSplitIndex(uttSamples);
-              final segment = uttSamples.sublist(0, splitAt);
-              final carry = uttSamples.sublist(splitAt);
-              final res = decodeWindow(rec, segment);
-              decodeUs += res.decodeUs;
-              decodedSteps++;
-              reportedAudioUs += pendingAudioUs;
-              pendingAudioUs = 0;
-              emitCommitted(res.text, currentEndedByHardSplit: true, lang: res.lang);
-              uttSamples
-                ..clear()
-                ..addAll(carry);
-              trailingSilenceSamples = 0;
-              samplesSinceLastPreview = 0;
-              lastPreviewText = '';
-            } else if (hitSilenceEnd || hitPunctFastEnd) {
-              final trimSamples = math.max<int>(0, trailingSilenceSamples - 2560);
-              final decodeEnd = math.max<int>(minFinalSamples, uttSamples.length - trimSamples);
-              final segment = decodeEnd < uttSamples.length ? uttSamples.sublist(0, decodeEnd) : uttSamples;
-              final res = decodeWindow(rec, segment);
-              decodeUs += res.decodeUs;
-              decodedSteps++;
-              reportedAudioUs += pendingAudioUs;
-              pendingAudioUs = 0;
-              emitCommitted(res.text, currentEndedByHardSplit: false, lang: res.lang);
-              inSpeech = false;
-              speechFramesRun = 0;
-              trailingSilenceSamples = 0;
-              samplesSinceLastPreview = 0;
-              lastPreviewText = '';
-              uttSamples.clear();
-            } else if (uttSamples.length >= minSpeechEmitSamples && samplesSinceLastPreview >= previewStepSamples) {
-              samplesSinceLastPreview = 0;
-              final res = decodeWindow(rec, uttSamples);
-              decodeUs += res.decodeUs;
-              decodedSteps++;
-              reportedAudioUs += pendingAudioUs;
-              pendingAudioUs = 0;
-              if (res.text.isNotEmpty && res.text != lastPreviewText) {
-                lastPreviewText = res.text;
-                reply.send({
-                  'type': 'result',
-                  'epoch': activeEpoch,
-                  'text': res.text,
-                  'isFinal': false,
-                  'tsUs': lastTsUs,
-                });
-              }
-            }
-          }
-        }
-      } on Object catch (e) {
-        reply.send({'type': 'error', 'epoch': activeEpoch, 'message': '离线语音推理异常：$e'});
-      } finally {
-        reply.send({
-          'type': 'ack',
-          'reqId': reqId,
-          'epoch': msgEpoch,
-          'bytes': byteCount,
-          'decodeUs': decodeUs,
-          'audioUs': reportedAudioUs,
-          'decodedSteps': decodedSteps,
-        });
-      }
-    }
-  });
-
-  try {
-    sherpa.initBindings();
-    final vadPath = init['sileroVadPath'] as String?;
-    if (vadPath != null && vadPath.isNotEmpty && File(vadPath).existsSync()) {
-      try {
-        neuralVad = sherpa.VoiceActivityDetector(
-          config: sherpa.VadModelConfig(
-            sileroVad: sherpa.SileroVadModelConfig(
-              model: vadPath,
-              threshold: 0.45,
-              minSilenceDuration: rule2SilenceSec.clamp(0.32, 0.90),
-              minSpeechDuration: 0.18,
-              maxSpeechDuration: rule3MaxSec.clamp(4.5, 10.0),
-            ),
-            debug: false,
-          ),
-          bufferSizeInSeconds: 20,
-        );
-      } on Object {
-        neuralVad = null;
-      }
-    }
-    final cfg = isSenseVoice
-        ? sherpa.OfflineRecognizerConfig(
-            model: sherpa.OfflineModelConfig(
-              senseVoice: sherpa.OfflineSenseVoiceModelConfig(
-                model: init['encoder']! as String,
-                language: senseVoiceLang,
-                useInverseTextNormalization: true,
-              ),
-              tokens: init['tokens']! as String,
-              numThreads: init['threads']! as int,
-              debug: false,
-            ),
-          )
-        : sherpa.OfflineRecognizerConfig(
-            model: sherpa.OfflineModelConfig(
-              transducer: sherpa.OfflineTransducerModelConfig(
-                encoder: init['encoder']! as String,
-                decoder: init['decoder']! as String,
-                joiner: init['joiner']! as String,
-              ),
-              tokens: init['tokens']! as String,
-              numThreads: init['threads']! as int,
-              modelType: 'nemo_transducer',
-              debug: false,
-            ),
-          );
-    final rec = recognizer = sherpa.OfflineRecognizer(cfg);
-    await Future<void>.delayed(Duration.zero);
-    if (disposed) return;
-
-    // Self-test with 500 ms silence to confirm ONNX runtime loads cleanly before reporting ready.
-    final probe = rec.createStream();
-    try {
-      probe.acceptWaveform(samples: Float32List(8000), sampleRate: sampleRate);
-      rec
-        ..decode(probe)
-        ..getResult(probe);
-    } finally {
-      probe.free();
-    }
-    if (disposed) return;
-    reply.send({'type': 'ready', 'decodedSteps': 1});
-  } on Object catch (e) {
-    final engineLabel = isSenseVoice ? 'SenseVoice 多语种' : 'Parakeet TDT';
-    reply.send({'type': 'init_error', 'message': '离线语音引擎（$engineLabel）初始化失败：$e'});
     dispose();
   }
 }

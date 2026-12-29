@@ -188,6 +188,8 @@ class ToolbarToggles extends StatelessWidget {
     required this.onDanmakuSettings,
     this.danmakuSettingsOpen = false,
     this.onOverlaySettings,
+    this.translateEnabled = false,
+    this.onTranslate,
     super.key,
   });
 
@@ -202,6 +204,12 @@ class ToolbarToggles extends StatelessWidget {
 
   /// Opens the layout-only main/auxiliary presentation settings.
   final VoidCallback? onOverlaySettings;
+
+  /// Highlights the live translation toggle while real-time captions are active (issue #363).
+  final bool translateEnabled;
+
+  /// Opens the real-time subtitle & translation control sheet.
+  final VoidCallback? onTranslate;
 
   @override
   Widget build(BuildContext context) => ListenableSelector<(bool, bool, bool, bool, bool)>(
@@ -233,6 +241,14 @@ class ToolbarToggles extends StatelessWidget {
             onPressed: onDanmakuSettings,
             child: const DanmakuIcon(DanmakuIconKind.settings, size: 22),
           ),
+          if (onTranslate case final handleTranslate?)
+            ToolbarToggle(
+              key: const ValueKey('multiview-translate'),
+              tooltip: '实时字幕与翻译',
+              on: translateEnabled,
+              onPressed: handleTranslate,
+              child: const Icon(AppIcons.settingsLanguage, size: 22),
+            ),
           ToolbarToggle(
             key: const ValueKey('multiview-mute-all'),
             tooltip: i18n(muted ? 'multiview_unmute_all' : 'multiview_mute_all'),

@@ -248,6 +248,7 @@ bool fileMatchesUpdate(UpdateInfo info, ReleaseFile file) {
       int.tryParse(match.group(1)!) == info.buildNumber &&
       uri != null &&
       uri.scheme == 'https' &&
+      uri.host.toLowerCase() == 'github.com' &&
       uri.pathSegments.isNotEmpty &&
       uri.pathSegments.last == file.name;
 }
@@ -462,16 +463,24 @@ enum PackageKind {
   }
 }
 
-/// Retained API compatibility; built-in third-party download proxies are gone.
-const List<String> downloadMirrorPrefixes = [];
+/// Verified reachable GitHub release download mirror prefixes.
+/// Every in-app installer download strictly enforces SHA-256 + exact byte size
+/// integrity checks ([ReleaseFile.hasIntegrity]) before installation.
+const List<String> downloadMirrorPrefixes = [
+  'https://gh-proxy.com/',
+  'https://edgeone.gh-proxy.org/',
+  'https://cdn.gh-proxy.org/',
+  'https://hk.gh-proxy.org/',
+];
 
-/// The canonical download source, for either stored [githubOrigin] value.
-/// The legacy preference remains readable without enabling removed proxies.
+/// Download sources for [url]: official GitHub only when [githubOrigin] is
+/// enabled, otherwise verified mirrors followed by the official origin.
 List<String> downloadSources(String url, {required bool githubOrigin}) {
   final uri = updateDownloadUri(url);
   if (uri == null) return const [];
   final plain = uri.toString();
-  return List.unmodifiable([plain]);
+  if (githubOrigin) return List.unmodifiable([plain]);
+  return List.unmodifiable({for (final prefix in downloadMirrorPrefixes) '$prefix$plain', plain});
 }
 
 /// At most [limit] distinct allowed attempts, retaining the canonical origin.
@@ -499,23 +508,34 @@ String currentUpdatePlatform() {
   return 'default';
 }
 
-/// Reads update files from their official GitHub repository.
+/// Reads update files from official GitHub raw URLs and verified mirrors.
 class UpdateFeed {
-  /// [githubOrigin] retains the stored preference's identity; both values use
-  /// official sources. `sourceUrls` injects deterministic offline source races
-  /// without adding automatic production mirrors. [now] bypasses stale caches.
-  new(this.http, {required this.githubOrigin, String? platform, DateTime Function()? now, this._sourceUrls})
-    : platform = platform ?? currentUpdatePlatform(),
-      _now = now ?? DateTime.now;
+  /// When [githubOrigin] is true, only official GitHub raw URLs are queried.
+  /// When false, live-verified mirrors are raced alongside the official origin.
+  /// `sourceUrls` injects deterministic offline source races in tests. [now]
+  /// bypasses stale CDN caches.
+  new(
+    this.http, {
+    required this.githubOrigin,
+    String? platform,
+    DateTime Function()? now,
+    this.originGrace = const Duration(seconds: 2),
+    this._sourceUrls,
+  }) : platform = platform ?? currentUpdatePlatform(),
+       _now = now ?? DateTime.now;
 
   /// Transport.
   final LiveHttp http;
 
-  /// Legacy source preference, kept for persisted settings compatibility.
+  /// Whether to bypass mirrors and query only official GitHub raw URLs.
   final bool githubOrigin;
 
   /// The `platforms` key of `version.json`.
   final String platform;
+
+  /// Bounded grace window given to `raw.githubusercontent.com` after the first
+  /// valid fallback CDN mirror responds.
+  final Duration originGrace;
 
   final DateTime Function() _now;
   final List<Uri> Function(String path)? _sourceUrls;
@@ -545,26 +565,59 @@ class UpdateFeed {
 
   List<Uri> _sources(String path) {
     final stamp = '${_now().millisecondsSinceEpoch}';
-    final urls = _sourceUrls?.call(path) ?? updateRepository.mirrors(path);
+    final urls =
+        _sourceUrls?.call(path) ?? (githubOrigin ? [updateRepository.raw(path)] : updateRepository.cdnMirrors(path));
     return [
       for (final url in urls) url.replace(queryParameters: {...url.queryParameters, 'ts': stamp}),
     ];
   }
 
   /// Best valid version observed before all sources finish or [timeout].
-  /// Validation is inside each request: a fast malformed object cannot cancel
-  /// good answers, and a fast stale mirror cannot defeat a newer response.
-  /// This is not proof that an unreachable origin has no newer publication.
+  /// Official GitHub (`raw.githubusercontent.com`) always takes authoritative
+  /// precedence over fallback mirrors when it responds with valid HTTP 200
+  /// metadata, preventing a compromised mirror from overriding GitHub with a
+  /// higher spoofed version. When GitHub is unreachable (e.g. mainland China
+  /// without VPN), once the first valid fallback CDN mirror responds we allow
+  /// at most [originGrace] for official GitHub to overtake it before returning
+  /// the best verified CDN result promptly instead of stalling the full
+  /// [timeout]. When every reachable source reports a version older than or
+  /// equal to the installed app, the highest valid metadata is still returned
+  /// so the UI reports "already up to date".
   Future<UpdateInfo?> latest({Duration timeout = const Duration(seconds: 10)}) async {
     if (!isActive) return null;
     final sources = _sources('assets/version.json');
+    if (sources.isEmpty) return null;
     final tokens = [for (final _ in sources) CancelToken()];
     _requests.addAll(tokens);
     final finished = Completer<void>();
     var pending = sources.length;
-    UpdateInfo? best;
+    final hasOrigin = sources.any((s) => s.host.toLowerCase() == 'raw.githubusercontent.com');
+    UpdateInfo? originEligible;
+    UpdateInfo? originOlder;
+    UpdateInfo? mirrorEligible;
+    UpdateInfo? mirrorOlder;
     var accepting = true;
+    Timer? graceTimer;
+    late final Timer timer;
+
+    void finish() {
+      accepting = false;
+      timer.cancel();
+      graceTimer?.cancel();
+      graceTimer = null;
+      if (!finished.isCompleted) finished.complete();
+    }
+
+    timer = Timer(timeout, finish);
+
+    void armOriginGraceIfNeeded() {
+      if (!accepting || !hasOrigin || graceTimer != null) return;
+      final clamped = originGrace < Duration.zero ? Duration.zero : originGrace;
+      graceTimer = Timer(clamped, finish);
+    }
+
     for (final (index, source) in sources.indexed) {
+      final isOrigin = source.host.toLowerCase() == 'raw.githubusercontent.com';
       unawaited(() async {
         try {
           final response = await http.send(
@@ -574,27 +627,49 @@ class UpdateFeed {
           final json = response.json;
           if (json is! Map<String, Object?>) return;
           final info = UpdateInfo.fromJson(json, platform: platform);
-          if (info.olderThan(appVersion, appBuild) || (info.isNewer && !info.isInstallableUpdate)) return;
-          final previous = best;
-          if (previous == null || info.newerThan(previous.version, previous.buildNumber)) best = info;
+          if (info.isNewer && !info.isInstallableUpdate) return;
+          if (info.olderThan(appVersion, appBuild)) {
+            if (isOrigin) {
+              if (originOlder == null || info.newerThan(originOlder!.version, originOlder!.buildNumber)) {
+                originOlder = info;
+              }
+              finish();
+            } else {
+              if (mirrorOlder == null || info.newerThan(mirrorOlder!.version, mirrorOlder!.buildNumber)) {
+                mirrorOlder = info;
+              }
+              armOriginGraceIfNeeded();
+            }
+            return;
+          }
+          if (isOrigin) {
+            if (originEligible == null || info.newerThan(originEligible!.version, originEligible!.buildNumber)) {
+              originEligible = info;
+            }
+            // Authoritative origin answered with an eligible snapshot: no mirror can override it.
+            finish();
+          } else {
+            if (mirrorEligible == null || info.newerThan(mirrorEligible!.version, mirrorEligible!.buildNumber)) {
+              mirrorEligible = info;
+            }
+            armOriginGraceIfNeeded();
+          }
         } on Object {
           // Another mirror may still supply valid metadata.
         } finally {
-          if (--pending == 0 && !finished.isCompleted) finished.complete();
+          if (--pending == 0) finish();
         }
       }());
     }
-    final timer = Timer(timeout, () {
-      if (!finished.isCompleted) finished.complete();
-    });
     await finished.future;
-    accepting = false;
-    timer.cancel();
+    finish();
     for (final token in tokens) {
       token.cancel();
     }
     _requests.removeAll(tokens);
-    return isActive ? best : null;
+    if (!isActive) return null;
+    if (originEligible != null || originOlder != null) return originEligible ?? originOlder;
+    return mirrorEligible ?? mirrorOlder;
   }
 
   /// Every release, newest first; null when no source answered. A targeted
@@ -654,7 +729,6 @@ class UpdateFeed {
     if (!isActive) return null;
     final previous = _lastSnapshot;
     if (info == null ||
-        info.olderThan(appVersion, appBuild) ||
         (info.isNewer && !info.isInstallableUpdate) ||
         (previous != null && previous.info.newerThan(info.version, info.buildNumber))) {
       return previous?.asLastKnown();

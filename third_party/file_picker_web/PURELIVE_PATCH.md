@@ -1,7 +1,7 @@
 # PureLive cross_file0.4 compatibility
 
-Upstream published source: https://pub.dev/packages/file_picker_web/versions/4.2.2
-Archive SHA256: 97f7085e3c4f5724595bbd94e8f380f7a690e9066140a5fb711e97ac45a02008
+Upstream published source: https://pub.dev/packages/file_picker_web/versions/4.4.0
+Archive SHA256: 8a1ed3d12401f10ec42a91a568b30207e7937a5a116956b83ba9301344c6da59
 License: retained in LICENSE. Published runtime/native sources and public13.x/2.x APIs are preserved.
 
 File picker Dart migration is adapted from https://github.com/vicajilau/flutter_file_picker/pull/2300 at64fcc8a55cc60dca1b962ad45cfe1fb0cf0547d7. Only cross_file-related runtime hunks are replayed onto the stable published versions; unrelated14.0 removals and native behavior changes are excluded. The name/path/bytes/URI APIs consumed by PureLive stay compatible.

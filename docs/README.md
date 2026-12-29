@@ -19,6 +19,7 @@
 | [AI_MAINTENANCE_GUIDE.md](guides/AI_MAINTENANCE_GUIDE.md) | Foolproof maintenance manual & 4 exact recipes (`ADD_NEW_PLATFORM`, `ADD_NEW_SETTING`, `ADD_NEW_UI_TRAY`, `ADD_NEW_TRANSLATION_PROVIDER`) |
 | [DEVELOPMENT.md](guides/DEVELOPMENT.md) | Local setup, toolchain versions (`toolchain.env`), single-package tests, and gate workflow |
 | [RELEASE_PROCESS.md](guides/RELEASE_PROCESS.md) | Multi-platform build, device verification, checksum generation, and GitHub Release process |
+| [EXHAUSTIVE_REAL_QA_PROTOCOL.md](testing/EXHAUSTIVE_REAL_QA_PROTOCOL.md) | Weak-model-proof exhaustive combinatorial QA protocol (12-factor IPOG-C covering array, hard numeric gates & tamper-evident receipt verifier) |
 
 ## Package AI Navigation Cards
 

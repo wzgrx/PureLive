@@ -54,7 +54,7 @@ dependency_overrides:
   package_config: 3.0.0
   # Same Material APIs; tested hue-normalization patch over Flutter pin.
   material_color_utilities: 0.13.1
-  # flutter_webrtc 1.7.0 with track-scoped Android projection-stop events.
+  # flutter_webrtc 1.8.0 (WebRTC m150.7871.10) with track-scoped Android projection-stop events.
   # Source, license and minimal patch are in PURELIVE_PATCH.md.
   flutter_webrtc:
     path: third_party/flutter_webrtc
@@ -81,21 +81,9 @@ dependency_overrides:
     path: third_party/flutter_inappwebview_macos
   flutter_inappwebview_linux:
     path: third_party/flutter_inappwebview_linux_stub
-  # The newest recorder hook needs code_assets 2.2.0. Keep one workspace
-  # version shared with the media_kit Native Assets hook.
-  code_assets: 2.2.0
-  # connectivity_plus 7.3.2 (the app's network type, M12.3) declares
-  # nm ^0.5.0, whose dbus ^0.7.0 conflicts with wakelock_plus 1.8.1's
-  # dbus ^0.8.0. nm 0.6.0 is the same NetworkManager client on dbus 0.8 and
-  # is only used on Linux (3.x shipped the same override).
-  nm: 0.6.0
-  # bonsoir 7.1.5's Linux part (device sync's mDNS, M12.3) declares
-  # dbus ^0.7.12; the Avahi calls it makes are unchanged in dbus 0.8.0, which
-  # wakelock_plus 1.8.1 needs (3.x shipped the same override). Linux only.
-  dbus: 0.8.1
 
 # Native FFmpeg of the recorder (apps/pure_live depends on
-# ffmpeg_kit_extended_flutter 1.0.2, native API FFmpegKit 0.11.2). The
+# ffmpeg_kit_extended_flutter 1.0.3, native API FFmpegKit 0.11.3 / 0.11.2 ABI). The
 # plugin's build hook reads this block from the pubspec next to
 # .dart_tool/package_config.json, which in a pub workspace is this one. The
 # bundles are our FFmpeg 9.1 builds for that API (release

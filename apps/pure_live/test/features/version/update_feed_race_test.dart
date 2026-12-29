@@ -29,21 +29,42 @@ final class _Http implements LiveHttp {
 
 bool _origin(LiveRequest request) => request.url.host == 'raw.githubusercontent.com';
 bool _mirror(LiveRequest request) => request.url.host == 'metadata-alt.invalid';
+bool _mirror2(LiveRequest request) => request.url.host == 'metadata-alt-2.invalid';
 List<Uri> _raceSources(String path) => [updateRepository.raw(path), Uri.https('metadata-alt.invalid', path)];
+List<Uri> _mirrorOnlySources(String path) => [
+  Uri.https('metadata-alt.invalid', path),
+  Uri.https('metadata-alt-2.invalid', path),
+];
 Map<String, Object?> _version(String version, [int build = 7000]) => {'version': version, 'build_number': build};
 
 void main() {
-  test('issue310: startup checks use only official metadata for both persisted source preferences', () async {
-    for (final githubOrigin in [false, true]) {
-      final http = _Http((request) async => request.url.path.endsWith('releases.json') ? [] : _version('9.0.0'));
-      await UpdateFeed(http, githubOrigin: githubOrigin).check();
-      expect(http.requests.map((request) => request.url.path).toSet(), {
+  test(
+    'issue362: startup checks race disjoint CDN mirrors by default and restrict to official origin when enabled',
+    () async {
+      final mirroredHttp = _Http(
+        (request) async => request.url.path.endsWith('releases.json') ? [] : _version('9.0.0'),
+      );
+      await UpdateFeed(mirroredHttp, githubOrigin: false).check();
+      final hosts = mirroredHttp.requests.map((request) => request.url.host).toSet();
+      expect(mirroredHttp.requests.length, greaterThan(2));
+      expect(hosts, contains('raw.githubusercontent.com'));
+      expect(hosts.any((host) => host.endsWith('jsdelivr.net')), isTrue);
+      expect(hosts.any((host) => host.contains('gh-proxy')), isFalse);
+      expect(
+        mirroredHttp.requests.every((request) => request.url.scheme == 'https' && request.url.userInfo.isEmpty),
+        isTrue,
+      );
+      expect(mirroredHttp.requests.every((request) => request.cancel!.isCancelled), isTrue);
+
+      final originHttp = _Http((request) async => request.url.path.endsWith('releases.json') ? [] : _version('9.0.0'));
+      await UpdateFeed(originHttp, githubOrigin: true).check();
+      expect(originHttp.requests.map((request) => request.url.path).toSet(), {
         '/wzgrx/PureLive/master/assets/version.json',
         '/wzgrx/PureLive/master/assets/releases.json',
       });
-      expect(http.requests, hasLength(2));
+      expect(originHttp.requests, hasLength(2));
       expect(
-        http.requests.every(
+        originHttp.requests.every(
           (request) =>
               request.url.scheme == 'https' &&
               request.url.host == 'raw.githubusercontent.com' &&
@@ -51,18 +72,34 @@ void main() {
         ),
         isTrue,
       );
-      expect(http.requests.every((request) => request.cancel!.isCancelled), isTrue);
-    }
-  });
+      expect(originHttp.requests.every((request) => request.cancel!.isCancelled), isTrue);
+    },
+  );
 
-  test('Y02.2: a fast stale version does not cancel the slower newer source', () async {
-    final slower = Completer<Object?>();
+  test('official GitHub origin takes authoritative precedence over a mirror claiming a higher version', () async {
+    final origin = Completer<Object?>();
     final http = _Http((request) async {
-      if (_origin(request)) return _version('9.0.0');
-      if (_mirror(request)) return await slower.future;
+      if (_origin(request)) return await origin.future;
+      if (_mirror(request)) return _version('99.0.0', 99999);
       return null;
     });
     final pending = UpdateFeed(http, githubOrigin: false, sourceUrls: _raceSources).latest();
+    await pumpEventQueue();
+    origin.complete(_version('9.0.0'));
+    final result = await pending;
+    expect(result?.version, '9.0.0');
+    expect(result?.buildNumber, 7000);
+    expect(http.requests.every((request) => request.cancel!.isCancelled), isTrue);
+  });
+
+  test('Y02.2: among fallback mirrors a fast stale version does not cancel the slower newer mirror', () async {
+    final slower = Completer<Object?>();
+    final http = _Http((request) async {
+      if (_mirror(request)) return _version('9.0.0');
+      if (_mirror2(request)) return await slower.future;
+      return null;
+    });
+    final pending = UpdateFeed(http, githubOrigin: false, sourceUrls: _mirrorOnlySources).latest();
     await pumpEventQueue();
     slower.complete(_version('9.1.0'));
     expect((await pending)?.version, '9.1.0');
@@ -84,15 +121,15 @@ void main() {
     expect(await result, isA<UpdateInfo>().having((info) => info.version, 'version', '9.0.0'));
   });
 
-  test('Y02.2: same version selects the higher build, regardless of response order', () async {
+  test('Y02.2: same version among fallback mirrors selects the higher build, regardless of response order', () async {
     for (final higherFirst in [false, true]) {
       final slower = Completer<Object?>();
       final http = _Http((request) async {
-        if (_origin(request)) return _version('9.0.0', higherFirst ? 7001 : 7000);
-        if (_mirror(request)) return await slower.future;
+        if (_mirror(request)) return _version('9.0.0', higherFirst ? 7001 : 7000);
+        if (_mirror2(request)) return await slower.future;
         return null;
       });
-      final pending = UpdateFeed(http, githubOrigin: false, sourceUrls: _raceSources).latest();
+      final pending = UpdateFeed(http, githubOrigin: false, sourceUrls: _mirrorOnlySources).latest();
       await pumpEventQueue();
       slower.complete(_version('9.0.0', higherFirst ? 7000 : 7001));
       expect((await pending)?.buildNumber, 7001);
@@ -129,6 +166,71 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect((await pending)?.version, '9.0.0');
+    expect(http.requests.every((request) => request.cancel!.isCancelled), isTrue);
+  });
+
+  testWidgets(
+    'issue362: blackholed GitHub origin yields verified CDN mirror after originGrace instead of full timeout',
+    (tester) async {
+      final http = _Http((request) async {
+        if (_origin(request)) {
+          await request.cancel!.whenCancelled;
+          return null;
+        }
+        if (_mirror(request)) return _version('5.8.0', 5800);
+        return null;
+      });
+      final pending = UpdateFeed(http, githubOrigin: false, sourceUrls: _raceSources).latest();
+      var resolved = false;
+      UpdateInfo? result;
+      unawaited(
+        pending.then((value) {
+          resolved = true;
+          result = value;
+        }),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(resolved, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+      expect(resolved, isTrue);
+      expect(result?.version, '5.8.0');
+      expect(http.requests.every((request) => request.cancel!.isCancelled), isTrue);
+    },
+  );
+
+  testWidgets('issue362: fast-failing GitHub origin plus one hanging CDN mirror still completes after originGrace', (
+    tester,
+  ) async {
+    List<Uri> mixedSources(String path) => [
+      updateRepository.raw(path),
+      Uri.https('metadata-alt.invalid', path),
+      Uri.https('metadata-alt-2.invalid', path),
+    ];
+    final http = _Http((request) async {
+      if (_origin(request)) return null; // Fast 404 / failure from GitHub.
+      if (_mirror(request)) return _version('5.8.0', 5800);
+      if (_mirror2(request)) {
+        await request.cancel!.whenCancelled;
+        return null;
+      }
+      return null;
+    });
+    final pending = UpdateFeed(http, githubOrigin: false, sourceUrls: mixedSources).latest();
+    var resolved = false;
+    UpdateInfo? result;
+    unawaited(
+      pending.then((value) {
+        resolved = true;
+        result = value;
+      }),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(resolved, isFalse);
+    await tester.pump(const Duration(seconds: 1));
+    expect(resolved, isTrue);
+    expect(result?.version, '5.8.0');
     expect(http.requests.every((request) => request.cancel!.isCancelled), isTrue);
   });
 }

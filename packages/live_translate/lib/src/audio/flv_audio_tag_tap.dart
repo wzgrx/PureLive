@@ -516,32 +516,21 @@ final class FlvAudioTagTap implements AudioSource {
     }
 
     final sourcePtsUs = SourceTimeUs(tag.timestampMs * 1000);
-    var discontinuity = tag.discontinuity;
+    final previous = _lastSourcePtsUs;
+    final deltaUs = previous == null ? 0 : sourcePtsUs.us - previous;
+    final jumped = deltaUs < 0 || deltaUs > discontinuityJumpThresholdUs;
+    final discontinuity = tag.discontinuity || jumped;
 
-    if (_anchor == null) {
-      final initialAnchor = TimelineAnchor(
-        epoch: _epoch,
-        sourceTimeUs: sourcePtsUs,
-        mediaTimeUs: MediaTimeUs(sourcePtsUs.us),
-        monotonicTimeUs: MonotonicTimeUs(_monotonicClockUs()),
-      );
-      _anchor = initialAnchor;
-      _queue.offerAnchor(initialAnchor);
-    } else if (_lastSourcePtsUs != null) {
-      final deltaUs = sourcePtsUs.us - _lastSourcePtsUs!;
-      if (deltaUs < 0 || deltaUs > discontinuityJumpThresholdUs) {
-        discontinuity = true;
-        final prevMediaUs = _anchor!.mapSourceToMedia(SourceTimeUs(_lastSourcePtsUs!));
-        final nextMediaUs = MediaTimeUs(prevMediaUs.us + durationUs);
-        final refreshed = TimelineAnchor(
+    if (_anchor == null || jumped) {
+      // The splicer already shifted this tag to the timestamp consumed by mpv.
+      reanchor(
+        TimelineAnchor(
           epoch: _epoch,
           sourceTimeUs: sourcePtsUs,
-          mediaTimeUs: nextMediaUs,
+          mediaTimeUs: MediaTimeUs(sourcePtsUs.us),
           monotonicTimeUs: MonotonicTimeUs(_monotonicClockUs()),
-        );
-        _anchor = refreshed;
-        _queue.offerAnchor(refreshed);
-      }
+        ),
+      );
     }
 
     _lastSourcePtsUs = sourcePtsUs.us;

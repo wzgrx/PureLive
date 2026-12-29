@@ -37,7 +37,9 @@ final class _OriginOnlyHttp implements LiveHttp {
 }
 
 void main() {
-  testWidgets('issue310: a stored mirror preference still downloads only the canonical +build origin', (tester) async {
+  testWidgets('issue362: mirror fallback fails over to canonical +build origin with strict SHA-256 verification', (
+    tester,
+  ) async {
     final folder = Directory.systemTemp.createTempSync('update_origin_');
     addTearDown(() => folder.deleteSync(recursive: true));
     final strings = (await tester.runAsync(loadStrings))!;
@@ -102,7 +104,8 @@ void main() {
       });
       if (find.byKey(const ValueKey('update-download-retry')).evaluate().isNotEmpty) break;
     }
-    expect(http.opened, [Uri.parse(file.url)]);
+    expect(http.opened.last, Uri.parse(file.url));
+    expect(http.opened.length, downloadMirrorPrefixes.length + 1);
     expect(install, findsOneWidget);
     expect(File('${folder.path}/$name').readAsBytesSync(), [1, 2, 3]);
     await tester.runAsync(() async {

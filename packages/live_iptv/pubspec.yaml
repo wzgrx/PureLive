@@ -13,8 +13,8 @@ dependencies:
   live_net: any
   meta: ^1.19.0
   path: ^1.9.1
-  xml: ^7.1.0
+  xml: ^7.4.0
 
 dev_dependencies:
-  test: ^1.33.0
-  very_good_analysis: ^11.0.0
+  test: ^1.34.0
+  very_good_analysis: ^11.1.0

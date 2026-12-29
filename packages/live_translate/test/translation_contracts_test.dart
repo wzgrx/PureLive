@@ -3,7 +3,7 @@ import 'package:test/test.dart';
 
 void main() {
   group('TranslationPreferences & Defaults', () {
-    test('defaults to strictly OFF with clamped offsets and 5-item AI catalog', () {
+    test('defaults to strictly OFF with clamped offsets and 6-item AI catalog', () {
       const prefs = TranslationPreferences();
       expect(prefs.enabled, isFalse);
       expect(prefs.mode, TranslationMode.cloudByok);
@@ -14,19 +14,19 @@ void main() {
       expect(prefs.translateSuperChat, isTrue);
       expect(prefs.translateVisibleChat, isFalse);
       expect(prefs.preferExistingSubtitles, isTrue);
-      expect(prefs.offlineCatalog.length, 5);
+      expect(prefs.offlineCatalog.length, 6);
 
       final ids = prefs.offlineCatalog.map((m) => m.modelId).toSet();
       expect(ids, {
-        'silero-vad-v5',
-        'streaming-zipformer-int8',
-        'marian-mt-ja-zh-int8',
-        'marian-mt-en-zh-int8',
-        'marian-mt-ko-zh-int8',
+        'silero-vad-v6',
+        'x-asr-480ms-zh-en-punct-int8',
+        'paraformer-zh-2024-03-09',
+        'parakeet-tdt-110m-en-int8',
+        'sensevoice-small-int8-2025',
+        'hy-mt3-1.8b-q4km',
       });
       for (final m in prefs.offlineCatalog) {
         final lower = '${m.modelId} ${m.displayName}'.toLowerCase();
-        expect(lower, isNot(contains('sensevoice')));
         expect(lower, isNot(contains('nllb')));
         expect(lower, isNot(contains('ml kit')));
       }
@@ -97,7 +97,7 @@ void main() {
     });
 
     test('peak disk calculation includes remaining download, install, workspace, margin', () {
-      const m = OfflineModelCatalog.streamingZipformerInt8;
+      const m = OfflineModelCatalog.paraformerZhGeneralInt8;
       final needed = m.requiredAdditionalDiskBytes();
       expect(needed, greaterThan(m.downloadBytes + m.installedBytes));
       final resumed = m.requiredAdditionalDiskBytes(alreadyDownloadedBytes: 50 * 1024 * 1024);

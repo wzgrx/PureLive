@@ -12,6 +12,8 @@ final class DeepLTextTranslator implements CostEstimatingTextTranslator {
   new({
     required this.apiKey,
     this.id = 'deepl',
+    this.glossaryId,
+    this.modelType = 'prefer_quality_optimized',
     this.displayName = 'DeepL',
     bool? isPro,
     Uri? customBaseUri,
@@ -37,6 +39,12 @@ final class DeepLTextTranslator implements CostEstimatingTextTranslator {
   /// DeepL authentication key (`...:fx` selects Free endpoint automatically).
   final String apiKey;
 
+  /// Optional DeepL glossary identifier.
+  final String? glossaryId;
+
+  /// DeepL model preference. Pass null to use the service default.
+  final String? modelType;
+
   /// Whether this key targets DeepL Pro rather than Free.
   final bool isPro;
   final Uri _baseUri;
@@ -46,12 +54,13 @@ final class DeepLTextTranslator implements CostEstimatingTextTranslator {
   final TranslationHttpClient _http;
 
   @override
-  TextCapabilities get capabilities => const TextCapabilities(
+  TextCapabilities get capabilities => TextCapabilities(
+    supportsGlossary: glossaryId?.trim().isNotEmpty ?? false,
     supportsContextWindow: true,
     maxBatchItems: 32,
     maxBatchChars: 4000,
     maxContextSentences: 3,
-    supportedTargetLanguages: {'zh-CN', 'zh-TW', 'en', 'en-US', 'en-GB', 'ja', 'ko', 'de', 'fr', 'es'},
+    supportedTargetLanguages: const {'zh-CN', 'zh-TW', 'en', 'en-US', 'en-GB', 'ja', 'ko', 'de', 'fr', 'es'},
   );
 
   @override
@@ -99,6 +108,8 @@ final class DeepLTextTranslator implements CostEstimatingTextTranslator {
       if (request.sourceLanguage.isNotEmpty && request.sourceLanguage != 'auto')
         'source_lang': mapLanguageCode(request.sourceLanguage, isTarget: false),
       if (contextString.isNotEmpty) 'context': contextString,
+      if (modelType?.trim().isNotEmpty ?? false) 'model_type': modelType!.trim(),
+      if (glossaryId?.trim().isNotEmpty ?? false) 'glossary_id': glossaryId!.trim(),
       'show_billed_characters': true,
     };
 

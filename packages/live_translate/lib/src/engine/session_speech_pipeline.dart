@@ -95,6 +95,7 @@ extension _SessionSpeechInternal on TranslationSessionController {
           mode: plan.mode,
           format: plan.format,
           sourceLanguage: _prefs.sourceLanguage,
+          effectiveAsrLanguage: _effectiveAsrLanguage,
           targetLanguage: _prefs.targetLanguage,
           glossary: _resolveCurrentGlossary(),
           silenceGateLevel: _prefs.silenceGateLevel,
@@ -323,12 +324,10 @@ extension _SessionSpeechInternal on TranslationSessionController {
     switch (event) {
       case AudioAnchorEvent():
         if (timeline.isCurrentEpoch(event.anchor.epoch)) {
-          timeline.establishAnchor(
+          timeline.establishSourceAnchor(
             sourceTimeUs: event.anchor.sourceTimeUs,
             mediaTimeUs: event.anchor.mediaTimeUs,
             monotonicTimeUs: event.anchor.monotonicTimeUs,
-            playbackRate: event.anchor.playbackRate,
-            isLiveEdge: event.anchor.isLiveEdge,
           );
         }
       case AudioGap():
@@ -393,12 +392,10 @@ extension _SessionSpeechInternal on TranslationSessionController {
           }
         }
         if (timeline.anchor == null && frame.anchor != null && timeline.isCurrentEpoch(frame.anchor!.epoch)) {
-          timeline.establishAnchor(
+          timeline.establishSourceAnchor(
             sourceTimeUs: frame.anchor!.sourceTimeUs,
             mediaTimeUs: frame.anchor!.mediaTimeUs,
             monotonicTimeUs: frame.anchor!.monotonicTimeUs,
-            playbackRate: frame.anchor!.playbackRate,
-            isLiveEdge: frame.anchor!.isLiveEdge,
           );
         }
         bool? externalVad;

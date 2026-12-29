@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Load toolchain versions
         run: |
@@ -31,7 +31,7 @@ jobs:
           grep -E '^(FLUTTER_VERSION|DART_VERSION|JDK_FEATURE_VERSION)=' toolchain.env >> "$GITHUB_ENV"
 
       - name: Setup JDK ${{ env.JDK_FEATURE_VERSION }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ env.JDK_FEATURE_VERSION }}
@@ -67,6 +67,7 @@ jobs:
           if [ -f tools/ci/check_ui_pillars.py ]; then
             python3 tools/ci/check_ui_pillars.py
           fi
+          python3 -m unittest discover -s tools/gate/tests
 
       - name: Check Dart formatting
         run: |
@@ -76,7 +77,7 @@ jobs:
       - name: Analyze workspace
         run: |
           set -euo pipefail
-          for pkg in packages/live_net packages/live_core packages/live_danmaku packages/live_iptv packages/live_media packages/live_record packages/live_cast packages/live_store packages/live_vod tools/live_cli tools/check_latest; do
+          for pkg in packages/live_net packages/live_core packages/live_danmaku packages/live_iptv packages/live_media packages/live_record packages/live_cast packages/live_store packages/live_vod packages/live_translate packages/live_proxy tools/live_cli tools/check_latest; do
             echo "==> dart analyze $pkg"
             (cd "$pkg" && dart analyze --fatal-infos)
           done
@@ -88,7 +89,7 @@ jobs:
       - name: Run pure-Dart unit tests
         run: |
           set -euo pipefail
-          for pkg in packages/live_net packages/live_core packages/live_danmaku packages/live_iptv packages/live_media packages/live_record packages/live_cast packages/live_store packages/live_vod tools/live_cli tools/check_latest; do
+          for pkg in packages/live_net packages/live_core packages/live_danmaku packages/live_iptv packages/live_media packages/live_record packages/live_cast packages/live_store packages/live_vod packages/live_translate packages/live_proxy tools/live_cli tools/check_latest; do
             echo "==> dart test $pkg"
             (cd "$pkg" && dart test)
           done

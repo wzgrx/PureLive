@@ -213,10 +213,9 @@ final class SilenceHallucinationGate {
     final isPcm = frame.format.encoding == AudioEncoding.pcmS16le || frame.format.encoding == AudioEncoding.pcmF32;
 
     if (!isPcm) {
-      final speech =
-          externalVadSpeech ??
-          (capabilities.requiresContinuousAudio ||
-              capabilities.silencePolicy != SilenceHandlingPolicy.dropSilenceChunks);
+      // Fail open when compressed speech evidence is unavailable; reserve
+      // silence accumulation and EOS for explicit externalVadSpeech == false.
+      final speech = externalVadSpeech ?? true;
       if (speech) {
         _consecutiveSilenceUs = 0;
         _activeSpeechUs += frame.durationUs;
@@ -240,14 +239,7 @@ final class SilenceHallucinationGate {
           isCompressedFrame: true,
         );
       }
-      return AudioGateDecision(
-        action: AudioGateAction.dropSilence,
-        rms: 0,
-        isSpeech: false,
-        consecutiveSilenceUs: _consecutiveSilenceUs,
-        activeSpeechUs: _activeSpeechUs,
-        isCompressedFrame: true,
-      );
+      return _evaluateSilence(frame: frame, rms: 0, capabilities: capabilities, isCompressedFrame: true);
     }
 
     final rms = computeRms(frame.data, frame.format);
@@ -285,7 +277,18 @@ final class SilenceHallucinationGate {
       );
     }
 
-    _noiseFloorRms = (_noiseFloorRms * 0.95 + rms * 0.05).clamp(0.001, 0.05);
+    return _evaluateSilence(frame: frame, rms: rms, capabilities: capabilities, isCompressedFrame: false);
+  }
+
+  AudioGateDecision _evaluateSilence({
+    required TimedAudioFrame frame,
+    required double rms,
+    required SpeechCapabilities capabilities,
+    required bool isCompressedFrame,
+  }) {
+    if (!isCompressedFrame) {
+      _noiseFloorRms = (_noiseFloorRms * 0.95 + rms * 0.05).clamp(0.001, 0.05);
+    }
     _consecutiveSilenceUs += frame.durationUs;
     if (_consecutiveSilenceUs >= endOfSpeechSilenceHoldUs) {
       _activeSpeechUs = 0;
@@ -295,83 +298,34 @@ final class SilenceHallucinationGate {
       }
     }
 
-    if (capabilities.requiresContinuousAudio ||
-        capabilities.silencePolicy == SilenceHandlingPolicy.preserveSilenceContext) {
+    var action = AudioGateAction.dropSilence;
+    var activeSpeechUs = _activeSpeechUs;
+    if (capabilities.requiresContinuousAudio) {
+      action = AudioGateAction.forwardSilenceContext;
+    } else if (capabilities.silencePolicy == SilenceHandlingPolicy.preserveSilenceContext) {
       if (_inUtterance && _consecutiveSilenceUs <= maxTrailingSilenceContextUs) {
-        return AudioGateDecision(
-          action: AudioGateAction.forwardSilenceContext,
-          rms: rms,
-          isSpeech: false,
-          consecutiveSilenceUs: _consecutiveSilenceUs,
-          activeSpeechUs: _activeSpeechUs,
-        );
-      }
-      if (capabilities.requiresContinuousAudio) {
-        return AudioGateDecision(
-          action: AudioGateAction.forwardSilenceContext,
-          rms: rms,
-          isSpeech: false,
-          consecutiveSilenceUs: _consecutiveSilenceUs,
-          activeSpeechUs: _activeSpeechUs,
-        );
-      }
-      _inUtterance = false;
-      return AudioGateDecision(
-        action: AudioGateAction.dropSilence,
-        rms: rms,
-        isSpeech: false,
-        consecutiveSilenceUs: _consecutiveSilenceUs,
-        activeSpeechUs: _activeSpeechUs,
-      );
-    }
-
-    if (capabilities.silencePolicy == SilenceHandlingPolicy.sendExplicitEndOfSpeech) {
-      if (_inUtterance && !_endOfSpeechEmitted && _consecutiveSilenceUs >= endOfSpeechSilenceHoldUs) {
-        _endOfSpeechEmitted = true;
+        action = AudioGateAction.forwardSilenceContext;
+      } else {
         _inUtterance = false;
-        return AudioGateDecision(
-          action: AudioGateAction.emitEndOfSpeech,
-          rms: rms,
-          isSpeech: false,
-          consecutiveSilenceUs: _consecutiveSilenceUs,
-          activeSpeechUs: 0,
-        );
       }
-      if (_inUtterance) {
-        return AudioGateDecision(
-          action: AudioGateAction.forwardSilenceContext,
-          rms: rms,
-          isSpeech: false,
-          consecutiveSilenceUs: _consecutiveSilenceUs,
-          activeSpeechUs: _activeSpeechUs,
-        );
-      }
-      return AudioGateDecision(
-        action: AudioGateAction.dropSilence,
-        rms: rms,
-        isSpeech: false,
-        consecutiveSilenceUs: _consecutiveSilenceUs,
-        activeSpeechUs: 0,
-      );
-    }
-
-    if (_inUtterance && !_endOfSpeechEmitted && _consecutiveSilenceUs >= endOfSpeechSilenceHoldUs) {
+    } else if (_inUtterance && !_endOfSpeechEmitted && _consecutiveSilenceUs >= endOfSpeechSilenceHoldUs) {
       _endOfSpeechEmitted = true;
       _inUtterance = false;
-      return AudioGateDecision(
-        action: AudioGateAction.emitEndOfSpeech,
-        rms: rms,
-        isSpeech: false,
-        consecutiveSilenceUs: _consecutiveSilenceUs,
-        activeSpeechUs: 0,
-      );
+      action = AudioGateAction.emitEndOfSpeech;
+    } else if (capabilities.silencePolicy == SilenceHandlingPolicy.sendExplicitEndOfSpeech) {
+      if (_inUtterance) {
+        action = AudioGateAction.forwardSilenceContext;
+      } else {
+        activeSpeechUs = 0;
+      }
     }
     return AudioGateDecision(
-      action: AudioGateAction.dropSilence,
+      action: action,
       rms: rms,
       isSpeech: false,
       consecutiveSilenceUs: _consecutiveSilenceUs,
-      activeSpeechUs: _activeSpeechUs,
+      activeSpeechUs: activeSpeechUs,
+      isCompressedFrame: isCompressedFrame,
     );
   }
 

@@ -1,5 +1,7 @@
 package com.mr.flutter.plugin.filepicker
 
+import java.io.FileOutputStream
+import java.io.File
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -38,6 +40,8 @@ class FilePickerDelegate(
     var bytes: ByteArray? = null
     var saveFileName: String? = null
     var saveMimeType: String? = null
+    /** Whether the pending save writes chunk by chunk, see [SaveStreams]. */
+    var saveAsStream = false
     var androidSafOptions: java.util.HashMap<*, *>? = null
 
     fun setEventHandler(eventSink: EventSink?) {
@@ -63,7 +67,7 @@ class FilePickerDelegate(
     private fun handleSaveFileResult(resultCode: Int, data: Intent?): Boolean {
         val uri = data?.data
         when (ResultOutcome.of(resultCode, hasData = uri != null)) {
-            ResultOutcome.DELIVER -> saveFile(uri!!)
+            ResultOutcome.DELIVER -> if (saveAsStream) openSaveStream(uri!!) else saveFile(uri!!)
             ResultOutcome.CANCEL -> finishWithSuccess(null)
             ResultOutcome.FAIL -> finishWithError(
                 "unknown_result",
@@ -91,6 +95,43 @@ class FilePickerDelegate(
                 // Not only IOException: a SecurityException from the provider
                 // would otherwise escape the coroutine and crash the app.
                 Log.e(TAG, "Error while saving file", e)
+                Handler(Looper.getMainLooper()).post {
+                    finishWithError("Error while saving file", e.message)
+                }
+            }
+        }
+    }
+
+    /**
+     * Starts a save to the document the user picked and answers with the id
+     * Dart sends its chunks to, see [SaveStreamSession]. The save ends with
+     * `closeSaveStream` or `abortSaveStream`.
+     */
+    private fun openSaveStream(uri: Uri) {
+        val fileName = saveFileName
+        val mimeType = saveMimeType
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val context = activity.applicationContext
+                // A new document is written directly. One the user chose to
+                // replace, or of unknown size, is only written at the end, so
+                // the chunks go to a temporary file first. Not in the directory
+                // clearTemporaryFiles() empties, since that may be called while
+                // a save is still receiving them.
+                val temporaryFile = if (FileUtils.getFileSize(uri, context) == 0L) {
+                    null
+                } else {
+                    val directory = File(context.cacheDir, "file_picker_save").apply { mkdirs() }
+                    File.createTempFile("save", null, directory)
+                }
+                val stream = temporaryFile?.let { FileOutputStream(it) }
+                    ?: DocumentStream.open(context.contentResolver, uri)
+                val id = SaveStreams.open(
+                    SaveStreamSession(stream, temporaryFile, uri, fileName, mimeType)
+                )
+                Handler(Looper.getMainLooper()).post { finishWithSuccess(id) }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error while opening the file to save", e)
                 Handler(Looper.getMainLooper()).post {
                     finishWithError("Error while saving file", e.message)
                 }
@@ -145,7 +186,8 @@ class FilePickerDelegate(
         }
         LostDataStore.clearRequest(context)
         pendingResult?.let {
-            it.success(data?.takeIf { it is String }
+            // An Int is the id of a save opened for streaming, see [SaveStreams].
+            it.success(data?.takeIf { it is String || it is Int }
                 ?: (data as? ArrayList<*>)?.mapNotNull { (it as? FileInfo)?.toMap() })
         }
         clearPendingResult()
@@ -182,5 +224,6 @@ class FilePickerDelegate(
         saveFileName = null
         saveMimeType = null
         androidSafOptions = null
+        saveAsStream = false
     }
 }

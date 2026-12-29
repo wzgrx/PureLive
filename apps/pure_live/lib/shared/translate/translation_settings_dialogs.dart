@@ -14,13 +14,14 @@ Future<void> showCloudProviderDialog(BuildContext context, TranslationHost host)
 /// Selects a language explicitly; dismissal preserves the existing preference.
 Future<void> showTranslationLanguagePicker(BuildContext context, TranslationHost host, {bool source = false}) async {
   final selected = source ? host.preferences.sourceLanguage : host.preferences.targetLanguage;
+  final languages = source ? translationSourceLanguages : translationTargetLanguages;
   final choice = await showLiveFluidSheet<String>(
     context,
     title: source ? '选择源语言' : '选择目标语言',
     body: (sheetContext) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final entry in {if (source) 'auto': '自动识别', ...translationTargetLanguages}.entries)
+        for (final entry in languages.entries)
           ListTile(
             selected: entry.key == selected,
             title: Text(entry.value),

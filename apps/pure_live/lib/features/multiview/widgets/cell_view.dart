@@ -34,6 +34,7 @@ class MultiviewCellView extends StatelessWidget {
     this.nameInset = 0,
     this.showCornerMarks = true,
     this.danmaku,
+    this.captionOverlay,
     this.fit = BoxFit.contain,
     this.mirrored = false,
     this.footer,
@@ -89,6 +90,9 @@ class MultiviewCellView extends StatelessWidget {
   /// The flying danmaku over the video.
   final Widget? danmaku;
 
+  /// Optional live translated caption overlay rendered on the audible cell (issue #363).
+  final Widget? captionOverlay;
+
   /// Independently chosen geometry, preserving the full source by default.
   final BoxFit fit;
 
@@ -133,6 +137,7 @@ class MultiviewCellView extends StatelessWidget {
                         keepScreenOn: keepScreenOn,
                       ),
                       if (danmaku case final layer?) Positioned.fill(child: IgnorePointer(child: layer)),
+                      if (captionOverlay case final captions?) Positioned.fill(child: captions),
                       StreamBuilder<PlaybackState>(
                         stream: session.states,
                         initialData: session.state,

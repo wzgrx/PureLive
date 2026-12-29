@@ -38,7 +38,7 @@ jobs:
       flutter_version: ${{ steps.meta.outputs.flutter_version }}
       jdk_version: ${{ steps.meta.outputs.jdk_version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run hygiene check & extract metadata
         id: meta
         run: |
@@ -66,10 +66,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup JDK ${{ needs.metadata.outputs.jdk_version }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ needs.metadata.outputs.jdk_version }}
@@ -152,7 +152,7 @@ jobs:
             "dist/android/$prefix-android-armeabi-v7a-release.apk"
           ls -lh dist/android
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-android
           path: dist/android/*
@@ -164,7 +164,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Flutter ${{ needs.metadata.outputs.flutter_version }}
         uses: subosito/flutter-action@v2
@@ -172,6 +172,36 @@ jobs:
           channel: stable
           flutter-version: ${{ needs.metadata.outputs.flutter_version }}
           cache: true
+
+      - name: Setup Go for embedded sing-box DLL
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache-dependency-path: native/singbox_loopback/go.sum
+
+      - name: Restore cached purelive_llama.dll
+        id: cache-llama-win
+        uses: actions/cache@v6
+        with:
+          path: native/purelive_llama/build/purelive_llama.dll
+          key: purelive-llama-win-x64-3234c400-${{ hashFiles('native/purelive_llama/purelive_llama.*', 'native/purelive_llama/build_windows.ps1') }}
+
+      - name: Build native Windows sing-box & HY-MT1.5 llama DLLs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          pwsh -NoProfile -File native\singbox_loopback\build_windows.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path native\purelive_llama\build\purelive_llama.dll)) {
+            $llamaSrc = Join-Path $env:RUNNER_TEMP 'llama_src'
+            git init $llamaSrc
+            git -C $llamaSrc remote add origin https://github.com/ggml-org/llama.cpp.git
+            git -C $llamaSrc fetch --depth 1 origin 3234c400b5191de9bab75da54f77ef7c700f6f34
+            git -C $llamaSrc checkout --detach FETCH_HEAD
+            pwsh -NoProfile -File native\purelive_llama\build_windows.ps1 -LlamaSrc $llamaSrc -WorkDir (Join-Path $env:RUNNER_TEMP 'llama_win_build') -RepoRoot $PWD.Path
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - name: Prepare dependencies & Windows FFmpegKit
         shell: pwsh
@@ -199,7 +229,7 @@ jobs:
           Compress-Archive -Path "$stage\*" -DestinationPath "dist\windows\$prefix-windows-x64-portable.zip" -Force
           Get-ChildItem dist\windows
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-windows
           path: dist/windows/*
@@ -211,7 +241,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Linux build dependencies
         run: |
@@ -227,6 +257,32 @@ jobs:
           flutter-version: ${{ needs.metadata.outputs.flutter_version }}
           cache: true
 
+      - name: Setup Go for embedded sing-box .so
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache-dependency-path: native/singbox_loopback/go.sum
+
+      - name: Restore cached libpurelive_llama.so
+        id: cache-llama-linux
+        uses: actions/cache@v6
+        with:
+          path: native/purelive_llama/build/libpurelive_llama.so
+          key: purelive-llama-linux-x64-3234c400-${{ hashFiles('native/purelive_llama/purelive_llama.*', 'native/purelive_llama/build_linux.sh') }}
+
+      - name: Build native Linux sing-box & HY-MT1.5 llama .so
+        run: |
+          set -euo pipefail
+          bash native/singbox_loopback/build_linux.sh
+          if [[ ! -f native/purelive_llama/build/libpurelive_llama.so ]]; then
+            llama_src="$RUNNER_TEMP/llama_src"
+            git init "$llama_src"
+            git -C "$llama_src" remote add origin https://github.com/ggml-org/llama.cpp.git
+            git -C "$llama_src" fetch --depth 1 origin 3234c400b5191de9bab75da54f77ef7c700f6f34
+            git -C "$llama_src" checkout --detach FETCH_HEAD
+            LLAMA_SRC="$llama_src" LLAMA_BUILD="$RUNNER_TEMP/llama_linux_x64" bash native/purelive_llama/build_linux.sh
+          fi
+
       - name: Prepare dependencies & build Linux archive
         run: |
           set -euo pipefail
@@ -236,7 +292,7 @@ jobs:
           bash tools/release/package_linux.sh dist/linux
           ls -lh dist/linux
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-linux
           path: dist/linux/*
@@ -248,9 +304,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: dist

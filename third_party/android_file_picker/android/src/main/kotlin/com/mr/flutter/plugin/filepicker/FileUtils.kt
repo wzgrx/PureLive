@@ -161,7 +161,7 @@ object FileUtils {
         bytes: ByteArray?
     ): Uri {
         val data = bytes ?: throw IOException("No file bytes were provided to the save operation.")
-        SaveFileWriter.write(context.contentResolver.openOutputStream(uri), data)
+        SaveFileWriter.write(DocumentStream.open(context.contentResolver, uri), data)
         return uri
     }
 
@@ -345,7 +345,8 @@ object FileUtils {
         type: String?,
         initialDirectory: String?,
         bytes: ByteArray?,
-        result: MethodChannel.Result
+        result: MethodChannel.Result,
+        asStream: Boolean = false
     ) {
         if (!this.setPendingMethodCallResult(result)) {
             finishWithAlreadyActiveError(result)
@@ -358,6 +359,7 @@ object FileUtils {
         }
         this.bytes = bytes
         this.saveFileName = fileName
+        this.saveAsStream = asStream
         if ("dir" != type) {
             try {
                 intent.type = getMimeTypeForBytes(fileName = fileName, bytes = bytes)

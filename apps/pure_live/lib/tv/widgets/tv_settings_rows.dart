@@ -210,9 +210,8 @@ class TvSwitchIndicator extends StatelessWidget {
   }
 }
 
-/// A row with a switch (U.15a, row 11): OK flips it, ← switches it off and
-/// → on (pure_live_TV `TvSettingsSwitchTile`); otherwise the arrow moves
-/// the focus.
+/// A row with a switch (U.15a, row 11, issue #362): OK flips it; ←→ always
+/// traverse menu hierarchy cleanly without accidentally toggling the switch.
 class TvSwitchRow extends StatelessWidget {
   /// Creates the row.
   const new({
@@ -255,20 +254,6 @@ class TvSwitchRow extends StatelessWidget {
     subtitle: subtitle,
     autofocus: autofocus,
     onTap: onChanged == null ? null : () => onChanged!(!value),
-    onKey: onChanged == null
-        ? null
-        : (node, event) {
-            if (event is KeyUpEvent) return KeyEventResult.ignored;
-            if (event.logicalKey == LogicalKeyboardKey.arrowLeft && value) {
-              onChanged!(false);
-              return KeyEventResult.handled;
-            }
-            if (event.logicalKey == LogicalKeyboardKey.arrowRight && !value) {
-              onChanged!(true);
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
-          },
     trailing: (context, _) => TvSwitchIndicator(value: value),
   );
 }
@@ -397,10 +382,10 @@ class TvChoiceRow<T> extends StatelessWidget {
   }
 }
 
-/// A row with a slider (U.15a, row 14): ←→ move it by [step]; at either end
-/// the arrow is let through, so the focus can leave the row
-/// (pure_live_TV `TvSettingsSliderTile`).
-class TvSliderRow extends StatelessWidget {
+/// A row with a slider (U.15a, row 14, issue #362): while focused normally,
+/// ←→ traverse menu levels cleanly; pressing OK activates adjustment mode so
+/// ←→ step the value by [step], and OK / Back / ↑↓ exit adjustment mode.
+class TvSliderRow extends StatefulWidget {
   /// Creates the row.
   const new({
     required this.id,
@@ -451,83 +436,152 @@ class TvSliderRow extends StatelessWidget {
   final bool autofocus;
 
   @override
+  State<TvSliderRow> createState() => _TvSliderRowState();
+}
+
+class _TvSliderRowState extends State<TvSliderRow> {
+  late final FocusNode _focusNode = FocusNode(debugLabel: 'tv slider ${widget.id}')..addListener(_onFocusChanged);
+  bool _adjusting = false;
+
+  void _onFocusChanged() {
+    if (!_focusNode.hasFocus && _adjusting && mounted) {
+      setState(() => _adjusting = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode
+      ..removeListener(_onFocusChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
-    final progress = max <= min ? 0.0 : ((value - min) / (max - min)).clamp(0.0, 1.0);
-    return TvSettingsRow(
-      id: id,
-      title: title,
-      icon: icon,
-      subtitle: subtitle,
-      autofocus: autofocus,
-      onKey: (node, event) {
-        if (event is KeyUpEvent) return KeyEventResult.ignored;
-        final delta = switch (event.logicalKey) {
-          LogicalKeyboardKey.arrowLeft => -step,
-          LogicalKeyboardKey.arrowRight => step,
-          _ => null,
-        };
-        if (delta == null) return KeyEventResult.ignored;
-        final next = (value + delta).clamp(min, max);
-        // At an end the value no longer changes: let the arrow move on.
-        if (next == value) return KeyEventResult.ignored;
-        onChanged(next);
-        return KeyEventResult.handled;
+    final progress = widget.max <= widget.min
+        ? 0.0
+        : ((widget.value - widget.min) / (widget.max - widget.min)).clamp(0.0, 1.0);
+    return PopScope(
+      canPop: !_adjusting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _adjusting) setState(() => _adjusting = false);
       },
-      trailing: label.isEmpty
-          ? null
-          : (context, focused) => Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (focused && value > min)
-                  Padding(
-                    padding: EdgeInsets.only(right: scale.px(6)),
-                    child: Icon(AppIcons.back, size: scale.px(16), color: palette.accent),
-                  ),
-                Text(label, style: scale.font(TvTextSize.body, color: focused ? palette.accent : palette.text).tabular),
-                if (focused && value < max)
-                  Padding(
-                    padding: EdgeInsets.only(left: scale.px(6)),
-                    child: Icon(TvIcons.chevron, size: scale.px(16), color: palette.accent),
-                  ),
-              ],
+      child: TvSettingsRow(
+        id: widget.id,
+        title: widget.title,
+        icon: widget.icon,
+        subtitle: widget.subtitle,
+        autofocus: widget.autofocus,
+        focusNode: _focusNode,
+        onTap: () => setState(() => _adjusting = !_adjusting),
+        onKey: (node, event) {
+          if (!_adjusting) return KeyEventResult.ignored;
+          final key = event.logicalKey;
+          if (key == LogicalKeyboardKey.escape ||
+              key == LogicalKeyboardKey.goBack ||
+              key == LogicalKeyboardKey.browserBack) {
+            if (event is KeyDownEvent) setState(() => _adjusting = false);
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.arrowDown) {
+            if (event is KeyDownEvent) setState(() => _adjusting = false);
+            return KeyEventResult.ignored;
+          }
+          if (key != LogicalKeyboardKey.arrowLeft && key != LogicalKeyboardKey.arrowRight) {
+            return KeyEventResult.ignored;
+          }
+          if (event is KeyUpEvent) return KeyEventResult.handled;
+          final delta = key == LogicalKeyboardKey.arrowLeft ? -widget.step : widget.step;
+          final next = (widget.value + delta).clamp(widget.min, widget.max);
+          if (next != widget.value) widget.onChanged(next);
+          return KeyEventResult.handled;
+        },
+        trailing: widget.label.isEmpty
+            ? null
+            : (context, focused) => AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                padding: _adjusting
+                    ? EdgeInsets.symmetric(horizontal: scale.px(10), vertical: scale.px(3))
+                    : EdgeInsets.zero,
+                decoration: _adjusting
+                    ? BoxDecoration(color: palette.accent, borderRadius: BorderRadius.circular(scale.px(999)))
+                    : null,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_adjusting && widget.value > widget.min)
+                      Padding(
+                        padding: EdgeInsets.only(right: scale.px(4)),
+                        child: Icon(AppIcons.back, size: scale.px(14), color: palette.onAccent),
+                      ),
+                    Text(
+                      widget.label,
+                      style: scale
+                          .font(
+                            TvTextSize.body,
+                            weight: _adjusting ? FontWeight.w600 : FontWeight.w400,
+                            color: _adjusting
+                                ? palette.onAccent
+                                : focused
+                                ? palette.accent
+                                : palette.text,
+                          )
+                          .tabular,
+                    ),
+                    if (_adjusting && widget.value < widget.max)
+                      Padding(
+                        padding: EdgeInsets.only(left: scale.px(4)),
+                        child: Icon(TvIcons.chevron, size: scale.px(14), color: palette.onAccent),
+                      ),
+                  ],
+                ),
+              ),
+        below: Padding(
+          padding: EdgeInsets.only(top: scale.px(10)),
+          child: SizedBox(
+            height: scale.px(20),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth.isFinite && constraints.maxWidth > 0 ? constraints.maxWidth : 0.0;
+                final knob = scale.px(_adjusting ? 20 : 16);
+                final maxLeft = math.max<double>(0, width - knob);
+                return Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    Container(
+                      height: scale.px(6),
+                      decoration: BoxDecoration(
+                        color: palette.selected,
+                        borderRadius: BorderRadius.circular(scale.px(3)),
+                      ),
+                    ),
+                    Container(
+                      width: width * progress,
+                      height: scale.px(6),
+                      decoration: BoxDecoration(
+                        color: palette.accent,
+                        borderRadius: BorderRadius.circular(scale.px(3)),
+                      ),
+                    ),
+                    Positioned(
+                      left: (width * progress - knob / 2).clamp(0, maxLeft).toDouble(),
+                      child: Container(
+                        width: knob,
+                        height: knob,
+                        decoration: BoxDecoration(
+                          color: _adjusting ? palette.onAccent : palette.accent,
+                          shape: BoxShape.circle,
+                          border: _adjusting ? Border.all(color: palette.accent, width: scale.px(3)) : null,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
-      below: Padding(
-        padding: EdgeInsets.only(top: scale.px(10)),
-        child: SizedBox(
-          height: scale.px(16),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth.isFinite && constraints.maxWidth > 0 ? constraints.maxWidth : 0.0;
-              final knob = scale.px(16);
-              final maxLeft = math.max<double>(0, width - knob);
-              return Stack(
-                alignment: Alignment.centerLeft,
-                children: [
-                  Container(
-                    height: scale.px(6),
-                    decoration: BoxDecoration(
-                      color: palette.selected,
-                      borderRadius: BorderRadius.circular(scale.px(3)),
-                    ),
-                  ),
-                  Container(
-                    width: width * progress,
-                    height: scale.px(6),
-                    decoration: BoxDecoration(color: palette.accent, borderRadius: BorderRadius.circular(scale.px(3))),
-                  ),
-                  Positioned(
-                    left: (width * progress - knob / 2).clamp(0, maxLeft).toDouble(),
-                    child: Container(
-                      width: knob,
-                      height: knob,
-                      decoration: BoxDecoration(color: palette.accent, shape: BoxShape.circle),
-                    ),
-                  ),
-                ],
-              );
-            },
           ),
         ),
       ),

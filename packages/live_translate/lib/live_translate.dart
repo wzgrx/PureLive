@@ -11,6 +11,7 @@ export 'src/audio/fmp4_audio_demuxer.dart';
 export 'src/audio/hls_audio_subscriber.dart';
 export 'src/audio/mpeg_ts_audio_demuxer.dart';
 export 'src/audio/timed_pcm_bridge.dart';
+export 'src/audio/vad_policy.dart';
 export 'src/audio/vod_subtitle_bridge.dart';
 export 'src/audio/zero_bloat_local_vad.dart';
 export 'src/contracts/audio_contracts.dart';

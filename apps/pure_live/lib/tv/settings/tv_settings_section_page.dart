@@ -233,8 +233,8 @@ class TvSettingsSectionPage extends StatelessWidget {
   }
 }
 
-/// A TV settings column bounded to `scale.px(720)` and left-aligned with
-/// [TvPageHeader] inside the 5% overscan safe area (`TV-087`, `TV-088`).
+/// A TV settings column bounded to `scale.px(720)` and centered horizontally
+/// inside the 5% overscan safe area (`TV-087`, `TV-088`, issue #362).
 class TvSettingsColumn extends StatelessWidget {
   /// Creates the column.
   const new({required this.children, this.controller, super.key});
@@ -247,7 +247,7 @@ class TvSettingsColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Align(
-    alignment: Alignment.topLeft,
+    alignment: Alignment.topCenter,
     child: ConstrainedBox(
       constraints: BoxConstraints(maxWidth: TvScale.of(context).px(720)),
       child: ListView(controller: controller, children: children),
@@ -620,7 +620,7 @@ class TvDanmakuSettingsBody extends StatelessWidget {
                           pageKey: const ValueKey('tv-settings-page-danmaku-block'),
                           title: i18n('shield_title'),
                           child: Align(
-                            alignment: Alignment.topLeft,
+                            alignment: Alignment.topCenter,
                             child: ConstrainedBox(
                               constraints: BoxConstraints(maxWidth: scale.px(720)),
                               child: const TvDanmakuBlockBody(),

@@ -165,12 +165,15 @@ class FilePickerLinux extends FilePickerPlatform {
     required String mimeType,
     String? dialogTitle,
     String? initialDirectory,
+    List<String>? allowedExtensions,
     Function(FilePickerStatus)? onFileSaving,
+    DarwinOptions darwinOptions = const DarwinOptions(),
     WindowsOptions windowsOptions = const WindowsOptions(),
     LinuxOptions linuxOptions = const FilePickerLinuxOptions(),
     WebOptions webOptions = const WebOptions(),
   }) async {
     final options = resolveOptions(linuxOptions);
+    final extensions = options.saveExtensions ?? allowedExtensions;
 
     final replyPath = await xdpChooser.callSaveFile(
       formatParentWindow(options.parentWindow),
@@ -179,6 +182,10 @@ class FilePickerLinux extends FilePickerPlatform {
         options,
         fileName: fileName,
         initialDirectory: initialDirectory,
+        filter: Filter(
+          extensions?.isNotEmpty ?? false ? FileType.custom : FileType.any,
+          extensions,
+        ),
       ),
     );
 
@@ -259,10 +266,13 @@ class FilePickerLinux extends FilePickerPlatform {
     FilePickerLinuxOptions options, {
     required String fileName,
     String? initialDirectory,
+    Filter? filter,
   }) {
     return {
       ..._requestOptions(options, initialDirectory),
       'current_name': DBusString(fileName),
+      if (filter != null && filter.info.isNotEmpty)
+        'filters': filter.toDBusArray(),
     };
   }
 
@@ -295,6 +305,7 @@ class FilePickerLinux extends FilePickerPlatform {
       FilePickerLinuxOptions opts => opts,
       _ => FilePickerLinuxOptions(
         acceptLabel: linuxOptions.acceptLabel,
+        saveExtensions: linuxOptions.saveExtensions,
         lockParentWindow: linuxOptions.lockParentWindow,
       ),
     };

@@ -2788,7 +2788,7 @@ void main() {
     await _close(tester, services);
   });
 
-  testWidgets("A17.9: a settings page is the phone's rows in the TV look; ← off, → on; Back to its row", (
+  testWidgets("A17.9: a settings page is the phone's rows in the TV look; OK toggles switches; Back to its row", (
     tester,
   ) async {
     final services = await _pumpApp(tester);
@@ -2832,16 +2832,19 @@ void main() {
     expect(focused?.findAncestorWidgetOfExactType<SettingsSwitchRow>()?.title, '开启关注自动刷新');
     expect(SettingsRowStyle.tvOf(focused!), isTrue);
     expect(settings.get(Settings.autoRefreshFavorite), isFalse);
+    // Issue #362: bare ←/→ must not flip switches; OK/Select toggles them.
     await _press(tester, LogicalKeyboardKey.arrowRight);
-    expect(settings.get(Settings.autoRefreshFavorite), isTrue);
-    await _press(tester, LogicalKeyboardKey.arrowRight);
-    expect(settings.get(Settings.autoRefreshFavorite), isTrue, reason: 'already on: stays');
+    expect(settings.get(Settings.autoRefreshFavorite), isFalse);
     await _press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(settings.get(Settings.autoRefreshFavorite), isFalse);
+    await _press(tester, LogicalKeyboardKey.select);
+    expect(settings.get(Settings.autoRefreshFavorite), isTrue);
+    await _press(tester, LogicalKeyboardKey.select);
     expect(settings.get(Settings.autoRefreshFavorite), isFalse);
     expect(find.byKey(const ValueKey('tv-settings-page-refresh')), findsOneWidget, reason: 'the focus stayed');
 
     // The interval (on again) opens the TV's choices on the current value.
-    await _press(tester, LogicalKeyboardKey.arrowRight);
+    await _press(tester, LogicalKeyboardKey.select);
     await _press(tester, LogicalKeyboardKey.arrowDown);
     await _press(tester, LogicalKeyboardKey.select);
     await _settle(tester);

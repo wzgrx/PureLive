@@ -1,138 +1,189 @@
 import 'package:live_translate/src/contracts/provider_contracts.dart';
+import 'package:live_translate/src/engine/hymt_language_catalog.dart';
 
-/// Builds official Tencent Hunyuan `HY-MT1.5-1.8B` chat prompts with a stable
-/// instruction prefix for maximal KV-cache prefix reuse across consecutive
-/// livestream utterances, matched-only terminology intervention, and compact
-/// rolling context.
+export 'package:live_translate/src/engine/hymt_language_catalog.dart';
+
+/// Chat formats used by the local Hy-MT models.
+enum HyMtModelFamily {
+  /// HY-MT1.5 and Hy-MT3 1.8B.
+  hyMt18b,
+
+  /// Hy-MT3 7B.
+  hyMt3_7b,
+
+  /// Hy-MT3 30B-A3B with reasoning disabled.
+  hyMt3_30bA3b,
+}
+
+/// Builds Hy-MT prompts with stable prefixes for standalone utterances.
 abstract final class HyMtPromptBuilder {
-  static const String _bos = '<｜hy_begin▁of▁sentence｜>';
-  static const String _user = '<｜hy_User｜>';
-  static const String _assistant = '<｜hy_Assistant｜>';
+  /// Cache discriminator for the prompt templates.
+  static const String templateVersion = 'hymt3-v1';
 
-  /// Maps BCP-47 target language tags to natural target names understood by HY-MT1.5.
-  static String targetLanguageName(String tag) {
-    final lower = tag.trim().toLowerCase();
-    if (lower == 'zh-tw' || lower == 'zh-hant' || lower == 'zh-hk') return '繁体中文';
-    if (lower.startsWith('zh')) return '中文';
-    if (lower.startsWith('en')) return 'English';
-    if (lower.startsWith('ja')) return 'Japanese';
-    if (lower.startsWith('ko')) return 'Korean';
-    if (lower.startsWith('es')) return 'Spanish';
-    if (lower.startsWith('fr')) return 'French';
-    if (lower.startsWith('de')) return 'German';
-    if (lower.startsWith('ru')) return 'Russian';
-    if (lower.startsWith('th')) return 'Thai';
-    if (lower.startsWith('vi')) return 'Vietnamese';
-    if (lower.startsWith('id')) return 'Indonesian';
-    return tag.trim().isEmpty ? '中文' : tag.trim();
+  /// Single-token delimiter when joined without spaces.
+  static const String batchSeparator = '|||';
+
+  /// Replacement for a literal delimiter in input text.
+  static const String batchEscapeToken = '‖‖‖';
+
+  /// Largest supported chat batch.
+  static const int maxMicroBatchItems = 3;
+
+  /// Resolves a target tag to its official code and names.
+  static HyMtLanguageEntry? languageEntry(String tag) => HyMtLanguageCatalog.languageEntry(tag);
+
+  /// Resolves the name used in the translation instruction.
+  static String targetLanguageName(String tag) => HyMtLanguageCatalog.targetLanguageName(tag);
+
+  /// Defaults to the 1.8B wrapper for existing callers.
+  static HyMtModelFamily familyForModelId(String? modelId) {
+    final id = modelId?.trim().toLowerCase() ?? '';
+    if (id.startsWith('hy-mt3-7b')) return HyMtModelFamily.hyMt3_7b;
+    if (id.startsWith('hy-mt3-30b')) return HyMtModelFamily.hyMt3_30bA3b;
+    return HyMtModelFamily.hyMt18b;
   }
 
-  /// Formats a single utterance translation prompt using Tencent's official
-  /// `HY-MT1.5-1.8B` training templates:
-  /// - Standard (`ZH ⇄ XX` / `XX ⇄ XX`): maximal KV-cache prefix reuse (~150-250ms TTFT)
-  /// - Matched-only terminology (`参考下面的翻译：...` before instruction)
-  /// - Official contextual translation (`{prevSource}\n参考上面的信息，把下面的文本翻译成...`)
+  static String _wrap(String body, String? modelId) => switch (familyForModelId(modelId)) {
+    HyMtModelFamily.hyMt18b => '<｜hy_begin▁of▁sentence｜><｜hy_User｜>$body<｜hy_Assistant｜>',
+    HyMtModelFamily.hyMt3_7b => '<|startoftext|>$body<|extra_0|>',
+    HyMtModelFamily.hyMt3_30bA3b =>
+      '<｜hy_begin▁of▁sentence｜><｜reasoning_mode｜>reasoning_effort:no_think'
+          '<｜hy_User｜>$body<｜hy_Assistant｜><think></think>',
+  };
+
+  static final _controls = RegExp(
+    r'<｜hy_(?:[^<>｜]*｜>)?|｜>|<｜reasoning_mode｜>|<\|(?:startoftext|eos|pad)\|>'
+    r'|<\|extra_(?:[^<>|]*\|>)?|<eos:(?:[^<>]*>)?|</?think>',
+    caseSensitive: false,
+  );
+  static final _whitespace = RegExp(r'\s+');
+
+  /// Replace markers with spaces so adjacent fragments cannot form a new token.
+  static String sanitizeInput(String raw) => raw.replaceAll(_controls, ' ').replaceAll(_whitespace, ' ').trim();
+
+  static bool _isChinese(String tag) {
+    final lower = tag.trim().toLowerCase();
+    return lower.isEmpty || lower.startsWith('zh') || lower == 'yue';
+  }
+
+  static String _termsBlock(List<({String source, String target})> terms, {required bool chinese}) {
+    if (terms.isEmpty) return '';
+    final seen = <String>{};
+    final lines = <String>[];
+    for (final term in terms) {
+      final src = sanitizeInput(term.source);
+      final tgt = sanitizeInput(term.target);
+      if (src.isEmpty || tgt.isEmpty || !seen.add(src)) continue;
+      lines.add(chinese ? '$src 翻译成 $tgt' : '$src translates to $tgt');
+      if (lines.length == 6) break;
+    }
+    if (lines.isEmpty) return '';
+    final body = lines.join('\n');
+    return chinese ? '参考下面的翻译：\n$body\n' : 'Reference the following translations:\n$body\n\n';
+  }
+
+  /// Use context only for final speech. Pass [allowContext] as false for chat and previews.
   static String buildPrompt({
     required String sourceText,
     required String targetLanguage,
     List<({String source, String target})> matchedTerms = const [],
     List<CommittedSentence> recentSentences = const [],
+    String? modelId,
+    bool allowContext = true,
   }) {
-    final cleanedSource = sourceText.trim();
-    final lowerTarget = targetLanguage.trim().toLowerCase();
-    final isChineseTarget = lowerTarget.isEmpty || lowerTarget.startsWith('zh');
-    final buf = StringBuffer()
-      ..write(_bos)
-      ..write(_user);
+    final source = sanitizeInput(sourceText);
+    final chinese = _isChinese(targetLanguage);
+    final name = sanitizeInput(targetLanguageName(targetLanguage));
+    final terms = _termsBlock(matchedTerms, chinese: chinese);
 
-    // Official HY-MT1.5 contextual template expects raw prior source text BEFORE the instruction.
-    // Inspect ONLY the immediately preceding sentence (never walk backward past long utterances
-    // to resurrect stale old questions) and skip standalone questions before short phrases to
-    // prevent 1.8B context-prefix echo and maximize KV-cache prefix stability.
-    var prevSource = '';
-    if (recentSentences.isNotEmpty) {
-      final candidate = recentSentences.last.sourceText.trim();
-      final looksLikeQuestion = candidate.endsWith('?') || candidate.endsWith('？');
-      final sameAsCurrent = candidate.toLowerCase() == cleanedSource.toLowerCase();
-      if (candidate.isNotEmpty &&
-          candidate.length <= 64 &&
-          !sameAsCurrent &&
-          !(looksLikeQuestion && cleanedSource.length <= 40)) {
-        prevSource = candidate;
-      }
-    }
-    if (prevSource.isNotEmpty) {
-      buf
-        ..write(prevSource)
-        ..write('\n');
-    }
-
-    // Official HY-MT1.5 terminology intervention block (matched-only terms, max 6, exact-case dedup).
-    final validTerms = <({String source, String target})>[];
-    if (matchedTerms.isNotEmpty) {
-      final seen = <String>{};
-      for (final term in matchedTerms) {
-        if (validTerms.length >= 6) break;
-        final src = term.source.trim();
-        final tgt = term.target.trim();
-        if (src.isEmpty || tgt.isEmpty || !seen.add(src)) continue;
-        validTerms.add((source: src, target: tgt));
-      }
-    }
-    if (validTerms.isNotEmpty) {
-      buf.write(isChineseTarget ? '参考下面的翻译：\n' : 'Reference translation:\n');
-      for (final term in validTerms) {
-        buf
-          ..write(term.source)
-          ..write(isChineseTarget ? ' 翻译成 ' : ' => ')
-          ..write(term.target)
-          ..write('\n');
+    // Never search past a rejected last sentence for older context.
+    if (allowContext && recentSentences.isNotEmpty) {
+      final previous = sanitizeInput(recentSentences.last.sourceText);
+      final question = previous.endsWith('?') || previous.endsWith('？');
+      if (previous.isNotEmpty &&
+          previous.length <= 64 &&
+          previous.toLowerCase() != source.toLowerCase() &&
+          !(question && source.length <= 40)) {
+        final body = chinese
+            ? '【背景信息】\n$previous\n\n$terms请结合背景信息将以下文本翻译为$name，注意只需要输出翻译后的结果，不要额外解释：\n\n【待翻译文本】\n$source'
+            : '[Background Information]\n$previous\n\n${terms}Please translate the following text into $name, '
+                  'taking the provided background information into consideration. Note that you should only output '
+                  'the translated result without any additional explanation:\n\n[Source Text]\n$source';
+        return _wrap(body, modelId);
       }
     }
 
-    if (isChineseTarget) {
-      final zhName = targetLanguageName(targetLanguage);
-      if (prevSource.isNotEmpty) {
-        buf.write('参考上面的信息，把下面的文本翻译成$zhName，注意不需要翻译上文，也不要额外解释：\n\n');
-      } else {
-        buf.write('将以下文本翻译为$zhName，注意只需要输出翻译后的结果，不要额外解释：\n\n');
-      }
-    } else {
-      final langName = targetLanguageName(targetLanguage);
-      if (prevSource.isNotEmpty) {
-        buf.write(
-          'Based on the above context, translate the following segment into $langName, '
-          'without translating the context or adding explanation:\n\n',
-        );
-      } else {
-        buf.write('Translate the following segment into $langName, without additional explanation.\n\n');
-      }
-    }
-
-    buf
-      ..write(cleanedSource)
-      ..write(_assistant);
-    return buf.toString();
+    final emphasis = terms.isEmpty ? 'should only' : 'must ONLY';
+    final body = chinese
+        ? '$terms将以下文本翻译为$name，注意只需要输出翻译后的结果，不要额外解释：\n\n$source'
+        : '${terms}Translate the following text into $name. Note that you $emphasis output the translated result '
+              'without any additional explanation:\n\n$source';
+    return _wrap(body, modelId);
   }
 
-  /// Cleans minor formatting artifacts from raw HY-MT1.5 output.
-  static String cleanOutput(String raw) {
-    var out = raw.trim();
-    if (out.isEmpty) return '';
-    // Strip stray special marker fragments if cut near EOS.
-    final markerIdx = out.indexOf('<｜hy_');
-    if (markerIdx >= 0) out = out.substring(0, markerIdx).trim();
-    // Collapse accidental multi-line explanations to the first crisp line if empty line follows.
-    final blankIdx = out.indexOf('\n\n');
-    if (blankIdx > 0) out = out.substring(0, blankIdx).trim();
-    out = out.replaceAll(RegExp(r'\s*\n+\s*'), ' ').trim();
-    // Remove balanced surrounding ASCII quotes if model echoed them around a short phrase.
-    if (out.length >= 2 && ((out.startsWith('"') && out.endsWith('"')) || (out.startsWith('“') && out.endsWith('”')))) {
-      final inner = out.substring(1, out.length - 1).trim();
-      if (inner.isNotEmpty && !inner.contains('"') && !inner.contains('“')) {
-        out = inner;
-      }
+  /// Returns null when chat items need individual translation.
+  static String? buildMicroBatchPrompt({
+    required List<String> items,
+    required String targetLanguage,
+    List<({String source, String target})> matchedTerms = const [],
+    String? modelId,
+  }) {
+    if (items.length < 2 || items.length > maxMicroBatchItems) return null;
+    final escaped = <String>[];
+    for (final item in items) {
+      final text = sanitizeInput(item);
+      if (text.isEmpty || text.contains(batchEscapeToken)) return null;
+      final escapedItem = text.replaceAll(batchSeparator, batchEscapeToken);
+      if (escapedItem.startsWith('|') || escapedItem.endsWith('|')) return null;
+      escaped.add(escapedItem);
     }
-    return out;
+    final joined = escaped.join(batchSeparator);
+    final chinese = _isChinese(targetLanguage);
+    final name = sanitizeInput(targetLanguageName(targetLanguage));
+    final terms = _termsBlock(matchedTerms, chinese: chinese);
+    final body = chinese
+        ? '请将以下文本准确翻译为$name。\n你必须在译文中保留等量的分隔符「|||」，绝对不可遗漏、转义或翻译该符号，并注意分隔符的位置，不要额外解释：\n\n$joined'
+        : 'Please accurately translate the following text into $name.\n'
+              'You must retain the exact same number of delimiters "|||" in the translation. '
+              'Strictly do not omit, escape, or translate these symbols, and pay close attention to their placement. '
+              'Output only the translation:\n\n$joined';
+    return _wrap('$terms$body', modelId);
+  }
+
+  static final _thoughts = RegExp(r'<think>.*?(?:</think>|$)', dotAll: true, caseSensitive: false);
+  static final _fragment = RegExp(r'<(?:｜hy_|\|extra_|eos:|/?think)[^<>]*$');
+
+  static String _stripMarkers(String raw) =>
+      raw.replaceAll(_thoughts, '').replaceAll(_fragment, '').replaceAll(_controls, '').trim();
+
+  static String _unquote(String text) {
+    if (text.length >= 2 &&
+        ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith('“') && text.endsWith('”')))) {
+      final inner = text.substring(1, text.length - 1).trim();
+      if (!inner.contains('"') && !inner.contains('“')) return inner;
+    }
+    return text;
+  }
+
+  /// Reject the whole batch if the model loses alignment or returns a blank item.
+  static List<String>? parseMicroBatchOutput(String rawOutput, {required int expectedCount}) {
+    final output = _unquote(_stripMarkers(rawOutput));
+    if (output.contains('$batchSeparator|')) return null;
+    final parts = output.split(batchSeparator);
+    if (parts.length != expectedCount) return null;
+    for (var i = 0; i < parts.length; i++) {
+      final item = parts[i].trim().replaceAll(batchEscapeToken, batchSeparator);
+      parts[i] = _unquote(item.replaceAll(_whitespace, ' '));
+      if (parts[i].isEmpty) return null;
+    }
+    return parts;
+  }
+
+  /// Discard reasoning and trailing explanations from a single translation.
+  static String cleanOutput(String raw) {
+    var text = _stripMarkers(raw);
+    final blank = text.indexOf('\n\n');
+    if (blank > 0) text = text.substring(0, blank).trim();
+    return _unquote(text.replaceAll(_whitespace, ' '));
   }
 }

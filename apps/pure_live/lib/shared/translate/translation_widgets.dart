@@ -151,6 +151,7 @@ class RoomCaptionLayer extends ConsumerWidget {
                 hasCustomFont: host.customFontPath.isNotEmpty,
               ),
               caption: entry == null ? null : CaptionLineModel.fromEntry(entry),
+              playbackClockSynced: host.isPlaybackClockSynced,
               isDouyinVertical: isDouyinVertical,
               isTelevision: isTelevision,
               controlsVisible: controlsVisible,

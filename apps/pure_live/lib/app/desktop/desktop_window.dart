@@ -22,6 +22,8 @@ import 'package:pure_live/app/desktop/uninstall_shutdown.dart';
 import 'package:pure_live/app/launch_args.dart';
 import 'package:pure_live/app/recording.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/platform/offline_hymt_translator.dart';
+import 'package:pure_live/platform/offline_sherpa_speech.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/shared/watch_history/watch_journal_recorder.dart';
@@ -571,6 +573,12 @@ final class DesktopShell with AppWindowListener {
   }
 
   Future<void> _finishRecordingAndTrayExit() async {
+    try {
+      await Future.wait([OfflineHyMtEngine.disposeAllActive(), SherpaOnnxOfflineSpeechProvider.disposeAllActive()])
+          .timeout(const Duration(seconds: 3));
+    } on Object catch (error, stack) {
+      log('Offline AI teardown failed', name: 'Desktop', error: error, stackTrace: stack);
+    }
     try {
       await _recording?.dispose().timeout(const Duration(seconds: 3));
     } on Object catch (error, stack) {

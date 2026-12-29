@@ -1,45 +1,45 @@
 {
   "android_file_picker": {
-    "version": "2.2.2",
-    "source": "https://pub.dev/packages/android_file_picker/versions/2.2.2",
-    "archive_sha256": "a4231d430c2d4f21a5024b69e7830309db79eac8ad20ddad03e7e721db42acb4",
+    "version": "2.4.1",
+    "source": "https://pub.dev/packages/android_file_picker/versions/2.4.1",
+    "archive_sha256": "f7f2815a7da15596137b59ab398475d03d3f85f498b505432dce09fce0a942da",
     "license_sha256": "12f7222de745bab3710ba88b59f33484ca423aa5e1deac9e56ed946706d5abab",
-    "patch_sha256": "7541542dffb7de2d971726373a0520628c8ccac50951f264ce05bddd0068a8a3"
+    "patch_sha256": "b971fdaa60be24dd74d12ce41e604bffb364d780aecc804baa3ff37e66ded356"
   },
   "file_picker": {
-    "version": "13.4.1",
-    "source": "https://pub.dev/packages/file_picker/versions/13.4.1",
-    "archive_sha256": "5b99250437a4d34ee2cdc0686924452103540eaa1c248094b63f07f9d7216f6c",
+    "version": "13.6.3",
+    "source": "https://pub.dev/packages/file_picker/versions/13.6.3",
+    "archive_sha256": "97854995ab7735490bb57036332a65f035810141d370676ddec816fd361b2e38",
     "license_sha256": "6278994817bd65fa32404e53c3a62a09d824d3f9a71f7fadcaca3e4f02641d66",
-    "patch_sha256": "44d5075e1978b36ea83dc6ca48bcd6502072a5d42d890baa7d50bb30cf65a74c"
+    "patch_sha256": "032e48e2fbc5bd402d53d6fb647c82e60a41d3445da6be303a86a15e1ca0146c"
   },
   "file_picker_darwin": {
-    "version": "2.5.2",
-    "source": "https://pub.dev/packages/file_picker_darwin/versions/2.5.2",
-    "archive_sha256": "34e3344225bccfa1d45a8af025da58702f13efecad67b763dc0eb2691f388afb",
+    "version": "2.7.1",
+    "source": "https://pub.dev/packages/file_picker_darwin/versions/2.7.1",
+    "archive_sha256": "aaba39cfab1d393faeb2ab1dd7acbf5e7e0ec72d5dda536fced126a3a34a4e18",
     "license_sha256": "12f7222de745bab3710ba88b59f33484ca423aa5e1deac9e56ed946706d5abab",
-    "patch_sha256": "313abf6c009b4e0c961bd4216d0e9ea74727c97b71d35ff2a14b3e6554fc1f2b"
+    "patch_sha256": "5dc3ae5f18dcdef6870d39faff4af289a959f6ca38be5e1b7308f8390ac9a827"
   },
   "file_picker_linux": {
-    "version": "2.0.5",
-    "source": "https://pub.dev/packages/file_picker_linux/versions/2.0.5",
-    "archive_sha256": "cf3889644e8e54551f5c3a4f98b6b6ef5f0ef85c07d2a0c1a969538983be2f9b",
+    "version": "2.1.0",
+    "source": "https://pub.dev/packages/file_picker_linux/versions/2.1.0",
+    "archive_sha256": "bb50ad23ba926b90b572705a7d13e1db4d84261e841d09d72218a749b292b678",
     "license_sha256": "12f7222de745bab3710ba88b59f33484ca423aa5e1deac9e56ed946706d5abab",
-    "patch_sha256": "d0d168a63b7faa454bf5d91232b2bb1402fef74dda00c367afc4b48d4ad32fae"
+    "patch_sha256": "5553ed1118be45bee25b1155eed4c15747856f6b4aae85f54c553276af7f007b"
   },
   "file_picker_platform_interface": {
-    "version": "4.3.0",
-    "source": "https://pub.dev/packages/file_picker_platform_interface/versions/4.3.0",
-    "archive_sha256": "a2ef71c4628f92a4471d424576e3bf7042b40a2683c9f9a0e3033a7fc7f7763c",
+    "version": "4.5.0",
+    "source": "https://pub.dev/packages/file_picker_platform_interface/versions/4.5.0",
+    "archive_sha256": "9d94eb4c82bb1cc49a986fe8c463f320c65b429c0b47caa1d3e857645babb8d4",
     "license_sha256": "12f7222de745bab3710ba88b59f33484ca423aa5e1deac9e56ed946706d5abab",
     "patch_sha256": "2f1d042e8632c4fdbcd1efa3fe36c13c85d6e83c8ed497de6eb8046b23b8d5ab"
   },
   "file_picker_web": {
-    "version": "4.2.2",
-    "source": "https://pub.dev/packages/file_picker_web/versions/4.2.2",
-    "archive_sha256": "97f7085e3c4f5724595bbd94e8f380f7a690e9066140a5fb711e97ac45a02008",
+    "version": "4.4.0",
+    "source": "https://pub.dev/packages/file_picker_web/versions/4.4.0",
+    "archive_sha256": "8a1ed3d12401f10ec42a91a568b30207e7937a5a116956b83ba9301344c6da59",
     "license_sha256": "12f7222de745bab3710ba88b59f33484ca423aa5e1deac9e56ed946706d5abab",
-    "patch_sha256": "d3d33ef5b2f1d47315d94c63dae6efdc2af80f5ca14125b79311dfd113184b8c"
+    "patch_sha256": "1559316ecdbeb1e566a21bc7d35b8cfaeb195d63827b939f22e7190bbbc18860"
   },
   "share_plus": {
     "version": "13.3.1",
@@ -56,11 +56,11 @@
     "patch_sha256": "bb838ccb568a0fc68e2b35b5390368152e5ec34608bad821dca44510d9bfb64e"
   },
   "windows_file_picker": {
-    "version": "2.0.2",
-    "source": "https://pub.dev/packages/windows_file_picker/versions/2.0.2",
-    "archive_sha256": "cd1be37ada0abcfaa55bddb7410e8515844e35cd77669c35d9a28a15722299d8",
+    "version": "2.2.0",
+    "source": "https://pub.dev/packages/windows_file_picker/versions/2.2.0",
+    "archive_sha256": "b71e85917b0ec2bae23c2c08336c22384590231e6572cc61b6e1060eff66c892",
     "license_sha256": "12f7222de745bab3710ba88b59f33484ca423aa5e1deac9e56ed946706d5abab",
-    "patch_sha256": "09eb6ccaf0939a765df12091218136cdf1f9d3ae5ea3befb488af6e7ab8c0f02"
+    "patch_sha256": "b865e3aea5f9213e0c0ca3cb791dc2c490e824fff5805c002887dad738cd6714"
   },
   "cross_file_android": {
     "version": "1.0.0",

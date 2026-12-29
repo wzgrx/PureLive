@@ -210,6 +210,7 @@ final class SpeechRequest {
     required this.mode,
     this.format = AudioFormat.pcm16kMono,
     this.sourceLanguage = 'auto',
+    this.effectiveAsrLanguage,
     this.targetLanguage = 'zh-CN',
     this.model = '',
     this.prompt = '',
@@ -230,6 +231,12 @@ final class SpeechRequest {
 
   /// Source language hint.
   final String sourceLanguage;
+
+  /// Room-specific hint for ASR only.
+  final String? effectiveAsrLanguage;
+
+  /// Falls back to the caller's configured source language when no hint was supplied.
+  String get resolvedAsrLanguage => effectiveAsrLanguage?.isNotEmpty == true ? effectiveAsrLanguage! : sourceLanguage;
 
   /// Target language tag (for direct translation).
   final String targetLanguage;

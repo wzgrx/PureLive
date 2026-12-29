@@ -206,10 +206,19 @@ abstract final class FilePicker {
   /// The [mimeType] parameter specifies the MIME type of the file (e.g. `application/pdf`).
   /// The [dialogTitle], if provided, will be used as the title for the save file dialog.
   /// The [initialDirectory], if provided, will be used as the initial directory path for the save file dialog.
+  /// The [allowedExtensions], if provided, are the file types the dialog offers, without a
+  /// leading dot (e.g. `['jpg', 'png']`). Only macOS and Windows use it, and Linux uses it as a
+  /// filter. The other platforms ignore it. Without it, macOS accepts the extension of [fileName].
+  ///
+  /// On macOS and Windows, `saveExtensions` filters the dialog and, by default, forces one of the
+  /// listed extensions onto the name, so `Report.pdf` is saved as `Report.pdf.jpg`. The plugin does
+  /// not convert [bytes], so check the extension of the returned [Uri] if the app writes a
+  /// different format for each one. Set `enforceSaveExtension` to `false` in [darwinOptions] or
+  /// [windowsOptions] to only filter.
   /// The [onFileSaving] callback, if provided, is triggered when the save dialog changes status.
   /// Only Android, iOS and macOS report it. Linux, Windows and web never call it.
   ///
-  /// The [windowsOptions], [linuxOptions], and [webOptions] parameters
+  /// The [darwinOptions], [windowsOptions], [linuxOptions], and [webOptions] parameters
   /// allow for platform-specific configurations when configuring the save file dialog.
   ///
   /// Returns the [Uri] of the saved file, or `null` if the user canceled the operation.
@@ -224,9 +233,9 @@ abstract final class FilePicker {
   /// On web, [bytes] go into a `Blob`. Safari, for one, cannot build one of
   /// 2 GiB or more and closes the tab, which was tried on Safari 27.2.
   ///
-  /// Writing a large file properly needs a way to stream it into a file
-  /// handle, which `saveFile()` does not offer. Reading a large file in chunks
-  /// with [PlatformFile.readAsByteStream] is not affected.
+  /// To save a large file, use [saveFileFromStream] if
+  /// [supportsSaveFileFromStream] indicates that the current platform supports
+  /// it.
   static Future<Uri?> saveFile({
     required String fileName,
     required Uint8List bytes,
@@ -239,11 +248,12 @@ abstract final class FilePicker {
     )
     FileType type = FileType.any,
     @Deprecated(
-      'Has no effect, saveFile() never used it. '
-      'This parameter will be removed in file_picker v14.0.0.',
+      'Use saveExtensions in DarwinOptions, WindowsOptions and LinuxOptions instead. '
+      'This parameter will be removed in v14.0.0.',
     )
     List<String>? allowedExtensions,
     Function(FilePickerStatus)? onFileSaving,
+    DarwinOptions darwinOptions = const DarwinOptions(),
     WindowsOptions windowsOptions = const WindowsOptions(),
     LinuxOptions linuxOptions = const LinuxOptions(),
     WebOptions webOptions = const WebOptions(),
@@ -254,7 +264,64 @@ abstract final class FilePicker {
       mimeType: mimeType,
       dialogTitle: dialogTitle,
       initialDirectory: initialDirectory,
+      // ignore: deprecated_member_use
+      allowedExtensions: allowedExtensions,
       onFileSaving: onFileSaving,
+      darwinOptions: darwinOptions,
+      windowsOptions: windowsOptions,
+      linuxOptions: linuxOptions,
+      webOptions: webOptions,
+    );
+  }
+
+  /// Whether [saveFileFromStream] is supported on this platform.
+  static bool get supportsSaveFileFromStream =>
+      FilePickerPlatform.instance.supportsSaveFileFromStream;
+
+  /// Opens a save file dialog to let the user select a location and a file name,
+  /// and saves the chunks of [data] to it, using streamed writes.
+  ///
+  /// Unlike [saveFile], a file of any size can be saved, since only the chunk
+  /// being written is in memory. The chunks are written one at a time, and the
+  /// next one is only requested once the previous one is written.
+  ///
+  /// The [fileName] parameter specifies the default file name for saving, and
+  /// should include the file extension (e.g. `myFile.txt`).
+  /// The [mimeType] parameter specifies the MIME type of the file (e.g. `application/pdf`).
+  /// The [dialogTitle], if provided, will be used as the title for the save file dialog.
+  /// The [initialDirectory], if provided, will be used as the initial directory path for the save file dialog.
+  /// The [onFileSaving] callback, if provided, is triggered when the save dialog changes status.
+  ///
+  /// Returns the [Uri] of the saved file, or `null` if the user canceled the operation.
+  /// If [data] throws or the file cannot be written, the error is thrown. A new
+  /// file is removed where the platform allows it. A file the user chose to
+  /// replace is kept, and it is only written once all of [data] has arrived.
+  ///
+  /// Replacing a file needs free space for a temporary copy of [data] as well
+  /// as for the file. A failure while the file is being written, such as a full
+  /// disk, can leave it incomplete.
+  ///
+  /// Throws an [UnsupportedError] if [supportsSaveFileFromStream] is `false`.
+  static Future<Uri?> saveFileFromStream({
+    required String fileName,
+    required Stream<Uint8List> data,
+    String mimeType = 'application/octet-stream',
+    String? dialogTitle,
+    String? initialDirectory,
+    Function(FilePickerStatus)? onFileSaving,
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) {
+    return FilePickerPlatform.instance.saveFileFromStream(
+      fileName: fileName,
+      data: data,
+      mimeType: mimeType,
+      dialogTitle: dialogTitle,
+      initialDirectory: initialDirectory,
+      onFileSaving: onFileSaving,
+      darwinOptions: darwinOptions,
       windowsOptions: windowsOptions,
       linuxOptions: linuxOptions,
       webOptions: webOptions,

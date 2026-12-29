@@ -8,6 +8,8 @@ extension TranslationSessionLifecycle on TranslationSessionController {
   Future<void> configureEndpoints({
     TextTranslator? textTranslator,
     SpeechProvider? speechProvider,
+    String? effectiveAsrLanguage,
+    bool deferReconcile = false,
     AudioSource? audioSource,
     SubtitleTrackSource? subtitleSource,
     String? playerId,
@@ -15,7 +17,10 @@ extension TranslationSessionLifecycle on TranslationSessionController {
   }) async {
     final epGen = ++_endpointTransitionGen;
     final textChanged = !identical(textTranslator, _textTranslator);
-    final speechChanged = !identical(speechProvider, _speechProvider);
+    String resolved(String? hint) => hint == null || hint.isEmpty ? _prefs.sourceLanguage : hint;
+    final speechChanged =
+        !identical(speechProvider, _speechProvider) ||
+        (speechProvider != null && resolved(effectiveAsrLanguage) != resolved(_effectiveAsrLanguage));
     final audioChanged = !identical(audioSource, _audioSource);
     final subtitleChanged = !identical(subtitleSource, _subtitleSource);
     final playerChanged = playerId != null && playerId.isNotEmpty && playerId != _playerId;
@@ -41,6 +46,7 @@ extension TranslationSessionLifecycle on TranslationSessionController {
 
     _textTranslator = textTranslator;
     _speechProvider = speechProvider;
+    _effectiveAsrLanguage = effectiveAsrLanguage;
     _audioSource = audioSource;
     _subtitleSource = subtitleSource;
     if (playerId != null && playerId.isNotEmpty) _playerId = playerId;
@@ -52,11 +58,11 @@ extension TranslationSessionLifecycle on TranslationSessionController {
     } else if (subtitleChanged) {
       _propagateSubtitleEpoch();
     }
-    await _requestReconcile();
+    if (!deferReconcile) await _requestReconcile();
   }
 
   /// Updates user preferences with synchronous OFF cancellation & per-channel chat cleanup.
-  Future<void> updatePreferences(TranslationPreferences next) async {
+  Future<void> updatePreferences(TranslationPreferences next, {bool deferReconcile = false}) async {
     final prev = _prefs;
     final wasEnabled = prev.enabled;
     final modeChanged = prev.mode != next.mode;
@@ -105,6 +111,7 @@ extension TranslationSessionLifecycle on TranslationSessionController {
     }
 
     if (!next.enabled) {
+      _captionSyncScheduler.clear();
       _dispatchGeneration++;
       _speechStartupGen++;
       _subtitleStartupGen++;
@@ -123,21 +130,23 @@ extension TranslationSessionLifecycle on TranslationSessionController {
       return;
     }
 
+    if (prev.speechOffsetMs != next.speechOffsetMs) _captionSyncScheduler.onOffsetOrRateChanged();
     if (modeChanged || langChanged) {
       _dispatchGeneration++;
       _cancelInFlightCaptionTranslations();
       _pendingSpeechOpenCancelToken?.cancel();
       _messageBatcher.suspendAndClear();
       await _teardownSpeechPipeline();
-    } else if (profileChanged && next.mode == TranslationMode.localOffline) {
-      // Sherpa reads endpoint thresholds when it opens the stream.
+    } else if (profileChanged && _speechProvider != null) {
+      // Local Sherpa (both pure offline and hybrid cloud-text + local-ASR) reads
+      // endpoint thresholds when opening the speech stream.
       await _teardownSpeechPipeline();
     }
     if (inputChanged && next.inputSource == TranslationInputSource.speechOnly) {
       await _teardownSubtitlePipeline(releaseRenderOwnership: true);
     }
 
-    await _requestReconcile();
+    if (!deferReconcile) await _requestReconcile();
   }
 
   /// Room switch: synchronously detaches both pipelines and fences overlapping calls.
@@ -169,6 +178,7 @@ extension TranslationSessionLifecycle on TranslationSessionController {
     _roomInputGeneration = inputGeneration ?? (_roomInputGeneration + 1);
 
     timeline.onRoomChanged(monotonicTimeUs: _nowMonotonic());
+    _captionSyncScheduler.clear();
     _propagateSubtitleEpoch();
     subtitleNormalizer.reset();
     stabilizer.reset();
@@ -225,12 +235,32 @@ extension TranslationSessionLifecycle on TranslationSessionController {
     }
   }
 
+  /// Records a player tick using the session's monotonic clock.
+  void updatePlaybackClock({required MediaTimeUs mediaTimeUs, double? playbackRate, bool? isLiveEdge}) {
+    if (_disposed) return;
+    timeline.updatePlaybackPosition(
+      mediaTimeUs: mediaTimeUs,
+      monotonicTimeUs: _nowMonotonic(),
+      playbackRate: playbackRate,
+      isLiveEdge: isLiveEdge,
+    );
+    _captionSyncScheduler.onPlaybackClockUpdated();
+  }
+
+  /// Requires a fresh player tick without dropping the source mapping.
+  void invalidatePlaybackClock() {
+    if (_disposed) return;
+    timeline.invalidatePlaybackClock();
+    _captionSyncScheduler.onPlaybackClockInvalidated();
+  }
+
   /// Handles stream/line switch or upstream renewal.
   Future<void> onSourceChanged() async {
     _dispatchGeneration++;
     _speechStartupGen++;
     _cancelInFlightCaptionTranslations();
     timeline.onSourceChanged();
+    _captionSyncScheduler.clear();
     _propagateSubtitleEpoch();
     subtitleNormalizer.reset();
     stabilizer.reset();
@@ -248,6 +278,7 @@ extension TranslationSessionLifecycle on TranslationSessionController {
     _speechStartupGen++;
     _cancelInFlightCaptionTranslations();
     timeline.onSeek(targetMediaUs, _nowMonotonic(), isLiveEdge: isLiveEdge);
+    _captionSyncScheduler.clear();
     _propagateSubtitleEpoch();
     subtitleNormalizer.reset();
     stabilizer.reset();
@@ -283,6 +314,7 @@ extension TranslationSessionLifecycle on TranslationSessionController {
   Future<void> onAudioTrackChanged() async {
     _speechStartupGen++;
     timeline.onAudioTrackChanged();
+    _captionSyncScheduler.clear();
     _propagateSubtitleEpoch();
     stabilizer.reset();
     _silenceGate.reset();
@@ -296,6 +328,7 @@ extension TranslationSessionLifecycle on TranslationSessionController {
   /// Handles playback pause/resume.
   Future<void> onPlaybackPaused({required bool paused}) async {
     _playbackPaused = paused;
+    _captionSyncScheduler.setPaused(paused);
     timeline.setPaused(paused: paused, monotonicTimeUs: _nowMonotonic());
     if (!_prefs.enabled) return;
     if (paused) {
@@ -308,6 +341,7 @@ extension TranslationSessionLifecycle on TranslationSessionController {
   /// Handles playback speed changes.
   Future<void> onPlaybackRateChanged(double rate) async {
     timeline.setPlaybackRate(rate, _nowMonotonic());
+    _captionSyncScheduler.onOffsetOrRateChanged();
     if (!_prefs.enabled) return;
     await _requestReconcile();
   }
@@ -901,6 +935,12 @@ extension _SessionReconcileInternal on TranslationSessionController {
   }
 
   void _setActiveCaption(LiveCaptionEntry? entry) {
+    _latestLogicalCaption = entry;
+    if (entry == null && !_playbackPaused) _captionSyncScheduler.clear();
+    _commitDisplayedCaption(entry);
+  }
+
+  void _commitDisplayedCaption(LiveCaptionEntry? entry) {
     _activeCaption = entry;
     if (!_captionController.isClosed) _captionController.add(entry);
   }
@@ -913,7 +953,7 @@ extension _SessionReconcileInternal on TranslationSessionController {
       _activeStreamingCommittedIds.contains(entry.identity.utteranceId);
 
   void _setOverlayCaptionIfNewer(LiveCaptionEntry entry, int displaySeq) {
-    final current = _activeCaption;
+    final current = _latestLogicalCaption ?? _activeCaption;
     final isTranslatedCommitted =
         entry.phase == CaptionPhase.committed && entry.translatedText != null && entry.translatedText!.isNotEmpty;
     if (isTranslatedCommitted) {
@@ -924,7 +964,7 @@ extension _SessionReconcileInternal on TranslationSessionController {
       }
       _activeCommittedDisplaySeq = math.max(_activeCommittedDisplaySeq, displaySeq);
       _activeOverlayDisplaySeq = math.max(_activeOverlayDisplaySeq, displaySeq);
-      _setActiveCaption(entry);
+      _publishOverlay(entry);
       return;
     }
     if (displaySeq < _activeOverlayDisplaySeq && current?.identity.utteranceId != entry.identity.utteranceId) {
@@ -936,7 +976,13 @@ extension _SessionReconcileInternal on TranslationSessionController {
       return;
     }
     _activeOverlayDisplaySeq = math.max(_activeOverlayDisplaySeq, displaySeq);
-    _setActiveCaption(entry);
+    _publishOverlay(entry);
+  }
+
+  void _publishOverlay(LiveCaptionEntry entry) {
+    if (entry.isFromExistingSubtitle) return _setActiveCaption(entry);
+    _latestLogicalCaption = entry;
+    _captionSyncScheduler.enqueue(entry);
   }
 
   void _propagateSubtitleEpoch() => _subtitleSource?.updateSubtitleEpoch(timeline.epoch);

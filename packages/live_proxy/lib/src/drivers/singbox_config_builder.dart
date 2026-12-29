@@ -19,11 +19,13 @@ abstract final class SingBoxConfigBuilder {
     final outbounds = <Map<String, Object?>>[
       {'type': 'direct', 'tag': 'direct'},
     ];
+    final endpoints = <Map<String, Object?>>[];
     final nodeTags = <String>{};
     for (final node in nodes) {
-      final converted = convertNodeToOutbound(node);
+      final isEndpoint = node.protocol == ProxyProtocol.wireguard;
+      final converted = isEndpoint ? convertNodeToEndpoint(node) : convertNodeToOutbound(node);
       if (converted != null && nodeTags.add(node.id)) {
-        outbounds.add(converted);
+        (isEndpoint ? endpoints : outbounds).add(converted);
       }
     }
 
@@ -54,8 +56,8 @@ abstract final class SingBoxConfigBuilder {
     return {
       'dns': {
         'servers': [
-          {'tag': 'dns-direct', 'address': '223.5.5.5', 'detour': 'direct'},
-          {'tag': 'dns-fallback', 'address': '1.1.1.1', 'detour': 'direct'},
+          {'type': 'udp', 'tag': 'dns-direct', 'server': '223.5.5.5'},
+          {'type': 'udp', 'tag': 'dns-fallback', 'server': '1.1.1.1'},
         ],
         'final': 'dns-direct',
       },
@@ -65,13 +67,38 @@ abstract final class SingBoxConfigBuilder {
       },
       'inbounds': inbounds,
       'outbounds': outbounds,
-      'route': {'rules': routeRules, 'final': 'direct'},
+      if (endpoints.isNotEmpty) 'endpoints': endpoints,
+      'route': {'default_domain_resolver': 'dns-direct', 'rules': routeRules, 'final': 'direct'},
+    };
+  }
+
+  /// Converts a WireGuard node with both keys into a `sing-box` endpoint.
+  static Map<String, Object?>? convertNodeToEndpoint(ProxyNode node) {
+    if (node.protocol != ProxyProtocol.wireguard) return null;
+    final privateKey = node.credentials['privateKey']?.trim() ?? '';
+    final publicKey = node.credentials['publicKey']?.trim() ?? '';
+    if (privateKey.isEmpty || publicKey.isEmpty) return null;
+
+    return {
+      'type': 'wireguard',
+      'tag': node.id,
+      'address': [node.credentials['address'] ?? '10.0.0.2/32'],
+      'private_key': privateKey,
+      'peers': [
+        {
+          'address': node.server,
+          'port': node.port,
+          'public_key': publicKey,
+          'allowed_ips': ['0.0.0.0/0', '::/0'],
+        },
+      ],
     };
   }
 
   /// Converts one canonical [ProxyNode] into a `sing-box` outbound JSON object.
   static Map<String, Object?>? convertNodeToOutbound(ProxyNode node) {
-    final tls = node.tls
+    final isAnyTls = node.credentials['variant'] == 'anytls';
+    final tls = node.tls || isAnyTls
         ? <String, Object?>{
             'enabled': true,
             if (node.sni != null && node.sni!.isNotEmpty) 'server_name': node.sni,
@@ -104,6 +131,15 @@ abstract final class SingBoxConfigBuilder {
     };
 
     return switch (node.protocol) {
+      ProxyProtocol.wireguard => null,
+      _ when isAnyTls => {
+        'type': 'anytls',
+        'tag': node.id,
+        'server': node.server,
+        'server_port': node.port,
+        'password': node.credentials['password'] ?? '',
+        'tls': tls,
+      },
       ProxyProtocol.vless => {
         'type': 'vless',
         'tag': node.id,
@@ -164,15 +200,6 @@ abstract final class SingBoxConfigBuilder {
         'password': node.credentials['password'] ?? '',
         if (node.credentials['congestionControl'] != null) 'congestion_control': node.credentials['congestionControl'],
         'tls': ?tls,
-      },
-      ProxyProtocol.wireguard => {
-        'type': 'wireguard',
-        'tag': node.id,
-        'server': node.server,
-        'server_port': node.port,
-        'private_key': node.credentials['privateKey'] ?? '',
-        'peer_public_key': node.credentials['publicKey'] ?? '',
-        if (node.credentials['address'] != null) 'local_address': [node.credentials['address']],
       },
       ProxyProtocol.http => {
         'type': 'http',

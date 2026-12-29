@@ -292,6 +292,7 @@ class LiveCaptionOverlay extends StatefulWidget {
     required this.geometry,
     required this.appearance,
     this.caption,
+    this.playbackClockSynced = false,
     this.isDouyinVertical = false,
     this.isTelevision = false,
     this.controlsVisible = true,
@@ -316,6 +317,9 @@ class LiveCaptionOverlay extends StatefulWidget {
 
   /// Active utterance model (null when nothing to show).
   final CaptionLineModel? caption;
+
+  /// Whether the upstream caption stream is actively PTS-scheduled against the player clock.
+  final bool playbackClockSynced;
 
   /// Whether rendering in Douyin vertical fullscreen (enforces `>= 152px` bottom clearance).
   final bool isDouyinVertical;
@@ -353,6 +357,7 @@ class LiveCaptionOverlay extends StatefulWidget {
 
 class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
   static const Duration _minCommittedDwell = Duration(milliseconds: 1150);
+  static const Duration _syncedCommittedDwell = Duration(milliseconds: 350);
   static const Duration _targetOnlyGrace = Duration(milliseconds: 1800);
 
   late Offset _draftAnchor = widget.anchor;
@@ -414,21 +419,29 @@ class _LiveCaptionOverlayState extends State<LiveCaptionOverlay> {
     }
     final isTargetOnly = widget.appearance.displayMode == TranslationDisplayMode.targetOnly;
     final incomingHasTarget = incoming.effectiveTarget != null;
+    if (widget.playbackClockSynced && incomingHasTarget) {
+      _cancelDwell();
+      return incoming;
+    }
     final incomingUntranslated = !incomingHasTarget && !incoming.translationFailed;
     final elapsed = DateTime.now().difference(heldAt);
+    final committedDwell = widget.playbackClockSynced ? _syncedCommittedDwell : _minCommittedDwell;
+    final targetGrace = widget.playbackClockSynced ? _syncedCommittedDwell : _targetOnlyGrace;
 
     // Hold a freshly committed translated sentence for a comfortable dwell window when a
     // fast speaker immediately emits an untranslated 1-2 word draft for the next sentence.
     final shouldHold =
-        (incomingUntranslated && incoming.phase != CaptionPhase.committed && elapsed < _minCommittedDwell) ||
-        (isTargetOnly && incomingUntranslated && elapsed < _targetOnlyGrace);
+        (incomingUntranslated && incoming.phase != CaptionPhase.committed && elapsed < committedDwell) ||
+        (isTargetOnly && incomingUntranslated && elapsed < targetGrace);
 
     if (shouldHold) {
-      final limit = isTargetOnly ? _targetOnlyGrace : _minCommittedDwell;
+      final limit = isTargetOnly ? targetGrace : committedDwell;
       final remaining = limit - elapsed;
       if (_dwellTimer == null && remaining > Duration.zero) {
         _dwellTimer = Timer(remaining, () {
           _dwellTimer = null;
+          _lastCommittedTranslated = null;
+          _lastCommittedAt = null;
           if (mounted) setState(() {});
         });
       }

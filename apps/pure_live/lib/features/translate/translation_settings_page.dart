@@ -154,8 +154,8 @@ class _TranslationSettingsPageState extends ConsumerState<TranslationSettingsPag
       };
 
   static String _silenceLabel(SilenceGateLevel level) => switch (level) {
-    SilenceGateLevel.standard => '标准（通用直播）',
-    SilenceGateLevel.strict => '严格（适合歌回与纯音乐）',
+    SilenceGateLevel.standard => '标准 · 通用直播',
+    SilenceGateLevel.strict => '严格 · 歌回/强 BGM',
   };
 
   Widget _buildPinnedPreview({required bool pinned}) => RepaintBoundary(
@@ -206,7 +206,7 @@ class _TranslationSettingsPageState extends ConsumerState<TranslationSettingsPag
           padding: const EdgeInsets.only(bottom: 8),
           child: TranslateGuardBanner(model: guard),
         ),
-      _modeSection(host),
+      _modeSection(host, autofocusFirst: isTelevision),
       if (_lastMode == TranslationMode.localOffline)
         TranslationOfflineSection(host: host, isTelevision: isTelevision)
       else
@@ -257,33 +257,43 @@ class _TranslationSettingsPageState extends ConsumerState<TranslationSettingsPag
             );
           }
 
-          // Desktop / wide tablet: sticky left live preview pane + independent lazy scrollable right pane!
+          // Desktop / wide tablet / TV: sticky left live preview pane + independent lazy scrollable right pane.
+          // On TV / directional D-Pad mode (issue #362), exclude the decorative preview controls from focus
+          // traversal so initial focus lands strictly on the top switch in the right column and Up/Down walks
+          // top-to-bottom without hopping diagonally across columns.
+          final directional = isTelevision || MediaQuery.navigationModeOf(context) == NavigationMode.directional;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
                 width: 348,
-                child: ColoredBox(
-                  key: const ValueKey('translate-pinned-preview-dock'),
-                  color: tokens.canvas,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                    child: _buildPinnedPreview(pinned: false),
+                child: ExcludeFocus(
+                  excluding: directional,
+                  child: ColoredBox(
+                    key: const ValueKey('translate-pinned-preview-dock'),
+                    color: tokens.canvas,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                      child: _buildPinnedPreview(pinned: false),
+                    ),
                   ),
                 ),
               ),
               VerticalDivider(width: 1, color: tokens.borderSubtle),
               Expanded(
-                child: ListView.builder(
-                  key: const ValueKey('settings-translate-scroll'),
-                  physics: const PureLiveScrollPhysics(),
-                  scrollCacheExtent: const ScrollCacheExtent.pixels(540),
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
-                  itemCount: sections.length,
-                  itemBuilder: (context, index) => Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: readableContentMaxWidth),
-                      child: RepaintBoundary(child: sections[index]),
+                child: FocusTraversalGroup(
+                  policy: WidgetOrderTraversalPolicy(),
+                  child: ListView.builder(
+                    key: const ValueKey('settings-translate-scroll'),
+                    physics: const PureLiveScrollPhysics(),
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(540),
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+                    itemCount: sections.length,
+                    itemBuilder: (context, index) => Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: readableContentMaxWidth),
+                        child: RepaintBoundary(child: sections[index]),
+                      ),
                     ),
                   ),
                 ),
@@ -295,56 +305,62 @@ class _TranslationSettingsPageState extends ConsumerState<TranslationSettingsPag
     );
   }
 
-  Widget _modeSection(TranslationHost host) => ValueListenableBuilder<TranslationPreferences>(
-    valueListenable: _draftPrefs,
-    builder: (context, prefs, _) => SettingsGroup(
-      first: true,
-      title: '01 · 基础与推理模式',
-      children: [
-        SwitchListTile(
-          key: const ValueKey('settings-translate-enabled'),
-          title: const Text('启用实时字幕与翻译'),
-          subtitle: Text(prefs.enabled ? '已开启 · 进房后按需运行' : '默认关闭 · 零后台开销、零音频占用'),
-          value: prefs.enabled,
-          onChanged: (value) {
-            _draftPrefs.value = prefs.copyWith(enabled: value);
-            unawaited(host.setEnabled(enabled: value));
-          },
+  Widget _modeSection(TranslationHost host, {bool autofocusFirst = false}) =>
+      ValueListenableBuilder<TranslationPreferences>(
+        valueListenable: _draftPrefs,
+        builder: (context, prefs, _) => SettingsGroup(
+          first: true,
+          title: '01 · 基础与推理模式',
+          children: [
+            SwitchListTile(
+              key: const ValueKey('settings-translate-enabled'),
+              autofocus: autofocusFirst,
+              title: const Text('启用实时字幕与翻译'),
+              subtitle: Text(prefs.enabled ? '已开启 · 进房后按需运行' : '默认关闭 · 零后台开销、零音频占用'),
+              value: prefs.enabled,
+              onChanged: (value) {
+                _draftPrefs.value = prefs.copyWith(enabled: value);
+                unawaited(host.setEnabled(enabled: value));
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: LiveSlidingSegmentBar<TranslationMode>(
+                selected: prefs.mode,
+                options: const [
+                  LiveSegmentOption(
+                    value: TranslationMode.localOffline,
+                    label: '本机离线',
+                    key: ValueKey('mode-localOffline'),
+                  ),
+                  LiveSegmentOption(value: TranslationMode.cloudByok, label: '云端 API', key: ValueKey('mode-cloudByok')),
+                  LiveSegmentOption(value: TranslationMode.companion, label: '局域网主机', key: ValueKey('mode-companion')),
+                ],
+                onChanged: (mode) => _commitPrefs(prefs.copyWith(mode: mode)),
+              ),
+            ),
+            SettingsLinkRow(
+              icon: AppIcons.settingsLanguage,
+              title: '源语言',
+              value: prefs.sourceLanguage == 'auto' ? '自动识别' : translationLanguageLabel(prefs.sourceLanguage),
+              onTap: () => unawaited(showTranslationLanguagePicker(context, host, source: true)),
+            ),
+            SettingsLinkRow(
+              key: const ValueKey('settings-translate-target-lang'),
+              icon: AppIcons.allLanguages,
+              title: '目标语言',
+              value: translationLanguageLabel(prefs.targetLanguage),
+              onTap: () => unawaited(showTranslationLanguagePicker(context, host)),
+            ),
+            SwitchListTile(
+              title: const Text('优先使用已有字幕轨'),
+              subtitle: const Text('有 CC 字幕时直接翻译，节省语音识别开销并避免字幕重影'),
+              value: prefs.preferExistingSubtitles,
+              onChanged: (value) => _commitPrefs(prefs.copyWith(preferExistingSubtitles: value)),
+            ),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: LiveSlidingSegmentBar<TranslationMode>(
-            selected: prefs.mode,
-            options: const [
-              LiveSegmentOption(value: TranslationMode.localOffline, label: '本机离线', key: ValueKey('mode-localOffline')),
-              LiveSegmentOption(value: TranslationMode.cloudByok, label: '云端 API', key: ValueKey('mode-cloudByok')),
-              LiveSegmentOption(value: TranslationMode.companion, label: '局域网主机', key: ValueKey('mode-companion')),
-            ],
-            onChanged: (mode) => _commitPrefs(prefs.copyWith(mode: mode)),
-          ),
-        ),
-        SettingsLinkRow(
-          icon: AppIcons.settingsLanguage,
-          title: '源语言',
-          value: prefs.sourceLanguage == 'auto' ? '自动识别' : translationLanguageLabel(prefs.sourceLanguage),
-          onTap: () => unawaited(showTranslationLanguagePicker(context, host, source: true)),
-        ),
-        SettingsLinkRow(
-          key: const ValueKey('settings-translate-target-lang'),
-          icon: AppIcons.allLanguages,
-          title: '目标语言',
-          value: translationLanguageLabel(prefs.targetLanguage),
-          onTap: () => unawaited(showTranslationLanguagePicker(context, host)),
-        ),
-        SwitchListTile(
-          title: const Text('优先使用已有字幕轨'),
-          subtitle: const Text('有 CC 字幕时直接翻译，节省语音识别开销并避免字幕重影'),
-          value: prefs.preferExistingSubtitles,
-          onChanged: (value) => _commitPrefs(prefs.copyWith(preferExistingSubtitles: value)),
-        ),
-      ],
-    ),
-  );
+      );
 
   Widget _appearanceSection(TranslationHost host) => ValueListenableBuilder<TranslationPreferences>(
     valueListenable: _draftPrefs,
@@ -478,7 +494,7 @@ class _TranslationSettingsPageState extends ConsumerState<TranslationSettingsPag
             key: const ValueKey('settings-translate-silence-gate'),
             icon: AppIcons.audioOnly,
             title: '静音幻觉门控',
-            subtitle: '防止歌回或纯音乐期间模型误编台词',
+            subtitle: 'Silero VAD v6.3 神经门控 · 实时热切换阈值防歌回误编',
             value: _silenceLabel(prefs.silenceGateLevel),
             onTap: () => _commitPrefs(
               prefs.copyWith(

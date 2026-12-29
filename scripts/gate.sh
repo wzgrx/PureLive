@@ -39,15 +39,15 @@ done
 PINNED_FLUTTER="$(sed -n 's/^FLUTTER_VERSION=//p' "$ROOT/toolchain.env" 2>/dev/null | tr -d '\r')"
 PINNED_FLUTTER="${PINNED_FLUTTER:-3.50.4}"
 
-if [[ -f "$HOME/tools/purelive-env.sh" ]]; then
+if [[ -f "$HOME/tools/dev-env.sh" ]]; then
   # shellcheck disable=SC1090
-  source "$HOME/tools/purelive-env.sh" >/dev/null 2>&1 || true
+  source "$HOME/tools/dev-env.sh" >/dev/null 2>&1 || true
 fi
 
-# Prefer the exact pinned Flutter SDK version before any older FLUTTER_ROOT exported by env scripts.
+# Prefer the unified local Flutter SDK version matching toolchain.env.
 for candidate in \
   "${PURELIVE_FLUTTER_ROOT:-}/bin" \
-  "$HOME/tools/flutter-sdk/${PINNED_FLUTTER}-purelive/bin" \
+  "$HOME/tools/flutter-sdk/current/bin" \
   "$HOME/tools/flutter-sdk/${PINNED_FLUTTER}/bin" \
   "${FLUTTER_ROOT:-}/bin" \
   "$HOME/flutter/bin"; do

@@ -1,0 +1,614 @@
+{
+  "schema_version": "1.0.0",
+  "project": "PureLive",
+  "target_branch": "master",
+  "canonical_android_package": "com.mystyle.purelive",
+  "canonical_android_cert_sha256": "1e832295a696cf8210bca063e458bad0be12dfa64939d3362ff11b8f237ff7b9",
+  "singbox_version": "1.14.12",
+  "phases": [
+    "P0_PREFLIGHT",
+    "P1_BUILD_SIGN_ABI",
+    "P2_CORE_PLATFORMS",
+    "P3_AI_VAD_ASR_MT",
+    "P4_PROXY_SINGBOX",
+    "P5_UI_ZONES_MULTIVIEW",
+    "P6_INTERACTIVE_FAULTS",
+    "P7_COMBINATORIAL_MATRIX",
+    "P8_ENDURANCE_CHAOS"
+  ],
+  "execution_lanes": [
+    "real-android",
+    "real-windows",
+    "real-linux",
+    "flutter-widget-golden",
+    "dart-integration",
+    "native-ffi"
+  ],
+  "apple_clients": [
+    "macos_universal",
+    "ios_phone",
+    "ipados_tablet"
+  ],
+  "factors": [
+    {
+      "id": "F01_client_form_factor",
+      "name": "Client Form Factor & OS Target",
+      "values": [
+        "android_phone",
+        "android_tablet",
+        "android_tv",
+        "windows_x64",
+        "linux_x64",
+        "macos_universal",
+        "ios_phone",
+        "ipados_tablet"
+      ]
+    },
+    {
+      "id": "F02_live_platform",
+      "name": "Live Platform Source (All 35 SiteIds.supported)",
+      "values": [
+        "bilibili",
+        "douyu",
+        "huya",
+        "douyin",
+        "kuaishou",
+        "cc",
+        "twitch",
+        "soop",
+        "yy",
+        "acfun",
+        "picarto",
+        "twitcasting",
+        "missevan",
+        "inke",
+        "kilakila",
+        "xiaohongshu",
+        "niconico",
+        "weibo",
+        "showroom",
+        "chzzk",
+        "kick",
+        "liveme",
+        "tiktok",
+        "youtube",
+        "bigo",
+        "pandalive",
+        "fc2live",
+        "steambroadcast",
+        "jdlive",
+        "kugoulive",
+        "baidulive",
+        "sixroom",
+        "looklive",
+        "17live",
+        "iptv"
+      ]
+    },
+    {
+      "id": "F03_cat1_vad_mode",
+      "name": "Category 1 VAD & Silence Hallucination Gate",
+      "values": [
+        "silero_vad_v6_3",
+        "silero_shadow_vad_gate",
+        "zero_bloat_vad_standard",
+        "zero_bloat_vad_strict",
+        "vad_bypass_existing_cc",
+        "vad_off_master_disabled"
+      ]
+    },
+    {
+      "id": "F04_cat2_asr_model",
+      "name": "Category 2 ASR Speech Recognition Engine & Model",
+      "values": [
+        "x-asr-480ms-zh-en-punct-int8",
+        "paraformer-zh-2024-03-09",
+        "sensevoice-small-int8-2025",
+        "parakeet-tdt-110m-en-int8",
+        "nemotron-streaming-en-0.6b-int8",
+        "parakeet-tdt-0.6b-v3-int8",
+        "dolphin-small-ctc-int8-2025",
+        "cloud_groq_whisper_turbo",
+        "cloud_dashscope_qwen3_asr",
+        "cloud_openai_gpt4o_mini_transcribe",
+        "cloud_siliconflow_sensevoice",
+        "companion_lan_gpu_asr",
+        "asr_none_cc_or_off"
+      ]
+    },
+    {
+      "id": "F05_cat3_mt_engine",
+      "name": "Category 3 Text Translation (MT) Mode & Model",
+      "values": [
+        "hy-mt3-1.8b-q4km",
+        "hy-mt1.5-1.8b-q4km",
+        "hy-mt3-7b-q4km",
+        "hy-mt3-30b-a3b-q4km",
+        "android_mlkit_two_tier_hymt",
+        "android_mlkit_only",
+        "apple_native_text_translator",
+        "cloud_opencode_go_deepseek",
+        "cloud_deepseek_chat",
+        "cloud_qwen_mt_dashscope",
+        "cloud_gemini_2_5_flash",
+        "cloud_deepl_pro",
+        "mt_off_source_only"
+      ]
+    },
+    {
+      "id": "F06_vpn_singbox_protocol",
+      "name": "VPN / sing-box v1.14.12 Protocol & Routing Backend",
+      "values": [
+        "direct_bypass",
+        "singbox_vless_reality_vision",
+        "singbox_vless_ws_tls",
+        "singbox_vmess_aead_ws",
+        "singbox_trojan_tls_grpc",
+        "singbox_shadowsocks_2022",
+        "singbox_hysteria2_quic",
+        "singbox_tuic_v5_quic",
+        "singbox_wireguard_endpoint",
+        "singbox_anytls",
+        "local_bridge_or_http_socks5"
+      ]
+    },
+    {
+      "id": "F07_subtitle_display_mode",
+      "name": "Subtitle Display Mode & Bilingual Stacking Order",
+      "values": [
+        "source_only",
+        "target_only",
+        "bilingual_target_on_top",
+        "bilingual_source_on_top",
+        "four_zone_mixed_split",
+        "subtitle_off"
+      ]
+    },
+    {
+      "id": "F08_layout_viewport",
+      "name": "Layout & Viewport Arrangement",
+      "values": [
+        "portrait_inline",
+        "portrait_fullscreen_9_16",
+        "landscape_fullscreen_letterbox",
+        "pip_or_mini_window",
+        "multiview_dual",
+        "multiview_quad_focus",
+        "tv_1080p_dpad_overscan"
+      ]
+    },
+    {
+      "id": "F09_subtitle_style_profile",
+      "name": "Subtitle Visual Styling & Anchor Profile",
+      "values": [
+        "preset_standard",
+        "preset_clean",
+        "preset_cinema",
+        "preset_high_contrast",
+        "custom_stroke_glow_drag_anchor"
+      ]
+    },
+    {
+      "id": "F10_latency_and_glossary_profile",
+      "name": "Latency Profile, Offsets, Glossary & Prompt Shield",
+      "values": [
+        "ultra_low_with_slang_packs",
+        "balanced_with_room_glossary",
+        "accurate_with_regex_keep_original",
+        "offset_tuned_neg500_pos500ms",
+        "injection_adversarial_hy_tokens"
+      ]
+    },
+    {
+      "id": "F11_interactive_flow",
+      "name": "Interactive User Workflow & Persistence",
+      "values": [
+        "cold_start_browse_enter_room",
+        "direct_room_switch_epoch_fence",
+        "quality_line_audio_only_switch",
+        "live_rewind_seek_speed_1_5x",
+        "record_atomic_bilingual_srt",
+        "danmaku_sc_high_burst_priority",
+        "webdav_7cat_backup_restore",
+        "clean_exit_and_warm_resume"
+      ]
+    },
+    {
+      "id": "F12_network_fault_lifecycle",
+      "name": "Network, Audio, Thermal & Fault Lifecycle Condition",
+      "values": [
+        "nominal_wifi_clean",
+        "wifi_to_cellular_roam",
+        "midstream_vpn_node_failover",
+        "upstream_403_geo_or_stall_6s",
+        "bgm_singing_silence_hallucination",
+        "thermal_or_low_ram_degrade",
+        "forced_cancel_and_shutdown_race"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "id": "C01_mlkit_android_only",
+      "description": "Google ML Kit offline translator exists exclusively on Android targets.",
+      "type": "requires",
+      "if": {
+        "F05_cat3_mt_engine": [
+          "android_mlkit_two_tier_hymt",
+          "android_mlkit_only"
+        ]
+      },
+      "then": {
+        "F01_client_form_factor": [
+          "android_phone",
+          "android_tablet",
+          "android_tv"
+        ]
+      }
+    },
+    {
+      "id": "C02_mlkit_two_tier_no_tv",
+      "description": "Two-tier ML Kit + embedded Hy-MT 1.8B exceeds Android TV 2-4GB RAM guardrail.",
+      "type": "forbids",
+      "when": {
+        "F01_client_form_factor": ["android_tv"],
+        "F05_cat3_mt_engine": ["android_mlkit_two_tier_hymt"]
+      }
+    },
+    {
+      "id": "C03_apple_translation_apple_only",
+      "description": "AppleNativeTextTranslator (Swift TranslationSession) runs exclusively on macOS 15+ and iOS/iPadOS 18+.",
+      "type": "requires",
+      "if": {
+        "F05_cat3_mt_engine": ["apple_native_text_translator"]
+      },
+      "then": {
+        "F01_client_form_factor": [
+          "macos_universal",
+          "ios_phone",
+          "ipados_tablet"
+        ]
+      }
+    },
+    {
+      "id": "C04_desktop_large_mt_desktop_only",
+      "description": "Desktop 7B (hy-mt3-7b-q4km) and 30B-A3B (hy-mt3-30b-a3b-q4km) require desktop RAM/VRAM budgets (Windows/Linux/macOS).",
+      "type": "requires",
+      "if": {
+        "F05_cat3_mt_engine": [
+          "hy-mt3-7b-q4km",
+          "hy-mt3-30b-a3b-q4km"
+        ]
+      },
+      "then": {
+        "F01_client_form_factor": [
+          "windows_x64",
+          "linux_x64",
+          "macos_universal"
+        ]
+      }
+    },
+    {
+      "id": "C05_embedded_hymt_gguf_platforms",
+      "description": "Embedded libpurelive_llama 1.8B GGUF (hy-mt3-1.8b-q4km / hy-mt1.5-1.8b-q4km) runs on Android Phone/Tablet, Windows, and Linux (blocked on iOS Jetsam & 2-4GB TV).",
+      "type": "requires",
+      "if": {
+        "F05_cat3_mt_engine": [
+          "hy-mt3-1.8b-q4km",
+          "hy-mt1.5-1.8b-q4km"
+        ]
+      },
+      "then": {
+        "F01_client_form_factor": [
+          "android_phone",
+          "android_tablet",
+          "windows_x64",
+          "linux_x64"
+        ]
+      }
+    },
+    {
+      "id": "C06_parakeet_v3_desktop_only",
+      "description": "Parakeet TDT 0.6B v3 (12 GiB desktop catalog) runs exclusively on desktop targets.",
+      "type": "requires",
+      "if": {
+        "F04_cat2_asr_model": ["parakeet-tdt-0.6b-v3-int8"]
+      },
+      "then": {
+        "F01_client_form_factor": [
+          "windows_x64",
+          "linux_x64",
+          "macos_universal"
+        ]
+      }
+    },
+    {
+      "id": "C07_nemotron_memory_guardrail",
+      "description": "Nemotron 0.6B INT8 is blocked on iPhone (Jetsam) and Android TV (2-4GB RAM guardrail).",
+      "type": "forbids",
+      "when": {
+        "F01_client_form_factor": ["ios_phone", "android_tv"],
+        "F04_cat2_asr_model": ["nemotron-streaming-en-0.6b-int8"]
+      }
+    },
+    {
+      "id": "C08_embedded_singbox_platforms",
+      "description": "Embedded C-shared libpurelive_singbox runs on Android, Windows, and Linux (Apple uses direct or relay/proxy).",
+      "type": "requires",
+      "if": {
+        "F06_vpn_singbox_protocol": [
+          "singbox_vless_reality_vision",
+          "singbox_vless_ws_tls",
+          "singbox_vmess_aead_ws",
+          "singbox_trojan_tls_grpc",
+          "singbox_shadowsocks_2022",
+          "singbox_hysteria2_quic",
+          "singbox_tuic_v5_quic",
+          "singbox_wireguard_endpoint",
+          "singbox_anytls"
+        ]
+      },
+      "then": {
+        "F01_client_form_factor": [
+          "android_phone",
+          "android_tablet",
+          "android_tv",
+          "windows_x64",
+          "linux_x64"
+        ]
+      }
+    },
+    {
+      "id": "C09_tv_layout_tv_only",
+      "description": "TV 1080p D-Pad 5% overscan layout applies strictly to Android TV.",
+      "type": "requires",
+      "if": {
+        "F08_layout_viewport": ["tv_1080p_dpad_overscan"]
+      },
+      "then": {
+        "F01_client_form_factor": ["android_tv"]
+      }
+    },
+    {
+      "id": "C10_tv_no_portrait_or_pip",
+      "description": "Android TV is fixed 16:9 landscape and has no portrait or PiP window modes.",
+      "type": "forbids",
+      "when": {
+        "F01_client_form_factor": ["android_tv"],
+        "F08_layout_viewport": [
+          "portrait_inline",
+          "portrait_fullscreen_9_16",
+          "pip_or_mini_window"
+        ]
+      }
+    },
+    {
+      "id": "C11_desktop_no_mobile_portrait",
+      "description": "Desktop OS clients use wide landscape split, mini window, or multiview rather than mobile portrait layouts.",
+      "type": "forbids",
+      "when": {
+        "F01_client_form_factor": [
+          "windows_x64",
+          "linux_x64",
+          "macos_universal"
+        ],
+        "F08_layout_viewport": [
+          "portrait_inline",
+          "portrait_fullscreen_9_16"
+        ]
+      }
+    },
+    {
+      "id": "C12_voice_platforms_no_vertical_video_fs",
+      "description": "Voice-only platforms (missevan, kilakila) show static cover art instead of 9:16 vertical video fullscreen.",
+      "type": "forbids",
+      "when": {
+        "F02_live_platform": ["missevan", "kilakila"],
+        "F08_layout_viewport": ["portrait_fullscreen_9_16"]
+      }
+    },
+    {
+      "id": "C13_master_disabled_consistency",
+      "description": "When translation master switch is OFF, ASR, MT, and subtitle overlay must all be OFF.",
+      "type": "requires",
+      "if": {
+        "F03_cat1_vad_mode": ["vad_off_master_disabled"]
+      },
+      "then": {
+        "F04_cat2_asr_model": ["asr_none_cc_or_off"],
+        "F05_cat3_mt_engine": ["mt_off_source_only"],
+        "F07_subtitle_display_mode": ["subtitle_off"]
+      }
+    },
+    {
+      "id": "C14_cc_bypass_no_asr",
+      "description": "Existing subtitle bypass mode never starts live ASR capture.",
+      "type": "requires",
+      "if": {
+        "F03_cat1_vad_mode": ["vad_bypass_existing_cc"]
+      },
+      "then": {
+        "F04_cat2_asr_model": ["asr_none_cc_or_off"]
+      }
+    },
+    {
+      "id": "C15_active_vad_requires_asr",
+      "description": "Active VAD segmentation requires an active ASR engine.",
+      "type": "forbids",
+      "when": {
+        "F03_cat1_vad_mode": [
+          "silero_vad_v6_3",
+          "silero_shadow_vad_gate",
+          "zero_bloat_vad_standard",
+          "zero_bloat_vad_strict"
+        ],
+        "F04_cat2_asr_model": ["asr_none_cc_or_off"]
+      }
+    },
+    {
+      "id": "C16_shadow_vad_streaming_only",
+      "description": "ShadowVadSpeechGate guards online streaming ASR models (x-asr-480ms-zh-en-punct-int8 and nemotron-streaming-en-0.6b-int8).",
+      "type": "requires",
+      "if": {
+        "F03_cat1_vad_mode": ["silero_shadow_vad_gate"]
+      },
+      "then": {
+        "F04_cat2_asr_model": [
+          "x-asr-480ms-zh-en-punct-int8",
+          "nemotron-streaming-en-0.6b-int8"
+        ]
+      }
+    },
+    {
+      "id": "C17_mt_off_no_translated_display",
+      "description": "When MT is OFF, translated-only and bilingual display modes cannot render translations.",
+      "type": "forbids",
+      "when": {
+        "F05_cat3_mt_engine": ["mt_off_source_only"],
+        "F07_subtitle_display_mode": [
+          "target_only",
+          "bilingual_target_on_top",
+          "bilingual_source_on_top",
+          "four_zone_mixed_split"
+        ]
+      }
+    },
+    {
+      "id": "C18_subtitle_off_no_bilingual_srt_or_custom_drag",
+      "description": "Subtitle overlay OFF cannot simultaneously test custom subtitle drag anchor or bilingual SRT overlay.",
+      "type": "forbids",
+      "when": {
+        "F07_subtitle_display_mode": ["subtitle_off"],
+        "F11_interactive_flow": ["record_atomic_bilingual_srt"]
+      }
+    },
+    {
+      "id": "C19_subtitle_off_no_custom_drag_style",
+      "description": "Subtitle overlay OFF does not render interactive custom stroke/glow/drag anchor.",
+      "type": "forbids",
+      "when": {
+        "F07_subtitle_display_mode": ["subtitle_off"],
+        "F09_subtitle_style_profile": ["custom_stroke_glow_drag_anchor"]
+      }
+    },
+    {
+      "id": "C20_vpn_failover_requires_proxy",
+      "description": "Mid-stream VPN node failover cannot execute under direct_bypass.",
+      "type": "forbids",
+      "when": {
+        "F06_vpn_singbox_protocol": ["direct_bypass"],
+        "F12_network_fault_lifecycle": ["midstream_vpn_node_failover"]
+      }
+    },
+    {
+      "id": "C21_cellular_roam_mobile_only",
+      "description": "Wi-Fi to Cellular 5G roam applies to mobile/tablet hardware rather than wired desktop/TV.",
+      "type": "forbids",
+      "when": {
+        "F01_client_form_factor": [
+          "windows_x64",
+          "linux_x64",
+          "macos_universal",
+          "android_tv"
+        ],
+        "F12_network_fault_lifecycle": ["wifi_to_cellular_roam"]
+      }
+    },
+    {
+      "id": "C22_bilingual_srt_requires_active_mt",
+      "description": "Recording atomic bilingual SRT requires an active text translation engine.",
+      "type": "forbids",
+      "when": {
+        "F05_cat3_mt_engine": ["mt_off_source_only"],
+        "F11_interactive_flow": ["record_atomic_bilingual_srt"]
+      }
+    },
+    {
+      "id": "C23_prompt_injection_requires_active_mt",
+      "description": "Adversarial Hy-MT prompt-injection testing requires an active text translation engine.",
+      "type": "forbids",
+      "when": {
+        "F05_cat3_mt_engine": ["mt_off_source_only"],
+        "F10_latency_and_glossary_profile": ["injection_adversarial_hy_tokens"]
+      }
+    }
+  ],
+  "critical_3wise_slices": [
+    {
+      "id": "SLICE_3W_CLIENT_VAD_FAULT",
+      "description": "100% 3-wise coverage of Client Form Factor x Cat1 VAD Mode x Network/Audio/Thermal Fault",
+      "factors": [
+        "F01_client_form_factor",
+        "F03_cat1_vad_mode",
+        "F12_network_fault_lifecycle"
+      ]
+    },
+    {
+      "id": "SLICE_3W_CLIENT_SUBTITLE_LAYOUT",
+      "description": "100% 3-wise coverage of Client Form Factor x Subtitle Display Mode x Layout/Viewport",
+      "factors": [
+        "F01_client_form_factor",
+        "F07_subtitle_display_mode",
+        "F08_layout_viewport"
+      ]
+    },
+    {
+      "id": "SLICE_3W_MT_GLOSSARY_FAULT",
+      "description": "100% 3-wise coverage of Cat3 MT Engine x Latency/Glossary/Prompt-Shield x Fault Lifecycle",
+      "factors": [
+        "F05_cat3_mt_engine",
+        "F10_latency_and_glossary_profile",
+        "F12_network_fault_lifecycle"
+      ]
+    },
+    {
+      "id": "SLICE_3W_CLIENT_VPN_FAULT",
+      "description": "100% 3-wise coverage of Client Form Factor x VPN/sing-box v1.14 Protocol x Network Fault",
+      "factors": [
+        "F01_client_form_factor",
+        "F06_vpn_singbox_protocol",
+        "F12_network_fault_lifecycle"
+      ]
+    }
+  ],
+  "hard_gates": {
+    "av_sync_delta_ms": {"op": "between", "min": -125.0, "max": 45.0, "unit": "ms", "standard": "ITU-R BT.1359-1 / EBU R37"},
+    "caption_pts_sync_p95_ms": {"op": "between", "min": 0.0, "max": 300.0, "unit": "ms", "standard": "LiveCaptionSyncScheduler PTS Sync Gate"},
+    "av_sync_drift_ms_per_hour": {"op": "between", "min": 0.0, "max": 25.0, "unit": "ms/h"},
+    "asr_cer_zh_pct": {"op": "between", "min": 0.0, "max": 8.0, "unit": "%"},
+    "asr_wer_en_pct": {"op": "between", "min": 0.0, "max": 12.0, "unit": "%"},
+    "asr_cer_ja_pct": {"op": "between", "min": 0.0, "max": 12.0, "unit": "%"},
+    "asr_cer_ko_pct": {"op": "between", "min": 0.0, "max": 12.0, "unit": "%"},
+    "asr_rtf": {"op": "between", "min": 0.001, "max": 0.70, "unit": "ratio"},
+    "silence_false_commits": {"op": "eq", "value": 0, "unit": "count"},
+    "bgm_false_positive_rate_pct": {"op": "between", "min": 0.0, "max": 2.0, "unit": "%"},
+    "mt_mqm_score": {"op": "between", "min": 88.0, "max": 100.0, "unit": "score_0_100"},
+    "mt_critical_errors": {"op": "eq", "value": 0, "unit": "count"},
+    "mt_glossary_hit_rate_pct": {"op": "between", "min": 95.0, "max": 100.0, "unit": "%"},
+    "mt_ttft_ms": {"op": "between", "min": 1.0, "max": 900.0, "unit": "ms"},
+    "mt_offline_ttft_ms": {"op": "between", "min": 1.0, "max": 450.0, "unit": "ms"},
+    "mt_tokens_per_sec": {"op": "between", "min": 18.0, "max": 5000.0, "unit": "tok/s"},
+    "e2e_first_draft_p50_ms": {"op": "between", "min": 1.0, "max": 800.0, "unit": "ms"},
+    "e2e_final_caption_p50_ms": {"op": "between", "min": 1.0, "max": 1800.0, "unit": "ms"},
+    "ui_renderflex_overflows": {"op": "eq", "value": 0, "unit": "count"},
+    "fatal_log_hits": {"op": "eq", "value": 0, "unit": "count"},
+    "cross_room_pollution_count": {"op": "eq", "value": 0, "unit": "count"},
+    "duplicate_danmaku_commits": {"op": "eq", "value": 0, "unit": "count"},
+    "exit_code": {"op": "eq", "value": 0, "unit": "code"},
+    "orphan_ffmpeg_count": {"op": "eq", "value": 0, "unit": "count"},
+    "forced_worker_kill_count": {"op": "eq", "value": 0, "unit": "count"},
+    "memory_growth_mb_per_hour": {"op": "between", "min": -500.0, "max": 15.0, "unit": "MB/h"},
+    "battery_peak_temp_c": {"op": "between", "min": 10.0, "max": 43.0, "unit": "C"},
+    "dropped_frame_delta_pct": {"op": "between", "min": -5.0, "max": 0.5, "unit": "%"},
+    "vpn_failover_ms": {"op": "between", "min": 1.0, "max": 1500.0, "unit": "ms"},
+    "srt_alignment_p95_ms": {"op": "between", "min": 0.0, "max": 300.0, "unit": "ms"},
+    "srt_first_cue_origin_drift_ms": {"op": "between", "min": 0.0, "max": 500.0, "unit": "ms"},
+    "native_stress_failures": {"op": "eq", "value": 0, "unit": "count"},
+    "native_stress_iterations": {"op": "gte", "value": 10000, "unit": "iters"},
+    "apk_cert_sha256": {
+      "op": "eq_str",
+      "value": "1e832295a696cf8210bca063e458bad0be12dfa64939d3362ff11b8f237ff7b9",
+      "unit": "sha256"
+    }
+  }
+}

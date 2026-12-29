@@ -253,6 +253,9 @@ final class MacOSFilePickerHandler: NSObject, FlutterStreamHandler {
             dialog.canCreateDirectories = true
             dialog.isExtensionHidden = true
             dialog.nameFieldStringValue = args["fileName"] as? String ?? ""
+            if let acceptLabel = args["acceptLabel"] as? String, !acceptLabel.isEmpty {
+                dialog.prompt = acceptLabel
+            }
 
             if let initialDirectory = args["initialDirectory"] as? String,
                !initialDirectory.isEmpty {
@@ -265,6 +268,10 @@ final class MacOSFilePickerHandler: NSObject, FlutterStreamHandler {
             self.applyExtensions(dialog, extensions, method: call.method)
             if extensions.isEmpty {
                 self.applyDefaultExtension(dialog, fileName: args["fileName"] as? String ?? "")
+            }
+            // With enforceExtension off, the panel keeps the extension the user typed.
+            if !extensions.isEmpty, args["enforceExtension"] as? Bool == false {
+                dialog.allowsOtherFileTypes = true
             }
 
             self.present(dialog, viewId: (args["viewId"] as? NSNumber)?.int64Value, result: result) { response in
@@ -352,10 +359,10 @@ final class MacOSFilePickerHandler: NSObject, FlutterStreamHandler {
             case "media":
                 contentTypes = [.image, .movie, .video, .audio]
             case "custom":
-                contentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
+                contentTypes = Self.contentTypes(forExtensions: extensions)
             default:
                 if !extensions.isEmpty {
-                    contentTypes = extensions.compactMap { UTType(filenameExtension: $0) }
+                    contentTypes = Self.contentTypes(forExtensions: extensions)
                 }
             }
             if !contentTypes.isEmpty {
@@ -383,11 +390,27 @@ final class MacOSFilePickerHandler: NSObject, FlutterStreamHandler {
         }
     }
 
-    /// `saveFile()` never forwards `allowedExtensions` down to the native save
-    /// dialog, so `applyExtensions` has nothing to enforce and `NSSavePanel`
-    /// won't append or require any extension. Fall back to the extension of
-    /// the suggested file name, so a name like "Report.txt" still enforces
-    /// ".txt" even though no explicit extension list reached this call.
+    /// The types a panel accepts for `extensions`.
+    ///
+    /// `UTType(filenameExtension:)` only returns types that conform to
+    /// `public.data`, so packages such as ".rtfd" or ".app" were grayed out.
+    /// The package types declared for each extension are added after that type,
+    /// which stays first so `NSSavePanel` still appends the same extension.
+    /// Other declared types are left out, since they can match other extensions
+    /// too, such as ".tsx" for "ts".
+    @available(macOS 11.0, *)
+    static func contentTypes(forExtensions extensions: [String]) -> [UTType] {
+        extensions.flatMap { ext in
+            [UTType(filenameExtension: ext)].compactMap { $0 }
+                + UTType.types(tag: ext, tagClass: .filenameExtension, conformingTo: .package)
+                    .filter { !$0.isDynamic }
+        }
+    }
+
+    /// Without `allowedExtensions`, `applyExtensions` has nothing to enforce and
+    /// `NSSavePanel` won't append or require any extension. Fall back to the
+    /// extension of the suggested file name, so a name like "Report.txt" still
+    /// enforces ".txt" even though no explicit extension list reached this call.
     ///
     /// Extensions the system does not know produce a dynamic `UTType` that
     /// stores its extension lowercased, so `NSSavePanel` would not recognize

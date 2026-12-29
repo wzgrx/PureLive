@@ -39,6 +39,9 @@ extension _SessionWatchdogs on PlaybackSession {
           _emit(_state.copyWith(position: position));
         }
         if (_accepting && !_state.onDemand) _rewindPosition = position;
+        if (_accepting && !_disposed && !_livePositionChanges.isClosed) {
+          _livePositionChanges.add(position);
+        }
         if (_accepting) {
           _onPosition(position, session);
           if (_buffering) _onBufferingPosition(position, session);

@@ -35,10 +35,12 @@ defaults:
 jobs:
   apple:
     name: Build macOS & iOS
-    runs-on: macos-15
+    # macOS 26 runner provides the macOS 26 / iOS 26 SDK required by connectivity_plus 7.3.2
+    # (NWPath.isUltraConstrained).
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Load toolchain versions & build metadata
         id: meta
@@ -143,7 +145,7 @@ jobs:
           cd out
           shasum -a 256 * | tee SHA256SUMS-apple.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: purelive-apple
           path: out/*

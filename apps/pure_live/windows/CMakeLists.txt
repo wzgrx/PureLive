@@ -153,6 +153,19 @@ install(CODE "
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
+# Install optional PureLive native DLLs (embedded sing-box & llama) when built.
+set(PURELIVE_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../..")
+foreach(PURELIVE_NATIVE_DLL
+  "${PURELIVE_REPO_ROOT}/native/singbox_loopback/build/purelive_singbox.dll"
+  "${PURELIVE_REPO_ROOT}/native/purelive_llama/build/purelive_llama.dll"
+)
+  if(EXISTS "${PURELIVE_NATIVE_DLL}")
+    install(FILES "${PURELIVE_NATIVE_DLL}"
+      DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+      COMPONENT Runtime)
+  endif()
+endforeach()
+
 # Install the AOT library on non-Debug builds only.
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release

@@ -3,7 +3,7 @@
 #   PureLive-<version>-<build>-linux-x64.tar.gz
 # holding PureLive-<version>-<build>-linux-x64/ with the bundle, a desktop
 # entry, the icon and a short README. Run from the repository root after
-# `source ~/tools/purelive-env.sh`; the tarball lands in $1 (default build/release).
+# `source ~/tools/dev-env.sh`; the tarball lands in $1 (default build/release).
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 out="${1:-$root/build/release}"

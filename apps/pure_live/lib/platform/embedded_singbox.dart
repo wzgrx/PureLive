@@ -151,12 +151,27 @@ final class _Bindings {
       running = lib.lookupFunction<Int32 Function(), int Function()>('pl_box_is_running');
 
   static _Bindings? load() {
-    if ((!Platform.isAndroid && !Platform.isLinux) || Platform.environment.containsKey('FLUTTER_TEST')) return null;
-    try {
-      return _Bindings(DynamicLibrary.open('libpurelive_singbox.so'));
-    } on Object {
+    if ((!Platform.isAndroid && !Platform.isLinux && !Platform.isWindows) ||
+        Platform.environment.containsKey('FLUTTER_TEST')) {
       return null;
     }
+    final exeDir = File(Platform.resolvedExecutable).parent.path;
+    final sep = Platform.pathSeparator;
+    // On Windows/Linux, load strictly from explicit app bundle paths (never bare
+    // filenames that permit current-working-directory DLL/SO planting).
+    final candidates = Platform.isWindows
+        ? <String>['$exeDir${sep}purelive_singbox.dll']
+        : Platform.isLinux
+        ? <String>['$exeDir${sep}lib${sep}libpurelive_singbox.so', '$exeDir${sep}libpurelive_singbox.so']
+        : const <String>['libpurelive_singbox.so'];
+    for (final path in candidates) {
+      try {
+        return _Bindings(DynamicLibrary.open(path));
+      } on Object {
+        // Try next candidate path.
+      }
+    }
+    return null;
   }
 
   final int Function(Pointer<Utf8>, Pointer<Utf8>, int) _start;

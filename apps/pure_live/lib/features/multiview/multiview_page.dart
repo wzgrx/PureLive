@@ -17,6 +17,7 @@ import 'package:pure_live/app/desktop/projection_channel.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/logic/multiview_geometry.dart';
+import 'package:pure_live/features/multiview/logic/multiview_translation_binding.dart';
 import 'package:pure_live/features/multiview/widgets/cell_controls.dart';
 import 'package:pure_live/features/multiview/widgets/cell_danmaku.dart';
 import 'package:pure_live/features/multiview/widgets/cell_view.dart';
@@ -44,7 +45,9 @@ import 'package:pure_live/shared/rooms/room_navigation.dart';
 import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/rooms/video_fit.dart';
+import 'package:pure_live/shared/translate/translation_control_sheet.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
+import 'package:pure_live/shared/translate/translation_widgets.dart';
 
 part 'multiview_page_actions.dart';
 part 'multiview_page_chrome.dart';
@@ -154,6 +157,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   PlaybackRemote? _remote;
   RemotePlaybackTarget? _remoteTarget;
   TranslationHost? _translationHost;
+  MultiviewTranslationCoordinator? _translationCoordinator;
 
   /// The screen was sideways when the fullscreen began (a tablet held so):
   /// leaving turns it back sideways, not upright (issue #5).
@@ -189,6 +193,7 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
       toast: (message) => AppNavigator.toast(message),
       emotes: ref.read(emoteLibraryProvider),
     )..addListener(_onControllerChanged);
+    _translationCoordinator = MultiviewTranslationCoordinator(controller: _controller, host: _translationHost!);
     _unregisterPresentation = PlaybackInterruptionRegistry.instance.register(
       resource: this,
       owner: this,
@@ -264,19 +269,8 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     bool visible(int? id) => cells.indexed.any((entry) => entry.$2.id == id && _controller.isCellPresented(entry.$1));
     if (!exists(_selectedId) || !visible(_selectedId)) _selectedId = null;
     if (!exists(_targetId) || !visible(_targetId)) _targetId = null;
-    final translationHost = _translationHost;
-    if (mounted && translationHost != null && translationHost.preferences.enabled) {
-      unawaited(
-        translationHost.syncMultiview(
-          TranslationMultiviewState(
-            cells: [for (final cell in _controller.cells) (id: cell.id, roomKey: cell.room?.identityKey)],
-            audioIndex: _controller.audioIndex,
-            mixAudio: _controller.mixAudio,
-            allMuted: _controller.allMuted,
-            focusedCellId: _selectedId,
-          ),
-        ),
-      );
+    if (mounted) {
+      _translationCoordinator?.sync(selectedCellId: _selectedId);
     }
   }
 
@@ -301,10 +295,11 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
     HardwareKeyboard.instance.removeHandler(_onKey);
     if (_mode == _DisplayMode.fullscreen && _mobile) unawaited(_restoreSystemUi());
     if (_mode == _DisplayMode.fullscreen && !_mobile) unawaited(DesktopWindow.setFullScreen(on: false));
+    _translationCoordinator?.dispose();
+    _translationCoordinator = null;
     _controller
       ..removeListener(_onControllerChanged)
       ..dispose();
-    if (_translationHost case final host?) unawaited(host.leaveMultiview());
     super.dispose();
   }
 

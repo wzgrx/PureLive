@@ -1,6 +1,6 @@
-# flutter_webrtc 1.7.0 capture lifecycle bridges
+# flutter_webrtc 1.8.0 capture lifecycle bridges
 
-Source: https://pub.dev/packages/flutter_webrtc/versions/1.7.0
+Source: https://pub.dev/packages/flutter_webrtc/versions/1.8.0
 Upstream: https://github.com/flutter-webrtc/flutter-webrtc
 
 The upstream pub package is retained with LICENSE and NOTICE. Example, test,
@@ -52,10 +52,14 @@ Rebased the existing local compatibility and lifecycle changes onto the verified
 The upstream CMake cache used an unversioned ZIP and extraction path, so a
 manifest upgrade could silently reuse an older SDK. Desktop and eLinux now
 use version/platform/architecture-specific caches, verify the official
-m150.7871.09 release asset SHA-256 before extraction and retain old caches.
+m150.7871.10 release asset SHA-256 before extraction and retain old caches.
 Only resolved paths below the new cache may be cleaned. Download failures
 are bounded, certificate checks stay enabled, and incomplete files are not
 published as valid cache entries. Offline CMake fixtures cover migration,
 coexisting versions, missing checksums and damaged archives.
 
-Source: https://github.com/webrtc-sdk/webrtc-build/releases/tag/m150.7871.09
+Source: https://github.com/webrtc-sdk/webrtc-build/releases/tag/m150.7871.10
+
+## 2026-12-29 upstream refresh
+
+Rebased all local compatibility, lifecycle, ReplayKit, and versioned SHA-256 native cache patches onto the verified 1.8.0 pub archive (SHA-256 3f5df50b5dffdd6c307068c5a3bb53700711a97ec1e2be3e4d941d640269d87f) and WebRTC SDK m150.7871.10 (with post-quantum DTLS X25519MLKEM768, FlexFEC, Android peer callback crash fix #2310, and `FLUTTER_WEBRTC_LIBWEBRTC_DIR` support).

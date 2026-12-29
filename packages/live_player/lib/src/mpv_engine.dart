@@ -57,6 +57,7 @@ final class MpvEngine
         PlayerEngine,
         PlaybackRate,
         PlaybackStatsSource,
+        PlaybackClockOriginSource,
         VolumeGainControl,
         LiveRewindCache,
         LiveRewindStorage,
@@ -433,6 +434,20 @@ final class MpvEngine
     final native = player.platform;
     if (_disposed || native is! NativePlayer) return '';
     return await native.getPropertyAsync(name);
+  }
+
+  @override
+  Future<double?> readDemuxerStartTimeSeconds() async {
+    if (_disposed || !_hasSource) return null;
+    final gen = _diagnosticOpens;
+    try {
+      final raw = (await _readProperty('demuxer-start-time').timeout(playbackStatsTimeout)).trim();
+      if (_disposed || !_hasSource || gen != _diagnosticOpens || raw.isEmpty) return null;
+      final value = double.tryParse(raw);
+      return value != null && value.isFinite ? value : null;
+    } on Object {
+      return null;
+    }
   }
 
   @override

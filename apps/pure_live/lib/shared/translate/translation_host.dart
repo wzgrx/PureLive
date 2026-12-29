@@ -16,6 +16,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 import 'package:pure_live/app/bootstrap.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/platform/apple_speech_analyzer.dart';
+import 'package:pure_live/platform/apple_translation.dart';
+import 'package:pure_live/platform/cloud_aac_vad_gate.dart';
 import 'package:pure_live/platform/offline_hymt_translator.dart';
 import 'package:pure_live/platform/offline_sherpa_speech.dart';
 import 'package:pure_live/platform/offline_translate.dart';
@@ -23,6 +26,7 @@ import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 import 'package:pure_live/shared/translate/translation_host_helpers.dart';
 import 'package:pure_live/shared/translate/translation_models.dart';
 import 'package:pure_live/shared/translate/translation_offline_controller.dart';
+import 'package:pure_live/shared/translate/translation_playback_clock_bridge.dart';
 import 'package:pure_live/shared/translate/translation_qa_trace.dart';
 import 'package:pure_live/shared/translate/translation_room_binding.dart';
 
@@ -76,6 +80,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   static const String _customFontMetaKey = 'translation.custom_font.v1';
   static const String _cloudMetaKey = 'translation.cloud.v1';
   static const String _preferredAsrMetaKey = 'translation.offline.preferred_asr.v1';
+  static const String _preferredHyMtMetaKey = 'translation.offline.preferred_hymt.v1';
   static const String _hyMtEnabledMetaKey = 'translation.offline.hymt_enabled.v1';
   static const int _maxRetainedRecordingJobs = 64;
 
@@ -112,7 +117,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   LiveCaptionEntry? _activeCaption;
   bool _positionEditing = false;
   String? _boundAsrModelId;
-  String? _boundAsrFingerprint;
+  String? _boundAsrRuntimeKey;
   String? _boundHyMtPath;
   bool _isBackgrounded = false;
   bool _audioObservationUnavailable = false;
@@ -120,6 +125,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   String _connectionSummary = '尚未测试连接';
   String? _lastOfflineWarmUpWarning;
   String _maskedApiKey = '未配置';
+  String _maskedSpeechApiKey = '未配置';
   String _companionHost = '';
   bool _companionConnected = false;
   bool _lifecycleBound = false;
@@ -142,13 +148,45 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   final Stopwatch _sinceTelemetryUpdate = Stopwatch();
   final OfflineHyMtEngine _hyMtEngine = OfflineHyMtEngine();
   int _transientHyMtUses = 0;
+  final AppleNativeTextTranslator _appleText = const AppleNativeTextTranslator();
   late final _offlineText = OnDeviceOfflineTextTranslator(bridge: offline.bridge, hyMtEngine: _hyMtEngine);
   final TranslationQaTraceRecorder _qaTrace = TranslationQaTraceRecorder();
   String? _lastTracedCaptionSig;
   final Set<String> _tracedAsrFinalIds = {};
 
-  /// Whether flagship on-device `HY-MT1.5-1.8B` is loaded and actively accelerating offline translations.
+  /// Whether embedded HY-MT is loaded and actively accelerating offline translations.
   bool get isHyMtActive => _hyMtEngine.isReady;
+
+  bool _neuralVadActive = false;
+  String? _vadFallbackNotice;
+  CloudAacVadGate? _cloudVadGate;
+  CloudVadAudioSource? _cloudVadSource;
+
+  /// Whether neural Silero VAD is currently active for the running speech session.
+  bool get isNeuralVadActive => _neuralVadActive;
+
+  /// Non-null diagnostic notice when neural VAD fell back to energy detection.
+  String? get vadFallbackNotice => _vadFallbackNotice;
+
+  void _onVadStatus({required bool active, String? fallbackReason}) {
+    if (_disposed) return;
+    if (_neuralVadActive != active || _vadFallbackNotice != fallbackReason) {
+      _neuralVadActive = active;
+      _vadFallbackNotice = fallbackReason;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _resetVad() async {
+    final source = _cloudVadSource;
+    _cloudVadSource = null;
+    final gate = _cloudVadGate;
+    _cloudVadGate = null;
+    _neuralVadActive = false;
+    _vadFallbackNotice = null;
+    await source?.close();
+    await gate?.dispose();
+  }
 
   // Cached active provider instances to avoid spurious teardowns and support clean detach.
   TextTranslator? _activeTextTranslator;
@@ -181,6 +219,8 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   bool? _lastKnownLiveHwDecode;
   final Set<String> _attemptedDirectReopenKeys = {};
   final RelayAudioTapBinding _relayBinding = RelayAudioTapBinding();
+  // Clock telemetry is independent of whether the room exposes an audio relay.
+  final TranslationPlaybackClockBridge _playbackClockBridge = TranslationPlaybackClockBridge();
   int _roomInputGen = 0;
   int _hwDecPollSeq = 0;
   int _guardrailPollSeq = 0;
@@ -302,6 +342,9 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   /// UI-safe masked preview of the configured text provider API key.
   String get maskedApiKey => _maskedApiKey;
 
+  /// UI-safe masked preview of the active speech provider API key.
+  String get maskedSpeechApiKey => _maskedSpeechApiKey;
+
   /// Configured LAN Companion host URL (device-local).
   String get companionHost => _companionHost;
 
@@ -310,6 +353,9 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Whether the live session controller is currently allocated (strictly false while OFF).
   bool get isRuntimeActive => _controller != null;
+
+  /// Whether the active translation session has a valid live playback clock.
+  bool get isPlaybackClockSynced => _controller?.hasLivePlaybackClock ?? false;
 
   /// Whether the attached room currently has a live observable media relay attached.
   bool get hasObservableAudioInput => _attachedRoom?.translationMediaInput is ObservableMediaInput;
@@ -414,17 +460,48 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     return pinned;
   }
 
+  String _asrLanguageFor(TranslationPreferences prefs) => resolveEffectiveAsrLanguage(
+    configuredSourceLanguage: prefs.sourceLanguage,
+    platformId: _attachedRoom?.room.platform ?? '',
+    roomTitle: _attachedRoom?.room.title ?? '',
+  );
+
+  /// ASR hint for the current room, independent of text translation preferences.
+  String get activeEffectiveAsrLanguage => _asrLanguageFor(_prefs);
+
+  bool _useLocalAsr(TranslationMode mode) =>
+      mode == TranslationMode.localOffline ||
+      (mode == TranslationMode.cloudByok &&
+          !_cloud.hasDecoupledSpeechProvider &&
+          buildFlavor == TranslationBuildFlavor.pureLiveAi &&
+          !_hybridLocalAsrBlockedByGuardrail &&
+          _cloud.realtimeWsUrl.isEmpty &&
+          (_cloud.useDeepL ||
+              _cloud.textPreset == OpenAiProviderPreset.deepseek ||
+              _cloud.textPreset == OpenAiProviderPreset.opencodeGo ||
+              _cloud.textPreset == OpenAiProviderPreset.opencodeGoFast ||
+              _cloud.textPreset == OpenAiProviderPreset.qwen ||
+              _cloud.textPreset == OpenAiProviderPreset.gemini));
+
+  String? _desiredAsrKey(TranslationPreferences prefs) {
+    if (!_useLocalAsr(prefs.mode)) return null;
+    final language = _asrLanguageFor(prefs);
+    return offline.activeAsrRuntimeKey(
+      selected: offline.resolveInstalledAsrBundle(sourceLanguage: language),
+      effectiveAsrLanguage: language,
+    );
+  }
+
   /// Evaluates ASR candidate & HY-MT path drift strictly inside the serialized
   /// FIFO lifecycle queue so rapid `A -> B -> A` switches never lose updates.
   Future<void> _reconcileOfflineModelSelection() async {
     if (_disposed || !_prefs.enabled || _controller == null) return;
     if (_prefs.mode != TranslationMode.localOffline && _prefs.mode != TranslationMode.cloudByok) return;
-    final candidates = offline.resolveReadyAsrCandidates(_prefs.sourceLanguage);
-    final desiredFingerprint = offline.asrFingerprint(candidates);
+    final desiredAsrKey = _desiredAsrKey(_prefs);
     final desiredHyMtPath = _prefs.mode == TranslationMode.localOffline
         ? offline.resolveInstalledHyMtModelPath()
         : null;
-    if (desiredFingerprint != _boundAsrFingerprint || desiredHyMtPath != _boundHyMtPath) {
+    if (desiredAsrKey != _boundAsrRuntimeKey || desiredHyMtPath != _boundHyMtPath) {
       _attemptedDirectReopenKeys.clear();
       _audioObservationUnavailable = false;
       await _configureActiveProviders();
@@ -457,7 +534,20 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  /// Enables or disables installed HY-MT1.5-1.8B neural MT without deleting the file.
+  /// Persists a device-local HY-MT pin and rebinds the active model.
+  Future<void> setPreferredHyMtModelId(String modelId) => _enqueueLifecycle(() async {
+    final clean = modelId.trim();
+    if (_disposed || clean == offline.preferredHyMtModelId) return;
+    await store.meta.set(_preferredHyMtMetaKey, clean.isEmpty ? null : clean);
+    if (_disposed) return;
+    _hyMtEngine.resetCache();
+    OnDeviceOfflineTextTranslator.clearCache();
+    _clearDanmakuTranslationCache();
+    offline.setPreferredHyMtModelId(clean);
+    await _reconcileOfflineModelSelection();
+  });
+
+  /// Enables or disables embedded HY-MT without deleting installed models.
   /// Strictly serialized via [_enqueueLifecycle] so rapid toggles persist and bind in order.
   Future<void> setHyMtEnabled({required bool enabled}) => _enqueueLifecycle(() async {
     if (_disposed) return;
@@ -504,9 +594,14 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     }
     try {
       final prefAsr = await store.meta.get(_preferredAsrMetaKey);
+      final prefHyMt = await store.meta.get(_preferredHyMtMetaKey);
       final hyMtRaw = await store.meta.get(_hyMtEnabledMetaKey);
       if (!_disposed) {
-        offline.hydrateLocalOverrides(preferredAsrModelId: prefAsr ?? '', hyMtEnabled: hyMtRaw != 'false');
+        offline.hydrateLocalOverrides(
+          preferredAsrModelId: prefAsr ?? '',
+          preferredHyMtModelId: prefHyMt ?? '',
+          hyMtEnabled: hyMtRaw != 'false',
+        );
       }
     } on Object {
       // Ignore unavailable local model override metadata.
@@ -530,9 +625,16 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _refreshMaskedSecrets() async {
-    final key = await store.translation.secrets.readApiKey(_cloud.textProviderKey);
-    _maskedApiKey = (key == null || key.isEmpty) ? '未配置' : store.translation.secrets.maskSecret(key);
-    final comp = await store.translation.secrets.readCompanionCredentials();
+    final secrets = store.translation.secrets;
+    final cloud = _cloud;
+    final key = await secrets.readApiKey(cloud.textProviderKey);
+    final speechKey = cloud.hasDecoupledSpeechProvider
+        ? await secrets.readApiKey(speechSecretKey(cloud, secrets))
+        : key;
+    final comp = await secrets.readCompanionCredentials();
+    if (cloud != _cloud) return;
+    _maskedApiKey = (key == null || key.isEmpty) ? '未配置' : secrets.maskSecret(key);
+    _maskedSpeechApiKey = (speechKey == null || speechKey.isEmpty) ? '未配置' : secrets.maskSecret(speechKey);
     _companionHost = comp?.host ?? '';
   }
 
@@ -585,16 +687,15 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           await _activateRuntime();
           if (_disposed || writeEpoch != _prefsWriteEpoch) return;
         } else {
-          final desiredFp = sanitized.mode == TranslationMode.localOffline
-              ? offline.asrFingerprint(offline.resolveReadyAsrCandidates(sanitized.sourceLanguage))
-              : null;
           final needsProviderReconfig =
               applied == null ||
               applied.mode != sanitized.mode ||
               applied.sourceLanguage != sanitized.sourceLanguage ||
               applied.targetLanguage != sanitized.targetLanguage ||
               applied.inputSource != sanitized.inputSource ||
-              (sanitized.mode == TranslationMode.localOffline && desiredFp != _boundAsrFingerprint);
+              applied.silenceGateLevel != sanitized.silenceGateLevel ||
+              applied.latencyProfile != sanitized.latencyProfile ||
+              _desiredAsrKey(sanitized) != _boundAsrRuntimeKey;
           if (applied == null || applied.mode != sanitized.mode || applied.latencyProfile != sanitized.latencyProfile) {
             _lastAsrDecodeMs = null;
             _lastRtf = null;
@@ -604,7 +705,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           if (needsProviderReconfig) {
             _appliedPrefs = null;
           }
-          await ctrl.updatePreferences(_sessionPreferences(sanitized));
+          await ctrl.updatePreferences(_sessionPreferences(sanitized), deferReconcile: needsProviderReconfig);
           if (_disposed || writeEpoch != _prefsWriteEpoch) return;
           if (needsProviderReconfig) {
             await _configureActiveProviders(prefsOverride: sanitized);
@@ -666,14 +767,22 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     required CloudProviderSelection selection,
     String? apiKey,
     String? customEndpoint,
+    String? speechApiKey,
+    String? speechCustomEndpoint,
   }) async {
     final savedEpoch = ++_cloudWriteEpoch;
     _cloud = selection;
     _clearDanmakuTranslationCache();
     await store.meta.set(_cloudMetaKey, jsonEncode(selection.toJson()));
-    if (apiKey != null) await store.translation.secrets.writeApiKey(selection.textProviderKey, apiKey);
+    final secrets = store.translation.secrets;
+    if (apiKey != null) await secrets.writeApiKey(selection.textProviderKey, apiKey);
     if (customEndpoint != null) {
-      await store.translation.secrets.writeCustomEndpoint(selection.textProviderKey, customEndpoint);
+      await secrets.writeCustomEndpoint(selection.textProviderKey, customEndpoint);
+    }
+    if (selection.hasDecoupledSpeechProvider) {
+      final key = speechSecretKey(selection, secrets);
+      if (speechApiKey != null) await secrets.writeApiKey(key, speechApiKey);
+      if (speechCustomEndpoint != null) await secrets.writeCustomEndpoint(key, speechCustomEndpoint);
     }
     await _refreshMaskedSecrets();
     if (_prefs.enabled && _controller != null) {
@@ -713,19 +822,18 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
         if (_disposed) {
           return const ProviderHealthResult(ok: false, authenticated: false, latencyMs: 0, message: '翻译宿主已释放');
         }
-        final hyPath = offline.resolveInstalledHyMtModelPath();
-        if (hyPath != null) {
+        final hy = offline.resolveHyMtConfig(_prefs, activeEffectiveAsrLanguage);
+        if (hy != null) {
           acquiredTransientHyMt = true;
           _transientHyMtUses++;
-          await _hyMtEngine.ensureLoaded(hyPath);
+          await _hyMtEngine.ensureLoaded(hy.path, modelId: hy.modelId, threads: hy.threads);
         }
+        final useApple = hy == null && await offline.supportsAppleTranslation(_appleText.bridge);
         if (_disposed) {
           return const ProviderHealthResult(ok: false, authenticated: false, latencyMs: 0, message: '翻译宿主已释放');
         }
-        res = await _offlineText.testConnection(
-          targetLanguage: _prefs.targetLanguage,
-          sourceLanguage: _prefs.sourceLanguage,
-        );
+        final probe = useApple ? _appleText.testConnection : _offlineText.testConnection;
+        res = await probe(targetLanguage: _prefs.targetLanguage, sourceLanguage: _prefs.sourceLanguage);
       } else if (_prefs.mode == TranslationMode.companion) {
         final client = await buildCompanionClient(secrets: store.translation.secrets, resolveHttp: _httpForCompanion);
         if (_disposed) {
@@ -814,16 +922,17 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     try {
       TextTranslator? translator;
       if (_prefs.mode == TranslationMode.localOffline) {
-        final hyPath = offline.resolveInstalledHyMtModelPath();
-        if (hyPath != null) {
+        final hy = offline.resolveHyMtConfig(_prefs, activeEffectiveAsrLanguage);
+        if (hy != null) {
           acquiredTransientHyMt = true;
           _transientHyMtUses++;
-          await _hyMtEngine.ensureLoaded(hyPath);
+          await _hyMtEngine.ensureLoaded(hy.path, modelId: hy.modelId, threads: hy.threads);
         }
+        final useApple = hy == null && await offline.supportsAppleTranslation(_appleText.bridge);
         if (_disposed) {
           return (ok: false, translated: '', latencyMs: sw.elapsedMilliseconds, engine: '', error: '翻译宿主已释放');
         }
-        translator = _offlineText;
+        translator = useApple ? _appleText : _offlineText;
       } else if (_prefs.mode == TranslationMode.companion) {
         final client = await buildCompanionClient(secrets: store.translation.secrets, resolveHttp: _httpForCompanion);
         if (_disposed) {
@@ -938,6 +1047,8 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _lastBoundInput = currentInput;
     _lastKnownLiveHwDecode = null;
     _roomInputGen++;
+    // A new input can have a different PTS origin on the same player.
+    _playbackClockBridge.onInputChanged();
     _hwDecPollSeq++;
     _controller?.syncRoomInputGeneration(_roomInputGen);
     return true;
@@ -982,8 +1093,18 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     // `setPlaybackPaused(paused: false)` re-invokes readiness upon resume.
     if (room.isPlaybackPaused) return;
     if (_prefs.mode == TranslationMode.localOffline &&
-        offline.resolveInstalledAsrBundle(sourceLanguage: _prefs.sourceLanguage) == null) {
-      return;
+        _activeSpeechProvider is! AppleSpeechAnalyzerProvider &&
+        offline.resolveInstalledAsrBundle(sourceLanguage: activeEffectiveAsrLanguage) == null) {
+      final appleReady =
+          (Platform.isIOS || Platform.isMacOS) &&
+          await AppleSpeechAnalyzerBridge.isAvailableForLocale(activeEffectiveAsrLanguage);
+      if (!appleReady ||
+          _disposed ||
+          !identical(_attachedRoom, room) ||
+          !needsObservableRelay ||
+          room.isPlaybackPaused) {
+        return;
+      }
     }
     final input = room.translationMediaInput;
     if (input == null) return;
@@ -1062,6 +1183,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> detachRoom(TranslationRoomBinding roomController) => _enqueueLifecycle(() async {
     if (!identical(_attachedRoom, roomController)) return;
     final detachEpoch = ++_roomAttachEpoch;
+    _providerConfigEpoch++;
     final sub = _inputSub;
     _inputSub = null;
     _hwDecRetryTimer?.cancel();
@@ -1078,6 +1200,10 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _attemptedDirectReopenKeys.clear();
     _audioObservationUnavailable = false;
     _relayBinding.detach();
+    // Stop ticks before awaiting input cancellation and leaving the old timeline.
+    _playbackClockBridge.detach();
+    unawaited(_cloudVadSource?.close());
+    _cloudVadSource = null;
     final hadCaption = _activeCaption != null;
     _activeCaption = null;
     await sub?.cancel();
@@ -1087,6 +1213,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       await ctrl.configureEndpoints(
         textTranslator: _activeTextTranslator,
         speechProvider: _activeSpeechProvider,
+        deferReconcile: true,
         textModel: _cloud.textModel,
       );
       if (_disposed || detachEpoch != _roomAttachEpoch) return;
@@ -1095,6 +1222,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     if (_prefs.mode == TranslationMode.localOffline) {
       _hyMtEngine.resetCache();
       unawaited(offline.bridge.releaseTranslators());
+      unawaited(_appleText.bridge.releaseSessions());
     }
     if (!_disposed && (hadCaption || _prefs.enabled)) {
       scheduleMicrotask(() {
@@ -1690,6 +1818,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
     final ctrl = TranslationSessionController(
       initialPreferences: _sessionPreferences(activatedPrefs),
+      vadEvaluator: (frame) => _cloudVadSource?.takeDecision(frame) ?? _cloudVadGate?.evaluatePcmIfSupported(frame),
       resourceArbiter: _arbiter,
       budgetGuard: _sharedBudgetGuard,
       deviceProfile: DeviceTranslationProfile(
@@ -1858,7 +1987,9 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     final activeAsrMem = ctrl.activeSpeechAudioConsumerCount > 0
         ? offline.estimatedMemoryForActiveModel(_boundAsrModelId)
         : 0;
-    final hyMtMem = _hyMtEngine.isReady ? OfflineModelCatalog.hyMt15_18bQ4Km.estimatedMemoryBytes : 0;
+    final hyMtMem = _hyMtEngine.isReady
+        ? offline.estimatedMemoryForActiveModel(_hyMtEngine.loadedModelId ?? OfflineModelCatalog.hyMt3_18bQ4Km.modelId)
+        : 0;
     final translatorMem = telemetry.loadedTranslatorPairs * 32 * 1024 * 1024;
     final aiMem = activeAsrMem + hyMtMem + translatorMem;
     final totalRam = telemetry.totalRamBytes > 0 ? telemetry.totalRamBytes : (deviceMemoryBytes ?? 0);
@@ -1887,7 +2018,9 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           (rtfFresh && _lastRtf! > OfflineGuardrailSpec.maxSustainedRtf);
       if (overloaded && !_hybridLocalAsrBlockedByGuardrail) {
         _hybridLocalAsrBlockedByGuardrail = true;
-        unawaited(_enqueueLifecycle(_configureActiveProviders));
+        unawaited(
+          _enqueueLifecycle(_configureActiveProviders).whenComplete(SherpaOnnxOfflineSpeechProvider.warmPool.evictAll),
+        );
       } else if (!overloaded &&
           _hybridLocalAsrBlockedByGuardrail &&
           telemetry.thermalSeverity != ThermalSeverity.serious &&
@@ -1911,35 +2044,45 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       thermalSeverity: telemetry.thermalSeverity,
       deviceLowMemory: telemetry.lowMemory,
     );
+    if (telemetry.lowMemory || aiMem > degradeAiMem || ctrl.snapshot.reason == TranslationStateReason.memoryLimit) {
+      unawaited(SherpaOnnxOfflineSpeechProvider.warmPool.evictAll());
+    }
     if (ctrl.snapshot.state == TranslationRuntimeState.degraded ||
         ctrl.snapshot.reason == TranslationStateReason.hardwareUnsupported) {
       await ctrl.recheckOfflineGuardrails();
     }
   }
 
-  Future<void> _configureActiveProviders({TranslationPreferences? prefsOverride}) async {
+  Future<void> _configureActiveProviders({TranslationPreferences? prefsOverride, bool deferReconcile = false}) async {
     final ctrl = _controller;
     if (ctrl == null || _disposed) return;
     final effectivePrefs = prefsOverride ?? ctrl.preferences;
     final configEpoch = ++_providerConfigEpoch;
+    final effectiveAsrLang = _asrLanguageFor(effectivePrefs);
     final http = _http ??= _injectedHttp ?? IoTranslationHttpClient();
     TextTranslator? text;
     SpeechProvider? speech;
     String? nextSpeechKey;
-    String? nextBoundAsrFp;
+    String? nextAsrKey;
 
+    // Offline mode and text-only cloud presets share the same local speech route.
+    final candidates = _useLocalAsr(effectivePrefs.mode)
+        ? offline.resolveReadyAsrCandidates(effectiveAsrLang)
+        : const <ZipformerBundlePaths>[];
     if (effectivePrefs.mode == TranslationMode.localOffline) {
       text = _offlineText;
-      final hyMtPath = offline.resolveInstalledHyMtModelPath();
-      _boundHyMtPath = hyMtPath;
-      if (hyMtPath == null) {
+      final hy = offline.resolveHyMtConfig(effectivePrefs, effectiveAsrLang, candidates: candidates);
+      _boundHyMtPath = hy?.path;
+      if (hy == null) {
         if (_transientHyMtUses == 0) unawaited(_hyMtEngine.unload());
+        if (await offline.supportsAppleTranslation(_appleText.bridge)) text = _appleText;
+        if (_disposed || configEpoch != _providerConfigEpoch || !identical(ctrl, _controller)) return;
       } else if (!_isBackgrounded) {
-        // Warm HY-MT1.5 asynchronously via its serialized lifecycle queue (~1.1s mmap) while ML Kit
+        // Warm HY-MT asynchronously via its serialized lifecycle queue (~1.1s mmap) while ML Kit
         // serves immediately; serialized queueing ensures foreground resume after a pending unload
         // always reloads cleanly instead of being skipped while `isLoading` is still draining.
         unawaited(
-          _hyMtEngine.ensureLoaded(hyMtPath).then((ok) {
+          _hyMtEngine.ensureLoaded(hy.path, modelId: hy.modelId, threads: hy.threads).then((ok) {
             if (ok &&
                 !_disposed &&
                 configEpoch == _providerConfigEpoch &&
@@ -1947,6 +2090,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
                 _prefs.enabled &&
                 _prefs.mode == TranslationMode.localOffline &&
                 _hyMtEngine.isReady) {
+              _lastOfflineWarmUpWarning = null;
               OnDeviceOfflineTextTranslator.clearCache();
               notifyListeners();
             }
@@ -1968,7 +2112,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           warmPairs.add(('ja', targetLang));
         }
       }
-      if (warmPairs.isEmpty) {
+      if (warmPairs.isEmpty || defaultTargetPlatform != TargetPlatform.android) {
         _lastOfflineWarmUpWarning = null;
       } else {
         unawaited(
@@ -1988,28 +2132,6 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           }),
         );
       }
-      final candidates = offline.resolveReadyAsrCandidates(effectivePrefs.sourceLanguage);
-      nextBoundAsrFp = offline.asrFingerprint(candidates);
-      if (candidates.isNotEmpty) {
-        nextSpeechKey = 'offline:$nextBoundAsrFp';
-        if (_activeSpeechKey == nextSpeechKey && _activeSpeechProvider != null) {
-          speech = _activeSpeechProvider;
-        } else {
-          final vadPath = candidates.any((b) => b.modelType == 'nemo_transducer' || b.modelType == 'sense_voice')
-              ? await offline.ensureBundledSileroVadPath()
-              : null;
-          if (_disposed || configEpoch != _providerConfigEpoch || !identical(ctrl, _controller)) return;
-          speech = SherpaOnnxOfflineSpeechProvider(
-            bundle: candidates.first,
-            fallbackBundles: candidates.skip(1).toList(growable: false),
-            sileroVadPath: vadPath,
-            onModelReady: (id) => _boundAsrModelId = id,
-            latencyProfileProvider: () => _controller?.preferences.latencyProfile ?? effectivePrefs.latencyProfile,
-            onAsrDecodeTiming: _recordAsrDecode,
-            onAsrWorkSample: _recordAsrWorkSample,
-          );
-        }
-      }
     } else if (effectivePrefs.mode == TranslationMode.companion) {
       _boundHyMtPath = null;
       if (_transientHyMtUses == 0) unawaited(_hyMtEngine.unload());
@@ -2023,51 +2145,72 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       if (_transientHyMtUses == 0) unawaited(_hyMtEngine.unload());
       _lastOfflineWarmUpWarning = null;
       text = await buildCloudTextTranslator(cloud: _cloud, secrets: store.translation.secrets, http: http);
-      // Text-only cloud LLM presets (DeepSeek, OpenCode Go, Qwen, Gemini, DeepL) without a custom
-      // realtime WS endpoint can seamlessly pair with zero-cost on-device Nemotron/Parakeet/Zipformer ASR
-      // when installed, delivering subtitle-group quality with ultra-low latency.
-      final textOnlyCloudPreset =
-          _cloud.realtimeWsUrl.isEmpty &&
-          (_cloud.useDeepL ||
-              _cloud.textPreset == OpenAiProviderPreset.deepseek ||
-              _cloud.textPreset == OpenAiProviderPreset.opencodeGo ||
-              _cloud.textPreset == OpenAiProviderPreset.opencodeGoFast ||
-              _cloud.textPreset == OpenAiProviderPreset.qwen ||
-              _cloud.textPreset == OpenAiProviderPreset.gemini);
-      final localAsrCandidates =
-          (textOnlyCloudPreset &&
-              buildFlavor == TranslationBuildFlavor.pureLiveAi &&
-              !_hybridLocalAsrBlockedByGuardrail)
-          ? offline.resolveReadyAsrCandidates(effectivePrefs.sourceLanguage)
-          : const <ZipformerBundlePaths>[];
-      if (localAsrCandidates.isNotEmpty) {
-        nextBoundAsrFp = offline.asrFingerprint(localAsrCandidates);
-        nextSpeechKey = 'hybrid_cloud_local_asr:$nextBoundAsrFp';
-        if (_activeSpeechKey == nextSpeechKey && _activeSpeechProvider != null) {
-          speech = _activeSpeechProvider;
-        } else {
-          final vadPath =
-              localAsrCandidates.any((b) => b.modelType == 'nemo_transducer' || b.modelType == 'sense_voice')
-              ? await offline.ensureBundledSileroVadPath()
-              : null;
-          if (_disposed || configEpoch != _providerConfigEpoch || !identical(ctrl, _controller)) return;
-          speech = SherpaOnnxOfflineSpeechProvider(
-            bundle: localAsrCandidates.first,
-            fallbackBundles: localAsrCandidates.skip(1).toList(growable: false),
-            sileroVadPath: vadPath,
-            modeOverride: TranslationMode.cloudByok,
-            onModelReady: (id) => _boundAsrModelId = id,
-            latencyProfileProvider: () => _controller?.preferences.latencyProfile ?? effectivePrefs.latencyProfile,
-            onAsrDecodeTiming: _recordAsrDecode,
-            onAsrWorkSample: _recordAsrWorkSample,
-          );
-        }
-      } else {
-        speech = await buildCloudSpeechProvider(cloud: _cloud, secrets: store.translation.secrets, http: http);
-        nextSpeechKey = speech == null ? null : 'cloud:${_cloud.textProviderKey}:${_cloud.speechModel}';
-      }
     }
 
+    if (candidates.isNotEmpty) {
+      final vadPath = offline.sileroVadPath ?? await offline.ensureBundledSileroVadPath();
+      if (_disposed || configEpoch != _providerConfigEpoch || !identical(ctrl, _controller)) return;
+      nextAsrKey = offline.activeAsrRuntimeKey(selected: candidates.first, effectiveAsrLanguage: effectiveAsrLang);
+      nextSpeechKey =
+          '${effectivePrefs.mode.name}:$nextAsrKey:'
+          '${effectivePrefs.silenceGateLevel.name}:${effectivePrefs.latencyProfile.name}';
+      if (_activeSpeechKey == nextSpeechKey && _activeSpeechProvider != null) {
+        speech = _activeSpeechProvider;
+      } else {
+        speech = SherpaOnnxOfflineSpeechProvider(
+          bundle: candidates.first,
+          fallbackBundles: candidates.skip(1).toList(growable: false),
+          sileroVadPath: vadPath,
+          punctModelPath: offline.resolveInstalledPunctuationPath(),
+          bundleFingerprint: offline.bundleFingerprint(candidates.first.modelId),
+          modeOverride: effectivePrefs.mode,
+          configEpochProvider: () => _providerConfigEpoch,
+          onModelReady: (id) => _boundAsrModelId = id,
+          latencyProfileProvider: () => _controller?.preferences.latencyProfile ?? effectivePrefs.latencyProfile,
+          silenceGateLevelProvider: () => _controller?.preferences.silenceGateLevel ?? effectivePrefs.silenceGateLevel,
+          onVadStatus: _onVadStatus,
+          onAsrDecodeTiming: _recordAsrDecode,
+          onAsrWorkSample: _recordAsrWorkSample,
+        );
+      }
+    } else if (effectivePrefs.mode == TranslationMode.localOffline &&
+        (Platform.isIOS || Platform.isMacOS) &&
+        await AppleSpeechAnalyzerBridge.isAvailableForLocale(effectiveAsrLang)) {
+      if (_disposed || configEpoch != _providerConfigEpoch || !identical(ctrl, _controller)) return;
+      nextSpeechKey = 'apple-speech:$effectiveAsrLang';
+      speech = _activeSpeechKey == nextSpeechKey && _activeSpeechProvider != null
+          ? _activeSpeechProvider
+          : const AppleSpeechAnalyzerProvider();
+    } else if (effectivePrefs.mode == TranslationMode.cloudByok) {
+      final cloud = _cloud;
+      final writeEpoch = _cloudWriteEpoch;
+      speech = await buildCloudSpeechProvider(cloud: cloud, secrets: store.translation.secrets, http: http);
+      nextSpeechKey = speech == null
+          ? null
+          : 'cloud:${cloud.speechPreset.name}:${cloud.speechProviderKey}:${cloud.effectiveSpeechModel}:$writeEpoch';
+    }
+
+    if (_disposed || configEpoch != _providerConfigEpoch || !identical(ctrl, _controller)) return;
+    final wantsDecodedPcm16k =
+        speech != null &&
+        speech is! SherpaOnnxOfflineSpeechProvider &&
+        speech.capabilities.acceptedFormats.contains(AudioFormat.pcm16kMono) &&
+        !speech.capabilities.acceptedFormats.any((f) => f.encoding == AudioEncoding.aac);
+    if (speech != null &&
+        speech is! SherpaOnnxOfflineSpeechProvider &&
+        (effectivePrefs.mode == TranslationMode.cloudByok || wantsDecodedPcm16k)) {
+      if (_cloudVadGate == null) {
+        final vadPath = buildFlavor == TranslationBuildFlavor.pureLiveAi
+            ? await offline.ensureBundledSileroVadPath()
+            : null;
+        if (_disposed || configEpoch != _providerConfigEpoch || !identical(ctrl, _controller)) return;
+        _cloudVadGate = CloudAacVadGate(level: effectivePrefs.silenceGateLevel, sileroVadPath: vadPath);
+      }
+      final gate = _cloudVadGate!..updateLevel(effectivePrefs.silenceGateLevel);
+      _onVadStatus(active: gate.isNeuralVadActive, fallbackReason: gate.vadFallbackNotice);
+    } else if (_cloudVadGate != null || !identical(speech, _activeSpeechProvider)) {
+      await _resetVad();
+    }
     if (_disposed || configEpoch != _providerConfigEpoch || !identical(ctrl, _controller)) return;
 
     final room = _attachedRoom;
@@ -2078,8 +2221,10 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
         !_isBackgrounded &&
         effectivePrefs.inputSource != TranslationInputSource.existingSubtitleOnly) {
       final preferRawFlvAac =
-          (effectivePrefs.mode == TranslationMode.localOffline || speech is SherpaOnnxOfflineSpeechProvider) &&
-          defaultTargetPlatform == TargetPlatform.android;
+          (effectivePrefs.mode == TranslationMode.localOffline ||
+              speech is SherpaOnnxOfflineSpeechProvider ||
+              wantsDecodedPcm16k) &&
+          (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
       final siteId = room?.room.platform ?? '';
       audioSource = _relayBinding.attach(
         room,
@@ -2108,17 +2253,28 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       audioSource = null;
     }
 
+    final gate = _cloudVadGate;
+    if (!identical(_cloudVadSource?.upstream, audioSource) ||
+        !identical(speech, _activeSpeechProvider) ||
+        _cloudVadSource?.emitDecodedPcm16k != wantsDecodedPcm16k) {
+      unawaited(_cloudVadSource?.close());
+      _cloudVadSource = gate != null && audioSource != null
+          ? CloudVadAudioSource(upstream: audioSource, gate: gate, emitDecodedPcm16k: wantsDecodedPcm16k)
+          : null;
+    }
     await ctrl.configureEndpoints(
       textTranslator: text,
       speechProvider: speech,
+      effectiveAsrLanguage: effectiveAsrLang,
+      deferReconcile: deferReconcile,
       subtitleSource: room?.translationSubtitleSource,
-      audioSource: audioSource,
+      audioSource: _cloudVadSource ?? audioSource,
       textModel: _cloud.textModel,
     );
     if (_disposed || configEpoch != _providerConfigEpoch || !identical(ctrl, _controller)) return;
     // Record active provider handles ONLY after endpoint configuration completes cleanly.
     _activeTextTranslator = text;
-    _boundAsrFingerprint = nextBoundAsrFp;
+    _boundAsrRuntimeKey = nextAsrKey;
     _activeSpeechProvider = speech;
     _activeSpeechKey = nextSpeechKey;
     final syncedDanmakuKey = _danmakuConfigKeyOf(_prefs);
@@ -2133,7 +2289,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     final room = _attachedRoom;
     final ctrl = _controller;
     if (room == null || ctrl == null) return;
-    await _configureActiveProviders(prefsOverride: prefsOverride);
+    await _configureActiveProviders(prefsOverride: prefsOverride, deferReconcile: true);
     if (_disposed ||
         attachEpoch != _roomAttachEpoch ||
         !identical(_attachedRoom, room) ||
@@ -2151,6 +2307,10 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
         attachEpoch == _roomAttachEpoch &&
         identical(_attachedRoom, room) &&
         identical(_controller, ctrl)) {
+      // A room entered in the background starts observing ticks on resume.
+      if (!_isBackgrounded) {
+        _playbackClockBridge.attach(room: room, controller: ctrl);
+      }
       _boundCtrlRoomKey = boundKey;
       _syncCanonicalRoomKeyIfChanged();
     }
@@ -2190,12 +2350,13 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _hwDecRetryTimer?.cancel();
     _hwDecRetryTimer = null;
     _relayBinding.detach();
+    _playbackClockBridge.detach();
     _activeTextTranslator = null;
     _activeSpeechProvider = null;
     _activeSpeechKey = null;
     _hybridLocalAsrBlockedByGuardrail = false;
     _boundAsrModelId = null;
-    _boundAsrFingerprint = null;
+    _boundAsrRuntimeKey = null;
     _boundHyMtPath = null;
     _boundCtrlRoomKey = '';
     _lastKnownLiveHwDecode = null;
@@ -2204,6 +2365,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _audioObservationUnavailable = false;
     _activeCaption = null;
     _snapshot = const TranslationRuntimeSnapshot();
+    await _resetVad();
     await _stateSub?.cancel();
     await _captionSub?.cancel();
     await _msgSub?.cancel();
@@ -2220,11 +2382,13 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _lastRtf = null;
     _lastRtfAt = null;
     await ctrl?.dispose();
+    unawaited(SherpaOnnxOfflineSpeechProvider.warmPool.evictAll());
     if (_transientHyMtUses == 0) {
       await _hyMtEngine.unload();
     }
     if (ctrl != null && _prefs.mode == TranslationMode.localOffline) {
       unawaited(offline.bridge.releaseTranslators());
+      unawaited(_appleText.bridge.releaseSessions());
     }
     if (!_hasActiveRecordingExport) {
       await _releaseRecorderSubscription();
@@ -2250,15 +2414,26 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           _guardrailTimer?.cancel();
           _guardrailTimer = null;
           _relayBinding.detach();
+          _playbackClockBridge.detach();
+          // Detaching stops ticks but leaves the last position on the controller.
+          ctrl.invalidatePlaybackClock();
           await ctrl.onAppBackgrounded(backgrounded: true);
+          unawaited(SherpaOnnxOfflineSpeechProvider.warmPool.evictAll());
           if (_prefs.mode == TranslationMode.localOffline) {
             if (_transientHyMtUses == 0) unawaited(_hyMtEngine.unload());
             unawaited(offline.bridge.releaseTranslators());
+            unawaited(_appleText.bridge.releaseSessions());
           }
         } else {
           _syncGuardrailTimer();
           await ctrl.onAppBackgrounded(backgrounded: false);
           if (!_disposed && _prefs.enabled && !_isBackgrounded && identical(ctrl, _controller)) {
+            // Refresh the origin even if the player kept the same input while hidden.
+            final room = _attachedRoom;
+            final controller = _controller;
+            if (room != null && controller != null) {
+              _playbackClockBridge.attach(room: room, controller: controller);
+            }
             await _configureActiveProviders();
             await _coordinateAudioReadiness();
           }
@@ -2270,6 +2445,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_resetVad());
     _lastMultiviewState = null;
     _runtimeEpoch++;
     _roomAttachEpoch++;
@@ -2283,12 +2459,15 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       _lifecycleBound = false;
     }
     _relayBinding.detach();
+    _playbackClockBridge.dispose();
     unawaited(_inputSub?.cancel());
     unawaited(_recorderSub?.cancel());
     unawaited(_stateSub?.cancel());
     unawaited(_captionSub?.cancel());
     unawaited(_msgSub?.cancel());
-    unawaited(_controller?.dispose());
+    // A closing session can return its worker to the pool during disposal.
+    final closing = _controller?.dispose() ?? Future<void>.value();
+    unawaited(closing.whenComplete(SherpaOnnxOfflineSpeechProvider.warmPool.evictAll));
     unawaited(_hyMtEngine.dispose());
     unawaited(_qaTrace.close());
     if (_injectedHttp == null && _http is IoTranslationHttpClient) {

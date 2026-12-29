@@ -17,6 +17,7 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/logic/predictive_back.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/logic/multiview_geometry.dart';
+import 'package:pure_live/features/multiview/logic/multiview_translation_binding.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_observer.dart';
@@ -28,6 +29,8 @@ import 'package:pure_live/shared/rooms/room_navigation.dart';
 import 'package:pure_live/shared/rooms/room_picker.dart';
 import 'package:pure_live/shared/rooms/room_text_resolver.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
+import 'package:pure_live/shared/translate/tv_translation_dialog.dart';
 import 'package:pure_live/tv/home/tv_multiview_canvas.dart';
 import 'package:pure_live/tv/home/tv_multiview_dialogs.dart';
 import 'package:pure_live/tv/room/tv_live_play_page.dart' show tvEngineConfig;
@@ -69,6 +72,7 @@ String _layoutName(MultiviewLayout layout) => i18n(switch (layout) {
 
 class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
   late MultiviewController _controller;
+  MultiviewTranslationCoordinator? _translationCoordinator;
   late Future<bool> _ready;
   late final Future<void> _wallpaperReady;
   late final AppLifecycleListener _lifecycle;
@@ -137,7 +141,11 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
     super.initState();
     final state = WidgetsBinding.instance.lifecycleState;
     _foreground = state == null || state == AppLifecycleState.resumed;
-    _controller = _createController();
+    _controller = _createController()..addListener(_syncTranslation);
+    _translationCoordinator = MultiviewTranslationCoordinator(
+      controller: _controller,
+      host: ref.read(translationHostProvider),
+    );
     _wallpaperReady = TvWallpaperVideo.hold();
     _ready = _prepare(_controller);
     _lifecycle = AppLifecycleListener(
@@ -175,6 +183,10 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
     }
   }
 
+  void _syncTranslation() {
+    if (mounted) _translationCoordinator?.sync();
+  }
+
   void _policyChanged() => _controller.reevaluateForegroundPolicy();
   Future<void> _perform(Future<void> operation) async {
     _pending.add(operation);
@@ -190,10 +202,20 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
   Future<void> _retryInitialization() async {
     if (_preparing) return;
     setState(() => _preparing = true);
-    final previous = _controller..dispose();
+    _translationCoordinator?.dispose();
+    _translationCoordinator = null;
+    final previous = _controller
+      ..removeListener(_syncTranslation)
+      ..dispose();
     await previous.retirement;
     if (!mounted) return;
-    setState(() => _controller = _createController());
+    setState(() {
+      _controller = _createController()..addListener(_syncTranslation);
+      _translationCoordinator = MultiviewTranslationCoordinator(
+        controller: _controller,
+        host: ref.read(translationHostProvider),
+      );
+    });
     _ready = _prepare(_controller);
     await _ready;
   }
@@ -525,7 +547,11 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
     _lifecycle.dispose();
     liveRouteObserver.topPage.removeListener(_policyChanged);
     liveRouteObserver.openPopups.removeListener(_policyChanged);
-    _controller.dispose();
+    _translationCoordinator?.dispose();
+    _translationCoordinator = null;
+    _controller
+      ..removeListener(_syncTranslation)
+      ..dispose();
     final pending = [..._pending];
     _pending.clear();
     final cleanup = Future.wait<void>([...pending, _controller.retirement, _wallpaperReady]).then((_) {});
@@ -559,6 +585,12 @@ class _TvDualViewPaneState extends ConsumerState<TvDualViewPane> {
         small: true,
         label: i18n('danmaku'),
         onTap: () => unawaited(_chat(from)),
+      ),
+      TvButton(
+        key: const ValueKey('tv-multiview-translate'),
+        small: true,
+        label: '实时翻译',
+        onTap: () => unawaited(showTvTranslationMenuDialog(from)),
       ),
       TvButton(
         key: const ValueKey('tv-multiview-full'),
@@ -754,6 +786,12 @@ class _FullState extends State<_FullView> {
                           label: i18n('danmaku'),
                           small: true,
                           onTap: () => unawaited(widget.host._chat(context)),
+                        ),
+                        TvButton(
+                          key: const ValueKey('tv-multiview-translate-full'),
+                          label: '实时翻译',
+                          small: true,
+                          onTap: () => unawaited(showTvTranslationMenuDialog(context)),
                         ),
                       ],
                     ),

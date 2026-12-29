@@ -1,5 +1,9 @@
+import 'package:live_translate/src/contracts/hymt_model_catalog.dart';
 import 'package:live_translate/src/contracts/translation_time.dart';
 import 'package:meta/meta.dart';
+
+export 'package:live_translate/src/contracts/asr_language_and_cloud_presets.dart';
+export 'package:live_translate/src/contracts/hymt_model_catalog.dart';
 
 /// Top-level inference placement for real-time translation.
 enum TranslationMode {
@@ -136,6 +140,9 @@ enum OfflineModelKind {
 
   /// Offline INT8 neural machine translation model.
   textTranslation,
+
+  /// Offline punctuation restoration model for unpunctuated ASR outputs.
+  punctuation,
 }
 
 /// Atomic download, verification, trial-load, and rollback lifecycle for offline models.
@@ -397,6 +404,7 @@ final class OfflineModelManifest {
     required this.estimatedMemoryBytes,
     required this.minimumRamBytes,
     required this.license,
+    this.minimumVramBytes = 0,
     this.referenceRtf,
     this.sha256 = '',
     this.source = '',
@@ -409,7 +417,7 @@ final class OfflineModelManifest {
   /// Human-readable display title.
   final String displayName;
 
-  /// Model category (VAD, streaming ASR, or text MT).
+  /// Model category (VAD, streaming ASR, text MT, or punctuation).
   final OfflineModelKind kind;
 
   /// Model package semantic version.
@@ -435,6 +443,9 @@ final class OfflineModelManifest {
 
   /// Minimum device RAM required in bytes.
   final int minimumRamBytes;
+
+  /// Minimum GPU memory in bytes, or zero when no GPU is required.
+  final int minimumVramBytes;
 
   /// Reference real-time factor on baseline ARM64 hardware.
   final double? referenceRtf;
@@ -474,6 +485,7 @@ final class OfflineModelManifest {
     'installedBytes': installedBytes,
     'estimatedMemoryBytes': estimatedMemoryBytes,
     'minimumRamBytes': minimumRamBytes,
+    if (minimumVramBytes > 0) 'minimumVramBytes': minimumVramBytes,
     if (referenceRtf != null) 'referenceRtf': referenceRtf,
     'sha256': sha256,
     'license': license,
@@ -501,7 +513,7 @@ enum OfflinePerformanceTier {
     label: '中配均衡',
     deviceSpec: '8 GB 主流手机 · 兼顾流畅与字幕组画质',
     recommendedAsrIds: ['sensevoice-small-int8-2025', 'parakeet-tdt-110m-en-int8'],
-    recommendedMtSummary: '双层引擎（ML Kit 15ms 预览/弹幕 + 混元 1.8B 单线程精译定稿）',
+    recommendedMtSummary: '双层引擎（ML Kit 15ms 预览/弹幕 + Hy-MT3-1.8B 单线程精译定稿）',
     measuredSpeed: '预览 15 ms · 混元精译首字 ~127–220 ms',
     measuredRam: '约 280–360 MB 内存（权重 mmap 共享映射）',
     pros: ['弹幕与草稿 0 卡顿，主播定稿自动升级字幕组级自然中文', '混元 1.8B 单线程运行省电一半，魔搭国内直连免翻墙下载'],
@@ -513,11 +525,11 @@ enum OfflinePerformanceTier {
     label: '旗舰满血',
     deviceSpec: '12–16 GB 旗舰手机 · 最高精度与零漏词',
     recommendedAsrIds: ['nemotron-streaming-en-0.6b-int8', 'sensevoice-small-int8-2025'],
-    recommendedMtSummary: '腾讯混元 HY-MT1.5 1.8B Q4_K_M 全速双层 + 上下文与术语干预',
+    recommendedMtSummary: '腾讯混元 Hy-MT3-1.8B Q4_K_M 全速双层 + 上下文与术语干预',
     measuredSpeed: '首字实测 116–177 ms · 流式逐字输出 · 真流式 0 截断',
     measuredRam: '约 360–440 MB 内存（严格 2 线程护栏防过热）',
     pros: ['英文快语速/重口音/强游戏音效近乎零漏词，日韩中粤自动切 SenseVoice', '接近云端大模型的自然翻译，支持电竞黑话术语干预与多轮上下文连贯'],
-    cons: ['模型总计占用约 1.7–1.9 GB 存储空间', '长时间连续高负载直播耗电高于轻量档'],
+    cons: ['模型总计占用约 2.25 GB 存储空间', '长时间连续高负载直播耗电高于轻量档'],
   );
 
   new({
@@ -619,30 +631,30 @@ final class ClientTierRecommendation {
 /// All eight PureLive client operating systems and form factors with dedicated hardware guidance.
 enum OfflineClientFormFactor {
   /// Android smartphones (`shortestSide < 600dp`, non-TV).
-  androidPhone('Android 手机', isDesktop: false, supportsAndroidNativeMt: true, supportsLocalAsr: true),
+  androidPhone('Android 手机', isDesktop: false, supportsMlKit: true, supportsLocalAsr: true),
 
   /// Android tablets & unfolded foldables (`shortestSide >= 600dp`, non-TV).
-  androidTablet('Android 平板', isDesktop: false, supportsAndroidNativeMt: true, supportsLocalAsr: true),
+  androidTablet('Android 平板', isDesktop: false, supportsMlKit: true, supportsLocalAsr: true),
 
   /// Android TV & set-top boxes (D-Pad remote, strict 2–4 GB RAM guardrail on common boxes).
-  androidTv('电视 TV', isDesktop: false, supportsAndroidNativeMt: true, supportsLocalAsr: true),
+  androidTv('电视 TV', isDesktop: false, supportsMlKit: true, supportsLocalAsr: true),
 
   /// iPhone (iOS smartphone with strict Jetsam ~1.5–3 GB per-app memory cap).
-  iosPhone('iPhone', isDesktop: false, supportsAndroidNativeMt: false, supportsLocalAsr: true),
+  iosPhone('iPhone', isDesktop: false, supportsMlKit: false, supportsLocalAsr: true),
 
   /// iPad (iPadOS tablet: A-series & Apple Silicon M1–M4, 2-pane preview + letterbox captions).
-  ipad('iPad 平板', isDesktop: false, supportsAndroidNativeMt: false, supportsLocalAsr: true),
+  ipad('iPad 平板', isDesktop: false, supportsMlKit: false, supportsLocalAsr: true),
 
   /// macOS (Apple Silicon M1–M4 unified memory Metal GPU vs Intel Mac).
-  macos('macOS', isDesktop: true, supportsAndroidNativeMt: false, supportsLocalAsr: true),
+  macos('macOS', isDesktop: true, supportsMlKit: false, supportsLocalAsr: true),
 
   /// Windows PC (integrated GPU ultrabooks vs NVIDIA CUDA / AMD Vulkan discrete GPUs).
-  windows('Windows', isDesktop: true, supportsAndroidNativeMt: false, supportsLocalAsr: true),
+  windows('Windows', isDesktop: true, supportsMlKit: false, supportsLocalAsr: true),
 
   /// Linux desktop / SteamOS handheld / ARM64 workstation (CUDA / Vulkan / ROCm / CPU).
-  linux('Linux', isDesktop: true, supportsAndroidNativeMt: false, supportsLocalAsr: true);
+  linux('Linux', isDesktop: true, supportsMlKit: false, supportsLocalAsr: true);
 
-  new(this.label, {required this.isDesktop, required this.supportsAndroidNativeMt, required this.supportsLocalAsr});
+  new(this.label, {required this.isDesktop, required this.supportsMlKit, required this.supportsLocalAsr});
 
   /// Localized display label for UI chips and banners.
   final String label;
@@ -650,8 +662,17 @@ enum OfflineClientFormFactor {
   /// Whether this client is a desktop OS capable of running 7B GGUF via local Ollama / llama-server.
   final bool isDesktop;
 
-  /// Whether this client has native Android ML Kit + `libpurelive_llama.so` embedded runtime.
-  final bool supportsAndroidNativeMt;
+  /// Whether the Android ML Kit translator is supported.
+  final bool supportsMlKit;
+
+  /// Whether the client can run an embedded GGUF translator.
+  bool get supportsEmbeddedGguf => isDesktop || this == androidPhone || this == androidTablet;
+
+  /// Whether the client supports Apple Translation.
+  bool get supportsAppleNativeMt => this == iosPhone || this == ipad || this == macos;
+
+  /// Compatibility alias for Android translation callers.
+  bool get supportsAndroidNativeMt => supportsMlKit;
 
   /// Whether Sherpa-ONNX offline ASR bundles can run locally on this client.
   final bool supportsLocalAsr;
@@ -676,24 +697,24 @@ enum OfflineClientFormFactor {
         label: '中配均衡',
         deviceSpec: '8 GB 主流 Android 手机 · 流畅与字幕组画质兼顾',
         asrSummary: 'SenseVoice 5语 (228 MB) 或 Parakeet 110M EN (130 MB)',
-        mtSummary: '双层引擎（ML Kit 15ms 预览/弹幕 + 混元 1.8B 单线程精译定稿）',
+        mtSummary: '双层引擎（ML Kit 15ms 预览/弹幕 + Hy-MT3-1.8B 单线程精译定稿）',
         measuredSpeed: '预览 15 ms · 混元单线程首字 ~127–220 ms',
         measuredRam: '约 280–360 MB 内存（权重 mmap 共享映射）',
         pros: ['弹幕与草稿 0 卡顿，主播定稿自动升级字幕组级自然中文', '混元 1.8B 单线程运行省电一半，魔搭国内直连免翻墙下载'],
         cons: ['需预留约 1.3 GB 磁盘空间', '超长复合句精译约 0.6–1.8 秒（期间先显 ML Kit 实时预览）'],
-        recommendedModelIds: ['sensevoice-small-int8-2025', 'parakeet-tdt-110m-en-int8', 'hy-mt1.5-1.8b-q4km'],
+        recommendedModelIds: ['sensevoice-small-int8-2025', 'parakeet-tdt-110m-en-int8', 'hy-mt3-1.8b-q4km'],
       ),
       ClientTierRecommendation(
         tier: OfflinePerformanceTier.flagship,
         label: '旗舰满血',
         deviceSpec: '12–16 GB 旗舰 Android 手机 · 最高精度与零漏词',
         asrSummary: 'Nemotron 0.6B EN 真流式 (631 MB) + SenseVoice 5语 (228 MB)',
-        mtSummary: '腾讯混元 HY-MT1.5 1.8B Q4_K_M 全速双层 + 上下文与术语干预',
+        mtSummary: '腾讯混元 Hy-MT3-1.8B Q4_K_M 全速双层 + 上下文与术语干预',
         measuredSpeed: '首字实测 116–177 ms · 流式逐字输出 · 真流式零截断',
         measuredRam: '约 360–440 MB 内存（严格 2 线程护栏防过热）',
         pros: ['英文快语速/重口音/强游戏音效近乎零漏词，日韩中粤自动切 SenseVoice', '接近云端大模型的自然译文，支持电竞黑话与多轮语境连贯'],
-        cons: ['模型总计占用约 1.7–1.9 GB 存储空间', '长时间连续高负载直播耗电高于轻量档'],
-        recommendedModelIds: ['nemotron-streaming-en-0.6b-int8', 'sensevoice-small-int8-2025', 'hy-mt1.5-1.8b-q4km'],
+        cons: ['模型总计占用约 2.25 GB 存储空间', '长时间连续高负载直播耗电高于轻量档'],
+        recommendedModelIds: ['nemotron-streaming-en-0.6b-int8', 'sensevoice-small-int8-2025', 'hy-mt3-1.8b-q4km'],
       ),
     ],
     OfflineClientFormFactor.androidTablet => const [
@@ -714,24 +735,24 @@ enum OfflineClientFormFactor {
         label: '主流平板',
         deviceSpec: '8 GB 主流平板 / 折叠屏（小米/华为/三星 Tab）',
         asrSummary: 'SenseVoice 5语 (228 MB) + Parakeet 110M EN (130 MB)',
-        mtSummary: '双层引擎（ML Kit 弹幕瞬译 + 混元 1.8B Q4_K_M 精译主播）',
+        mtSummary: '双层引擎（ML Kit 弹幕瞬译 + Hy-MT3-1.8B Q4_K_M 精译主播）',
         measuredSpeed: '首字 ~120–190 ms · 大机身散热持久稳频',
         measuredRam: '约 300–360 MB 内存',
         pros: ['平板大机身散热面积远超手机，连续 3 小时跑混元 1.8B 不降频', '支持多画面/分屏同时预览，断网零费用'],
         cons: ['需约 1.3 GB 存储空间'],
-        recommendedModelIds: ['sensevoice-small-int8-2025', 'parakeet-tdt-110m-en-int8', 'hy-mt1.5-1.8b-q4km'],
+        recommendedModelIds: ['sensevoice-small-int8-2025', 'parakeet-tdt-110m-en-int8', 'hy-mt3-1.8b-q4km'],
       ),
       ClientTierRecommendation(
         tier: OfflinePerformanceTier.flagship,
         label: '旗舰平板',
         deviceSpec: '12–16 GB 旗舰平板 / 折叠屏（骁龙 8 系 / 天玑旗舰）',
         asrSummary: 'Nemotron 0.6B EN 真流式 (631 MB) + SenseVoice 5语 (228 MB)',
-        mtSummary: '混元 HY-MT1.5 1.8B Q4_K_M 满血双层（或局域网接电脑 7B）',
+        mtSummary: '混元 Hy-MT3-1.8B Q4_K_M 满血双层（或局域网接电脑 7B）',
         measuredSpeed: '首字 ~116 ms · 持续满频几乎零掉帧',
         measuredRam: '约 380–450 MB 内存',
         pros: ['移动端最强持续性能与散热，兼得大屏视野与字幕组级离线精度', '横屏黑边字幕 + 分屏聊天翻译互不遮挡'],
-        cons: ['模型总占约 1.9 GB 磁盘空间'],
-        recommendedModelIds: ['nemotron-streaming-en-0.6b-int8', 'sensevoice-small-int8-2025', 'hy-mt1.5-1.8b-q4km'],
+        cons: ['模型总占约 2.25 GB 磁盘空间'],
+        recommendedModelIds: ['nemotron-streaming-en-0.6b-int8', 'sensevoice-small-int8-2025', 'hy-mt3-1.8b-q4km'],
       ),
     ],
     OfflineClientFormFactor.androidTv => const [
@@ -764,7 +785,7 @@ enum OfflineClientFormFactor {
         label: '客厅局域网满血',
         deviceSpec: '任意电视 / 投影仪 + 局域网 Windows/macOS/Linux 主机',
         asrSummary: '电脑端 Parakeet v3 / SenseVoice / Whisper Large v3 Turbo',
-        mtSummary: '电脑端 腾讯混元 HY-MT1.5 7B（WMT25 冠军，GPU < 80 ms）',
+        mtSummary: '电脑端 腾讯混元 Hy-MT3-7B（局域网）',
         measuredSpeed: '客厅大屏端到端 < 300 ms · 影院级大字号双语字幕',
         measuredRam: '电视端零额外内存占用，全部算力由局域网电脑承担',
         pros: ['客厅看海外赛事/VTuber 终极形态：电视零负担 + 7B 冠军翻译画质', '支持 5% 电视安全边距防过扫描裁切'],
@@ -793,7 +814,7 @@ enum OfflineClientFormFactor {
         mtSummary: '云端 DeepSeek 文本翻译（极低费用，省去云端语音账单）',
         measuredSpeed: '本地听写 RTF < 0.04 + 云端文本流式首字 ~300 ms',
         measuredRam: '约 220 MB 内存（严格留在 iOS 安全水位内）',
-        pros: ['本机免费听写主播语音，只把纯文本送云端翻译，省 90% 费用', '内置 Silero VAD v5 防止歌回误识别'],
+        pros: ['本机免费听写主播语音，只把纯文本送云端翻译，省 90% 费用', '内置 Silero VAD v6.3 防止歌回误识别'],
         cons: ['iPhone 严禁加载 631 MB Nemotron 或 1.8B GGUF（极易触发 iOS 强杀）'],
         recommendedModelIds: ['parakeet-tdt-110m-en-int8', 'sensevoice-small-int8-2025'],
       ),
@@ -802,7 +823,7 @@ enum OfflineClientFormFactor {
         label: '联动 Mac/PC 7B',
         deviceSpec: 'iPhone + 同局域网 Mac / Windows / Linux 主机',
         asrSummary: '局域网主机（Parakeet v3 / SenseVoice）',
-        mtSummary: '局域网主机 腾讯混元 HY-MT1.5 7B（WMT25 冠军 · 零费用）',
+        mtSummary: '局域网主机运行 Hy-MT3-7B',
         measuredSpeed: '局域网内 < 150 ms · 手机不发热不掉电',
         measuredRam: 'iPhone 几乎零内存占用',
         pros: ['在家用 iPhone 躺在床上也能免费享受 Mac/PC 独显的 7B 满血翻译', '零 API 费用，隐私数据不出家庭内网'],
@@ -841,7 +862,7 @@ enum OfflineClientFormFactor {
         label: 'iPad Pro(16G)+Mac',
         deviceSpec: '16 GB iPad Pro 或 iPad 联动局域网 Mac 旗舰主机',
         asrSummary: '本机 Nemotron 0.6B / SenseVoice 或 局域网 Mac 主机',
-        mtSummary: '局域网 Mac 混元 HY-MT1.5 7B（Metal 加速 < 50 ms）或 云端旗舰',
+        mtSummary: '局域网 Mac 运行 Hy-MT3-7B 或使用云端翻译',
         measuredSpeed: '端到端 < 220 ms · 影院级大屏字幕体验',
         measuredRam: '16 GB iPad Pro 轻松驾驭高精度本地听写',
         pros: ['16 GB 高配 iPad Pro 可流畅跑高精度英文真流式听写', '配合家里 Mac 秒连 7B 冠军模型，免费零限速'],
@@ -855,39 +876,41 @@ enum OfflineClientFormFactor {
         label: '8G Mac / Intel',
         deviceSpec: '8 GB 统一内存 M1/M2 Mac 或 Intel MacBook',
         asrSummary: 'SenseVoice 5语 (228 MB) 或 Parakeet 110M EN (130 MB)',
-        mtSummary: '本机 Ollama / llama-server 运行 混元 HY-MT1.5 1.8B Q4_K_M',
+        mtSummary: '本机 Hy-MT3-1.8B Q4_K_M（需 8 GiB 内存）',
         measuredSpeed: 'Apple Silicon Metal 加速 < 45 ms · 极低内存占用',
         measuredRam: '约 1.5 GB 统一内存 · 不挤占浏览器与多开直播',
         pros: ['8 GB Mac 也能 100% 本地免费流畅跑混元 1.8B，速度比手机快 3 倍', '原生 Metal 硬件加速，风扇安静不吵'],
         cons: ['8 GB 内存跑 7B 模型易触发 swap 变慢，推荐锁定 1.8B 或云端'],
-        recommendedModelIds: ['sensevoice-small-int8-2025', 'parakeet-tdt-110m-en-int8'],
+        recommendedModelIds: ['sensevoice-small-int8-2025', 'parakeet-tdt-110m-en-int8', 'hy-mt3-1.8b-q4km'],
       ),
       ClientTierRecommendation(
         tier: OfflinePerformanceTier.midRange,
         label: '16–24G M系列(推荐)',
         deviceSpec: '16–24 GB Apple Silicon Mac（M1/M2/M3/M4 Pro/Air/Mini）',
         asrSummary: 'Parakeet TDT 0.6B v3 (25语 641 MB) + SenseVoice 5语 (228 MB)',
-        mtSummary: '本机 Ollama / llama-server 运行 混元 HY-MT1.5 7B Q4_K_M (4.41 GB)',
-        measuredSpeed: 'Metal GPU 首字 < 50 ms · WMT25 30 语种冠军画质',
-        measuredRam: '约 5.2 GB 统一内存（16–24 GB 余量充裕）',
-        pros: ['免费断网享 WMT25 冠军级 7B 翻译质量，响应快过多数云端 API', '支持欧美 25 语种 + 东亚 5 语种全能听写'],
+        mtSummary: '本机或局域网 llama-server 运行 Hy-MT3-7B Q4_K_M（4.79 GiB）',
+        measuredSpeed: 'Metal GPU 首字 < 50 ms',
+        measuredRam: '7B Q4_K_M 需 16 GiB 内存、6 GiB 显存',
+        pros: ['免费断网享 Hy-MT3-7B 翻译质量，响应快过多数云端 API', '支持欧美 25 语种 + 东亚 5 语种全能听写'],
         cons: ['需约 5 GB 磁盘空间下载 7B GGUF + 语音模型'],
-        recommendedModelIds: ['parakeet-tdt-0.6b-v3-int8', 'sensevoice-small-int8-2025'],
+        recommendedModelIds: ['parakeet-tdt-0.6b-v3-int8', 'sensevoice-small-int8-2025', 'hy-mt3-7b-q4km'],
       ),
       ClientTierRecommendation(
         tier: OfflinePerformanceTier.flagship,
         label: '32G+ 家庭算力主机',
         deviceSpec: '32 GB+ Mac Studio / MacBook Pro（M Pro / Max / Ultra）',
         asrSummary: 'Parakeet TDT 0.6B v3 + Nemotron 0.6B EN + SenseVoice 5语',
-        mtSummary: '混元 HY-MT1.5 7B Q8_0 无损精度（7.6 GB）+ 局域网共享给全屋设备',
+        mtSummary: 'Hy-MT3-30B-A3B Q4_K_M 或 Hy-MT3-7B Q8_0，可共享给局域网设备',
         measuredSpeed: 'Metal 满速 < 35 ms · 多房间同时翻译零排队',
-        measuredRam: '约 8.5 GB 统一内存 · 兼任全屋 iPhone/iPad/TV 翻译主机',
-        pros: ['无损 Q8_0 精度 + 同时给家里手机/iPad/电视提供局域网 7B 算力', '一键复制局域网启动命令，全平台零额外 API 费用'],
-        cons: ['需约 8 GB 磁盘空间，对外共享时建议保持同局域网安全访问'],
+        measuredRam: '30B-A3B 需 32 GiB 内存、22 GiB 显存',
+        pros: ['Q8_0 精度 + 同时给家里手机/iPad/电视提供局域网 7B 算力', '一键复制局域网启动命令，全平台零额外 API 费用'],
+        cons: ['30B-A3B 需 18.16 GiB 磁盘空间，7B Q8_0 需 8.13 GiB'],
         recommendedModelIds: [
           'parakeet-tdt-0.6b-v3-int8',
           'nemotron-streaming-en-0.6b-int8',
           'sensevoice-small-int8-2025',
+          'hy-mt3-30b-a3b-q4km',
+          'hy-mt3-7b-q8_0',
         ],
       ),
     ],
@@ -897,39 +920,41 @@ enum OfflineClientFormFactor {
         label: '核显轻薄本(8–16G)',
         deviceSpec: '8–16 GB 内存无独显 Windows 轻薄本 / 办公本',
         asrSummary: 'SenseVoice 5语 (228 MB) 或 Parakeet 110M EN (130 MB)',
-        mtSummary: '本机 llama-server / Ollama 运行 混元 1.8B Q4_K_M (CPU / Vulkan)',
+        mtSummary: '本机 Hy-MT3-1.8B Q4_K_M（需 8 GiB 内存）',
         measuredSpeed: '多核 CPU / Vulkan 首字 ~70–130 ms · 办公看播两不误',
         measuredRam: '约 1.6 GB 内存 · 不抢占系统与硬解资源',
         pros: ['无独显笔记本也能免费 100% 本地跑混元 1.8B，翻译自然度远超机翻', '下载小、开机即用'],
         cons: ['纯 CPU 跑 7B 模型会较慢且风扇起飞，核显本首选 1.8B 或云端'],
-        recommendedModelIds: ['sensevoice-small-int8-2025', 'parakeet-tdt-110m-en-int8'],
+        recommendedModelIds: ['sensevoice-small-int8-2025', 'parakeet-tdt-110m-en-int8', 'hy-mt3-1.8b-q4km'],
       ),
       ClientTierRecommendation(
         tier: OfflinePerformanceTier.midRange,
         label: '主流独显(6–8G显存)',
         deviceSpec: 'NVIDIA RTX 3060/4060/4070 或 AMD 8G+ 独显（16 GB+ 内存）',
         asrSummary: 'Parakeet TDT 0.6B v3 (25语 641 MB) + SenseVoice 5语 (228 MB)',
-        mtSummary: '本机 Ollama / llama-server 跑 混元 HY-MT1.5 7B Q4_K_M (`-ngl 99`)',
-        measuredSpeed: 'CUDA / Vulkan GPU 首字 < 55 ms · WMT25 冠军画质',
-        measuredRam: '约 5.0 GB 显存 + 1 GB 系统内存（游戏挂后台余量充足）',
-        pros: ['RTX/Radeon 独显全层卸载 GPU，速度极快且几乎不占 CPU', 'WMT25 冠军级 7B 译文，免费断网且支持 33 语种与术语干预'],
+        mtSummary: '本机或局域网 llama-server 运行 Hy-MT3-7B Q4_K_M（4.79 GiB）',
+        measuredSpeed: 'CUDA / Vulkan GPU 首字 < 55 ms',
+        measuredRam: '7B Q4_K_M 需 16 GiB 内存、6 GiB 显存',
+        pros: ['RTX/Radeon 独显全层卸载 GPU，速度极快且几乎不占 CPU', 'Hy-MT3-7B 译文，免费断网且支持 33 语种与术语干预'],
         cons: ['边玩大型 3A 游戏边开直播时如显存紧张，可临时切 1.8B 仅占 1.3 GB 显存'],
-        recommendedModelIds: ['parakeet-tdt-0.6b-v3-int8', 'sensevoice-small-int8-2025'],
+        recommendedModelIds: ['parakeet-tdt-0.6b-v3-int8', 'sensevoice-small-int8-2025', 'hy-mt3-7b-q4km'],
       ),
       ClientTierRecommendation(
         tier: OfflinePerformanceTier.flagship,
         label: '旗舰独显(12G+显存)',
         deviceSpec: 'RTX 4070 Ti/4080/4090/5080/5090 等 12–24 GB 显存主机',
         asrSummary: 'Parakeet TDT 0.6B v3 + Nemotron 0.6B EN + SenseVoice 5语',
-        mtSummary: '混元 HY-MT1.5 7B Q8_0 无损（7.6 GB）+ 局域网共享给手机/平板/TV',
+        mtSummary: 'Hy-MT3-30B-A3B Q4_K_M 或 Hy-MT3-7B Q8_0，可共享给局域网设备',
         measuredSpeed: 'CUDA 满速 < 30 ms · 多路多画面同时翻译零压力',
-        measuredRam: '约 8.5 GB 显存 · 可作为家庭局域网旗舰算力中心',
-        pros: ['最高无损 Q8_0 翻译精度，同时喂饱家里 Android/iPhone/iPad/TV', '一键复制 `--host 0.0.0.0` 命令，免配置局域网联动'],
-        cons: ['需约 8 GB 磁盘空间；共享局域网时确保 Windows 防火墙放行端口'],
+        measuredRam: '30B-A3B 需 32 GiB 内存、22 GiB 显存',
+        pros: ['最高Q8_0 翻译精度，同时喂饱家里 Android/iPhone/iPad/TV', '一键复制 `--host 0.0.0.0` 命令，免配置局域网联动'],
+        cons: ['30B-A3B 需 18.16 GiB 磁盘空间，7B Q8_0 需 8.13 GiB'],
         recommendedModelIds: [
           'parakeet-tdt-0.6b-v3-int8',
           'nemotron-streaming-en-0.6b-int8',
           'sensevoice-small-int8-2025',
+          'hy-mt3-30b-a3b-q4km',
+          'hy-mt3-7b-q8_0',
         ],
       ),
     ],
@@ -939,39 +964,41 @@ enum OfflineClientFormFactor {
         label: '掌机/ARM/轻薄本',
         deviceSpec: '4–8 GB Linux 轻薄本 / Steam Deck / ARM64 迷你主机',
         asrSummary: 'Parakeet 110M EN (130 MB) / SenseVoice 5语 (228 MB)',
-        mtSummary: '本机 llama-server 跑 混元 1.8B Q4_K_M (Vulkan/CPU) 或云端 API',
+        mtSummary: '本机 Hy-MT3-1.8B Q4_K_M（需 8 GiB 内存）',
         measuredSpeed: 'Vulkan / 多核 CPU 首字 ~80–150 ms · 掌机续航友好',
         measuredRam: '约 1.5 GB 内存',
         pros: ['SteamOS / Ubuntu / Arch / ARM64 Linux 全兼容，零闭源依赖', '轻量化配置不拖慢桌面合成器与 MPV 硬解'],
-        cons: ['8 GB 以下内存不建议本地加载 7B 模型'],
-        recommendedModelIds: ['parakeet-tdt-110m-en-int8', 'sensevoice-small-int8-2025'],
+        cons: ['低于 8 GiB 内存时建议使用局域网主机或云端翻译'],
+        recommendedModelIds: ['parakeet-tdt-110m-en-int8', 'sensevoice-small-int8-2025', 'hy-mt3-1.8b-q4km'],
       ),
       ClientTierRecommendation(
         tier: OfflinePerformanceTier.midRange,
         label: '桌面独显(CUDA/ROCm)',
         deviceSpec: '16 GB+ Linux 桌面 + NVIDIA CUDA 或 AMD ROCm/Vulkan 独显',
         asrSummary: 'Parakeet TDT 0.6B v3 (25语 641 MB) + SenseVoice 5语 (228 MB)',
-        mtSummary: '本机 llama-server / Ollama 跑 混元 HY-MT1.5 7B Q4_K_M (`-ngl 99`)',
+        mtSummary: '本机或局域网 llama-server 运行 Hy-MT3-7B Q4_K_M（4.79 GiB）',
         measuredSpeed: 'CUDA / ROCm / Vulkan 首字 < 50 ms · 原生高性能',
-        measuredRam: '约 5.0 GB 显存 + 1 GB 系统内存',
-        pros: ['Linux 原生 llama.cpp / Vulkan / CUDA 零虚拟化损耗，效率全平台最高', 'WMT25 冠军级 7B 译文，完全开源可控'],
+        measuredRam: '7B Q4_K_M 需 16 GiB 内存、6 GiB 显存',
+        pros: ['Linux 原生 llama.cpp / Vulkan / CUDA 零虚拟化损耗，效率全平台最高', 'Hy-MT3-7B 译文，完全开源可控'],
         cons: ['需自行安装对应 CUDA / Vulkan / ROCm 驱动与 llama-server/Ollama'],
-        recommendedModelIds: ['parakeet-tdt-0.6b-v3-int8', 'sensevoice-small-int8-2025'],
+        recommendedModelIds: ['parakeet-tdt-0.6b-v3-int8', 'sensevoice-small-int8-2025', 'hy-mt3-7b-q4km'],
       ),
       ClientTierRecommendation(
         tier: OfflinePerformanceTier.flagship,
         label: 'Linux 工作站/家庭服',
         deviceSpec: '32 GB+ 内存 / 12 GB+ 显存 Linux 工作站或 HomeLab 服务器',
         asrSummary: 'Parakeet TDT 0.6B v3 + Nemotron 0.6B EN + SenseVoice 5语',
-        mtSummary: '混元 HY-MT1.5 7B Q8_0 无损 + systemd 常驻共享给全屋客户端',
+        mtSummary: 'Hy-MT3-30B-A3B Q4_K_M 或 Hy-MT3-7B Q8_0，可共享给局域网设备',
         measuredSpeed: 'CUDA/ROCm < 30 ms · 7×24 小时服务全屋手机/平板/TV',
-        measuredRam: '约 8.5 GB 显存 · 完美充当 PureLive 局域网翻译中心',
+        measuredRam: '30B-A3B 需 32 GiB 内存、22 GiB 显存',
         pros: ['一台 Linux 服务器即可为全屋 Android、iPhone、iPad、电视提供 7B 满血字幕', '支持 systemd 后台守护，开播即连零等待'],
-        cons: ['需约 8 GB 存储并注意仅监听内网网段保障安全'],
+        cons: ['30B-A3B 需 18.16 GiB 磁盘空间，7B Q8_0 需 8.13 GiB'],
         recommendedModelIds: [
           'parakeet-tdt-0.6b-v3-int8',
           'nemotron-streaming-en-0.6b-int8',
           'sensevoice-small-int8-2025',
+          'hy-mt3-30b-a3b-q4km',
+          'hy-mt3-7b-q8_0',
         ],
       ),
     ],
@@ -1012,24 +1039,67 @@ enum OfflineClientFormFactor {
 abstract final class OfflineModelCatalog {
   static const int _mib = 1024 * 1024;
   static const int _minRam4GiB = 4 * 1024 * _mib;
-  static const int _minRam6GiB = 6 * 1024 * _mib;
 
-  /// Silero VAD v5 lightweight speech boundary detector (bundled inside app assets).
+  /// Silero VAD v6.3 speech boundary detector (`silero_vad_16k_op15.onnx`).
   static const sileroVad = OfflineModelManifest(
-    modelId: 'silero-vad-v5',
-    displayName: 'Silero VAD',
+    modelId: 'silero-vad-v6',
+    displayName: 'Silero VAD v6.3',
     kind: OfflineModelKind.vad,
-    version: '5.1.2',
-    runtimeVersion: 'onnxruntime-1.20',
+    version: '6.3.0',
+    runtimeVersion: 'sherpa-onnx-2.0',
     supportedSourceLanguages: ['auto'],
     supportedTargetLanguages: [],
-    downloadBytes: 15 * _mib,
-    installedBytes: 15 * _mib,
-    estimatedMemoryBytes: 15 * _mib,
-    minimumRamBytes: _minRam6GiB,
-    referenceRtf: 0.02,
+    downloadBytes: 1250932,
+    installedBytes: 1250932,
+    estimatedMemoryBytes: 12 * _mib,
+    minimumRamBytes: _minRam4GiB,
+    referenceRtf: 0.003,
+    sha256: '59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b',
     license: 'MIT',
-    source: 'silero-vad',
+    source: 'snakers4/silero-vad',
+    isMeasuredLocally: true,
+  );
+
+  /// Official X-ASR 480ms streaming Zipformer2 Transducer INT8 (Mandarin + English + native punctuation).
+  /// Empirically verified #1 across real Chinese livestreams (5.2%–15.1% CER, RTF 0.088, 0 forced splits).
+  static const xAsr480msZhEnPunctInt8 = OfflineModelManifest(
+    modelId: 'x-asr-480ms-zh-en-punct-int8',
+    displayName: 'X-ASR 480ms 真流式中文（默认首选 · 普通话+中英混说 · 原生标点 · 低延迟同步）',
+    kind: OfflineModelKind.streamingAsr,
+    version: '2026.06.05',
+    runtimeVersion: 'sherpa-onnx-2.0',
+    supportedSourceLanguages: ['zh', 'en'],
+    supportedTargetLanguages: [],
+    downloadBytes: 169227953,
+    installedBytes: 169227953,
+    estimatedMemoryBytes: 195 * _mib,
+    minimumRamBytes: _minRam4GiB,
+    referenceRtf: 0.088,
+    license: 'Apache-2.0',
+    sha256: 'bdc06f40a4c02e516df261d6b6a8a29b3216137b9bdc810d6d14e3fad29263a8',
+    source: 'lorneluo/sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05',
+    isMeasuredLocally: true,
+  );
+
+  /// Official Alibaba general Mandarin + English offline Paraformer-Large INT8 (`vocab8358`).
+  /// Empirically verified #1 across real Chinese livestreams (RTF 0.025, 1.3s load, 0 foreign hallucinations).
+  static const paraformerZhGeneralInt8 = OfflineModelManifest(
+    modelId: 'paraformer-zh-2024-03-09',
+    displayName: 'Paraformer 中文专精（虎牙/斗鱼/B站/抖音首选 · 普通话+中英混说 · 零外语乱码）',
+    kind: OfflineModelKind.streamingAsr,
+    version: '2024.03.09',
+    runtimeVersion: 'sherpa-onnx-2.0',
+    supportedSourceLanguages: ['zh'],
+    supportedTargetLanguages: [],
+    downloadBytes: 227405559,
+    installedBytes: 227405559,
+    estimatedMemoryBytes: 215 * _mib,
+    minimumRamBytes: _minRam4GiB,
+    referenceRtf: 0.025,
+    license: 'Apache-2.0',
+    sha256: '51f92d222a4daff445894c9114c434d8402eef0fea1dce6c4097cc1d17c68fd5',
+    source: 'csukuangfj/sherpa-onnx-paraformer-zh-2024-03-09',
+    isMeasuredLocally: true,
   );
 
   /// FunAudioLLM SenseVoiceSmall INT8 (2024-07-17 official multilingual): 5-in-1 ASR (zh/en/ja/ko/yue + auto-LID + ITN).
@@ -1053,14 +1123,121 @@ abstract final class OfflineModelCatalog {
     isMeasuredLocally: true,
   );
 
-  /// NVIDIA Parakeet TDT 0.6B v3 INT8 (Desktop 25-language European + EN SOTA ASR).
+  /// Dolphin Small CTC multilingual speech recognition.
+  static const dolphinSmallCtcInt8 = OfflineModelManifest(
+    modelId: 'dolphin-small-ctc-int8-2025',
+    displayName: 'Dolphin Small CTC（东南亚/南亚/中东 40 语 + 22 方言补盲）',
+    kind: OfflineModelKind.streamingAsr,
+    version: '2025.04.02',
+    runtimeVersion: 'sherpa-onnx-2.0',
+    supportedSourceLanguages: [
+      'auto',
+      'th',
+      'vi',
+      'id',
+      'ms',
+      'tl',
+      'hi',
+      'ta',
+      'te',
+      'bn',
+      'gu',
+      'kn',
+      'ml',
+      'mr',
+      'or',
+      'pa',
+      'ur',
+      'ne',
+      'si',
+      'my',
+      'km',
+      'lo',
+      'jv',
+      'su',
+      'ar',
+      'fa',
+      'ps',
+      'kk',
+      'ky',
+      'uz',
+      'tg',
+      'tk',
+      'mn',
+      'bo',
+      'ug',
+      'yue',
+      'zh',
+      'ja',
+      'ko',
+    ],
+    supportedTargetLanguages: [],
+    downloadBytes: 250163616,
+    installedBytes: 250163616,
+    estimatedMemoryBytes: 235 * _mib,
+    minimumRamBytes: _minRam4GiB,
+    referenceRtf: 0.078,
+    license: 'Apache-2.0',
+    sha256: '855dd91e67a9e85b3004fbff5001d0c76ee8f3555d3236eff1d3440fb9d55235',
+    source: 'csukuangfj/sherpa-onnx-dolphin-small-ctc-multi-lang-int8-2025-04-02',
+    isMeasuredLocally: true,
+  );
+
+  /// CT-Transformer punctuation restoration for Mandarin and Cantonese transcripts.
+  static const punctCtTransformerZhEnInt8 = OfflineModelManifest(
+    modelId: 'punct-ct-transformer-zh-en-int8',
+    displayName: 'CT-Transformer 中英标点恢复（Paraformer/Dolphin 实测 2–4 ms）',
+    kind: OfflineModelKind.punctuation,
+    version: '2024.04.12',
+    runtimeVersion: 'sherpa-onnx-2.0',
+    supportedSourceLanguages: ['zh', 'yue'],
+    supportedTargetLanguages: [],
+    downloadBytes: 75519198,
+    installedBytes: 75519198,
+    estimatedMemoryBytes: 95 * _mib,
+    minimumRamBytes: _minRam4GiB,
+    referenceRtf: 0.002,
+    license: 'MIT',
+    sha256: 'a3d7555d84747b82ace5d4d203430a3541d47be09baa22b7d7a19bac00970167',
+    source: 'ranger810/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8',
+    isMeasuredLocally: true,
+  );
+
+  /// NVIDIA Parakeet TDT 0.6B v3 INT8 for 25 European languages.
   static const parakeetTdt06bV3Int8 = OfflineModelManifest(
     modelId: 'parakeet-tdt-0.6b-v3-int8',
     displayName: 'Parakeet TDT 0.6B v3（电脑端 25 语种旗舰 · 欧美全语种最高精度）',
     kind: OfflineModelKind.streamingAsr,
     version: '3.0.0',
     runtimeVersion: 'sherpa-onnx-2.0',
-    supportedSourceLanguages: ['auto', 'en', 'es', 'fr', 'de', 'it', 'pt', 'ru', 'nl', 'pl', 'sv', 'tr'],
+    supportedSourceLanguages: [
+      'auto',
+      'bg',
+      'hr',
+      'cs',
+      'da',
+      'nl',
+      'en',
+      'et',
+      'fi',
+      'fr',
+      'de',
+      'el',
+      'hu',
+      'it',
+      'lv',
+      'lt',
+      'mt',
+      'pl',
+      'pt',
+      'ro',
+      'ru',
+      'sk',
+      'sl',
+      'es',
+      'sv',
+      'uk',
+    ],
     supportedTargetLanguages: [],
     downloadBytes: 671607391,
     installedBytes: 671607391,
@@ -1112,259 +1289,68 @@ abstract final class OfflineModelCatalog {
     isMeasuredLocally: true,
   );
 
-  /// Streaming ASR released on 2025-08-06.
-  static const streamingZipformerEnKroko = OfflineModelManifest(
-    modelId: 'streaming-zipformer-en-kroko-2025-08-06',
-    displayName: 'Kroko EN 2025（轻量英文流式 + 标点）',
-    kind: OfflineModelKind.streamingAsr,
-    version: '1.0.0',
-    runtimeVersion: 'sherpa-onnx-2.0',
-    supportedSourceLanguages: ['en'],
-    supportedTargetLanguages: [],
-    downloadBytes: 71 * _mib,
-    installedBytes: 71 * _mib,
-    estimatedMemoryBytes: 110 * _mib,
-    minimumRamBytes: _minRam6GiB,
-    referenceRtf: 0.04,
-    license: 'CC-BY-SA',
-    sha256: '587974984affa5459f77da9410525d74f39232ea13c5034c010e07735d30571e',
-    source: 'csukuangfj/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06',
-  );
+  /// Default embedded model with memory-mapped weights.
+  static const OfflineModelManifest hyMt3_18bQ4Km = HyMtModelCatalog.hyMt3_18bQ4Km;
 
-  /// Streaming Mandarin INT8 transducer.
-  static const streamingZipformerZh2025 = OfflineModelManifest(
-    modelId: 'streaming-zipformer-zh-int8-2025',
-    displayName: 'Zipformer 中文 INT8 2025',
-    kind: OfflineModelKind.streamingAsr,
-    version: '1.0.0',
-    runtimeVersion: 'sherpa-onnx-2.0',
-    supportedSourceLanguages: ['zh'],
-    supportedTargetLanguages: [],
-    downloadBytes: 160 * _mib,
-    installedBytes: 160 * _mib,
-    estimatedMemoryBytes: 185 * _mib,
-    minimumRamBytes: _minRam6GiB,
-    license: 'NOASSERTION',
-    sha256: '02734f36967f372a49708824ac2c310e702b05eb8abc85fc24698c61f2d0a236',
-    source: 'csukuangfj/sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30',
-  );
+  /// Dense desktop model served by llama-server.
+  static const OfflineModelManifest hyMt3_7bQ4Km = HyMtModelCatalog.hyMt3_7bQ4Km;
 
-  /// Streaming Korean INT8 transducer.
-  static const streamingZipformerKo2024 = OfflineModelManifest(
-    modelId: 'streaming-zipformer-ko-2024',
-    displayName: 'Zipformer 韩语 INT8 2024',
-    kind: OfflineModelKind.streamingAsr,
-    version: '1.0.0',
-    runtimeVersion: 'sherpa-onnx-2.0',
-    supportedSourceLanguages: ['ko'],
-    supportedTargetLanguages: [],
-    downloadBytes: 127 * _mib,
-    installedBytes: 127 * _mib,
-    estimatedMemoryBytes: 160 * _mib,
-    minimumRamBytes: _minRam6GiB,
-    license: 'NOASSERTION',
-    sha256: '6afc010e467058f3bc07cbd2145b16c0263d386fc3a4ddbd2a5522e265350136',
-    source: 'k2-fsa/sherpa-onnx-streaming-zipformer-korean-2024-06-16',
-  );
+  /// Mixture-of-experts model for workstation and home servers.
+  static const OfflineModelManifest hyMt3_30bA3bQ4Km = HyMtModelCatalog.hyMt3_30bA3bQ4Km;
 
-  /// Streaming ASR released on 2025-02-10.
-  static const streamingZipformerMultilingual8 = OfflineModelManifest(
-    modelId: 'streaming-zipformer-multilingual-8lang',
-    displayName: 'Zipformer 8 语种全能（日 / 英 / 中 / 泰 / 越 / 俄 / 印尼）',
-    kind: OfflineModelKind.streamingAsr,
-    version: '1.0.0',
-    runtimeVersion: 'sherpa-onnx-2.0',
-    supportedSourceLanguages: ['ja', 'en', 'zh', 'th', 'vi', 'ru', 'id', 'ar'],
-    supportedTargetLanguages: [],
-    downloadBytes: 339 * _mib,
-    installedBytes: 339 * _mib,
-    estimatedMemoryBytes: 280 * _mib,
-    minimumRamBytes: _minRam6GiB,
-    referenceRtf: 0.22,
-    license: 'NOASSERTION',
-    sha256: '60aeda7283b435a2208cffd48bea81361456894740edc9660d7197b0ff99e512',
-    source: 'csukuangfj/sherpa-onnx-streaming-zipformer-ar_en_id_ja_ru_th_vi_zh-2025-02-10',
-  );
+  /// Previous embedded model for rollback.
+  static const OfflineModelManifest hyMt15_18bQ4Km = HyMtModelCatalog.hyMt15_18bQ4Km;
 
-  /// Ultra-fast English streaming Zipformer 20M INT8 ASR (~42 MB disk, ~60 MB RAM, ref RTF 0.06).
-  static const streamingZipformerEn20m = OfflineModelManifest(
-    modelId: 'streaming-zipformer-en-20m',
-    displayName: 'Streaming Zipformer EN 20M（极速英文语音）',
-    kind: OfflineModelKind.streamingAsr,
-    version: '1.0.0',
-    runtimeVersion: 'sherpa-onnx-2.0',
-    supportedSourceLanguages: ['en'],
-    supportedTargetLanguages: [],
-    downloadBytes: 42 * _mib,
-    installedBytes: 42 * _mib,
-    estimatedMemoryBytes: 60 * _mib,
-    minimumRamBytes: _minRam6GiB,
-    referenceRtf: 0.06,
-    license: 'Apache-2.0',
-    sha256: 'ed988606362b3edd4ca62e524ffbdb2b413d885155b9e5db0a1b962d9b79de0d',
-    source: 'csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17',
-  );
+  /// Legacy desktop model retained for existing callers.
+  static const OfflineModelManifest hyMt15_7bQ4Km = HyMtModelCatalog.hyMt15_7bQ4Km;
 
-  /// Streaming Zipformer INT8 bilingual (Chinese + English) streaming ASR (~189 MiB disk).
-  static const streamingZipformerInt8 = OfflineModelManifest(
-    modelId: 'streaming-zipformer-int8',
-    displayName: 'Streaming Zipformer 中英双语 INT8（中 / 英实时语音）',
-    kind: OfflineModelKind.streamingAsr,
-    version: '1.0.0',
-    runtimeVersion: 'sherpa-onnx-2.0',
-    supportedSourceLanguages: ['zh', 'en'],
-    supportedTargetLanguages: [],
-    downloadBytes: 189 * _mib,
-    installedBytes: 189 * _mib,
-    estimatedMemoryBytes: 165 * _mib,
-    minimumRamBytes: _minRam6GiB,
-    referenceRtf: 0.18,
-    license: 'Apache-2.0',
-    sha256: '95977eeae02f14614af6171e0f582955dcf59e068688380b4ab7e256a2b8100c',
-    source: 'csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20',
-  );
-
-  /// MarianMT / Bergamot INT8 Japanese-to-Chinese offline translator.
-  static const marianJaZhInt8 = OfflineModelManifest(
-    modelId: 'marian-mt-ja-zh-int8',
-    displayName: 'MarianMT / Bergamot INT8（日 → 中）',
-    kind: OfflineModelKind.textTranslation,
-    version: '1.0.0',
-    runtimeVersion: 'bergamot-int8-1.0',
-    supportedSourceLanguages: ['ja'],
-    supportedTargetLanguages: ['zh-CN', 'zh-TW'],
-    downloadBytes: 88 * _mib,
-    installedBytes: 96 * _mib,
-    estimatedMemoryBytes: 110 * _mib,
-    minimumRamBytes: _minRam6GiB,
-    referenceRtf: 0.06,
-    license: 'MPL-2.0',
-    source: 'browsermt/bergamot',
-  );
-
-  /// MarianMT / Bergamot INT8 English-to-Chinese offline translator.
-  static const marianEnZhInt8 = OfflineModelManifest(
-    modelId: 'marian-mt-en-zh-int8',
-    displayName: 'MarianMT / Bergamot INT8（英 → 中）',
-    kind: OfflineModelKind.textTranslation,
-    version: '1.0.0',
-    runtimeVersion: 'bergamot-int8-1.0',
-    supportedSourceLanguages: ['en'],
-    supportedTargetLanguages: ['zh-CN', 'zh-TW'],
-    downloadBytes: 84 * _mib,
-    installedBytes: 92 * _mib,
-    estimatedMemoryBytes: 105 * _mib,
-    minimumRamBytes: _minRam6GiB,
-    referenceRtf: 0.05,
-    license: 'MPL-2.0',
-    source: 'browsermt/bergamot',
-  );
-
-  /// MarianMT / Bergamot INT8 Korean-to-Chinese offline translator.
-  static const marianKoZhInt8 = OfflineModelManifest(
-    modelId: 'marian-mt-ko-zh-int8',
-    displayName: 'MarianMT / Bergamot INT8（韩 → 中）',
-    kind: OfflineModelKind.textTranslation,
-    version: '1.0.0',
-    runtimeVersion: 'bergamot-int8-1.0',
-    supportedSourceLanguages: ['ko'],
-    supportedTargetLanguages: ['zh-CN', 'zh-TW'],
-    downloadBytes: 86 * _mib,
-    installedBytes: 94 * _mib,
-    estimatedMemoryBytes: 108 * _mib,
-    minimumRamBytes: _minRam6GiB,
-    referenceRtf: 0.06,
-    license: 'MPL-2.0',
-    source: 'browsermt/bergamot',
-  );
-
-  /// Tencent Hunyuan HY-MT1.5 1.8B Q4_K_M flagship on-device neural translation model
-  /// (100% offline via resident `libpurelive_llama.so` mmap, 33 languages, matched-only terminology & context).
-  static const hyMt15_18bQ4Km = OfflineModelManifest(
-    modelId: 'hy-mt1.5-1.8b-q4km',
-    displayName: '腾讯混元 HY-MT1.5 1.8B（旗舰离线神经翻译 · 字幕组级画质 · 魔搭国内直连）',
-    kind: OfflineModelKind.textTranslation,
-    version: '1.5.0',
-    runtimeVersion: 'purelive-llama-1.0',
-    supportedSourceLanguages: ['auto', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'ru', 'th', 'vi', 'id', 'zh'],
-    supportedTargetLanguages: ['zh-CN', 'zh-TW', 'en', 'ja', 'ko'],
-    downloadBytes: 1133080512,
-    installedBytes: 1133080512,
-    estimatedMemoryBytes: 96 * _mib,
-    minimumRamBytes: 8 * 1024 * _mib,
-    referenceRtf: 0.12,
-    license: 'Tencent-HY-Community',
-    sha256: '42e2c1f37b1b0612f3504d97a8bf9e92c0682cdf01e6c1a3ff9a4034f1abf2b4',
-    source: 'Tencent-Hunyuan/HY-MT1.5-1.8B-GGUF',
-    isMeasuredLocally: true,
-  );
-
-  /// Tencent Hunyuan HY-MT1.5 7B Q4_K_M desktop powerhouse (WMT25 champion; runs on desktop GPU / Apple Silicon via llama-server or Ollama).
-  static const hyMt15_7bQ4Km = OfflineModelManifest(
-    modelId: 'hy-mt1.5-7b-q4km',
-    displayName: '腾讯混元 HY-MT1.5 7B Q4_K_M（电脑端旗舰 · WMT25 冠军 · 独显/Apple Silicon）',
-    kind: OfflineModelKind.textTranslation,
-    version: '1.5.0',
-    runtimeVersion: 'desktop-llama-server',
-    supportedSourceLanguages: ['auto', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'ru', 'th', 'vi', 'id', 'zh'],
-    supportedTargetLanguages: ['zh-CN', 'zh-TW', 'en', 'ja', 'ko'],
-    downloadBytes: 4624649312,
-    installedBytes: 4624649312,
-    estimatedMemoryBytes: 4800 * _mib,
-    minimumRamBytes: 16 * 1024 * _mib,
-    referenceRtf: 0.05,
-    license: 'Tencent-HY-Community',
-    sha256: 'c5bf8bcd304f3e50c1ba184b7fdce66c17eb904f8638d723749ea9e10115a1be',
-    source: 'Tencent-Hunyuan/HY-MT1.5-7B-GGUF',
-  );
-
-  /// Curated 3 best-in-class mobile ASR models (zero choice paralysis):
-  /// 1. Parakeet TDT 110M EN (low/mid English specialist)
-  /// 2. SenseVoice Small 5-lang (mid/high multilingual zh/en/ja/ko/yue)
-  /// 3. Nemotron 0.6B EN (flagship true O(1) streaming English)
+  /// Curated mobile and tablet ASR models for all hardware tiers.
   static const List<OfflineModelManifest> curatedMobileAsrModels = [
     parakeetTdt110mEnInt8,
+    xAsr480msZhEnPunctInt8,
+    paraformerZhGeneralInt8,
     senseVoiceSmallInt8,
     nemotronStreamingEn06bInt8,
+    dolphinSmallCtcInt8,
   ];
 
-  /// Curated desktop powerhouse ASR models (25-lang Parakeet v3 + SenseVoice 5-lang + Nemotron EN).
+  /// Curated desktop ASR models for all hardware tiers.
   static const List<OfflineModelManifest> curatedDesktopAsrModels = [
     parakeetTdt06bV3Int8,
+    xAsr480msZhEnPunctInt8,
+    paraformerZhGeneralInt8,
     senseVoiceSmallInt8,
     nemotronStreamingEn06bInt8,
-  ];
-
-  /// Legacy Zipformer ASR packs retained solely for backward compatibility with already-installed devices.
-  static const List<OfflineModelManifest> legacyCompatibilityAsrModels = [
-    streamingZipformerEnKroko,
-    streamingZipformerZh2025,
-    streamingZipformerKo2024,
-    streamingZipformerMultilingual8,
-    streamingZipformerEn20m,
-    streamingZipformerInt8,
+    dolphinSmallCtcInt8,
   ];
 
   /// Verified on-device streaming ASR bundles wired to the live sherpa-onnx runtime.
-  static const List<OfflineModelManifest> runnableAsrModels = [
-    ...curatedMobileAsrModels,
-    parakeetTdt06bV3Int8,
-    ...legacyCompatibilityAsrModels,
-  ];
+  static const List<OfflineModelManifest> runnableAsrModels = [...curatedMobileAsrModels, parakeetTdt06bV3Int8];
 
-  /// Verified on-device flagship neural text translation models wired to native mobile runtime.
-  static const List<OfflineModelManifest> runnableTextModels = [hyMt15_18bQ4Km];
+  /// Embedded translation models in default and rollback order.
+  static const List<OfflineModelManifest> runnableTextModels = [hyMt3_18bQ4Km, hyMt15_18bQ4Km];
+
+  /// Desktop translation models served externally and excluded from managed packs.
+  static const List<OfflineModelManifest> desktopCompanionTextModels = [hyMt3_7bQ4Km, hyMt3_30bA3bQ4Km];
+
+  /// Punctuation models for unpunctuated speech transcripts.
+  static const List<OfflineModelManifest> runnablePunctuationModels = [punctCtTransformerZhEnInt8];
 
   /// All runnable offline model bundles manageable via `OfflineModelPackManager`.
-  static const List<OfflineModelManifest> allRunnableModels = [...runnableTextModels, ...runnableAsrModels];
+  static const List<OfflineModelManifest> allRunnableModels = [
+    ...runnableTextModels,
+    ...runnableAsrModels,
+    ...runnablePunctuationModels,
+  ];
 
-  /// Legacy five-model specification catalog retained for manifest schema contracts.
+  /// Default PureLive AI catalog for voice detection, recognition and translation.
   static const List<OfflineModelManifest> pureLiveAiModels = [
+    hyMt3_18bQ4Km,
     sileroVad,
-    streamingZipformerInt8,
-    marianJaZhInt8,
-    marianEnZhInt8,
-    marianKoZhInt8,
+    xAsr480msZhEnPunctInt8,
+    paraformerZhGeneralInt8,
+    parakeetTdt110mEnInt8,
+    senseVoiceSmallInt8,
   ];
 }
 
@@ -1389,7 +1375,7 @@ final class OfflineGuardrailSpec {
   static const int degradeAiMemoryBytes = 500 * 1024 * 1024;
 
   /// Hardware-tiered target AI resident memory ceiling scaled to total device RAM:
-  /// 6–8 GiB baseline -> 400 MiB; 12–16 GiB flagship -> 900 MiB (enables concurrent Nemotron 0.6B + HY-MT1.5 1.8B).
+  /// 6–8 GiB baseline -> 400 MiB; 12–16 GiB flagship -> 900 MiB (enables concurrent Nemotron 0.6B + Hy-MT3-1.8B).
   static int targetAiMemoryBytesForRam(int totalRamBytes) {
     const gib = 1024 * 1024 * 1024;
     if (totalRamBytes >= 11 * gib) return 900 * 1024 * 1024;

@@ -2,7 +2,7 @@
 # Rebuilds the recorder's FFmpeg bundles (tools/ffmpeg_kit/bundles.txt) for
 # Android, Linux and Windows from source on this machine; iOS and macOS are
 # built by .github/workflows/ffmpeg-kit-apple.yml. Docker and the Android SDK
-# (~/tools/purelive-env.sh) are needed.
+# (~/tools/dev-env.sh) are needed.
 #
 #   tools/ffmpeg_kit/rebuild/build.sh <work dir> [android] [linux] [windows]
 #
@@ -43,7 +43,7 @@ docker image inspect "$image" >/dev/null 2>&1 || docker build -f "$builders/dock
 # NDK, so it runs once on a copy of the NDK and is kept as an image.
 tools="$image-tools"
 if ! docker image inspect "$tools" >/dev/null 2>&1; then
-  sdk="${ANDROID_HOME:?ANDROID_HOME (source ~/tools/purelive-env.sh)}"
+  sdk="${ANDROID_HOME:?ANDROID_HOME (source ~/tools/dev-env.sh)}"
   [[ -d "$sdk/ndk/$ndk" ]] || yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
   setup="purelive-ffk-setup-$$"
   docker run --name "$setup" --network host --user root -e ANDROID_NDK_VERSION="$ndk" \
@@ -83,7 +83,7 @@ fi
 
 docker run --rm --network host --user root -e NDK_VERSION="$ndk" "${ndk_mount[@]}" \
   -v "$builders:/workspace" -v "$here/in_container.sh:/usr/local/bin/in_container.sh:ro" \
-+  -v "$here:/usr/local/share/purelive-ffmpeg:ro" -v "$baseline:/usr/local/share/ffmpeg-kit-api-baseline.aar:ro" \
+  -v "$here:/usr/local/share/purelive-ffmpeg:ro" -v "$baseline:/usr/local/share/ffmpeg-kit-api-baseline.aar:ro" \
   --entrypoint bash "$tools" -c "in_container.sh ${targets[*]}; status=\$?; chown -R $(id -u):$(id -g) /workspace; exit \$status"
 
 out="$work/out"

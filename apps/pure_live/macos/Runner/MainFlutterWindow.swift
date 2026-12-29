@@ -9,6 +9,8 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    AppleSpeechAnalyzerChannel.register(with: flutterViewController.engine.binaryMessenger)
+    AppleTranslationChannel.register(with: flutterViewController.engine.binaryMessenger)
     FlutterMethodChannel(
       name: "pure_live/secret_cipher", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(SecretCipher.shared.handle)

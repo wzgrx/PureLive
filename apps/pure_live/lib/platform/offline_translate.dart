@@ -6,7 +6,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:live_translate/live_translate.dart';
+import 'package:pure_live/platform/offline_hymt_scheduler.dart';
 import 'package:pure_live/platform/offline_hymt_translator.dart';
+import 'package:pure_live/platform/offline_translate_helpers.dart';
 
 /// Compact descriptor of an on-device offline neural translation language pack.
 @immutable
@@ -155,6 +157,7 @@ final class OfflineTranslateBridge {
 
   static const MethodChannel _channel = MethodChannel('pure_live/offline_translate');
   static Future<OfflineDeviceTelemetry?>? _inFlightTelemetry;
+  static Zone? _inFlightTelemetryZone;
 
   static bool get _inFlutterTest => Platform.environment.containsKey('FLUTTER_TEST');
 
@@ -185,12 +188,17 @@ final class OfflineTranslateBridge {
   Future<OfflineDeviceTelemetry?> getDeviceTelemetry() {
     if (defaultTargetPlatform != TargetPlatform.android) return Future.syncValue(null);
     final existing = _inFlightTelemetry;
-    if (existing != null) return existing;
+    if (existing != null && identical(_inFlightTelemetryZone, Zone.current)) return existing;
+    final zone = Zone.current;
     final pending = _fetchDeviceTelemetry();
     _inFlightTelemetry = pending;
+    _inFlightTelemetryZone = zone;
     unawaited(
       pending.whenComplete(() {
-        if (identical(_inFlightTelemetry, pending)) _inFlightTelemetry = null;
+        if (identical(_inFlightTelemetry, pending)) {
+          _inFlightTelemetry = null;
+          _inFlightTelemetryZone = null;
+        }
       }),
     );
     return pending;
@@ -336,41 +344,6 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     r'[\u034F\u061C\u200B-\u200F\u2060\uFEFF\u{E0000}-\u{E007F}]+',
     unicode: true,
   );
-  static final RegExp _spamPhraseRepeatRe = RegExp(
-    r'\b(\S+(?:\s+\S+){0,3})(?:\s+\1){2,}\b',
-    caseSensitive: false,
-    unicode: true,
-  );
-  static const Set<String> _keepUpperAcronyms = {
-    'USA',
-    'UK',
-    'FPS',
-    'NPC',
-    'API',
-    'VPN',
-    'GPU',
-    'CPU',
-    'AI',
-    'GG',
-    'LOL',
-    'OMG',
-    'WTF',
-    'IRL',
-    'VOD',
-    'TTS',
-    'DLC',
-    'RPG',
-    'PVP',
-    'PVE',
-    'OK',
-    'ADHD',
-    'PTSD',
-    'DJ',
-    'TV',
-    'PC',
-    'PS5',
-    'IQ',
-  };
   static final RegExp _botOrUrlRe = RegExp(
     r'^(?:[!/][\p{L}\p{N}_-]+(?:\s+.*)?|https?://\S+|www\.\S+|@\S+)$',
     caseSensitive: false,
@@ -414,56 +387,9 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
   /// Strips invisible spam/anti-dup characters before lookup or ML Kit inference.
   static String cleanInput(String raw) => raw.replaceAll(_invisibleNoiseRe, '').trim();
 
-  /// Prepares chat/danmaku text for ML Kit without mutating cache keys or display text:
-  /// 1. Collapses 3+ repeated copy-pasta spam cycles (e.g. `LOOP IT LOOP IT LOOP IT`).
-  /// 2. Sentence-cases ALL-CAPS English shouting (`>= 2` words, `>= 80%` uppercase) while
-  ///    preserving `@mentions`, numeric glossary placeholders, and common acronyms so ML Kit
-  ///    translates shouted chat instead of returning it unchanged as an acronym.
+  /// Normalizes chat input for ML Kit without changing its cache key.
   @visibleForTesting
-  static String prepareChatForMlKit(String text) {
-    final collapsed = text.replaceAllMapped(_spamPhraseRepeatRe, (m) => m[1]!).trim();
-    if (collapsed.isEmpty) return collapsed;
-    final words = collapsed.split(RegExp(r'\s+'));
-    if (words.length < 2) return collapsed;
-    var letters = 0;
-    var upper = 0;
-    for (final r in collapsed.runes) {
-      if (r >= 0x41 && r <= 0x5A) {
-        letters++;
-        upper++;
-      } else if (r >= 0x61 && r <= 0x7A) {
-        letters++;
-      }
-    }
-    if (letters < 6 || upper * 100 < letters * 80) return collapsed;
-    var firstNormalWord = true;
-    final out = <String>[];
-    for (final w in words) {
-      if (w.startsWith('@') || w.contains('://') || RegExp(r'^\d+$').hasMatch(w)) {
-        out.add(w);
-        continue;
-      }
-      final bareUpper = w.replaceAll(RegExp('[^A-Za-z0-9]'), '').toUpperCase();
-      if (bareUpper == 'I' || _keepUpperAcronyms.contains(bareUpper)) {
-        out.add(w);
-        firstNormalWord = false;
-        continue;
-      }
-      final lower = w.toLowerCase();
-      if (firstNormalWord && lower.isNotEmpty) {
-        firstNormalWord = false;
-        final code = lower.codeUnitAt(0);
-        if (code >= 0x61 && code <= 0x7A) {
-          out.add(String.fromCharCode(code - 32) + lower.substring(1));
-        } else {
-          out.add(lower);
-        }
-      } else {
-        out.add(lower);
-      }
-    }
-    return out.join(' ');
-  }
+  static String prepareChatForMlKit(String text) => prepareOfflineChat(text);
 
   /// Clears the in-memory 0 ms LRU cache (e.g. after glossary update).
   static void clearCache() {
@@ -546,7 +472,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     return '';
   }
 
-  static String _cacheKey(
+  String _cacheKey(
     String source,
     String target,
     String exactSourceText, {
@@ -554,6 +480,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     required List<String> enabledSlangPacks,
     required String glossaryFingerprint,
     String tier = 'mlkit',
+    String? modelId,
     String contextSignature = '',
     int maxTokens = 0,
   }) => jsonEncode([
@@ -563,7 +490,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     if (builtInSlangEnabled) enabledSlangPacks else null,
     glossaryFingerprint,
     contextSignature,
-    if (tier == 'hymt') maxTokens,
+    if (tier == 'hymt') ...[modelId ?? hyMtEngine?.cacheModelKey ?? '', HyMtPromptBuilder.templateVersion, maxTokens],
     exactSourceText,
   ]);
 
@@ -578,6 +505,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     required String glossaryFingerprint,
     List<GlossaryEntry> glossaryEntries = const [],
     String tier = 'mlkit',
+    String? modelId,
     String contextSignature = '',
     int maxTokens = 0,
     bool allowCacheRead = true,
@@ -605,6 +533,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
           enabledSlangPacks: enabledSlangPacks,
           glossaryFingerprint: glossaryFingerprint,
           tier: tier,
+          modelId: modelId,
           contextSignature: contextSignature,
           maxTokens: maxTokens,
         ),
@@ -645,8 +574,6 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     }
   }
 
-  static String _shortLang(String code) => code.trim().toLowerCase().split(RegExp('[-_]')).first;
-
   @override
   Future<ProviderHealthResult> testConnection({String targetLanguage = 'zh', String sourceLanguage = 'auto'}) async {
     final sw = Stopwatch()..start();
@@ -669,8 +596,8 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     }
     try {
       final installed = await bridge.listInstalled(strict: true);
-      final target = _shortLang(targetLanguage);
-      final source = _shortLang(sourceLanguage);
+      final target = shortOfflineLanguage(targetLanguage);
+      final source = shortOfflineLanguage(sourceLanguage);
       final missing = <String>[
         if (target.isNotEmpty && target != 'en' && !installed.contains(target)) target,
         if (source.isNotEmpty && source != 'auto' && source != 'en' && !installed.contains(source)) source,
@@ -738,34 +665,6 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     }
   }
 
-  static bool _allowsTargetLanguageShortCircuit(String sourceLanguage, String targetLanguage) {
-    final src = _shortLang(sourceLanguage);
-    final tgt = _shortLang(targetLanguage);
-    return src.isEmpty || src == 'auto' || src == tgt;
-  }
-
-  static bool _looksAlreadyTargetLanguage(String text, String targetLanguage) {
-    final lower = targetLanguage.trim().toLowerCase();
-    if (!lower.startsWith('zh')) return false;
-    var han = 0;
-    var latin = 0;
-    var kana = 0;
-    var hangul = 0;
-    for (final r in text.runes) {
-      if ((r >= 0x4E00 && r <= 0x9FFF) || (r >= 0x3400 && r <= 0x4DBF)) {
-        han++;
-      } else if (r >= 0x3040 && r <= 0x30FF) {
-        kana++;
-      } else if (r >= 0xAC00 && r <= 0xD7AF) {
-        hangul++;
-      } else if ((r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A)) {
-        latin++;
-      }
-    }
-    final total = han + latin + kana + hangul;
-    return total > 0 && han > 0 && kana == 0 && hangul == 0 && (han / total) >= 0.75;
-  }
-
   static final RegExp _stripSpaceAndPunct = RegExp(r'[\s\p{P}\p{S}]+', unicode: true);
 
   /// Detects garbled or pass-through ML Kit outputs such as space-stripped
@@ -804,11 +703,15 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
         : GlossaryResolver.fingerprint(ctx.glossary);
     final hyMt = hyMtEngine;
     // Two-tier routing (strictly consistent with `resolveInstant` tier separation):
-    // - Tier 2 (`HY-MT1.5-1.8B`): anchor committed speech finals, SuperChats, and interactive queries
-    // - Tier 1 (`ML Kit`): instant 15ms speech previews, regular chat/danmaku bursts, and fallback
-    final canUseHyMt = hyMt != null && hyMt.isReady && !request.isPreview && (request.isSuperChat || !request.isChat);
+    // - Android: Tier 2 (`HY-MT1.5-1.8B`) handles anchor speech finals & SuperChats; Tier 1 (`ML Kit`) handles
+    //   15ms previews, regular chat bursts, and fallback.
+    // - Desktop (Linux/Windows/macOS): ML Kit is unavailable, so `HY-MT1.5` handles ALL non-preview requests
+    //   (speech finals, SuperChats, and chat messages) natively on desktop CPU/GPU.
+    final isDesktop = defaultTargetPlatform != TargetPlatform.android;
+    final canUseHyMt =
+        hyMt != null && hyMt.isReady && !request.isPreview && (isDesktop || request.isSuperChat || !request.isChat);
     final cacheTier = canUseHyMt ? 'hymt' : 'mlkit';
-    final hyMtCtxSig = canUseHyMt ? _contextSignature(ctx.recentSentences) : '';
+    final hyMtCtxSig = canUseHyMt && !request.isChat ? _contextSignature(ctx.recentSentences) : '';
 
     Future<({TranslationEvent? event, bool abortBatch})> translateOneWithMlKit(
       TranslationItem item,
@@ -820,7 +723,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
       final sw = Stopwatch()..start();
       try {
         final protected = GlossaryTermProtector.protect(
-          text: request.isChat ? text.replaceAllMapped(_spamPhraseRepeatRe, (m) => m[1]!).trim() : text,
+          text: request.isChat ? collapseOfflineChat(text) : text,
           userGlossary: ctx.glossary,
           userGlossaryEntries: ctx.glossaryEntries,
           sourceLanguage: request.sourceLanguage,
@@ -834,7 +737,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
         var out = res.text.trim();
         var sameLang = res.sameLanguage;
         final applySlangFixes = ctx.builtInSlangEnabled && ctx.enabledSlangPacks.isNotEmpty;
-        if (protected.hasReplacements && out.isNotEmpty) {
+        if (!sameLang && protected.hasReplacements && out.isNotEmpty) {
           final restored = GlossaryTermProtector.restore(
             out,
             protected,
@@ -843,7 +746,6 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
           );
           if (restored.allTokensRestored) {
             out = restored.text;
-            sameLang = false;
           } else {
             final fallbackInput = request.isChat ? prepareChatForMlKit(text) : text;
             final rawRes = await bridge.translate(
@@ -863,10 +765,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
         }
         _lastLatencyMs = sw.elapsedMilliseconds;
         final resolvedSrc = res.sourceLang.isNotEmpty ? res.sourceLang : request.sourceLanguage;
-        if (sameLang ||
-            (out.isNotEmpty &&
-                (out.toLowerCase() == text.toLowerCase() ||
-                    isInvalidMlKitOutput(source: text, output: out, targetLanguage: request.targetLanguage)))) {
+        if (sameLang) {
           return (
             event: TranslationResult(
               requestId: request.requestId,
@@ -879,11 +778,11 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
             abortBatch: false,
           );
         }
-        if (out.isEmpty) {
+        if (out.isEmpty || isInvalidMlKitOutput(source: text, output: out, targetLanguage: request.targetLanguage)) {
           return (
             event: TranslationFailure(
               requestId: request.requestId,
-              error: const TranslationError(TranslationErrorKind.protocol, '本机离线翻译返回空结果'),
+              error: const TranslationError(TranslationErrorKind.protocol, '本机离线翻译未能产出有效目标语译文'),
             ),
             abortBatch: false,
           );
@@ -943,64 +842,8 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
       }
     }
 
-    // Fast 4-way bounded parallel execution for Android ML Kit multi-item chat batches
-    // (ML Kit's ManagedTranslator is reference-counted and runs asynchronously on Play Services).
-    if (!canUseHyMt && request.items.length > 1) {
-      final pendingMlKit = <(TranslationItem item, String text)>[];
-      for (final item in request.items) {
-        if (request.cancelToken?.isCancelled ?? false) return;
-        final text = cleanInput(item.text);
-        final normalized = GlossaryResolver.normalizeTerm(text);
-        final fast = _lookupInstant(
-          text,
-          normalized,
-          request.sourceLanguage,
-          request.targetLanguage,
-          ctx.glossary,
-          glossaryEntries: ctx.glossaryEntries,
-          builtInSlangEnabled: ctx.builtInSlangEnabled,
-          enabledSlangPacks: ctx.enabledSlangPacks,
-          glossaryFingerprint: glossaryFp,
-        );
-        if (fast != null) {
-          if (fast.isNotEmpty) {
-            yield TranslationResult(requestId: request.requestId, itemId: item.id, translatedText: fast);
-          }
-          continue;
-        }
-        if (defaultTargetPlatform != TargetPlatform.android) {
-          yield TranslationFailure(
-            requestId: request.requestId,
-            error: const TranslationError(
-              TranslationErrorKind.protocol,
-              '当前桌面平台请配置本机 llama-server / Ollama 或局域网 Companion',
-            ),
-          );
-          return;
-        }
-        pendingMlKit.add((item, text));
-      }
-      const chunkConcurrency = 4;
-      for (var i = 0; i < pendingMlKit.length; i += chunkConcurrency) {
-        if (request.cancelToken?.isCancelled ?? false) return;
-        final slice = pendingMlKit.sublist(
-          i,
-          i + chunkConcurrency > pendingMlKit.length ? pendingMlKit.length : i + chunkConcurrency,
-        );
-        final outcomes = await Future.wait([
-          for (final (item, text) in slice) translateOneWithMlKit(item, text, isFallbackFromHyMt: false),
-        ]);
-        var shouldAbort = false;
-        for (final outcome in outcomes) {
-          if (request.cancelToken?.isCancelled ?? false) return;
-          if (outcome.event != null) yield outcome.event!;
-          if (outcome.abortBatch) shouldAbort = true;
-        }
-        if (shouldAbort) return;
-      }
-      return;
-    }
-
+    final pending = <({TranslationItem item, String text, int tokens})>[];
+    final initialCacheModel = canUseHyMt ? hyMt.cacheModelKey : null;
     for (final item in request.items) {
       if (request.cancelToken?.isCancelled ?? false) return;
       final text = cleanInput(item.text);
@@ -1017,6 +860,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
         enabledSlangPacks: ctx.enabledSlangPacks,
         glossaryFingerprint: glossaryFp,
         tier: cacheTier,
+        modelId: initialCacheModel,
         contextSignature: hyMtCtxSig,
         maxTokens: dynamicMaxTokens,
       );
@@ -1027,88 +871,195 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
         continue;
       }
 
-      if (defaultTargetPlatform != TargetPlatform.android) {
+      if (canUseHyMt &&
+          shouldShortCircuitTargetLanguage(
+            text: text,
+            sourceLanguage: request.sourceLanguage,
+            targetLanguage: request.targetLanguage,
+            recentSentences: ctx.recentSentences,
+          )) {
+        yield TranslationResult(
+          requestId: request.requestId,
+          itemId: item.id,
+          translatedText: text,
+          detectedSourceLanguage: request.targetLanguage,
+          isSameLanguage: true,
+        );
+        continue;
+      }
+      pending.add((item: item, text: text, tokens: dynamicMaxTokens));
+    }
+    if (pending.isEmpty || (request.cancelToken?.isCancelled ?? false)) return;
+    if (!canUseHyMt) {
+      if (isDesktop) {
+        if (request.isPreview && hyMt != null && hyMt.isReady) return;
         yield TranslationFailure(
           requestId: request.requestId,
           error: const TranslationError(
-            TranslationErrorKind.protocol,
-            '当前桌面平台请配置本机 llama-server / Ollama 或局域网 Companion',
+            TranslationErrorKind.modelUnavailable,
+            '桌面离线翻译请先下载并启用「混元 HY-MT1.5 1.8B」，或切换云端 API / 局域网主机',
           ),
         );
         return;
       }
+      yield* streamBoundedConcurrent(
+        pending,
+        (entry) => translateOneWithMlKit(entry.item, entry.text, isFallbackFromHyMt: false),
+        cancelToken: request.cancelToken,
+      );
+      return;
+    }
 
-      if (canUseHyMt) {
-        if (_allowsTargetLanguageShortCircuit(request.sourceLanguage, request.targetLanguage) &&
-            _looksAlreadyTargetLanguage(text, request.targetLanguage)) {
-          yield TranslationResult(
+    // Extract ONLY matched glossary/slang terms for this sentence (prevents unused term bleed!).
+    List<({String source, String target})> matchedTerms(String text) => GlossaryTermProtector.protect(
+      text: text,
+      userGlossary: ctx.glossary,
+      userGlossaryEntries: ctx.glossaryEntries,
+      sourceLanguage: request.sourceLanguage,
+      targetLanguage: request.targetLanguage,
+      builtInSlangEnabled: ctx.builtInSlangEnabled,
+      enabledSlangPacks: ctx.enabledSlangPacks,
+      protectSpecialFormats: false,
+    ).matchedTerms;
+
+    String keyFor(String text, int dynamicMaxTokens, String? modelId) => _cacheKey(
+      request.sourceLanguage,
+      request.targetLanguage,
+      text,
+      builtInSlangEnabled: ctx.builtInSlangEnabled,
+      enabledSlangPacks: ctx.enabledSlangPacks,
+      glossaryFingerprint: glossaryFp,
+      tier: 'hymt',
+      modelId: modelId,
+      contextSignature: hyMtCtxSig,
+      maxTokens: dynamicMaxTokens,
+    );
+
+    final batchChat = isDesktop && request.isChat && !request.isSuperChat && !request.isPreview;
+    for (var start = 0; start < pending.length;) {
+      if (request.cancelToken?.isCancelled ?? false) return;
+      final remaining = pending.length - start;
+      final count = !batchChat
+          ? 1
+          : remaining == 4
+          ? 2
+          : remaining.clamp(1, HyMtPromptBuilder.maxMicroBatchItems);
+      final slice = pending.sublist(start, start + count);
+      start += count;
+      if (count >= 2) {
+        final batchCacheModel = hyMt.cacheModelKey;
+        final batchGen = hyMt.modelGeneration;
+        bool staleBatch() => hyMt.modelGeneration != batchGen;
+        final prompt = HyMtPromptBuilder.buildMicroBatchPrompt(
+          items: [for (final entry in slice) entry.text],
+          targetLanguage: request.targetLanguage,
+          modelId: hyMt.loadedModelId,
+          matchedTerms: [for (final entry in slice) ...matchedTerms(entry.text)],
+        );
+        if (prompt != null) {
+          final sw = Stopwatch()..start();
+          _totalRequests += count;
+          String? raw;
+          TranslationFailure? batchFailure;
+          await for (final event in hyMt.translatePrompt(
             requestId: request.requestId,
-            itemId: item.id,
-            translatedText: text,
-            detectedSourceLanguage: request.targetLanguage,
-            isSameLanguage: true,
-          );
-          continue;
+            itemId: slice.first.item.id,
+            prompt: prompt,
+            maxTokens: slice.fold<int>(0, (sum, entry) => sum + entry.tokens),
+            lane: OfflineHyMtLane.chat,
+            stopOnDoubleNewline: false,
+            cleanSingleOutput: false,
+            cancelToken: request.cancelToken,
+          )) {
+            if (request.cancelToken?.isCancelled ?? false) return;
+            if (event is TranslationFailure) {
+              batchFailure = event;
+              break;
+            }
+            if (event is TranslationResult) raw = event.translatedText;
+          }
+          if (request.cancelToken?.isCancelled ?? false) return;
+          if (staleBatch()) {
+            if (!hyMt.isReady) return;
+            continue;
+          }
+          if (batchFailure != null) {
+            if (!hyMt.isReady || batchFailure.error.kind == TranslationErrorKind.modelUnavailable) {
+              yield batchFailure;
+              return;
+            }
+          } else if (raw == null) {
+            continue;
+          }
+          final outputs = raw == null ? null : HyMtPromptBuilder.parseMicroBatchOutput(raw, expectedCount: count);
+          if (outputs != null) {
+            _lastLatencyMs = sw.elapsedMilliseconds;
+            for (final (i, entry) in slice.indexed) {
+              if (request.cancelToken?.isCancelled ?? false) return;
+              if (staleBatch()) break;
+              _writeCache(keyFor(entry.text, entry.tokens, batchCacheModel), outputs[i]);
+              yield TranslationResult(requestId: request.requestId, itemId: entry.item.id, translatedText: outputs[i]);
+            }
+            continue;
+          }
         }
+      }
+      for (final (:item, :text, tokens: dynamicMaxTokens) in slice) {
+        if (request.cancelToken?.isCancelled ?? false) return;
         _totalRequests++;
         final sw = Stopwatch()..start();
-        // Extract ONLY matched glossary/slang terms for this sentence (prevents unused term bleed!).
-        final matchedProbe = GlossaryTermProtector.protect(
-          text: text,
-          userGlossary: ctx.glossary,
-          userGlossaryEntries: ctx.glossaryEntries,
-          sourceLanguage: request.sourceLanguage,
-          targetLanguage: request.targetLanguage,
-          builtInSlangEnabled: ctx.builtInSlangEnabled,
-          enabledSlangPacks: ctx.enabledSlangPacks,
-          protectSpecialFormats: false,
-        );
+        final itemCacheModel = hyMt.cacheModelKey;
+        final itemGen = hyMt.modelGeneration;
+        bool staleItem() => hyMt.modelGeneration != itemGen;
         final prompt = HyMtPromptBuilder.buildPrompt(
           sourceText: text,
           targetLanguage: request.targetLanguage,
-          matchedTerms: matchedProbe.matchedTerms,
+          matchedTerms: matchedTerms(text),
+          modelId: hyMt.loadedModelId,
+          allowContext: !request.isChat && !request.isPreview,
           recentSentences: ctx.recentSentences,
         );
         String? hyMtFinal;
+        TranslationFailure? hyMtFailure;
         await for (final ev in hyMt.translatePrompt(
           requestId: request.requestId,
           itemId: item.id,
           prompt: prompt,
           maxTokens: dynamicMaxTokens,
+          lane: request.isSuperChat
+              ? OfflineHyMtLane.superChat
+              : (request.isChat ? OfflineHyMtLane.chat : OfflineHyMtLane.speechFinal),
           cancelToken: request.cancelToken,
         )) {
           if (request.cancelToken?.isCancelled ?? false) return;
-          if (ev is TranslationPartial) {
+          if (ev is TranslationPartial && !staleItem()) {
             yield ev;
           } else if (ev is TranslationResult && ev.translatedText.trim().isNotEmpty) {
             hyMtFinal = ev.translatedText.trim();
+          } else if (ev is TranslationFailure) {
+            hyMtFailure = ev;
           }
         }
         if (request.cancelToken?.isCancelled ?? false) return;
+        if (staleItem()) {
+          if (!hyMt.isReady) return;
+          continue;
+        }
         if (hyMtFinal != null && hyMtFinal.isNotEmpty) {
           _lastLatencyMs = sw.elapsedMilliseconds;
-          final key = _cacheKey(
-            request.sourceLanguage,
-            request.targetLanguage,
-            text,
-            builtInSlangEnabled: ctx.builtInSlangEnabled,
-            enabledSlangPacks: ctx.enabledSlangPacks,
-            glossaryFingerprint: glossaryFp,
-            tier: 'hymt',
-            contextSignature: hyMtCtxSig,
-            maxTokens: dynamicMaxTokens,
-          );
-          _writeCache(key, hyMtFinal);
+          _writeCache(keyFor(text, dynamicMaxTokens, itemCacheModel), hyMtFinal);
           yield TranslationResult(requestId: request.requestId, itemId: item.id, translatedText: hyMtFinal);
           continue;
         }
-        // Rare HY-MT1.5 empty/error fallback: fall through transparently to ML Kit below.
+        if (isDesktop) {
+          if (hyMtFailure != null) yield hyMtFailure;
+          continue;
+        }
+        final outcome = await translateOneWithMlKit(item, text, isFallbackFromHyMt: true);
+        if (request.cancelToken?.isCancelled ?? false) return;
+        if (outcome.event != null) yield outcome.event!;
+        if (outcome.abortBatch) return;
       }
-
-      final outcome = await translateOneWithMlKit(item, text, isFallbackFromHyMt: canUseHyMt);
-      if (request.cancelToken?.isCancelled ?? false) return;
-      if (outcome.event != null) yield outcome.event!;
-      if (outcome.abortBatch) return;
     }
   }
 }
