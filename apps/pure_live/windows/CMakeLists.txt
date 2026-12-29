@@ -153,11 +153,12 @@ install(CODE "
 install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
 
-# Install optional PureLive native DLLs (embedded sing-box & llama) when built.
+# Install optional PureLive native DLLs (embedded sing-box, llama & tinyasr) when built.
 set(PURELIVE_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../..")
 foreach(PURELIVE_NATIVE_DLL
   "${PURELIVE_REPO_ROOT}/native/singbox_loopback/build/purelive_singbox.dll"
   "${PURELIVE_REPO_ROOT}/native/purelive_llama/build/purelive_llama.dll"
+  "${PURELIVE_REPO_ROOT}/native/purelive_tinyasr/build/purelive_tinyasr.dll"
 )
   if(EXISTS "${PURELIVE_NATIVE_DLL}")
     install(FILES "${PURELIVE_NATIVE_DLL}"
