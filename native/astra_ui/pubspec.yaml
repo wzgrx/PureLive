@@ -1,0 +1,26 @@
+name: purelive_astra_ui
+description: PureLive 6.4 Flutter components for the Studio design catalogue.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.14.4
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.14.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: PureLiveMedia
+      fonts:
+        - asset: assets/PureLiveMedia.ttf
+  assets:
+    - assets/languages/
+    - assets/brand.png
+  shaders:
+    - shaders/liquid_glass_64.frag
+

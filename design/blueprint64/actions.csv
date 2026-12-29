@@ -1,0 +1,22 @@
+﻿动作,名称,图标,可用区域,原型②→③,原型③→②,允许移除
+play,播放 / 暂停,pause,2 / 3,通过,通过,否
+full,全屏 / 退出,full,2 / 3,通过,通过,否
+follow,关注,heart,1,不适用,不适用,是
+listen,听播,listen,1 / 2 / 3,通过,通过,是
+pip,小窗,pip,1 / 2 / 3,通过,通过,是
+cast,投屏,cast,1 / 2 / 3,通过,通过,是
+cap,字幕,captions,2 / 3 / 4,通过,通过,是
+record,录制,rec,1 / 2 / 3,通过,通过,是
+snap,截图,snapshot,2 / 3,通过,通过,是
+flip,切房,switchRoom,1 / 2 / 3,通过,通过,是
+reload,刷新,refresh,2 / 3,通过,通过,是
+dan,弹幕开关,danActive,2 / 3 / 4,通过,通过,是
+tune,弹幕设置,tune,2 / 3 / 4,通过,通过,是
+quality,画质线路,quality,2 / 3,通过,通过,是
+line,线路,line,2 / 3,通过,通过,是
+recent,本场历史,recent,4 / 6,不适用,不适用,是
+filter,屏蔽,shield,4 / 6,不适用,不适用,是
+stats,统计,rows,1 / 2 / 4,不适用,不适用,是
+style,样式,localTools,6,不适用,不适用,是
+phrases,快捷语,discussion,6,不适用,不适用,是
+translation,译文,captions,4 / 6,不适用,不适用,是

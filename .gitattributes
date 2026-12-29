@@ -1,0 +1,5 @@
+# Preserve byte-verified snapshots on Windows and Unix checkouts.
+* -text whitespace=trailing-space,space-before-tab,cr-at-eol
+*.jpg binary
+*.ttf binary
+*.otf binary

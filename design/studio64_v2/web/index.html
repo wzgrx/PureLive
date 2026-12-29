@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="PureLive Studio 6.4 — Live Design OS Workbench">
+  <meta name="theme-color" content="#0B0D12">
+  <title>PureLive Studio 6.4</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0B0D12;
+      color: #E6EAF2;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      overflow: hidden;
+    }
+    #studio-boot {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: #0B0D12;
+      z-index: 10;
+      transition: opacity 180ms ease-out;
+    }
+    .boot-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #1E56C5, #4B83F2);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.5px;
+      color: #FFFFFF;
+      box-shadow: 0 8px 28px rgba(30, 86, 197, 0.35);
+    }
+    .boot-title {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+      color: #DCE3F0;
+    }
+    .boot-sub {
+      font-size: 12px;
+      color: #6B768C;
+    }
+  </style>
+</head>
+<body>
+  <div id="studio-boot">
+    <div class="boot-badge">6.4</div>
+    <div class="boot-title">PureLive Studio 6.4</div>
+    <div class="boot-sub">Loading CanvasKit workbench...</div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var boot = document.getElementById('studio-boot');
+      if (boot) {
+        boot.style.opacity = '0';
+        setTimeout(function () { boot.remove(); }, 200);
+      }
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

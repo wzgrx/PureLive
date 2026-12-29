@@ -1,0 +1,11 @@
+analyzer:
+  errors:
+    unused_import: warning
+    dead_code: warning
+  exclude:
+    - build/**
+    - web/**
+linter:
+  rules:
+    - prefer_const_constructors
+    - avoid_print

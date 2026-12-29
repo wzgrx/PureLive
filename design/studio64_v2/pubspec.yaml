@@ -1,0 +1,40 @@
+name: purelive_studio64_v2
+description: PureLive Studio 6.4 — Unified flagship interactive workbench for extensible 1,120+ UIs and 10,139+ boards (canonical + modular 6.4+ feature packs).
+publish_to: none
+resolution: workspace
+version: 6.4.0+2
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.14.0
+  purelive_astra_ui:
+    path: ../../native/astra_ui
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: NotoSansSC
+      fonts:
+        - asset: samples/NotoSansSC.ttf
+    - family: StudioSans
+      fonts:
+        - asset: samples/NotoSansSC.ttf
+    - family: StudioHangul
+      fonts:
+        - asset: fonts/HangulSample.ttf
+  assets:
+    - assets/catalog.json
+    - assets/catalog_extensions.json
+    - assets/parity_manifest.json
+    - assets/review_meta.json
+    - assets/compare/
+    - samples/
+    - fonts/OFL.txt

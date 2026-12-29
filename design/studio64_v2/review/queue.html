@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>逐图审核 · PureLive Studio 6.4</title>
+<style>
+:root{--bg:#f4f6fa;--panel:#fff;--ink:#182339;--muted:#5b687f;--line:#dfe5ee;--blue:#235bc6;--tint:#edf3ff;--green:#08745d;--track:#e6ecf4;--over:#f8faff;--amber:#985514}
+@media(prefers-color-scheme:dark){
+ :root{--bg:#0f1116;--panel:#161922;--ink:#edf1fa;--muted:#acb8ce;--line:#2b3444;--blue:#93baff;--tint:#202f48;--green:#82dbc2;--track:#313b4d;--over:#1c2230;--amber:#f4bd7d}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+a,button{color:var(--blue);text-decoration:none;cursor:pointer}
+button,select,input{font:inherit;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:8px 12px;min-height:40px;min-width:0}
+select,input{color:var(--ink)}
+select{cursor:pointer;max-width:100%}
+input::placeholder{color:var(--muted)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button:disabled{color:var(--muted);opacity:.5;cursor:default}
+button:enabled:hover,a:hover{background:var(--tint)}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+[hidden]{display:none!important}
+.wrap{width:min(1240px,94%);margin-inline:auto}
+header{background:var(--panel);border-bottom:1px solid var(--line)}
+header .wrap,.brand,.intro,.tools,.meta,nav,.actions,.states,.pair,dialog header{display:flex;align-items:center;gap:10px}
+header .wrap{min-height:62px}
+.brand{font-size:17px;font-weight:700;letter-spacing:-.4px;gap:8px}
+.brand small{color:var(--muted);font-size:12px;font-weight:550;letter-spacing:0}
+header a{margin-left:auto;padding:9px 6px;border-radius:8px}
+header button,.plain{background:none;border:0;padding:5px 8px}
+main{padding:28px 0}
+.intro,.meta,dialog header{justify-content:space-between;flex-wrap:wrap}
+h1,h2,p{margin:0}
+h1{font-size:26px;line-height:1.4;letter-spacing:.02em}
+h2{font-size:18px}
+p,.muted,.meta,small{color:var(--muted)}
+.intro p{margin-top:5px;font-size:13px}
+#packets{font-size:13px;color:var(--muted)}
+#stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:20px 0}
+#stats button{text-align:left;color:var(--muted);padding:14px 18px 16px;border-radius:14px}
+#stats button[aria-pressed=true]{background:var(--tint);color:var(--blue);border-color:var(--blue)}
+#stats b{display:block;font-size:clamp(20px,2.1vw,28px);color:var(--ink);letter-spacing:-.7px;font-weight:650}
+#stats small{float:right;font-size:12px;margin-top:3px}
+#stats i{display:block;background:var(--track);height:4px;border-radius:4px;overflow:hidden;margin-top:8px}
+#stats i:before{content:"";display:block;width:var(--fill);height:100%;background:var(--blue)}
+#stats button:last-child i:before{background:var(--green)}
+.sheet,dialog{background:var(--panel);border:1px solid var(--line);border-radius:16px;color:var(--ink)}
+.tools{display:grid;grid-template-columns:minmax(190px,2fr) repeat(3,minmax(120px,1fr)) auto;padding:16px 18px 8px}
+.meta{padding:0 18px 9px;font-size:13px}
+nav{gap:6px}
+nav button{padding:4px 10px;min-height:34px}
+nav input{width:58px;text-align:center;padding:4px;min-height:34px}
+#count{font-weight:600;color:var(--ink)}
+table{table-layout:fixed;width:100%;border-spacing:0;text-align:left;font-size:13px}
+th{background:var(--bg);color:var(--muted);font-size:12px;font-weight:550;padding:9px 10px}
+th:first-child{width:110px}th:nth-child(3){width:190px}th:nth-child(4){width:184px}th:last-child{width:255px}
+th:first-child,td:first-child{padding-left:19px}
+td{border-bottom:1px solid var(--line);padding:11px 10px;vertical-align:middle;overflow-wrap:anywhere}
+tbody tr:hover{background:var(--over)}
+.num,code{font:12px/1.5 ui-monospace,Consolas,monospace;color:var(--muted)}
+.num{color:var(--ink);font-weight:600;font-size:14px}
+.rowFilter{border:0;min-height:24px;display:block;background:none;padding:1px 0;color:var(--blue);font-size:12px;text-align:left;overflow-wrap:anywhere}
+td strong{font-size:15px;font-weight:600;margin-right:8px}
+td code{display:block;margin-top:3px}
+td .group{display:inline;color:var(--muted);margin-right:8px}
+.stage{font-weight:550;color:var(--amber)}
+.done{color:var(--green)}
+.states{font-size:12px;margin-top:4px;gap:9px;flex-wrap:wrap;color:var(--muted)}
+.pair,.actions{gap:6px;flex-wrap:wrap}
+.pair a,.pair span,.actions a,.actions button{font-size:13px;min-height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;padding:5px 9px;white-space:nowrap}
+.pair a,.pair span,.actions button{border:1px solid var(--line)}
+.pair span{color:var(--muted);border-style:dashed}
+.actions a:first-child{background:var(--tint);font-weight:600}
+.pair a:hover,.actions a:hover{box-shadow:inset 0 0 0 1px var(--blue)}
+#message{padding:40px 18px;text-align:center}
+footer{display:flex;justify-content:flex-end;padding:14px 18px}
+dialog{width:min(500px,92vw);padding:0;max-height:85dvh}
+dialog header{padding:14px 18px;position:sticky;top:0}
+dialog::backdrop{background:rgba(7,15,28,.45)}
+dialog p{padding:14px 18px 0;overflow-wrap:anywhere}
+dialog code{display:block;padding:4px 18px;overflow-wrap:anywhere}
+#steps{display:grid;gap:6px;padding:14px 18px 20px}
+#steps a{padding:10px;border:1px solid var(--line);border-radius:9px;overflow-wrap:anywhere}
+@media(max-width:1050px){
+ th:first-child{width:88px}th:nth-child(3){width:156px}th:nth-child(4){width:168px}th:last-child{width:227px}
+ .tools{grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+ #query{grid-column:1/-1}
+ #stats button{padding:12px}
+ .actions a,.actions button{padding:5px 6px}
+}
+@media(max-width:830px){
+ main{padding-top:20px}
+ h1{font-size:23px}
+ #stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:14px 0}
+ #stats button:first-child{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding-block:6px}
+ #stats button:first-child i,#stats button:first-child small{display:none}
+ #stats small{display:none}
+ #stats button{padding:10px 9px;font-size:13px}
+ #stats b{font-size:20px}
+ table,tbody{display:block}
+ thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+ tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:14px;gap:6px;border-top:1px solid var(--line)}
+ td,td:first-child{display:block;padding:0;border:0}
+ td:first-child{display:flex;gap:12px;align-items:center}
+ td:nth-child(2),td:nth-child(3),td:last-child{grid-column:1/-1}
+ td:nth-child(4){grid-area:1/2}
+ .states{display:inline-flex;margin:0 0 0 10px}
+ .pair a,.pair span,.actions a,.actions button{padding:6px 12px;min-height:40px}
+ .tools{padding:12px}
+ .meta{padding:0 12px 10px}
+ footer{border-top:1px solid var(--line)}
+}
+@media(max-width:580px){
+ .wrap{width:calc(100% - 24px)}
+ .brand{font-size:15px;gap:6px}
+ .brand small{display:none}
+ header .wrap{min-height:54px;gap:4px;font-size:13px}
+ header button{padding-inline:4px}
+ .tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .tools select{padding:6px}
+ #stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #stats small{display:inline}
+ #stats button{padding:9px 12px}
+ #stats b{line-height:1.2;margin-top:3px}
+ #stats i{margin-top:6px}
+ .meta{gap:4px}
+ .meta nav,footer nav{width:100%;justify-content:space-between}
+ .states{display:flex;margin:3px 0}
+ .actions a,.actions button,.pair a,.pair span{min-height:44px;padding-inline:9px}
+ input,select{font-size:16px;min-height:44px}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#235bc6"/><path d="M7 9v10m4-12v14l11-7z" fill="none" stroke="#fff" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"/></svg>PureLive Studio <small>6.4</small></div>
+  <a href="/">打开工作台 ↗</a><button type="button" id="refresh">刷新</button>
+ </div>
+</header>
+<main class="wrap">
+ <div class="intro">
+  <div><h1>逐图审核</h1><p>三项交集统计已看原图、已核对 5.8.0、6.0、6.3 与 6.4且有 Flutter 操作图的画布。实机验收单独记录。</p></div>
+  <span id="packets"></span>
+ </div>
+ <div id="stats" role="group" aria-label="全库进度，点击可筛选"></div>
+ <section class="sheet" aria-label="画布清单">
+  <div id="filters" hidden>
+   <div class="tools">
+    <input id="query" type="search" aria-label="搜索画布或按编号定位" placeholder="搜索标题、画布键或 #编号" autocomplete="off">
+    <select id="group" aria-label="按分组筛选"></select>
+    <select id="batch" aria-label="按任务包筛选"></select>
+    <select id="status" aria-label="按进度筛选"></select>
+    <button type="button" id="reset" class="plain">清除筛选</button>
+   </div>
+   <div class="meta"><div id="count" role="status" aria-live="polite"></div><nav aria-label="顶部翻页"></nav></div>
+  </div>
+  <p id="message" role="status">正在读取本地审核记录…</p>
+  <table hidden aria-label="逐图审核任务">
+   <thead><tr><th>编号 / 任务包</th><th>页面 / 画布键</th><th>下一步 / 记录</th><th>旧版原图</th><th>Studio 6.4</th></tr></thead>
+   <tbody></tbody>
+  </table>
+  <footer hidden><nav aria-label="底部翻页"></nav></footer>
+ </section>
+</main>
+<dialog id="record" aria-labelledby="recordTitle">
+ <header><h2 id="recordTitle">操作记录</h2><button id="close" type="button">关闭</button></header>
+ <p id="identity"></p><code id="source"></code><div id="steps"></div>
+</dialog>
+<script>
+'use strict';
+// 此页只索引原始证据。筛选和翻页保留目录编号，交互跳回同一画布的 Flutter 宿主。
+const $ = selector => document.querySelector(selector);
+const query = $('#query'), group = $('#group'), batch = $('#batch'), status = $('#status');
+const sheet = $('table'), message = $('#message'), dialog = $('#record');
+const format = n => n.toLocaleString('zh-CN');
+const intersection = x => x.reviewed && x.paired && x.journey;
+const modes = {
+  all: ['全部进度', () => true],
+  pending: ['待补齐', x => !intersection(x)],
+  unread: ['待看原图', x => !x.reviewed],
+  unpaired: ['待核对四版', x => !x.paired],
+  ready: ['三份旧图齐，待核对', x => x.old58 && x.old60 && x.old63 && !x.paired],
+  missing58: ['缺 5.8.0 原图', x => !x.old58],
+  missing63: ['缺 6.3 原图', x => !x.old63],
+  missing60: ['缺 6.0 原图', x => !x.old60],
+  unvisited: ['缺操作图', x => !x.journey],
+  reviewed: ['原图已审', x => x.reviewed],
+  paired: ['四版已核对', x => x.paired],
+  journeys: ['已有操作图', x => x.journey],
+  intersection: ['三项交集', intersection]
+};
+let items = [], page = 1, lastPage = 1, visits, request = 0;
+const size = 30;
+function node(tag, text, className) {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (className) el.className = className;
+  return el;
+}
+function btn(text, action, className) {
+  const el = node('button', text, className);
+  el.type = 'button';
+  el.onclick = action;
+  return el;
+}
+function link(text, href) {
+  const el = node('a', text);
+  el.href = href;
+  el.target = '_blank';
+  el.rel = 'noopener';
+  return el;
+}
+async function getJSON(path) {
+  const response = await fetch(path, {cache:'no-store'});
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  return response.json();
+}
+function setStats(summary) {
+  $('#packets').textContent = '全库共 ' + format(summary.packets) + ' 个任务包';
+  const bar = $('#stats');
+  bar.replaceChildren();
+  for (const mode of ['all','reviewed','paired','journeys','intersection']) {
+    const total = summary.total;
+    const n = mode === 'all' ? total : summary[mode];
+    const share = total ? n / total * 100 : 0;
+    const el = btn('', () => {
+      status.value = mode;
+      render(1);
+    });
+    el.dataset.mode = mode;
+    el.append(node('small', share.toFixed(1)+'%'), node('span', mode === 'all' ? '全部画布' : modes[mode][0]), node('b', format(n)), node('i'));
+    el.style.setProperty('--fill', share + '%');
+    bar.append(el);
+  }
+}
+function fill(select, label) {
+  const counts = new Map();
+  for (const row of items) {
+    const value = row[select.id];
+    counts.set(value, (counts.get(value) || 0) + 1);
+  }
+  const opts = [...counts].sort(([a],[b]) => a.localeCompare(b,'zh-CN',{numeric:true}));
+  select.replaceChildren(new Option(label, ''), ...opts.map(([v,n]) => new Option(v + ' · ' + n,v)));
+}
+function pick(select, value) {
+  select.value = value;
+  if (select.selectedIndex < 0) select.selectedIndex = 0;
+}
+function setFilters(params) {
+  query.value = params.has('id') ? '#' + params.get('id') : params.get('q') || '';
+  for (const el of [group,batch,status]) pick(el,params.get(el.id) || '');
+  render(Number(params.get('page')) || 1);
+}
+function filterBy(el, value) {
+  el.value = value;
+  render(1);
+  $('#filters').scrollIntoView({block:'start'});
+}
+function pager(nav) {
+  const prev = btn('上一页', () => turn(page-1));
+  const next = btn('下一页', () => turn(page+1));
+  prev.disabled = page <= 1;
+  next.disabled = page >= lastPage;
+  const input = node('input');
+  input.inputMode = 'numeric';
+  input.value = page;
+  input.setAttribute('aria-label','输入页码后回车');
+  input.onfocus = () => input.select();
+  input.onkeydown = e => {
+    if (e.key === 'Enter') turn(Number(input.value) || page);
+  };
+  input.onchange = () => {
+    if (Number(input.value) !== page) turn(Number(input.value) || page);
+  };
+  nav.replaceChildren(prev,input,node('span','/ '+lastPage),next);
+  function turn(p) {
+    render(p);
+    $('#filters').scrollIntoView({block:'start'});
+    $('.meta nav input').focus({preventScroll:true});
+  }
+}
+function showRow(row) {
+  const tr = node('tr'), k = encodeURIComponent(row.key);
+  tr.dataset.id = row.id;
+  const id = tr.insertCell(), title = tr.insertCell(), state = tr.insertCell();
+  const batchButton = btn(row.batch, () => filterBy(batch,row.batch),'rowFilter');
+  batchButton.title = '筛选任务包 ' + row.batch;
+  const grp = btn(row.group, () => filterBy(group,row.group),'rowFilter group');
+  grp.title = '筛选分组 ' + row.group;
+  id.append(node('span','#'+row.id,'num'),batchButton);
+  title.append(node('strong',row.title),grp,node('code',row.key));
+  const states = node('div',null,'states');
+  for (const [flag,label] of [['reviewed','原图'],['paired','四版'],['journey','操作图']]) {
+    const ok = row[flag];
+    const badge = node('span',(ok?'✓ ':'– ')+label,ok?'done':'');
+    badge.title = ok ? label+'已记录' : label+'待补齐';
+    states.append(badge);
+  }
+  state.append(node('span',row.stage,intersection(row)?'stage done':'stage'),states);
+  const versions = node('div',null,'pair');
+  for (const [version,available,folder] of [['5.8.0',row.old58,'580'],['6.0',row.old60,'600'],['6.3',row.old63,'630']]) {
+    const ref = available ? link(version,'old/'+folder+'/'+k+'.png') : node('span',version);
+    const label = (available?'查看 ':'缺少 ')+version+' 原图 · #'+row.id;
+    ref.title = label;
+    ref.setAttribute('aria-label',label);
+    if (!available) ref.setAttribute('aria-disabled','true');
+    versions.append(ref);
+  }
+  tr.insertCell().append(versions);
+  const actions = node('div',null,'actions');
+  const details = btn('记录 '+row.actions,() => openSteps(row));
+  details.title = '查看操作原图与源码位置';
+  actions.append(link('原图 1:1','/?view=original#'+k),link('交互 ↗','/#'+k),details);
+  tr.insertCell().append(actions);
+  return tr;
+}
+function render(n) {
+  const term = query.value.trim().toLowerCase();
+  const id = term.match(/^#?(\d+)$/);
+  const words = term.split(/\s+/).filter(Boolean);
+  const matches = modes[status.value][1];
+  const list = items.filter(x =>
+    (!group.value || x.group === group.value) &&
+    (!batch.value || x.batch === batch.value) && matches(x) &&
+    (id ? x.id === Number(id[1]) : words.every(w => x.search.includes(w))));
+  lastPage = Math.max(1,Math.ceil(list.length/size));
+  page = Math.max(1,Math.min(lastPage,Math.trunc(n)));
+  const first = (page-1)*size;
+  const rows = list.slice(first,first+size);
+  $('tbody').replaceChildren(...rows.map(showRow));
+  for (const el of $('#stats').children) {
+    el.setAttribute('aria-pressed',String(el.dataset.mode === status.value));
+  }
+  $('#count').textContent = '共 ' + format(list.length) + ' 张' +
+    (list.length ? '　'+format(first+1)+'–'+format(first+rows.length) : '');
+  for (const nav of document.querySelectorAll('nav')) {
+    pager(nav);
+    nav.hidden = lastPage === 1;
+  }
+  sheet.hidden = !list.length;
+  $('footer').hidden = lastPage === 1;
+  message.hidden = !!list.length;
+  if (!list.length) message.textContent = '没有符合条件的画布。请检查编号或清除筛选。';
+  const url = new URL(location.href);
+  url.search = '';
+  if (id) url.searchParams.set('id',Number(id[1]));
+  else if (term) url.searchParams.set('q',query.value.trim());
+  for (const el of [group,batch,status]) {
+    if (el.value && el.value !== 'all') url.searchParams.set(el.id,el.value);
+  }
+  if (page > 1) url.searchParams.set('page',page);
+  history.replaceState(null,'',url);
+}
+async function openSteps(row) {
+  const seq = ++request;
+  $('#identity').textContent = '#'+row.id+' · '+row.title+' · '+row.key;
+  $('#source').textContent = row.source || '暂无源码位置';
+  const box = $('#steps');
+  box.textContent = row.actions ? '正在读取交互实录…' : '尚无操作图，可在工作台查看交互。';
+  dialog.showModal();
+  if (!row.actions) return;
+  try {
+    visits ??= getJSON('review.json').then(data => data.visits);
+    const entries = (await visits)?.[row.key];
+    if (seq !== request) return;
+    if (!Array.isArray(entries) || entries.length !== row.actions) throw new Error();
+    const links = entries.map((v,i) => {
+      const path = new URL(v.path,location.href);
+      if (!path.href.startsWith(new URL('actions/',location.href).href)) throw new Error();
+      return link((i+1)+'　'+v.name+' ↗',path.href);
+    });
+    box.replaceChildren(node('span','Flutter 离线交互 · 点击查看原尺寸图','muted'),...links);
+  } catch {
+    if (seq !== request) return;
+    visits = undefined;
+    box.textContent = '操作图索引未同步，请刷新后重试。';
+  }
+}
+async function load() {
+  const refresh = $('#refresh');
+  refresh.disabled = true;
+  visits = undefined;
+  try {
+    const data = await getJSON('queue.json');
+    if (!Array.isArray(data.items) || data.items.length !== data.summary.total) throw new Error();
+    items = data.items.sort((a,b) => a.id-b.id);
+    for (const x of items) x.search = [x.title,x.key,x.batch,x.group,x.stage,x.source].join(' ').toLowerCase();
+    setStats(data.summary);
+    fill(group,'全部分组');
+    fill(batch,'全部任务包');
+    status.replaceChildren(...Object.entries(modes).map(([v,[label]]) => new Option(label,v)));
+    $('#filters').hidden = false;
+    setFilters(new URLSearchParams(location.search));
+  } catch {
+    $('#filters').hidden = sheet.hidden = $('footer').hidden = true;
+    $('#stats').replaceChildren();
+    $('#packets').textContent = '';
+    message.hidden = false;
+    message.textContent = '审核索引尚未就绪。请通过本地 Studio 服务打开此页，确认 queue.json 已生成后点击刷新。';
+  } finally {
+    refresh.disabled = false;
+  }
+}
+$('#close').onclick = () => dialog.close();
+$('#refresh').onclick = load;
+$('#reset').onclick = () => { setFilters(new URLSearchParams()); query.focus(); };
+for (const el of [group,batch,status]) el.onchange = () => render(1);
+query.oninput = e => { if (!e.isComposing) render(1); };
+query.oncompositionend = () => render(1);
+load();
+</script>
+</body>
+</html>

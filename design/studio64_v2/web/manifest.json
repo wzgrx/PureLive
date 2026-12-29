@@ -1,0 +1,9 @@
+{
+  "name": "PureLive Studio 6.4",
+  "short_name": "Studio 6.4",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0B0D12",
+  "theme_color": "#1E56C5",
+  "description": "PureLive 6.4 live component workbench and design system inspector"
+}

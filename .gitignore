@@ -1,0 +1,10 @@
+**/.dart_tool/
+**/build/
+**/__pycache__/
+*.log
+*.zip
+.pub-cache/
+design/*.html
+design/assets/mark_*.webp
+design/assets/CustomIcons.ttf
+.local/

@@ -1,0 +1,694 @@
+{
+  "version": 1,
+  "generated_by": "parity_scan.py",
+  "clean_root": true,
+  "client_version": "6.4.0+2-clean-root",
+  "github_census": {
+    "range": "#1..#365",
+    "issues_total": 258,
+    "issues_open": 5,
+    "issues_closed": 253,
+    "prs_total": 105,
+    "prs_open": 0,
+    "prs_merged": 103,
+    "prs_closed_unmerged": 2,
+    "domains": {
+      "TV_Remote_Focus_Decode": {
+        "issues": 41,
+        "prs": 17
+      },
+      "MultiClient_Desktop_Apple": {
+        "issues": 42,
+        "prs": 12
+      },
+      "MultiView_PiP_Mini": {
+        "issues": 23,
+        "prs": 6
+      },
+      "Danmaku_Chat_SC": {
+        "issues": 33,
+        "prs": 15
+      },
+      "Translation_Captions": {
+        "issues": 4,
+        "prs": 1
+      },
+      "Proxy_VPN_Net": {
+        "issues": 4,
+        "prs": 1
+      },
+      "Record_Replay_Schedule": {
+        "issues": 23,
+        "prs": 13
+      },
+      "Playback_Audio_Codec": {
+        "issues": 46,
+        "prs": 22
+      },
+      "Browse_UI_Customize_Stats": {
+        "issues": 67,
+        "prs": 13
+      },
+      "Sync_Backup_Update_Sign": {
+        "issues": 28,
+        "prs": 17
+      },
+      "IPTV_EPG_RTP": {
+        "issues": 7,
+        "prs": 2
+      },
+      "Sites_Auth_Links": {
+        "issues": 82,
+        "prs": 24
+      },
+      "Other": {
+        "issues": 25,
+        "prs": 27
+      }
+    },
+    "feedback_csv_rows": 358,
+    "feedback_csv_unverified": 263,
+    "topic_totals": {
+      "综合改动": 49,
+      "弹幕表现": 28,
+      "版本发布与文档": 28,
+      "TV 焦点与返回": 20,
+      "直播平台": 17,
+      "播放与小窗": 17,
+      "编码与线路": 17,
+      "手机与平板导航": 16,
+      "桌面交互": 16,
+      "关注与资料": 15,
+      "多画面": 14,
+      "回放与视频": 14,
+      "热门与分区": 10,
+      "Apple 宿主": 9,
+      "定时与换台": 9,
+      "IPTV 与节目": 7,
+      "架构和外部能力": 7,
+      "批量状态": 7,
+      "认证与站点身份": 6,
+      "备份与同步": 6,
+      "醒目留言": 6,
+      "分享与搜索": 5,
+      "壁纸与过渡": 5,
+      "弹幕协议": 5,
+      "维护记录": 4,
+      "录制": 4,
+      "桌面启动与恢复": 4,
+      "TV 排版": 4,
+      "电视解码": 3,
+      "局域网互联": 3,
+      "Linux 媒体": 3
+    },
+    "unverified_total": 263,
+    "unverified_topics": {
+      "综合改动": 39,
+      "弹幕表现": 24,
+      "TV 焦点与返回": 18,
+      "直播平台": 16,
+      "关注与资料": 15,
+      "多画面": 14,
+      "回放与视频": 14,
+      "播放与小窗": 12,
+      "编码与线路": 11,
+      "热门与分区": 10,
+      "桌面交互": 10,
+      "定时与换台": 9,
+      "手机与平板导航": 7,
+      "认证与站点身份": 6,
+      "IPTV 与节目": 6,
+      "备份与同步": 6,
+      "Apple 宿主": 6,
+      "壁纸与过渡": 5,
+      "批量状态": 5,
+      "分享与搜索": 4,
+      "录制": 4,
+      "弹幕协议": 4,
+      "醒目留言": 3,
+      "电视解码": 3,
+      "TV 排版": 3,
+      "局域网互联": 3,
+      "Linux 媒体": 3,
+      "桌面启动与恢复": 2,
+      "架构和外部能力": 1
+    }
+  },
+  "historical_clusters": [
+    {
+      "id": "tv_focus",
+      "title": "TV Focus & Return",
+      "domain": "TV_Remote_Focus_Decode",
+      "range": "#17..#362",
+      "issues": 41,
+      "prs": 17,
+      "summary": "#357 双击返回、#358 电视字号、#362 对齐与方向键及字幕焦点",
+      "boards": [
+        "tv.issue362_align",
+        "tv.issue362_dpad_guard",
+        "tv.issue362_caption_focus",
+        "proxy.tv"
+      ]
+    },
+    {
+      "id": "desktop_apple_linux",
+      "title": "Desktop/Apple/Linux Chrome",
+      "domain": "MultiClient_Desktop_Apple",
+      "range": "#4..#364",
+      "issues": 42,
+      "prs": 12,
+      "summary": "#102/#214 多屏同步、#238 输入法快捷键、#345/#356 壁纸与弹幕帧预算、#283 Wayland CSD、#296/#328 macOS 窗口、#359 托盘图标、#347 光标自动隐藏",
+      "boards": [
+        "client.macos_window",
+        "client.desktop_tray",
+        "client.fold_ios_safe",
+        "craft64.liquid_glass",
+        "system.perf_frame_budget",
+        "system.hardware_schedule"
+      ]
+    },
+    {
+      "id": "multiview_pip",
+      "title": "Multi-View & PiP",
+      "domain": "MultiView_PiP_Mini",
+      "range": "#21..#363",
+      "issues": 23,
+      "prs": 6,
+      "summary": "#352 自动轮播、#363 多画面实时字幕",
+      "boards": [
+        "translation.multiview_cc",
+        "client.room_quick_switch"
+      ]
+    },
+    {
+      "id": "live_room_controls",
+      "title": "Live Room Controls & Audio",
+      "domain": "Playback_Audio_Codec",
+      "range": "#68..#365",
+      "issues": 46,
+      "prs": 22,
+      "summary": "#207/#365 快速切换、#215 直播回看、#316/#295/#317 双指缩放与镜像吸附、#108/#349 房间音量与 150% 增益",
+      "boards": [
+        "client.room_quick_switch",
+        "craft64.dnd_zones",
+        "proxy.room_sheet",
+        "translation.hud_dual",
+        "room.vpn_live_slot",
+        "system.resilience_matrix"
+      ]
+    },
+    {
+      "id": "replay_record",
+      "title": "Replay & Recording",
+      "domain": "Record_Replay_Schedule",
+      "range": "#19..#360",
+      "issues": 23,
+      "prs": 13,
+      "summary": "#360 录播快进锚点保护",
+      "boards": [
+        "system.issue361_362_update",
+        "system.hardware_schedule"
+      ]
+    },
+    {
+      "id": "danmaku_sc",
+      "title": "Danmaku & SuperChat",
+      "domain": "Danmaku_Chat_SC",
+      "range": "#16..#355",
+      "issues": 33,
+      "prs": 15,
+      "summary": "#345/#356 帧预算、#355 卡顿后弹幕重叠",
+      "boards": [
+        "translation.zones4",
+        "translation.hud_dual",
+        "craft64.motion_physics",
+        "room.zone4_tabs",
+        "room.sc_ticker_rail",
+        "room.discussion_filters",
+        "platforms.badges_ranks",
+        "platforms.gifts_combos",
+        "platforms.rich_formats"
+      ]
+    }
+  ],
+  "android_toolchain": {},
+  "counts": {
+    "presentation_files": 0,
+    "client_files": 0,
+    "providers_files": 0,
+    "platform_icons": 35,
+    "catalog_sites": 35,
+    "extension_packs": 8,
+    "pack_boards": {
+      "proxy_vpn": 36,
+      "translation_v2": 34,
+      "craft_64_motion": 43,
+      "multi_client_chrome": 30,
+      "tv_issues_362": 28,
+      "portrait_discussion": 38,
+      "platform_ecosystem": 36,
+      "blindspots_64": 36
+    },
+    "pack_identities": {
+      "proxy_vpn": 4,
+      "translation_v2": 4,
+      "craft_64_motion": 4,
+      "multi_client_chrome": 4,
+      "tv_issues_362": 4,
+      "portrait_discussion": 4,
+      "platform_ecosystem": 4,
+      "blindspots_64": 4
+    },
+    "astra_ui_prod_files": 99,
+    "astra_ui_studio64_files": 66,
+    "astra_ui_room64_files": 6,
+    "astra_ui_design64_files": 11,
+    "astra_ui_layout64_files": 8,
+    "astra_ui_extension_files": 9,
+    "shaders": 1,
+    "widget_refs": {
+      "FollowingView": 0,
+      "PortraitRoom64": 0,
+      "PureLiveAppShell64": 0,
+      "LiquidGlassSurface64": 0,
+      "NumberFlow64": 0,
+      "RecordingCenter": 0,
+      "PlatformStrip": 0,
+      "LiveDiscussionPanel": 0,
+      "HomeMenu": 0
+    },
+    "astra_ui_imports": 0,
+    "base_boards": 10139,
+    "extension_boards": 281,
+    "total_boards": 10420,
+    "base_identities": 1120,
+    "extension_identities": 32,
+    "total_identities": 1152,
+    "rendered_frames": 10420
+  },
+  "metrics": {
+    "U": {
+      "label": "Studio UI",
+      "boards": 10420,
+      "identities": 1152
+    },
+    "V": {
+      "label": "渲染覆盖",
+      "rendered_frames": 10420,
+      "base_boards": 10139,
+      "rendered_base": 10139,
+      "rendered_extensions": 281,
+      "coverage": 1.0
+    },
+    "D": {
+      "label": "Design OS 6.4",
+      "design64": 11,
+      "layout64": 8,
+      "shaders": 1
+    },
+    "M": {
+      "label": "共享生产模块",
+      "production_files": 99,
+      "room64": 6
+    },
+    "E": {
+      "label": "扩展功能包",
+      "packs": 8,
+      "identities": 32,
+      "boards": 281,
+      "pack_summary": [
+        {
+          "id": "proxy_vpn",
+          "label": "代理与VPN",
+          "group": "proxy",
+          "identities": 4,
+          "boards": 36
+        },
+        {
+          "id": "translation_v2",
+          "label": "四区翻译6.1+",
+          "group": "translation_v2",
+          "identities": 4,
+          "boards": 34
+        },
+        {
+          "id": "craft_64_motion",
+          "label": "6.4动效与质感",
+          "group": "craft64",
+          "identities": 4,
+          "boards": 43
+        },
+        {
+          "id": "multi_client_chrome",
+          "label": "多端适配",
+          "group": "multiclient",
+          "identities": 4,
+          "boards": 30
+        },
+        {
+          "id": "tv_issues_362",
+          "label": "Issue与TV修复",
+          "group": "issues64",
+          "identities": 4,
+          "boards": 28
+        },
+        {
+          "id": "portrait_discussion",
+          "label": "竖屏弹幕与SC",
+          "group": "discussion64",
+          "identities": 4,
+          "boards": 38
+        },
+        {
+          "id": "platform_ecosystem",
+          "label": "35平台生态与排版",
+          "group": "ecosystem35",
+          "identities": 4,
+          "boards": 36
+        },
+        {
+          "id": "blindspots_64",
+          "label": "边界与韧性设计",
+          "group": "resilience64",
+          "identities": 4,
+          "boards": 36
+        }
+      ]
+    },
+    "R": {
+      "label": "客户端接入",
+      "clean_root": true,
+      "presentation_files": 0,
+      "client_files": 0,
+      "astra_ui_imports": 0,
+      "widget_refs": {
+        "FollowingView": 0,
+        "PortraitRoom64": 0,
+        "PureLiveAppShell64": 0,
+        "LiquidGlassSurface64": 0,
+        "NumberFlow64": 0,
+        "RecordingCenter": 0,
+        "PlatformStrip": 0,
+        "LiveDiscussionPanel": 0,
+        "HomeMenu": 0
+      }
+    },
+    "P": {
+      "label": "35 平台生态",
+      "platforms": 35,
+      "domestic": 18,
+      "overseas": 16,
+      "iptv": 1,
+      "provider_files": 0,
+      "identities": 4,
+      "boards": 36
+    },
+    "B": {
+      "label": "边界与韧性",
+      "areas": 4,
+      "identities": 4,
+      "boards": 36,
+      "stages": 12,
+      "discussion_identities": 4,
+      "discussion_boards": 38
+    }
+  },
+  "platforms": [
+    {
+      "name": "Android Phone",
+      "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
+      "evidence": {
+        "android": 1116,
+        "androidDark": 167,
+        "clean_root": true
+      }
+    },
+    {
+      "name": "Android Tablet/Fold",
+      "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
+      "evidence": {
+        "fold": 74,
+        "pad": 1044,
+        "layout": "native/astra_ui/lib/src/layout64"
+      }
+    },
+    {
+      "name": "Android TV / Fire TV",
+      "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
+      "evidence": {
+        "tv": 500,
+        "fire": 318,
+        "boards": [
+          "tv.issue362_align",
+          "tv.issue362_dpad_guard",
+          "tv.issue362_caption_focus"
+        ],
+        "test": "native/astra_ui/test/television_test.dart"
+      }
+    },
+    {
+      "name": "iOS",
+      "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
+      "evidence": {
+        "ios": 1026,
+        "clean_root": true
+      }
+    },
+    {
+      "name": "iPadOS",
+      "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
+      "evidence": {
+        "ipad": 1001,
+        "clean_root": true
+      }
+    },
+    {
+      "name": "Windows",
+      "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
+      "evidence": {
+        "windows": 1073,
+        "clean_root": true
+      }
+    },
+    {
+      "name": "macOS",
+      "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
+      "evidence": {
+        "mac": 1041,
+        "window": true,
+        "clean_root": true
+      }
+    },
+    {
+      "name": "Linux",
+      "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
+      "evidence": {
+        "linux": 1031,
+        "wayland": true,
+        "clean_root": true
+      }
+    }
+  ],
+  "issues": [
+    {
+      "id": "#361",
+      "title": "APK 更新签名预检",
+      "platforms": [
+        "Android Phone",
+        "Android TV / Fire TV"
+      ],
+      "boards": [
+        "system.issue361_362_update"
+      ],
+      "studio_status": "Studio 6.4 设计与交互已落地",
+      "client_status": "签名与安装待实机验收"
+    },
+    {
+      "id": "#362",
+      "title": "电视对齐、方向键、字幕焦点与更新镜像",
+      "platforms": [
+        "Android TV / Fire TV"
+      ],
+      "boards": [
+        "tv.issue362_align",
+        "tv.issue362_dpad_guard",
+        "tv.issue362_caption_focus",
+        "system.issue361_362_update"
+      ],
+      "studio_status": "Studio 6.4 设计与交互已落地",
+      "client_status": "遥控器与更新待实机验收"
+    },
+    {
+      "id": "#363",
+      "title": "多画面实时翻译字幕",
+      "platforms": [
+        "Android Tablet/Fold",
+        "iPadOS",
+        "Windows",
+        "Android TV / Fire TV"
+      ],
+      "boards": [
+        "translation.multiview_cc"
+      ],
+      "studio_status": "Studio 6.4 设计与交互已落地",
+      "client_status": "client 业务层待与 master 合流"
+    },
+    {
+      "id": "#364",
+      "title": "macOS 窗口控制与标题栏避让",
+      "platforms": [
+        "macOS"
+      ],
+      "boards": [
+        "client.macos_window"
+      ],
+      "studio_status": "Studio 6.4 设计与交互已落地",
+      "client_status": "CI/宿主待实机验收"
+    },
+    {
+      "id": "#365",
+      "title": "一级菜单切换直播间",
+      "platforms": [
+        "Android Phone",
+        "iOS"
+      ],
+      "boards": [
+        "client.room_quick_switch"
+      ],
+      "studio_status": "Studio 6.4 设计与交互已落地",
+      "client_status": "客户端接入待验收"
+    }
+  ],
+  "mainline_features": [
+    {
+      "id": "live_proxy",
+      "source": "origin/master",
+      "summary": "内置 sing-box 环回代理 127.0.0.1，不占用 Android VpnService，三阶段探测节点。",
+      "boards": [
+        "proxy.hub",
+        "proxy.nodes",
+        "proxy.room_sheet",
+        "proxy.tv"
+      ],
+      "studio_status": "Studio 6.4 设计与交互已落地",
+      "client_status": "client 业务层待与 master 合流"
+    },
+    {
+      "id": "live_translate_v2",
+      "source": "origin/master",
+      "summary": "四区独立显示与双语翻转，支持 HY-MT、ML Kit、Sherpa、OpenCode Go。",
+      "boards": [
+        "translation.zones4",
+        "translation.engines_v2",
+        "translation.hud_dual",
+        "translation.multiview_cc"
+      ],
+      "studio_status": "Studio 6.4 设计与交互已落地",
+      "client_status": "client 业务层待与 master 合流"
+    }
+  ],
+  "ecosystem_35": {
+    "total_platforms": 35,
+    "icon_assets": 35,
+    "catalog_site_entries": 35,
+    "provider_source_files": 0,
+    "missing_icons": [],
+    "missing_site_entries": [],
+    "unexpected_icons": [],
+    "unexpected_site_entries": [],
+    "buckets": {
+      "domestic": 18,
+      "overseas": 16,
+      "iptv": 1
+    },
+    "boards": [
+      "platforms.badges_ranks",
+      "platforms.gifts_combos",
+      "platforms.rich_formats",
+      "platforms.all35_matrix"
+    ],
+    "board_count": 36,
+    "stage_count": 12,
+    "dimensions": [
+      "平台勋章与等级",
+      "礼物与连击",
+      "双语富文本排版",
+      "35 个直播源能力对照"
+    ]
+  },
+  "blindspot_coverage": {
+    "pack": "blindspots_64",
+    "identities": [
+      "system.resilience_matrix",
+      "system.perf_frame_budget",
+      "system.a11y_privacy_i18n",
+      "system.hardware_schedule"
+    ],
+    "board_count": 36,
+    "stage_count": 12,
+    "areas": [
+      {
+        "id": "resilience_matrix",
+        "identity": "system.resilience_matrix",
+        "stages": [
+          "main",
+          "agegate",
+          "audioonly"
+        ],
+        "boards": 9,
+        "summary": "区分弱网、平台风控和年龄限制，网络不稳时可切换为仅听音频。"
+      },
+      {
+        "id": "perf_frame_budget",
+        "identity": "system.perf_frame_budget",
+        "stages": [
+          "main",
+          "storm",
+          "unfocused"
+        ],
+        "boards": 9,
+        "summary": "检查弹幕高峰和窗口失焦时的帧耗时，对照 60 Hz 与 120 Hz 的帧预算。"
+      },
+      {
+        "id": "a11y_privacy_i18n",
+        "identity": "system.a11y_privacy_i18n",
+        "stages": [
+          "main",
+          "privacy",
+          "i18n_de"
+        ],
+        "boards": 9,
+        "summary": "检查读屏顺序、共享画面时的隐私遮罩和大字号下的德语长文本。"
+      },
+      {
+        "id": "hardware_schedule",
+        "identity": "system.hardware_schedule",
+        "stages": [
+          "main",
+          "storage",
+          "schedule"
+        ],
+        "boards": 9,
+        "summary": "切换显示器时核对输出设备、录制目录和下次任务时间。"
+      }
+    ]
+  },
+  "portrait_discussion_coverage": {
+    "pack": "portrait_discussion",
+    "identities": [
+      "room.zone4_tabs",
+      "room.sc_ticker_rail",
+      "room.discussion_filters",
+      "room.vpn_live_slot"
+    ],
+    "board_count": 38,
+    "stage_count": 12,
+    "vpn_tool_slot": true,
+    "flags": [
+      "scTicker",
+      "filterBar",
+      "giftMerge"
+    ]
+  },
+  "status_source": "PureLive 6.4 空根重构底座（蓝图 + Studio 6.4 + native/astra_ui 已就绪，新客户端待从零构建）。"
+}

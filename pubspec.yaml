@@ -1,0 +1,8 @@
+name: purelive_64_workspace
+description: PureLive 6.4 clean-root monorepo workspace (Design Blueprint, Studio 6.4, and Optical Design OS).
+publish_to: none
+environment:
+  sdk: ^3.14.4
+workspace:
+  - native/astra_ui
+  - design/studio64_v2
