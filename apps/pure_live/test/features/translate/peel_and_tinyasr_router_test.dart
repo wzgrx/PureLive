@@ -111,6 +111,16 @@ void main() {
     expect((tail.pcm.length, tail.pcm.first, tail.mediaStartUs, tail.durationUs), (160000, 1, 3000000, 10000000));
   });
 
+  test('9s plus 1.2s locks on the second vote and replays the last ten seconds', () {
+    const vote = TinyLidPrediction(lang: 'ja', probability: 0.80);
+    final router = TinyLidRouter(candidates: candidates, predictor: (_, _) => vote);
+    expect(router.addSpeech(chunk(144000, 1000000)).state, TinyLidRouterState.probing);
+    final decision = router.addSpeech(chunk(19200, 10000000));
+    expect(decision.state, TinyLidRouterState.locked);
+    expect(decision.replayChunks.map((c) => c.pcm.length), [140800, 19200]);
+    expect(decision.replayChunks.first.mediaStartUs, 1200000);
+  });
+
   test('timeout counts evicted speech and drains only the last ten seconds once', () {
     final router = TinyLidRouter(candidates: candidates, predictor: (_, _) => null);
     final last = chunk(80000, 6000000);
@@ -118,7 +128,8 @@ void main() {
     final decision = router.addSpeech(last);
     expect(decision.state, TinyLidRouterState.fallbackLocked);
     expect(decision.lockedLanguage, 'auto');
-    expect(decision.replayChunks, [last]);
+    expect(decision.replayChunks.map((c) => c.pcm.length), [80000, 80000]);
+    expect(decision.replayChunks.last, last);
     expect(router.addSpeech(last).replayChunks, isEmpty);
   });
 

@@ -182,7 +182,30 @@ HttpClient createPinnedHttpClient({String? expectedTlsFingerprint}) {
     ..findProxy = (uri) => isLoopbackUri(uri) ? 'DIRECT' : HttpClient.findProxyFromEnvironment(uri);
   final expected = expectedTlsFingerprint == null ? '' : normalizeTlsFingerprint(expectedTlsFingerprint);
   if (expected.isNotEmpty) {
-    client.badCertificateCallback = (cert, host, port) => certificateSha256Hex(cert) == expected;
+    client
+      ..badCertificateCallback = ((cert, host, port) => certificateSha256Hex(cert) == expected)
+      ..connectionFactory = (uri, proxyHost, proxyPort) async {
+        if (uri.scheme.toLowerCase() != 'https') {
+          throw const HandshakeException('服务端 TLS 证书指纹校验仅支持 HTTPS 连接');
+        }
+        // dart:io establishes the TLS tunnel after CONNECT for proxy connections.
+        if (proxyHost != null) return await Socket.startConnect(proxyHost, proxyPort!);
+        final task = await SecureSocket.startConnect(
+          uri.host,
+          uri.port,
+          onBadCertificate: (cert) => certificateSha256Hex(cert) == expected,
+        );
+        // Trusted certificates skip onBadCertificate. Check before HttpClient can write.
+        final verified = task.socket.then((socket) {
+          final cert = socket.peerCertificate;
+          if (cert == null || certificateSha256Hex(cert) != expected) {
+            socket.destroy();
+            throw const HandshakeException('服务端 TLS 证书指纹校验失败');
+          }
+          return socket;
+        });
+        return ConnectionTask.fromSocket(verified, task.cancel);
+      };
   }
   return client;
 }
@@ -205,6 +228,14 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
   /// Optional peer certificate SHA-256 fingerprint for HTTPS pinning.
   final String? expectedTlsFingerprint;
 
+  String _pinFor(Uri uri) {
+    final pin = normalizeTlsFingerprint(expectedTlsFingerprint ?? '');
+    if (pin.isNotEmpty && uri.scheme.toLowerCase() != 'https') {
+      throw const TranslationError(TranslationErrorKind.authentication, '服务端 TLS 证书指纹校验仅支持 HTTPS 连接');
+    }
+    return pin;
+  }
+
   /// Closes the owned underlying [HttpClient].
   void close({bool force = false}) {
     if (_ownsClient) _client.close(force: force);
@@ -217,6 +248,7 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
     Duration timeout = const Duration(seconds: 15),
     TranslationCancelToken? cancelToken,
   }) => _execute(
+    uri: uri,
     open: () => _client.getUrl(uri),
     headers: headers,
     timeout: timeout,
@@ -234,6 +266,7 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
   }) {
     final bytes = Uint8List.fromList(utf8.encode(jsonEncode(body)));
     return _execute(
+      uri: uri,
       open: () => _client.postUrl(uri),
       headers: headers,
       contentType: ContentType.json.value,
@@ -281,6 +314,7 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
       ..add(utf8.encode('\r\n--$boundary--\r\n'));
 
     return _execute(
+      uri: uri,
       open: () => _client.postUrl(uri),
       headers: headers,
       contentType: 'multipart/form-data; boundary=$boundary',
@@ -292,6 +326,7 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
   }
 
   Future<TranslationHttpResponse> _execute({
+    required Uri uri,
     required Future<HttpClientRequest> Function() open,
     required Map<String, String> headers,
     required Duration timeout,
@@ -304,6 +339,7 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
       throw const TranslationError(TranslationErrorKind.cancelled, '请求已取消');
     }
 
+    final pin = _pinFor(uri);
     final sw = Stopwatch()..start();
     HttpClientRequest? req;
     StreamSubscription<List<int>>? respSub;
@@ -366,12 +402,9 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
         throw const TranslationError(TranslationErrorKind.cancelled, '请求已取消');
       }
 
-      final expectedFp = expectedTlsFingerprint == null ? '' : normalizeTlsFingerprint(expectedTlsFingerprint!);
-      if (expectedFp.isNotEmpty && resp.certificate != null) {
-        final actual = certificateSha256Hex(resp.certificate!);
-        if (actual != expectedFp) {
-          throw const TranslationError(TranslationErrorKind.authentication, '服务端 TLS 证书指纹校验失败');
-        }
+      if (pin.isNotEmpty && (resp.certificate == null || certificateSha256Hex(resp.certificate!) != pin)) {
+        await resp.listen(null).cancel();
+        throw const TranslationError(TranslationErrorKind.authentication, '服务端 TLS 证书指纹校验失败');
       }
 
       final builder = BytesBuilder(copy: false);
@@ -468,6 +501,7 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
   }) async {
     HttpClientRequest? req;
     try {
+      _pinFor(uri);
       req = await _client.openUrl('HEAD', uri).timeout(timeout)
         ..persistentConnection = true;
       headers.forEach(req.headers.set);
@@ -536,6 +570,7 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
       cancelToken?.addListener(cancel);
       if (output.isClosed) return;
       try {
+        final pin = _pinFor(uri);
         final bytes = utf8.encode(jsonEncode(body));
         final req = request = await _client.postUrl(uri);
         if (output.isClosed) return req.abort();
@@ -547,8 +582,7 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
           ..add(bytes);
         resetIdle();
         final resp = await req.close();
-        final pin = normalizeTlsFingerprint(expectedTlsFingerprint ?? '');
-        final mismatch = pin.isNotEmpty && resp.certificate != null && certificateSha256Hex(resp.certificate!) != pin;
+        final mismatch = pin.isNotEmpty && (resp.certificate == null || certificateSha256Hex(resp.certificate!) != pin);
         if (output.isClosed || mismatch) {
           await resp.listen(null).cancel();
           return finish(const TranslationError(TranslationErrorKind.authentication, '服务端 TLS 证书指纹校验失败'));
