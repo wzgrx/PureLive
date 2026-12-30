@@ -320,7 +320,7 @@ int32_t pl_llama_generate_stream_ex(
     const size_t prompt_len = std::strlen(prompt_utf8);
     if (prompt_len == 0) return -1;
 
-    // 1. Tokenize prompt (parse_special=true honors HY-MT1.5 chat tokens verbatim).
+    // 1. Tokenize prompt (parse_special=true honors Hy-MT3 chat tokens verbatim).
     int32_t cap = static_cast<int32_t>(prompt_len) + 32;
     std::vector<llama_token> tokens(static_cast<size_t>(cap));
     int32_t n_tok = llama_tokenize(handle->vocab, prompt_utf8, static_cast<int32_t>(prompt_len), tokens.data(), cap, false, true);

@@ -5,7 +5,7 @@ export 'package:live_translate/src/engine/hymt_language_catalog.dart';
 
 /// Chat formats used by the local Hy-MT models.
 enum HyMtModelFamily {
-  /// HY-MT1.5 and Hy-MT3 1.8B.
+  /// Hy-MT3 1.8B.
   hyMt18b,
 
   /// Hy-MT3 7B.

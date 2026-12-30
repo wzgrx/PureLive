@@ -2919,7 +2919,7 @@ final class RestoredTranslationOutput {
 }
 
 /// Unified glossary & built-in slang protection engine for both on-device ML Kit
-/// (placeholder masking + post-NMT idiomatic repair), on-device HY-MT1.5, and cloud LLMs.
+/// (placeholder masking + post-NMT idiomatic repair), on-device Hy-MT3, and cloud LLMs.
 ///
 /// Supports regular whole-word terms, exact short tokens, emojis/kaomoji/7TV emotes,
 /// safe regular expressions, stretched-slang collapse (`LMAOOOO`, `💀💀💀`),

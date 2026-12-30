@@ -1,10 +1,8 @@
 import 'package:live_store/live_store.dart';
 import 'package:test/test.dart';
 
-// J01.2: every setting's default and range against 3.x (v3.2.11). The
-// per-setting table with the 3.x file:line of each value is the task's
-// settings.md (written by tools/docs/settings_audit.py). A setting added
-// later must be added here, as carried over from 3.x or as new in v4.
+// Settings defaults & ranges baseline against 3.x (v3.2.11). A setting added
+// later must be added here, as carried over from 3.x or as new in v4+.
 
 /// What a fresh 3.x install on an Android phone gets for each key v4 kept,
 /// with 3.x's constants and expressions worked out. Values are as 3.x stored
