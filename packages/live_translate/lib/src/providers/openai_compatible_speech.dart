@@ -20,13 +20,23 @@ enum RealtimeSpeechProtocol {
   /// Official OpenAI Realtime GA transcription/translation protocol (24kHz PCM16).
   openaiRealtime,
 
+  /// DashScope Qwen3-ASR with base64-encoded 16 kHz PCM16.
+  dashscopeQwenRealtime,
+
+  /// Deepgram Nova-3 with raw 16 kHz PCM16.
+  deepgramNova3,
+
   /// Generic custom-compatible WebSocket ASR / translation server.
   customCompatible,
 }
 
+String _asrLanguageHint(SpeechRequest request) {
+  final language = resolveEffectiveAsrLanguage(configuredSourceLanguage: request.resolvedAsrLanguage);
+  return language == 'auto' ? '' : language;
+}
+
 /// OpenAI-compatible [SpeechProvider] supporting chunked transcription or chat audio
-/// uploads and streaming WebSocket ASR/direct translation
-/// (`openaiRealtime` 24 kHz GA or `customCompatible`).
+/// uploads and streaming WebSocket ASR/direct translation.
 final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvider {
   /// Creates an OpenAI-compatible speech provider.
   new({
@@ -54,6 +64,19 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
        _realtimeWsUri = realtimeWsUri,
        _http = httpClient ?? IoTranslationHttpClient(),
        _capabilities =
+           (realtimeWsUri != null &&
+                   (realtimeProtocol == RealtimeSpeechProtocol.dashscopeQwenRealtime ||
+                       realtimeProtocol == RealtimeSpeechProtocol.deepgramNova3)
+               ? const SpeechCapabilities(
+                   modes: {SpeechMode.streamingAsr},
+                   acceptedFormats: [AudioFormat.pcm16kMono],
+                   timestamps: TimestampSupport.none,
+                   supportsInterim: true,
+                   supportsNativeFinal: true,
+                   requiresContinuousAudio: true,
+                   silencePolicy: SilenceHandlingPolicy.preserveSilenceContext,
+                 )
+               : null) ??
            (wireProtocol == SpeechWireProtocol.multipartTranscriptions ? capabilities : null) ??
            SpeechCapabilities(
              modes: {
@@ -111,6 +134,9 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
                  ),
                },
              },
+             maxSessionDuration: realtimeWsUri != null && realtimeProtocol == RealtimeSpeechProtocol.openaiRealtime
+                 ? const Duration(minutes: 55)
+                 : null,
              timestamps: _supportsVerboseJson(wireProtocol, model) ? TimestampSupport.segment : TimestampSupport.none,
              emitsTranslatedText: realtimeWsUri != null,
              supportsInterim: realtimeWsUri != null,
@@ -200,7 +226,7 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
   static bool _supportsVerboseJson(SpeechWireProtocol protocol, String modelName) {
     if (protocol == SpeechWireProtocol.chatInputAudio) return false;
     final lower = modelName.trim().toLowerCase();
-    return !(lower.contains('gpt-4o') && lower.contains('transcribe'));
+    return !lower.contains('transcribe') && !lower.contains('qwen3-asr') && !lower.contains('sensevoice');
   }
 
   Map<String, String> _headers() => {
@@ -261,7 +287,8 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
     );
   }
 
-  Future<SpeechSession> _openStreamingSession(SpeechRequest request, Uri wsUri) async {
+  Future<SpeechSession> _openStreamingSession(SpeechRequest request, Uri endpoint) async {
+    var wsUri = endpoint;
     final cancelToken = request.cancelToken;
     if (cancelToken != null && cancelToken.isCancelled) {
       throw const TranslationError(TranslationErrorKind.cancelled, '流式语音会话启动已取消');
@@ -273,7 +300,19 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
 
     cancelToken?.addListener(onCancelled);
     try {
-      final headers = <String, String>{..._headers()};
+      final headers = _headers();
+      final activeModel = request.model.isNotEmpty ? request.model : model;
+      if (realtimeProtocol == RealtimeSpeechProtocol.openaiRealtime) {
+        final query = Map.of(wsUri.queryParametersAll)
+          ..remove('intent')
+          ..remove('model');
+        wsUri = wsUri.replace(queryParameters: {
+          ...query,
+          if (request.mode == SpeechMode.streamingAsr) 'intent': 'transcription' else 'model': activeModel,
+        });
+      } else if (realtimeProtocol == RealtimeSpeechProtocol.deepgramNova3 && apiKey.trim().isNotEmpty) {
+        headers['Authorization'] = 'Token ${apiKey.trim()}';
+      }
       duplex = _sockets != null
           ? await _sockets.dial(wsUri, headers: headers).timeout(connectTimeout)
           : await _SpeechWebSocketDuplex.connect(
@@ -293,7 +332,7 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
         provider: this,
         request: request,
         protocol: realtimeProtocol,
-        model: request.model.isNotEmpty ? request.model : model,
+        model: activeModel,
       );
       await session.sendSessionInitAsync();
       cancelToken?.removeListener(onCancelled);

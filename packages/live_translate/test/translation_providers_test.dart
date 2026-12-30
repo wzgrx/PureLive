@@ -393,6 +393,7 @@ void main() {
                 TranslationItem(id: '1', text: 'Hello world'),
                 TranslationItem(id: '2', text: 'ありがとう'),
               ],
+              sourceLanguage: 'en',
               targetLanguage: 'zh-CN',
             ),
           )
@@ -606,8 +607,7 @@ void main() {
         final body = call.body! as TranslationJson;
         expect(body['model'], speech.model);
         expect(body['stream'], isFalse);
-        expect(body.containsKey('asr_options'), language != 'auto');
-        if (language != 'auto') expect(body['asr_options'], {'language': language, 'enable_itn': true});
+        expect(body['asr_options'], {'enable_itn': true, if (language != 'auto') 'language': language});
         final messages = body['messages']! as List<TranslationJson>;
         expect(messages.first, {'role': 'system', 'content': '初音'});
         expect(messages.last['role'], 'user');

@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:live_translate/src/contracts/audio_contracts.dart';
 import 'package:live_translate/src/contracts/provider_contracts.dart';
@@ -127,9 +130,9 @@ final class CompanionTranslationClient implements SpeechProvider {
   /// Returns this client as a [SpeechProvider].
   SpeechProvider asSpeechProvider() => this;
 
-  void _validateConnectionPolicy() {
+  void _validateConnectionPolicy({bool pairing = false}) {
     if (isLoopbackUri(baseUri)) return;
-    if (pairingToken.trim().isEmpty) {
+    if (!pairing && pairingToken.trim().isEmpty) {
       throw const TranslationError(TranslationErrorKind.authentication, '局域网翻译主机必须配置配对令牌 (pairingToken)');
     }
     if (!allowInsecureLanHttp && baseUri.scheme.toLowerCase() != 'https') {
@@ -142,12 +145,40 @@ final class CompanionTranslationClient implements SpeechProvider {
     if (pairingToken.trim().isNotEmpty) 'Authorization': 'Bearer ${pairingToken.trim()}',
   };
 
+  /// Exchanges a one-time pairing code without sending an existing bearer token.
+  Future<({String token, String tlsFingerprint})> exchangePairingCode({
+    required String pairingCode,
+    TranslationCancelToken? cancelToken,
+  }) async {
+    _validateConnectionPolicy(pairing: true);
+    final response = await _http.postJson(
+      joinApiPath(baseUri, '/v1/pair'),
+      {'code': pairingCode.trim()},
+      cancelToken: cancelToken,
+      timeout: connectTimeout,
+    );
+    if (!response.isSuccess) throw mapHttpError(response);
+    try {
+      final data = jsonDecode(response.body);
+      if (data is TranslationJson) {
+        final token = data['token'];
+        if (token is String && token.trim().isNotEmpty) {
+          return (token: token.trim(), tlsFingerprint: safeJsonString(data['tls_fingerprint'])?.trim() ?? '');
+        }
+      }
+      throw const TranslationError(TranslationErrorKind.authentication, 'Companion 未返回配对令牌');
+    } on FormatException {
+      throw const TranslationError(TranslationErrorKind.protocol, 'Companion 配对响应格式无效');
+    }
+  }
+
   /// Probes `GET /v1/health`.
-  Future<CompanionHealthStatus> fetchHealth() async {
+  Future<CompanionHealthStatus> fetchHealth({TranslationCancelToken? cancelToken}) async {
     _validateConnectionPolicy();
     final resp = await _http.get(
       joinApiPath(baseUri, '/v1/health'),
       headers: _headers(),
+      cancelToken: cancelToken,
       timeout: const Duration(seconds: 8),
     );
     if (!resp.isSuccess) throw mapHttpError(resp);
@@ -168,11 +199,12 @@ final class CompanionTranslationClient implements SpeechProvider {
   }
 
   /// Fetches `GET /v1/capabilities` and updates negotiated local capability caches.
-  Future<CompanionCapabilitiesPayload> fetchCapabilities() async {
+  Future<CompanionCapabilitiesPayload> fetchCapabilities({TranslationCancelToken? cancelToken}) async {
     _validateConnectionPolicy();
     final resp = await _http.get(
       joinApiPath(baseUri, '/v1/capabilities'),
       headers: _headers(),
+      cancelToken: cancelToken,
       timeout: const Duration(seconds: 8),
     );
     if (!resp.isSuccess) throw mapHttpError(resp);
@@ -240,11 +272,12 @@ final class CompanionTranslationClient implements SpeechProvider {
   }
 
   /// Fetches `GET /v1/models`.
-  Future<List<String>> fetchModels() async {
+  Future<List<String>> fetchModels({TranslationCancelToken? cancelToken}) async {
     _validateConnectionPolicy();
     final resp = await _http.get(
       joinApiPath(baseUri, '/v1/models'),
       headers: _headers(),
+      cancelToken: cancelToken,
       timeout: const Duration(seconds: 8),
     );
     if (!resp.isSuccess) throw mapHttpError(resp);
@@ -345,28 +378,44 @@ final class CompanionTranslationClient implements SpeechProvider {
     if (cancelToken != null && cancelToken.isCancelled) {
       throw const TranslationError(TranslationErrorKind.cancelled, 'Companion 语音会话启动已取消');
     }
+    if (!_speechCapabilities.modes.contains(request.mode) ||
+        !_speechCapabilities.formatsForMode(request.mode).contains(request.format)) {
+      throw const TranslationError(TranslationErrorKind.unsupportedFormat, 'Companion 不支持请求的语音模式或音频格式');
+    }
     final wsScheme = baseUri.scheme == 'https' ? 'wss' : 'ws';
     final wsUri = joinApiPath(baseUri, '/v1/speech').replace(scheme: wsScheme);
 
     TranslationSocketDuplex? duplex;
+    final cancelled = Completer<TranslationSocketDuplex>();
     void onCancelled() {
+      if (!cancelled.isCompleted) {
+        cancelled.completeError(const TranslationError(TranslationErrorKind.cancelled, 'Companion 语音会话启动已取消'));
+      }
       unawaited(duplex?.close().catchError((Object _) {}));
     }
 
-    cancelToken?.addListener(onCancelled);
+    var abandoned = false;
     try {
-      duplex = _sockets != null
-          ? await _sockets.dial(wsUri, headers: _headers()).timeout(connectTimeout)
-          : await _IoWebSocketDuplex.connect(
+      final dial = _sockets != null
+          ? _sockets.dial(wsUri, headers: _headers())
+          : _IoWebSocketDuplex.connect(
               wsUri,
               headers: _headers(),
               timeout: connectTimeout,
               expectedTlsFingerprint: tlsFingerprint,
               cancelToken: cancelToken,
             );
-
-      if (cancelToken != null && cancelToken.isCancelled) {
-        unawaited(duplex.close().catchError((Object _) {}));
+      // Injected dialers have no cancellation parameter. Dispose late connections too.
+      final pending = Future.any([
+        dial.then((socket) {
+          if (abandoned) unawaited(socket.close().catchError((Object _) {}));
+          return socket;
+        }),
+        cancelled.future,
+      ]);
+      cancelToken?.addListener(onCancelled);
+      duplex = await pending.timeout(connectTimeout);
+      if (cancelToken?.isCancelled ?? false) {
         throw const TranslationError(TranslationErrorKind.cancelled, 'Companion 语音会话启动已取消');
       }
 
@@ -377,30 +426,29 @@ final class CompanionTranslationClient implements SpeechProvider {
         'sample_rate': request.format.sampleRate,
         'channels': request.format.channels,
         'encoding': request.format.encoding.name,
-        'source_language': request.sourceLanguage,
+        'source_language': request.resolvedAsrLanguage,
         'target_language': request.targetLanguage,
         if (request.model.isNotEmpty) 'model': request.model,
         if (request.glossary.isNotEmpty) 'glossary': request.glossary,
         'silence_gate': request.silenceGateLevel.name,
       });
-      cancelToken?.removeListener(onCancelled);
       return session;
     } on TranslationError {
-      cancelToken?.removeListener(onCancelled);
       unawaited(duplex?.close().catchError((Object _) {}));
       rethrow;
     } on TimeoutException {
-      cancelToken?.removeListener(onCancelled);
       unawaited(duplex?.close().catchError((Object _) {}));
       throw const TranslationError(TranslationErrorKind.timeout, 'Companion WebSocket 连接超时', retryable: true);
     } on Object catch (e) {
-      cancelToken?.removeListener(onCancelled);
       unawaited(duplex?.close().catchError((Object _) {}));
       throw TranslationError(
         TranslationErrorKind.network,
         'Companion WebSocket 启动失败: ${TranslationSyncIsolation.redactDiagnostic(e.toString())}',
         retryable: true,
       );
+    } finally {
+      abandoned = true;
+      cancelToken?.removeListener(onCancelled);
     }
   }
 

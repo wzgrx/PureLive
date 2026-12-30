@@ -63,42 +63,6 @@ abstract final class HyMtModelCatalog {
     source: 'Tencent-Hunyuan/Hy-MT3-30B-A3B-GGUF',
   );
 
-  /// Embedded rollback model for existing installations.
-  static const hyMt15_18bQ4Km = OfflineModelManifest(
-    modelId: 'hy-mt1.5-1.8b-q4km',
-    displayName: '腾讯混元 HY-MT1.5 1.8B（旗舰离线神经翻译 · 字幕组级画质 · 魔搭国内直连）',
-    kind: OfflineModelKind.textTranslation,
-    version: '1.5.0',
-    runtimeVersion: 'purelive-llama-1.0',
-    supportedSourceLanguages: _sources,
-    supportedTargetLanguages: _targets,
-    downloadBytes: 1133080512,
-    installedBytes: 1133080512,
-    estimatedMemoryBytes: 96 * _mib,
-    minimumRamBytes: 8 * 1024 * _mib,
-    referenceRtf: 0.12,
-    license: 'Tencent-HY-Community',
-    sha256: '42e2c1f37b1b0612f3504d97a8bf9e92c0682cdf01e6c1a3ff9a4034f1abf2b4',
-    source: 'Tencent-Hunyuan/HY-MT1.5-1.8B-GGUF',
-    isMeasuredLocally: true,
-  );
-
-  /// Legacy desktop manifest retained for existing callers.
-  static const hyMt15_7bQ4Km = OfflineModelManifest(
-    modelId: 'hy-mt1.5-7b-q4km',
-    displayName: '腾讯混元 HY-MT1.5 7B Q4_K_M（电脑端旗舰 · WMT25 冠军 · 独显/Apple Silicon）',
-    kind: OfflineModelKind.textTranslation,
-    version: '1.5.0',
-    runtimeVersion: 'desktop-llama-server',
-    supportedSourceLanguages: _sources,
-    supportedTargetLanguages: _targets,
-    downloadBytes: 4624649312,
-    installedBytes: 4624649312,
-    estimatedMemoryBytes: 4800 * _mib,
-    minimumRamBytes: 16 * 1024 * _mib,
-    referenceRtf: 0.05,
-    license: 'Tencent-HY-Community',
-    sha256: 'c5bf8bcd304f3e50c1ba184b7fdce66c17eb904f8638d723749ea9e10115a1be',
-    source: 'Tencent-Hunyuan/HY-MT1.5-7B-GGUF',
-  );
+  /// HY-MT1.5 models retired due to territorial license restrictions.
+  static const Set<String> retiredModelIds = {'hy-mt1.5-1.8b-q4km', 'hy-mt1.5-7b-q4km'};
 }

@@ -31,13 +31,14 @@ final class _ChunkedWhisperSession implements SpeechSession {
   final StreamController<SpeechEvent> _events = StreamController<SpeechEvent>();
   final BytesBuilder _buffer = BytesBuilder(copy: false);
   final ListQueue<Future<void>> _inFlightUploads = ListQueue();
-  Future<void> _emitChain = Future<void>.value();
+  final Map<int, List<SpeechEvent>> _completedSlots = {};
+  int _nextUploadSlot = 0;
+  int _nextEmitSlot = 0;
   MediaTimeUs? _chunkStartUs;
   MediaTimeUs? _expectedNextMediaUs;
   int _bufferedDurationUs = 0;
   bool _bufferedHasSpeech = false;
   bool _pendingVadEndOfSpeech = false;
-  int _utteranceCounter = 0;
   bool _cancelled = false;
   final TranslationCancelToken _sessionCancelToken = TranslationCancelToken();
 
@@ -50,6 +51,7 @@ final class _ChunkedWhisperSession implements SpeechSession {
   void _onExternalCancelled() {
     _cancelled = true;
     _sessionCancelToken.cancel();
+    _completedSlots.clear();
     _pendingVadEndOfSpeech = false;
     _buffer.clear();
   }
@@ -105,7 +107,6 @@ final class _ChunkedWhisperSession implements SpeechSession {
       final pending = _inFlightUploads.first;
       await pending;
     }
-    await _emitChain;
   }
 
   Future<void> _flushChunk() async {
@@ -123,8 +124,9 @@ final class _ChunkedWhisperSession implements SpeechSession {
     final pcm = _buffer.takeBytes();
     _bufferedHasSpeech = false;
 
+    final slot = _nextUploadSlot++;
     if (!vadAssistedFlush || maxConcurrentUploads <= 1) {
-      await _uploadAndEmitOrdered(pcm: pcm, startUs: startUs, durationUs: durationUs);
+      await _uploadAndEmitOrdered(slot: slot, pcm: pcm, startUs: startUs, durationUs: durationUs);
       return;
     }
 
@@ -134,7 +136,12 @@ final class _ChunkedWhisperSession implements SpeechSession {
     if (_cancelled) return;
 
     late final Future<void> uploadFuture;
-    uploadFuture = _uploadAndEmitOrdered(pcm: pcm, startUs: startUs, durationUs: durationUs).whenComplete(() {
+    uploadFuture = _uploadAndEmitOrdered(
+      slot: slot,
+      pcm: pcm,
+      startUs: startUs,
+      durationUs: durationUs,
+    ).whenComplete(() {
       _inFlightUploads.remove(uploadFuture);
     });
     _inFlightUploads.addLast(uploadFuture);
@@ -170,6 +177,7 @@ final class _ChunkedWhisperSession implements SpeechSession {
   }
 
   Future<void> _uploadAndEmitOrdered({
+    required int slot,
     required Uint8List pcm,
     required MediaTimeUs startUs,
     required int durationUs,
@@ -180,8 +188,7 @@ final class _ChunkedWhisperSession implements SpeechSession {
         ? pcm
         : encodePcm16LeToWav(pcm, sampleRate: request.format.sampleRate, channels: request.format.channels);
     final activeModel = request.model.isNotEmpty ? request.model : provider.model;
-    final language = request.resolvedAsrLanguage.trim().split('-').first;
-    final langHint = language == 'auto' ? '' : language;
+    final langHint = _asrLanguageHint(request);
     final promptHint = _effectivePrompt(request);
     final isChat = provider.wireProtocol == SpeechWireProtocol.chatInputAudio;
 
@@ -204,7 +211,7 @@ final class _ChunkedWhisperSession implements SpeechSession {
               ],
             },
           ],
-          if (langHint.isNotEmpty) 'asr_options': {'language': langHint, 'enable_itn': true},
+          'asr_options': {'enable_itn': true, if (langHint.isNotEmpty) 'language': langHint},
         };
         resp = await provider._http.postJson(
           joinApiPath(provider._baseUri, '/chat/completions'),
@@ -218,9 +225,11 @@ final class _ChunkedWhisperSession implements SpeechSession {
           joinApiPath(provider._baseUri, '/audio/transcriptions'),
           fields: {
             'model': activeModel,
-            'response_format': verbose ? 'verbose_json' : 'json',
-            if (langHint.isNotEmpty) 'language': langHint,
-            if (promptHint.isNotEmpty) 'prompt': promptHint,
+            if (!provider._baseUri.host.toLowerCase().contains('siliconflow')) ...{
+              'response_format': verbose ? 'verbose_json' : 'json',
+              if (langHint.isNotEmpty) 'language': langHint,
+              if (promptHint.isNotEmpty) 'prompt': promptHint,
+            },
           },
           fileField: 'file',
           filename: isAac ? 'chunk.aac' : 'chunk.wav',
@@ -255,7 +264,7 @@ final class _ChunkedWhisperSession implements SpeechSession {
           final detectedLang = isChat ? langHint : safeJsonString(decoded['language']) ?? '';
           final segments = isChat ? null : decoded['segments'];
           if (segments is List && segments.isNotEmpty) {
-            for (final seg in segments) {
+            for (final (segIdx, seg) in segments.indexed) {
               if (seg is! TranslationJson) continue;
               final text = safeJsonString(seg['text'])?.trim() ?? '';
               if (text.isEmpty) continue;
@@ -267,7 +276,7 @@ final class _ChunkedWhisperSession implements SpeechSession {
                   : null;
               pendingEvents.add(
                 SpeechFinal(
-                  utteranceId: 'w_${++_utteranceCounter}',
+                  utteranceId: 'chunk_${slot}_$segIdx',
                   text: text,
                   startUs: MediaTimeUs(safeStartUs),
                   endUs: safeEndUs,
@@ -283,7 +292,7 @@ final class _ChunkedWhisperSession implements SpeechSession {
             if (text.isNotEmpty) {
               pendingEvents.add(
                 SpeechFinal(
-                  utteranceId: 'w_${++_utteranceCounter}',
+                  utteranceId: 'chunk_${slot}_0',
                   text: text,
                   startUs: startUs,
                   endUs: MediaTimeUs(startUs.us + durationUs),
@@ -300,18 +309,18 @@ final class _ChunkedWhisperSession implements SpeechSession {
       if (!_cancelled && !_events.isClosed) {
         pendingEvents.add(SpeechFailure(TranslationError(TranslationErrorKind.protocol, '语音识别响应解析失败: ${e.message}')));
       }
+    } on Object {
+      pendingEvents.add(const SpeechFailure(TranslationError(TranslationErrorKind.network, '语音分块上传失败', retryable: true)));
     }
 
-    if (pendingEvents.isEmpty || _cancelled || _events.isClosed) return;
-    final prev = _emitChain;
-    _emitChain = prev.then((_) {
-      if (_cancelled || _events.isClosed) return;
-      for (final ev in pendingEvents) {
-        if (_cancelled || _events.isClosed) break;
-        _events.add(ev);
-      }
-    });
-    await _emitChain;
+    if (_cancelled || _events.isClosed) return;
+    _completedSlots[slot] = pendingEvents;
+    while (true) {
+      final ready = _completedSlots.remove(_nextEmitSlot);
+      if (ready == null) break;
+      _nextEmitSlot++;
+      ready.forEach(_events.add);
+    }
   }
 
   @override

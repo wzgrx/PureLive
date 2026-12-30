@@ -495,6 +495,13 @@ abstract final class TranslationSyncIsolation {
   static String redactDiagnostic(String input) {
     var result = input;
     result = result.replaceAllMapped(_urlWithCredentialsPattern, (m) => '${m.group(1)}[REDACTED]:[REDACTED]@');
+    result = result.replaceAll(
+      RegExp(
+        '(?:oc_sk_|gsk_)[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{20,}|'
+        '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}:fx',
+      ),
+      '[REDACTED]',
+    );
     result = result.replaceAll(RegExp('sk-[A-Za-z0-9_-]{8,}'), 'sk-••••[REDACTED]');
     result = result.replaceAllMapped(
       RegExp(r'((?:Bearer|DeepL-Auth-Key)\s+)[A-Za-z0-9._~:/+-]+=*', caseSensitive: false),
