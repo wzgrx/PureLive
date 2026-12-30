@@ -57,7 +57,7 @@ class StudioPackFilterStrip extends StatelessWidget {
   }
 }
 
-/// Virtualized 10,590-board Gallery view (10,139 canonical + 451 6.4+ extensions)
+/// Virtualized 10,650-board Gallery view (10,139 canonical + 511 6.4+ extensions)
 /// with live client/pack/review filtering, rendered `/frames/<key>.png` thumbnails
 /// with decode shimmer, and 1-click live editing or 1:1 native zoom inspection.
 class StudioGalleryView extends StatefulWidget {

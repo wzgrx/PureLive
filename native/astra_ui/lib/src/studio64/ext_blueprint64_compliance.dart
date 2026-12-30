@@ -87,32 +87,32 @@ Widget? buildExtBlueprint64Compliance64(
 }
 
 const _pack9Specs = <String, BpBoardSpec64>{
-  'compliance.hymt_territory_notice': BpBoardSpec64('HY-MT 地域准入与提供方声明', 'Tencent Hunyuan License §3(e) · 外置按需权重 · Opus-MT 兜底', [
-    BpStageSpec64('main', '准入总览', '外置按需下载', BpTone64.accent, '基础安装包绝不内置 HY-MT 权重（仅运行期外置按需下发）', '当前地区 CN/亚太允许按需下载 HY-MT 1.5 Q4 权重包；下载前强制完成地域准入检测，并在包内随附完整 License.txt、Notice 与量化修改声明。', Icons.verified_user_rounded,
-      [('基础包权重', '0 MB', 0, BpTone64.success), ('排除地域', 'EU/UK/KR', 3, BpTone64.danger), ('全球兜底', 'Opus-MT', 1, BpTone64.accent), ('CC-BY-NC', '永久禁止', 0, BpTone64.warning)],
+  'compliance.hymt_territory_notice': BpBoardSpec64('Hy-MT3 Apache-2.0 合规与 HY-MT1.5 退役', 'Hy-MT3 1.8B/7B/30B-A3B 全球无限制 · 旧 HY-MT1.5 退役清理 · Opus-MT 互补', [
+    BpStageSpec64('main', 'Apache-2.0 总览', '全球无地域限制', BpTone64.success, '主线已全面升级至 Apache-2.0 Hy-MT3（淘汰受地域限制的 HY-MT1.5）', 'Hy-MT3-1.8B Q4_K_M (1.35 GB, Apache-2.0, 102 语) 全球无地域限制，支持 Android ARM64/Windows/Linux 内置运行与魔搭高速直连，旧 HY-MT1.5 已退役。', Icons.verified_user_rounded,
+      [('Hy-MT3 协议', 'Apache-2.0', 2, BpTone64.success), ('覆盖语种', '102 语', 102, BpTone64.accent), ('退役旧包', 'HY-MT1.5', 0, BpTone64.warning), ('CC-BY-NC', '永久禁止', 0, BpTone64.danger)],
       [
-        ('地域准入检测器', '实时核验地区代码，命中 EU / UK / KR 自动屏蔽 HY-MT 入口', 'CN 放行', BpTone64.success, Icons.public_rounded, true, false),
-        ('§3(e) 显著归属与非背书声明', '向终端用户明示社区提供方合法身份，非腾讯官方背书', '可见声明', BpTone64.accent, Icons.gavel_rounded, false, false),
-        ('Apache-2.0 Opus-MT 兜底包', '全球无地域限制离线神经翻译，自动承接被拦截地区', 'Apache-2.0', BpTone64.success, Icons.translate_rounded, false, false),
-      ], actionLabel: '重新校验地域准入', actionToast: '地域准入检测完成 · 当前 CN 允许外置下载 HY-MT 1.5', navTarget: 'translation.model_governance', navLabel: '模型治理台'),
-    BpStageSpec64('provider_notice', '§3(e) 声明', '提供方与非背书', BpTone64.accent, 'License §3(e) 实际提供方合法身份与量化修改声明', '本 HY-MT 1.5 (1.8B Q4) 外置模型包由 PureLive 开源社区构建并分发，与腾讯公司无背书或授权合作关系；模型已执行 Q4 量化修改并附完整 Notice。', Icons.description_rounded,
-      [('条款编号', '§3(e)', 3, BpTone64.accent), ('随包文件', '3 项齐全', 3, BpTone64.success), ('衍生物声明', 'Q4 已标注', 4, BpTone64.accent), ('腾讯背书', '明确否认', 0, BpTone64.warning)],
+        ('Tencent Hy-MT3 1.8B / 7B / 30B-A3B (Apache-2.0)', '1.8B 内置零配置 (8GB RAM)，7B/30B-A3B 经 Companion/Ollama/llama-server 卸载', '全球放行', BpTone64.success, Icons.public_rounded, true, false),
+        ('旧版 HY-MT1.5 退役清退通道', 'retiredModelIds 拦截 hy-mt1.5-1.8b/7b-q4km，设置页一键安全释放旧权重', '已退役', BpTone64.warning, Icons.cleaning_services_rounded, false, false),
+        ('Android ML Kit / Apple 原生 / Opus-MT 轻量互补', '低内存设备自动提供 ~30 MB/语种轻量离线翻译兜底', '全端覆盖', BpTone64.accent, Icons.translate_rounded, false, false),
+      ], actionLabel: '核验模型目录协议', actionToast: 'Hy-MT3 三规格均为 Apache-2.0 · 旧 HY-MT1.5 已标记退役', navTarget: 'translation.model_governance', navLabel: '模型治理台'),
+    BpStageSpec64('provider_notice', '退役与归属', '清理旧 HY-MT1.5', BpTone64.accent, '逐包许可审计 + 旧版受限权重一键安全清理说明', '目录显式记录每个下载包的开源协议、官方仓库坐标与双阶段 SHA-256（压缩包与解压后），并提供旧版 HY-MT1.5/川渝 Paraformer/旧 Zipformer 一键清理。', Icons.description_rounded,
+      [('退役名单', '2 项 HY-MT1.5', 2, BpTone64.warning), ('协议标注', '100% 透明', 100, BpTone64.success), ('魔搭镜像', 'SHA-256 验真', 1, BpTone64.accent), ('CC-BY-NC', '0 准入', 0, BpTone64.danger)],
       [
-        ('License.txt + Notice 完整打包', '每个可下载模型包校验根路径许可与归属文本存在', '已随包', BpTone64.success, Icons.fact_check_rounded, true, false),
-        ('Modified-File 量化变更记录', '明确声明权重来源、ONNX 导出脚本及 Q4 量化参数', '已披露', BpTone64.accent, Icons.tune_rounded, false, false),
-        ('端内显著位置常驻展示', '下载确认页与引擎详情页双处可见提供方与非背书声明', '强制展示', BpTone64.success, Icons.visibility_rounded, false, false),
-      ], actionLabel: '校验随包 Notice 摘要', actionToast: 'Notice 与 License.txt SHA-256 校验一致'),
-    BpStageSpec64('blocked_eu_uk_kr', 'EU/UK/KR 阻断', '地域排除已拦截', BpTone64.danger, '检测到受限地域 (EU / UK / KR) · HY-MT 下载与运行已阻断', '依据 Tencent Hunyuan Community License 地域排除条款，欧盟、英国与韩国设备禁止拉取或运行 HY-MT 1.5 及量化衍生物，已自动切至 Opus-MT。', Icons.gpp_bad_rounded,
-      [('拦截地区', 'EU · DE', 1, BpTone64.danger), ('HY-MT 状态', '已禁用', 0, BpTone64.danger), ('自动兜底', 'Opus-MT', 1, BpTone64.success), ('本地残留', '0 字节', 0, BpTone64.success)],
+        ('旧版受地域许可限制的 HY-MT1.5 模型已淘汰下线', '设置页检测到残留时弹出安全清理条，不影响当前已安装的 Hy-MT3 模型', '一键清理', BpTone64.warning, Icons.fact_check_rounded, true, false),
+        ('Apache-2.0 版权与 Notice 完整随包校验', 'Hy-MT3、TinyASR v10、TinyLID v10、Peel Listen 1 均经官方哈希验真', '已合规', BpTone64.success, Icons.verified_rounded, false, false),
+        ('桌面外部模型 7B / 30B-A3B 同样遵循 Apache-2.0', '通过内置 Companion 主机 (18765)、Ollama 或 llama-server 共享给移动与 TV', '同源协议', BpTone64.accent, Icons.computer_rounded, false, false),
+      ], actionLabel: '执行旧权重残留扫描', actionToast: '未发现旧版 HY-MT1.5 残留权重，磁盘空间干净'),
+    BpStageSpec64('blocked_eu_uk_kr', '历史退役拦截', 'HY-MT1.5 已阻断', BpTone64.danger, '历史 HY-MT 1.5 地域受限模型 ID 已永久下线并阻断下载', '目录 retiredModelIds 硬阻断 hy-mt1.5-1.8b-q4km 与 hy-mt1.5-7b-q4km，防止任何地区误装旧受限权重；引导用户无缝迁至 Apache-2.0 Hy-MT3。', Icons.gpp_bad_rounded,
+      [('阻断旧 ID', '2 个', 2, BpTone64.danger), ('新主力替代', 'Hy-MT3', 3, BpTone64.success), ('地域限制', '0 地区受限', 0, BpTone64.success), ('本地残留', '0 字节', 0, BpTone64.success)],
       [
-        ('HY-MT 1.5 (1.8B Q4) 外置源', '命中 EU/UK/KR 地域门禁，下载按钮与推理句柄均已硬锁定', '已拦截', BpTone64.danger, Icons.block_rounded, true, false),
-        ('自动无缝切换至 Opus-MT / Marian', '零报错切入 Apache-2.0 离线引擎，保持四区字幕连续', '已接管', BpTone64.success, Icons.swap_horiz_rounded, false, false),
+        ('hy-mt1.5-1.8b-q4km / hy-mt1.5-7b-q4km 已退役', '历史 EU/UK/KR 地域限制条款已随迁移至 Apache-2.0 Hy-MT3 彻底解除', '已拦截', BpTone64.danger, Icons.block_rounded, true, false),
+        ('自动引导迁移至 Hy-MT3-1.8B Q4_K_M 或 ML Kit/Apple', '全球零地域门槛，魔搭与 HuggingFace 双源官方 SHA-256 校验', '已迁移', BpTone64.success, Icons.swap_horiz_rounded, false, false),
       ]),
-    BpStageSpec64('opus_fallback', 'Opus-MT 兜底', 'Apache-2.0 全球', BpTone64.success, '宽松开源 Opus-MT / Marian 全球兜底引擎已激活', '使用经逐包许可审计的 Apache-2.0 / MIT 轻量 ONNX 翻译权重（EN/JA/KO -> ZH），无地域限制；严格拒绝 CC-BY-NC-4.0 非商用权重（如 NLLB-200）。', Icons.check_circle_rounded,
-      [('推理延迟', '34 ms', 34, BpTone64.success), ('EN->ZH BLEU', '36.4', 36.4, BpTone64.accent), ('包体积', '48 MB', 48, BpTone64.accent), ('许可证', 'Apache-2.0', 2, BpTone64.success)],
+    BpStageSpec64('opus_fallback', '轻量互补', 'ML Kit / Apple / Opus', BpTone64.success, '低内存设备轻量离线引擎：Android ML Kit · Apple 原生 · Opus-MT', '对 <8 GiB RAM 设备或极省电场景，提供 Android ML Kit (~30 MB/语)、Apple 系统原生翻译与 Apache-2.0 Opus-MT，与 Hy-MT3 形成完整梯度。', Icons.check_circle_rounded,
+      [('ML Kit 实测', 'P50 46 ms', 46, BpTone64.success), ('轻量内存', '911-968 MB', 911, BpTone64.accent), ('Opus 包体', '48 MB', 48, BpTone64.accent), ('许可证', '宽松开源/系统', 2, BpTone64.success)],
       [
-        ('Helsinki-NLP Opus-MT EN->ZH', 'INT8 量化 48 MB · 全球全地域无限制离线运行', '已激活', BpTone64.success, Icons.translate_rounded, true, false),
-        ('Marian JA/KO->ZH 口语兜底', 'BLEU 34.9 / 33.8 · 可配云端 BYOK DeepSeek 联合润色', '就绪', BpTone64.accent, Icons.language_rounded, false, false),
+        ('Android ML Kit / Apple 系统原生离线翻译', '免大体积权重下载，实测内存仅 911-968 MB，适合轻量移动端常驻', '已就绪', BpTone64.success, Icons.translate_rounded, true, false),
+        ('Helsinki-NLP Opus-MT / Marian (Apache-2.0)', '跨平台纯开源轻量补盲，可与云端 BYOK DeepSeek 1214 联合润色', '已就绪', BpTone64.accent, Icons.language_rounded, false, false),
       ]),
   ]),
   'compliance.source_sbom': BpBoardSpec64('AGPL-3.0 对应源码与媒体 SBOM', '§13 组合合规 · sing-box 商标声明 · libmpv/FFmpeg 逐产物清单', [
@@ -120,7 +120,7 @@ const _pack9Specs = <String, BpBoardSpec64>{
       [('主协议', 'AGPL-3.0', 3, BpTone64.accent), ('媒体 SBOM', '100% 附带', 100, BpTone64.success), ('nonfree 构建', '0 允许', 0, BpTone64.danger), ('依赖节点', '16 节点', 16, BpTone64.accent)],
       [
         ('PureLive 6.4 客户端与核心包', 'GNU AGPL-3.0 · 含网络交互组件 §13 对应源码获取入口', 'AGPL-3.0', BpTone64.accent, Icons.code_rounded, true, false),
-        ('SagerNet/sing-box v1.14.12', 'GPL-3.0-or-later 合法组合 · 保留版权与禁止冒用商标条款', 'GPL-3.0+', BpTone64.success, Icons.vpn_lock_rounded, false, false),
+        ('SagerNet/sing-box v1.14.12 + purelive_tinyasr 0.1.0', 'sing-box (GPL-3.0+) 与 purelive_tinyasr Rust FFI (Apache-2.0 · 16KB ELF)', '合规组合', BpTone64.success, Icons.vpn_lock_rounded, false, false),
         ('libmpv 0.42.0 + FFmpeg 9.1', '附 ./configure 参数、源码 tarball 哈希与动态链接表', 'LGPL/GPL', BpTone64.warning, Icons.movie_filter_rounded, false, false),
       ], actionLabel: '导出 Artifact SBOM JSON', actionToast: '已生成 release-sbom.json（含 16 节点与媒体构建参数）'),
     BpStageSpec64('corresponding_source', '对应源码', '§13 源码交付', BpTone64.success, 'AGPL-3.0 §13 对应源码、构建脚本与网络服务获取通道', '每个发版 Tag 同步归档完整源码包、Dart/Go/Rust 锁文件与复现构建命令；sing-box 独立声明禁止冒用 SagerNet 商标或暗示官方背书。', Icons.source_rounded,

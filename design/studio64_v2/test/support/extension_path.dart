@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:purelive_astra_ui/studio64.dart';
 
-/// Real interactive walkthrough coverage for all 46 PureLive 6.4+ Feature Pack
+/// Real interactive walkthrough coverage for all 51 PureLive 6.4+ Feature Pack
 /// extension identities (`batch.py --extensions-only --paths-only` / `--review`).
 Future<void> visitExtension(
   WidgetTester t,
@@ -267,8 +267,13 @@ Future<void> visitExtension(
     case 'replay.anchor_locked_seek':
     case 'room.read_anchor_moderation':
     case 'iptv.epg_continuity':
+    case 'translation.pinned_settings':
+    case 'translation.companion_host':
+    case 'mini.translated_window':
+    case 'translation.lease_isolation':
+    case 'system.v611_qa_matrix':
       const bpTabSwitch = <String, (String mainTab, String altId, String altTab)>{
-        'compliance.hymt_territory_notice': ('准入总览', 'blocked_eu_uk_kr', 'EU/UK/KR 阻断'),
+        'compliance.hymt_territory_notice': ('Apache-2.0 总览', 'blocked_eu_uk_kr', '历史退役拦截'),
         'compliance.source_sbom': ('许可总览', 'mpv_ffmpeg_sbom', '媒体 SBOM'),
         'compliance.distribution_flavors': ('三轨矩阵', 'google_play', 'Google Play'),
         'verification.certification_dashboard': ('信任域总览', 'certified_ci', 'CERTIFIED_CI'),
@@ -282,6 +287,11 @@ Future<void> visitExtension(
         'replay.anchor_locked_seek': ('PTS 锚定', 'forward10_pts', '+10s 前跳'),
         'room.read_anchor_moderation': ('讨论流总览', 'history_locked', '上翻锁锚点'),
         'iptv.epg_continuity': ('EPG 总览', 'midnight_boundary', '跨午夜与缺档'),
+        'translation.pinned_settings': ('顶固预览', 'cat1_tinyasr', 'Cat 1 离线矩阵'),
+        'translation.companion_host': ('主机运行态', 'tls_pinned_pair', 'TLS 指纹锁定'),
+        'mini.translated_window': ('标准小窗翻译', 'compact_240', '<240dp 折叠'),
+        'translation.lease_isolation': ('双持有租约', 'cross_room_guard', '跨房零串味'),
+        'system.v611_qa_matrix': ('发版总览', 'qa_space_313b', '313B <-> 32K'),
       };
       final pair = bpTabSwitch[id]!;
       await check('hero-init', key('bp-hero-$id-$stage'));

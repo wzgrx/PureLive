@@ -133,7 +133,7 @@ class ParityMatrixView extends StatelessWidget {
                     chrome,
                     title: 'A. 仓库真实现状与 U / V / D / M / E / R 对账卡',
                     trailing: Text(
-                      'v${manifest.clientVersion} · SDK ${toolchain['compileSdk'] ?? '37.2'} · JVM ${toolchain['jvmTarget'] ?? '21'} · Media3 ${toolchain['media3'] ?? '1.11.2'} · WebRTC ${toolchain['webrtcSdk'] ?? '150.7871.10'}',
+                      'v${manifest.clientVersion} · 主线 ${census['master_release'] ?? 'v6.1.1+6102'} · SDK ${toolchain['compileSdk'] ?? '37.2'} · JVM ${toolchain['jvmTarget'] ?? '21'} · Media3 ${toolchain['media3'] ?? '1.11.2'} · WebRTC ${toolchain['webrtcSdk'] ?? '150.7871.10'}',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,

@@ -206,7 +206,7 @@ class ParityPhase5Sections extends StatelessWidget {
           _sectionCard(
             chrome,
             key: const ValueKey('parity-section-blueprint64'),
-            title: 'H. 6.4 总蓝图合规门禁与运行时闭环（Pack 9 & 10）',
+            title: 'H. 6.4 总蓝图合规门禁、运行时与主线 6.1.1 同步（Pack 9–11）',
             trailing: _pill(
               chrome,
               text: '${_asStringList(blueprint['identities']).length} 界面 · ${_asInt(blueprint['board_count'])} 画布 · ${_asInt(blueprint['stage_count'])} 阶段',
@@ -229,6 +229,12 @@ class ParityPhase5Sections extends StatelessWidget {
                       text: 'Pack 10 运行时韧性 · ${_asStringList(blueprint['runtime_identities']).length} 项',
                       tone: chrome.statusReady,
                     ),
+                    if (_asStringList(blueprint['mainline_identities']).isNotEmpty)
+                      _pill(
+                        chrome,
+                        text: 'Pack 11 主线 6.1.1 · ${_asStringList(blueprint['mainline_identities']).length} 项',
+                        tone: chrome.statusWired,
+                      ),
                   ],
                 ),
                 const SizedBox(height: 10),

@@ -59,7 +59,8 @@ def github_census(root: Path) -> dict:
 
     census = {
         "range": "#1..#365",
-        "issues_total": 258, "issues_open": 5, "issues_closed": 253,
+        "master_release": "v6.1.1+6102", "master_commit": "413f5467c",
+        "issues_total": 258, "issues_open": 0, "issues_closed": 258,
         "prs_total": 105, "prs_open": 0, "prs_merged": 103, "prs_closed_unmerged": 2,
         "domains": {name: {"issues": issues, "prs": prs}
                     for name, (issues, prs) in DOMAINS.items()},
@@ -86,14 +87,20 @@ def historical_clusters(domains: dict) -> list:
          "#357 双击返回、#358 电视字号、#362 对齐与方向键及字幕焦点、PR #339 SurfaceView 底层",
          ["tv.issue362_align", "tv.issue362_dpad_guard", "tv.issue362_caption_focus",
           "tv.surfaceview_lifecycle", "proxy.tv"]),
-        ("desktop_apple_linux", "Desktop/Apple/Linux Chrome", "MultiClient_Desktop_Apple", "#4..#364",
+        ("desktop_apple_linux", "Desktop/Apple/Linux Chrome", "MultiClient_Desktop_Apple", "#4..#365",
          "#102/#214 多屏同步、#238 输入法快捷键、#345/#356 壁纸与弹幕帧预算、#283 Wayland CSD、"
-         "#296/#328 macOS 窗口、#359 托盘图标、#347 光标自动隐藏、三桌面宿主管控",
+         "#296/#328 macOS 窗口、#359 托盘图标、#347 光标自动隐藏、#365 桌面宽屏一级菜单切换直播间",
          ["client.macos_window", "client.desktop_tray", "client.fold_ios_safe", "craft64.liquid_glass",
-          "client.desktop_host_lifecycle", "system.perf_frame_budget", "system.hardware_schedule"]),
+          "client.desktop_host_lifecycle", "system.perf_frame_budget", "system.hardware_schedule",
+          "client.room_quick_switch", "translation.companion_host"]),
         ("multiview_pip", "Multi-View & PiP", "MultiView_PiP_Mini", "#21..#363",
-         "#352 自动轮播、#363 多画面实时字幕与唯一声源租约",
-         ["translation.multiview_cc", "translation.multiview_lease", "client.room_quick_switch"]),
+         "#352 自动轮播、#363 多画面实时字幕、小窗翻译与跨房间租约隔离",
+         ["translation.multiview_cc", "translation.multiview_lease", "client.room_quick_switch",
+          "mini.translated_window", "translation.lease_isolation"]),
+        ("mainline_v611", "Mainline 6.1.1", "Translation_Captions", "#361..#365",
+         "实时字幕顶固预览、Companion 主机、小窗翻译与租约隔离、主线实测矩阵",
+         ["translation.pinned_settings", "translation.companion_host", "mini.translated_window",
+          "translation.lease_isolation", "system.v611_qa_matrix"]),
         ("live_room_controls", "Live Room Controls & Audio", "Playback_Audio_Codec", "#68..#365",
          "#207/#365 快速切换、#215 直播回看、#316/#295/#317 双指缩放与镜像吸附、#108/#349 房间音量与 150% 增益",
          ["client.room_quick_switch", "craft64.dnd_zones", "proxy.room_sheet", "translation.hud_dual",
@@ -131,6 +138,9 @@ LOCKED_64_ANDROID_TOOLCHAIN = {
     "targetSdk": 37,
     "minSdk": 26,
     "jvmTarget": 21,
+    "jdk": "27 (JVM 21 target)",
+    "hive_ce": "2.28.1",
+    "url_launcher_android": "6.3.36",
     "ndkVersion": "30.0.16248370",
     "cmake": "4.4.5",
     "media3": "1.11.2",
@@ -321,7 +331,7 @@ def scan_parity(repo_root: Path | None = None) -> dict:
         "vpn_tool_slot": bool(re.search(r"^\s*'vpn'\s*:\s*'[1-6]+'", plan, re.M)),
         "flags": re.findall(r"^\s*'(scTicker|filterBar|giftMerge)'\s*:\s*[01]\b", plan, re.M),
     }
-    bp_packs = [p for p in ("blueprint_compliance", "blueprint_runtime") if p in by_pack]
+    bp_packs = [p for p in ("blueprint_compliance", "blueprint_runtime", "mainline_v611") if p in by_pack]
     blueprint_cov = {
         "packs": bp_packs,
         "identities": [i for p in bp_packs for i in by_pack[p]],
@@ -329,6 +339,7 @@ def scan_parity(repo_root: Path | None = None) -> dict:
         "stage_count": sum(pack_stages[p] for p in bp_packs),
         "compliance_identities": by_pack.get("blueprint_compliance", []),
         "runtime_identities": by_pack.get("blueprint_runtime", []),
+        "mainline_identities": by_pack.get("mainline_v611", []),
     }
     counts = {
         "presentation_files": len(presentation), "client_files": len(app),
@@ -369,7 +380,7 @@ def scan_parity(repo_root: Path | None = None) -> dict:
               "discussion_boards": discussion["board_count"]},
     }
     issues = [
-        {"id": issue, "title": title, "platforms": platforms,
+        {"id": issue, "title": title, "platforms": platforms, "closed_at": "2026-12-30",
          "boards": [key for key, entry in entries.items() if issue in entry["issues"]],
          "studio_status": STUDIO_STATUS, "client_status": status}
         for issue, title, platforms, status in (
@@ -377,7 +388,7 @@ def scan_parity(repo_root: Path | None = None) -> dict:
             ("#362", "电视对齐、方向键、字幕焦点与更新镜像", ["Android TV / Fire TV"], "遥控器与更新待实机验收"),
             ("#363", "多画面实时翻译字幕", ["Android Tablet/Fold", "iPadOS", "Windows", "Android TV / Fire TV"], MERGE_PENDING),
             ("#364", "macOS 窗口控制与标题栏避让", ["macOS"], "CI/宿主待实机验收"),
-            ("#365", "一级菜单切换直播间", ["Android Phone", "iOS"], "客户端接入待验收"),
+            ("#365", "桌面宽屏一级菜单切换直播间", ["Windows", "macOS", "Linux"], "客户端接入待验收"),
         )
     ]
     features = [
@@ -386,7 +397,8 @@ def scan_parity(repo_root: Path | None = None) -> dict:
          "studio_status": STUDIO_STATUS, "client_status": MERGE_PENDING}
         for name, pack, summary in (
             ("live_proxy", "proxy_vpn", "内置 sing-box 环回代理 127.0.0.1，不占用 Android VpnService，三阶段探测节点。"),
-            ("live_translate_v2", "translation_v2", "四区独立显示与双语翻转，支持 HY-MT、ML Kit、Sherpa、OpenCode Go。"),
+            ("live_translate_v2", "translation_v2", "四区独立显示与双语翻转，支持 Hy-MT3、ML Kit、purelive_tinyasr、OpenCode Go。"),
+            ("mainline_v611", "mainline_v611", "主线 6.1.1 实时字幕、Companion 主机、小窗翻译与实测矩阵。"),
         )
     ]
     census = github_census(root)

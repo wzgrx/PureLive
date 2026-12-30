@@ -67,6 +67,23 @@ PureLive 全历史审计（GitHub `#1..#365` 共 `258` Issues + `105` PRs；`gov
 
 ## 2. 12 维正交组合测试矩阵（32,000+ 去重交叉用例生成方法论）
 
+### 主线 QA 与 6.4 认证矩阵对账
+
+主线列取自 `origin/master` v6.1.1（构建 6102，`413f5467c`，2026-12-30）的 `tools/qa_matrix/QA_CHECKLIST.md`。6.4 列取自 [矩阵规格](test_plan/matrix_spec.json) 与 [生成摘要](test_plan/matrix_summary.json)。
+
+| 对账项 | 主线 `tools/qa_matrix/`（P0–P8） | PureLive 6.4（M0–M8） |
+| --- | --- | --- |
+| 场景空间 | 12 个因子，原始笛卡尔积 313,128,816,000，23 条约束 | 按 §2.1 的 12 维与 §2.2 的约束独立生成，当前 32,000 个唯一元组 |
+| 合法二元组 | 7,262 / 7,262 | 8,548 / 8,548，两套规格各自要求 100% 覆盖 |
+| 关键三元组 | 1,426 / 1,426 | 按本版热点规则展开，摘要中 `three_way` 对应 15,938 张票，不能与三元组数直接比较 |
+| 执行规模 | 1,015 项任务，含 124 项强制门禁、875 项组合测试和 16 项长稳等测试 | 32,000 张票据，按里程碑、目标和轮次核验冻结集合 |
+
+迁移时把主线风险映射到 6.4 需求与动作，再用本版候选产物取证。P 阶段与 M 里程碑不按序号等同，主线任务不抵扣 `E`，历史结果不计入 `R`。
+
+**Redmi ARM64 历史基准**。v6.1.1 单进程混合长稳 30 分钟，依次播放 YouTube 10 分钟、CHZZK 10 分钟、虎牙 5 分钟、YouTube 5 分钟。30 个采样点 PID 一致，崩溃与 ANR 均为 0。TOTAL PSS 从 3,163.7 MB 降至 3,017.7 MB，净漂移 **-146.0 MB**，电池峰值 **39.7°C**。弹幕提交 **2,424** 次，重复提交 0，跨房泄漏 0。Parakeet 110M 解码 P50 为 **58 ms**。另测哔哩哔哩（Bilibili）直播 ASR 为 **18 ms**。
+
+实体电视 **[未实测]**，Apple 真机（Mac、iPhone、iPad）**[未实测]**。自动化与 CI 构建不计为真机结果，30 分钟历史基准不替代 6.4 T5 的 2 小时长稳门禁。
+
 ### 2.1 与 `matrix_spec.json` 逐字一致的 12 个正交测试维度
 
 可执行规格：`design/blueprint64/test_plan/matrix_spec.json`（`schema: "purelive-6.4-matrix-v1"`，`seed: 20260604`，`target_min_tickets: 32000`，显式历史锚点由 `len(matrix_spec["issue_anchors"])` 动态生成——当前基线为 **`62`** 个锚点，严禁人工手抄计数）。
@@ -81,7 +98,7 @@ PureLive 全历史审计（GitHub `#1..#365` 共 `258` Issues + `105` PRs；`gov
 | **D6 媒体解码播控** | `media_playback` (`12`) | `libmpv_hwdec`, `libmpv_swdec`, `media3_surfaceview_tv_339`, `hls_fmp4`, `flv_low_latency`, `dash_av1`, `srt_webrtc`, `multiview_2x2_32`, `pip_mini_325`, `vod_rewind_215_360`, `record_ts_remux_239`, `volume_gain_150_349` | 硬/软解回退、TV SurfaceView（`PR #339`）、录播锚点（`#360`）、150% 增益（`#349`）、回看（`#215`） |
 | **D7 输入焦点无障碍** | `input_modality` (`6`) | `touch_gesture_pinch_316`, `dpad_2step_lock_362`, `back_single_pop_357`, `keyboard_ime_isolated_238`, `mouse_drag_scaled_055`, `a11y_talkback_voiceover` | 双指缩放（`#316`）、TV 两段式编辑锁与单返回（`#357/#362`）、IME 隔离（`#238`）、`0.55x` 缩放拖拽 |
 | **D8 弹幕富文本风暴** | `chat_format` (`10`) | `danmaku_normal_48msg`, `danmaku_storm_500msg_355`, `sc_7tier_multicurrency_341`, `gift_3tier_merge_combo`, `badges_7tv_wide_274`, `bot_cmd_monospace`, `vod_timestamp_seek`, `deletion_strike_audit`, `rtl_bidi_overflow`, `i18n_de_ru_250pct` | 500 条/秒风暴（`#355`）、7 档多币种 SC（`#341`）、7TV 基线（`#274`）、BiDi、德俄 `2.5x` 膨胀 |
-| **D9 翻译与音频采集** | `translation` (`8`) | `off`, `hymt_local_4zone`, `sherpa_asr_vad_silence`, `mlkit_ondevice`, `deepseek_cloud_fallback`, `bilingual_flip_4zone`, `multiview_captions_363`, `audio_tap_4domain_sync` | 四区翻转、端侧模型、60s 静音防幻觉、4 时域音频同步、多画面字幕（`#363`） |
+| **D9 翻译与音频采集** | `translation` (`20`) | `off`, `hymt3_1_8b_local_4zone`, `hymt3_7b_local_4zone`, `hymt3_30b_a3b_local_4zone`, `silero_vad_v6_3_silence`, `x_asr_480ms`, `peel_listen_1_44mb`, `peel_listen_1_68mb`, `tinylid_v10_tinyasr_v10`, `parakeet_tdt_110m`, `parakeet_tdt_0_6b_v3`, `nemotron_0_6b_en`, `desktop_companion_http_lan_18765`, `desktop_companion_pinned_tls`, `mini_overlay_pip_translated_danmaku`, `mlkit_ondevice`, `deepseek_cloud_fallback`, `bilingual_flip_4zone`, `multiview_captions_363`, `audio_tap_4domain_sync` | Cat 1–4 全模型矩阵、Apache-2.0 Hy-MT3、TinyLID/TinyASR、Desktop Companion（HTTP 局域网与固定 TLS）、全形态小窗翻译、60s 静音防幻觉、4 时域同步与多画面字幕（`#363`） |
 | **D10 六区定制隐私** | `zones_custom` (`7`) | `roomplan_default_vpn_cap_flip`, `zone123_drag_swap_undo`, `zone4_5tabs_cursor`, `zone4_filter_marked_244_320`, `zone5_gift_merge_toggle`, `room_note_232_fullscreen`, `privacy_bosskey_webdav7` | `RoomPlan` `vpn`/`cap`/`flip` 槽位、Zone 4/5 开关、标记屏蔽备注（`#232/#244/#320`）、老板键与 WebDAV 7 类脱敏 |
 | **D11 并发故障硬件** | `fault_concurrency` (`8`) | `steady_nominal`, `dual_gpu_fallback_327`, `bt_disconnect_autopause_110`, `low_disk_5gb_pause_239`, `thermal_throttle_ai_43c`, `unfocused_wallpaper_315_356`, `multi_monitor_push_102_214`, `sleep_conflict_arbitration_351` | 双显卡（`#327`）、蓝牙暂停（`#110`）、低盘（`#239`）、壁纸失焦（`#315/#356`）、多屏（`#102/#214`）、睡眠仲裁（`#351`） |
 | **D12 生命周期与升级** | `lifecycle` (`7`) | `cold_start_first_frame`, `route_push_pop_leak`, `wm_close_endsession_exit0`, `app_background_occlusion_58`, `sig_upgrade_guard_361`, `tray_icon_dpi_359`, `soak_2h_mem_drift` | 桌面退出、macOS 遮挡（`#58`）、签名预检（`#361`）、托盘 DPI（`#359`）、2h Soak |
@@ -140,7 +157,7 @@ PureLive 全历史审计（GitHub `#1..#365` 共 `258` Issues + `105` PRs；`gov
 | **T1 纯逻辑与变异门** | 35 平台解析器脱敏真实载荷夹具、`RoomPlan`/`DropGeometry64`/`DragSession64` 168+ 场景与模糊、`TvTwoStepFocusModel`/`TvCaptionTraversalModel`、`UpdateMirrorFallbackModel`/`VodSeekAnchorModel`、4 时域时钟漂移与 Epoch 隔离、WebDAV 7 类凭据剔除、4 层静音门控数学边界、P0 状态机定向变异测试 | **仅允许**静态脱敏响应夹具；**禁止**伪造被测状态机本身；每套必须含负向控制用例 | `flutter_test_machine.jsonl`、`mutation_report.json`（含 `mutation_kill_pct`） |
 | **T2 组件与排版矩阵门** | 全共享 UI 跨 10 视口 + `319/320/321`、`359/360/361`、`389/390/391` 断点 × `1.0x/1.25x/1.35x/2.0x` 字体 × 德/俄 `2.5x` 膨胀 × RTL BiDi × `0.55x` 缩放拖拽 × `PopScope`/`goBack` 单次返回 × 色盲双编码与 `Semantics` 树 | 仅注入纯 UI 数据回调（禁止跳过布局/溢出/语义断言） | `widget_matrix.jsonl`、`render_overflow == 0`、`takeException == null` |
 | **T3 Studio 视觉与交互门** | `prepare.py` 核对 `inventory.sha256`、`batch.py` 渲染全部基线+扩展 PNG（当前 `10,420+` 帧）、全量非默认 stage SHA-256 互异审计（`IDENTICAL_TO_MAIN == 0`）、`diff_audit.py` 对照**外部已签名批准金图**（校验 `baseline_revision`、输入摘要与 `unresolved_diffs == 0`，`ssim >= 0.995`）、100% `area_paths` & `extension_path` 回放 `issues == 0` | 仅 Studio 离线素材；**严禁**未审阅自动更新金图 | `issues.json == {}`、`stage_distinct.json`、`diff_audit.json`、`action_trace.json` |
-| **T4 真实运行时与本地基建门** | **【STRICT NO-MOCK ZONE】** 必须运行真实编译产物 + 真实本地合成基建：① 本地合成 FLV/HLS/DASH/RTP + WS 弹幕服，注入每轮随机 `run_nonce` 视频水印/响应头/语音 WAV；② 真实 `libmpv`/`Media3` 解码，独立驱动截帧 OCR/像素核对 `run_nonce` 并读取 `media_pts_ms`，监督器采原始帧样本中心重算 `p99_frame_ms` 与 `janky_frame_pct`；③ 真实 `sing-box` `127.0.0.1` 环回转发并核对代理访问日志中的 `run_nonce` 与断流秒切 `failover_ms`；④ 真实 `sherpa-onnx`+`HY-MT` 验证带 `run_nonce` 语音转录与 60s 静音 `silence_hallucinations`；⑤ 按 3.1 分平台执行退出循环校验 `exit_code == 0`, `orphan_procs == 0`, `wer_crashes == 0` | **绝对禁止任何 Mock / Fake / Stub！** 校验关键字 + 已加载原生库 SHA-256 摘要 + 独立观察的挑战输出；违规判 `INVALID_SHORTCUT` | 监督器签名的 `execution_manifest.json`、原始 `frame_samples.csv`、原生加载模块哈希表、独立挑战核验日志、OS 进程树快照、原图 PNG |
+| **T4 真实运行时与本地基建门** | **【STRICT NO-MOCK ZONE】** 必须运行真实编译产物 + 真实本地合成基建：① 本地合成 FLV/HLS/DASH/RTP + WS 弹幕服，注入每轮随机 `run_nonce` 视频水印/响应头/语音 WAV；② 真实 `libmpv`/`Media3` 解码，独立驱动截帧 OCR/像素核对 `run_nonce` 并读取 `media_pts_ms`，监督器采原始帧样本中心重算 `p99_frame_ms` 与 `janky_frame_pct`；③ 真实 `sing-box` `127.0.0.1` 环回转发并核对代理访问日志中的 `run_nonce` 与断流秒切 `failover_ms`；④ 真实 `sherpa-onnx`+`Hy-MT3` 验证带 `run_nonce` 语音转录与 60s 静音 `silence_hallucinations`；⑤ 按 3.1 分平台执行退出循环校验 `exit_code == 0`, `orphan_procs == 0`, `wer_crashes == 0` | **绝对禁止任何 Mock / Fake / Stub！** 校验关键字 + 已加载原生库 SHA-256 摘要 + 独立观察的挑战输出；违规判 `INVALID_SHORTCUT` | 监督器签名的 `execution_manifest.json`、原始 `frame_samples.csv`、原生加载模块哈希表、独立挑战核验日志、OS 进程树快照、原图 PNG |
 | **T5 真机、长稳与发版门** | **【STRICT NO-MOCK ZONE】** 已登记物理真机资产（OnePlus Android 手机、Sony Android TV 实体遥控器、iPhone/iPad、Windows/macOS/Linux 实体主机）：2h 连续播流+弹幕+翻译 Soak 压测（采集 `soak_mem_growth_mb` & `mem_drift_mb_30m` & `crash_rate_pct`）；35 平台实播抽烟；Android APK 16KiB 对齐 + `apksigner verify` + 设备回读已安装包 `candidate_digest` 与签名隔离升级（`#361`）；多镜像更新回退（`#362(4)`） | **绝对禁止 Mock 或模拟器冒充！** 校验入网设备资产表、设备代理身份与包摘要回读；缺设备保留在分母 `E` 并标 `[未实测]` | 设备代理签名真机凭证、`device_inventory_id`、`aapt2`/`apksigner` 日志、2h Soak CSV、真机原图、动作轨迹、复核人记录 |
 
 ---

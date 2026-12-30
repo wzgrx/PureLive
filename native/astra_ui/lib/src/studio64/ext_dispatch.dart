@@ -4,6 +4,7 @@ import 'ext_blindspots_64.dart';
 import 'ext_blueprint64_compliance.dart';
 import 'ext_blueprint64_runtime.dart';
 import 'ext_craft_motion.dart';
+import 'ext_mainline_v611.dart';
 import 'ext_multiclient_chrome.dart';
 import 'ext_platform_ecosystem.dart';
 import 'ext_portrait_discussion.dart';
@@ -12,7 +13,7 @@ import 'ext_translation_v2.dart';
 import 'ext_tv_issues.dart';
 import 'framework.dart';
 
-/// Maps all 46 PureLive 6.4+ extension UI identities (10 Feature Packs) to their
+/// Maps all 51 PureLive 6.4+ extension UI identities (11 Feature Packs) to their
 /// owning source module for Studio 6.4 Source/Code Map attribution.
 String? studioSourceExt64(String id) => switch (id) {
   'proxy.hub' ||
@@ -62,6 +63,11 @@ String? studioSourceExt64(String id) => switch (id) {
   'replay.anchor_locked_seek' ||
   'room.read_anchor_moderation' ||
   'iptv.epg_continuity' => 'studio64/ext_blueprint64_runtime.dart',
+  'translation.pinned_settings' ||
+  'translation.companion_host' ||
+  'mini.translated_window' ||
+  'translation.lease_isolation' ||
+  'system.v611_qa_matrix' => 'studio64/ext_mainline_v611.dart',
   _ => null,
 };
 
@@ -138,6 +144,13 @@ Widget? buildStudioExtension64(
         onToast: onToast,
       ) ??
       buildExtBlueprint64Runtime64(
+        context,
+        spec,
+        onBack: onBack,
+        onNavigate: onNavigate,
+        onToast: onToast,
+      ) ??
+      buildExtMainlineV61164(
         context,
         spec,
         onBack: onBack,

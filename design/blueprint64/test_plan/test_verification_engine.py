@@ -45,13 +45,22 @@ class EngineTests(unittest.TestCase):
         tickets, summary = matrix.generate_tickets(spec)
         print(f"{len(tickets)} tickets in {perf_counter()-start:.3f}s, "
               f"{summary['valid_pairs_total']} pairs, {summary['tickets_sha256']}")
-        self.assertGreaterEqual(len(tickets), 32000)
+        self.assertEqual(len(tickets), 32000)
+        self.assertEqual(summary["total_tickets"], len(tickets))
         self.assertEqual(len({t["tuple_hash"] for t in tickets}), len(tickets))
         self.assertLess(len(json.dumps(summary, indent=2)), 20000)
+        self.assertLess(matrix.SUMMARY.stat().st_size, 25000)
+        self.assertEqual(json.loads(matrix.SUMMARY.read_text(encoding="utf-8")), summary)
         self.assertEqual([t["tier"] for t in summary["sample_tickets"]],
                          ["T0", "T1", "T2", "T3", "T4", "T5"])
         dims = spec["dimensions"]
         self.assertEqual(len(dims), 12)
+        scenarios = spec["mainline"]["translation_descriptors"]
+        self.assertTrue({"tinylid_v10_tinyasr_v10", "desktop_companion_http_lan_18765",
+                         "desktop_companion_pinned_tls", "mini_overlay_pip_translated_danmaku",
+                         "hymt3_30b_a3b_local_4zone"} <= scenarios.keys())
+        self.assertTrue(scenarios.keys() <= set(dims["translation"]))
+        self.assertNotIn("hymt_local_4zone", dims["translation"])
         for key, count in [("client", 8), ("platform", 36), ("tier", 6), ("milestone", 9)]:
             self.assertEqual(len(summary["counts_by_" + key]), count)
         # R2-2: Strict dependency-ordered milestone x tier x domain gating.
@@ -99,6 +108,7 @@ class EngineTests(unittest.TestCase):
                             for t in tickets if t["milestone"] == "M5" and t["tier"] == "T4"))
         # R2-6: 62/62 anchors strictly compatible; #249 strictly bound to Huya disconnect/recovery.
         anchors = spec["issue_anchors"]
+        self.assertEqual(len(anchors), 62)
         covered_anchors = set()
         huya_249 = 0
         expected = set()
@@ -125,6 +135,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(covered_anchors, set(anchors))
         self.assertEqual(summary["issue_anchors_covered"], len(anchors))
         self.assertEqual(expected, actual)
+        self.assertEqual(summary["valid_pairs_total"], len(expected))
         self.assertEqual(summary["valid_pairs_covered"], len(actual))
         self.assertEqual(summary["pairwise_coverage_pct"], 100.0)
         self.assertEqual(digest.hexdigest(), summary["tickets_sha256"])

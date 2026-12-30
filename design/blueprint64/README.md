@@ -25,8 +25,8 @@
 | 文件 | 用途与实测基线 |
 | --- | --- |
 | [`test_plan/matrix_spec.json`](test_plan/matrix_spec.json) | 12 维正交测试规格、域约束、`T0..T5`、`M0..M8` 与 62 个 `#4..#365` 历史回归锚点 |
-| [`test_plan/generate_matrix.py`](test_plan/generate_matrix.py) | 确定性生成 **`32,000`** 唯一原子票据（`7,096 / 7,096` 合法二元组 = **`100.0%`** 覆盖率）并支持 `--next --milestone M(k)` 单票派发 |
-| [`test_plan/matrix_summary.json`](test_plan/matrix_summary.json) | 已提交的 32,000 票据精确分布与 6 级样票（`M0:225 · M1:604 · M2:1,164 · M3:841 · M4:1,011 · M5:5,885 · M6:3,968 · M7:10,540 · M8:7,762`；`T0:225 · T1:2,967 · T2:5,956 · T3:4,692 · T4:9,965 · T5:8,195`；SHA-256 `f04819f3a048...`） |
+| [`test_plan/generate_matrix.py`](test_plan/generate_matrix.py) | 确定性生成 **`32,000`** 唯一原子票据（`8,548 / 8,548` 合法二元组 = **`100.0%`** 覆盖率）并支持 `--next --milestone M(k)` 单票派发 |
+| [`test_plan/matrix_summary.json`](test_plan/matrix_summary.json) | 已提交的 32,000 票据精确分布与 6 级样票（`M0:309 · M1:396 · M2:796 · M3:462 · M4:735 · M5:5,943 · M6:4,064 · M7:10,587 · M8:8,708`；`T0:309 · T1:2,539 · T2:5,617 · T3:4,566 · T4:10,308 · T5:8,661`；SHA-256 `d47a299f4ecf...`） |
 | [`test_plan/verify_receipts.py`](test_plan/verify_receipts.py) | 8 条反作弊铁律机审器（Schema、`git_sha`、SHA-256、T4/T5 零 Mock、阈值、人类独占豁免、`--check-milestone` 硬锁） |
 | [`test_plan/check_deps.py`](test_plan/check_deps.py) | `#190` 零环依赖 DAG 守卫 + `native/astra_ui` 单源隔离 + 新文件 `<= 800` 行阻断 |
 | [`test_plan/test_verification_engine.py`](test_plan/test_verification_engine.py) | 门禁引擎自身标准库回归套件（`7/7 OK`） |

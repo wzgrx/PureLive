@@ -16,30 +16,32 @@ void main() {
     atlas = await Atlas64.load();
   });
 
-  test('loads complete 1,120 base + 46 extension identities (10,590 boards), 10 packs, and parity manifest', () {
+  test('loads complete 1,120 base + 51 extension identities (10,650 boards), 11 packs, and parity manifest', () {
     expect(atlas.baseEntryCount, 1120);
-    expect(atlas.extensionEntryCount, 46);
-    expect(atlas.byEntry.length, 1166);
+    expect(atlas.extensionEntryCount, 51);
+    expect(atlas.byEntry.length, 1171);
     expect(atlas.baseBoardCount, 10139);
-    expect(atlas.extensionBoardCount, 451);
-    expect(atlas.boards.length, 10590);
-    expect(atlas.extensionBoards.length, 451);
-    expect(atlas.packs.length, 10);
-    expect(atlas.groups.length, 30);
+    expect(atlas.extensionBoardCount, 511);
+    expect(atlas.boards.length, 10650);
+    expect(atlas.extensionBoards.length, 511);
+    expect(atlas.packs.length, 11);
+    expect(atlas.groups.length, 31);
     expect(atlas.isExtensionKey('proxy.hub--android'), isTrue);
     expect(atlas.isExtensionKey('room.zone4_tabs--android'), isTrue);
     expect(atlas.isExtensionKey('platforms.badges_ranks--android'), isTrue);
     expect(atlas.isExtensionKey('system.resilience_matrix--android'), isTrue);
     expect(atlas.isExtensionKey('compliance.hymt_territory_notice--android'), isTrue);
     expect(atlas.isExtensionKey('iptv.epg_continuity--tv'), isTrue);
+    expect(atlas.isExtensionKey('translation.pinned_settings--android'), isTrue);
+    expect(atlas.isExtensionKey('mini.translated_window--android--compact_240'), isTrue);
     expect(atlas.isExtensionKey('route.Favorite--android'), isFalse);
     expect(atlas.review.observations.length, 10139);
     expect(atlas.review.nativeNotes.length, greaterThan(2000));
     expect(atlas.parityManifest.isEmpty, isFalse);
     expect(atlas.parityManifest.platforms.length, 8);
     expect(atlas.parityManifest.issues.length, 5);
-    expect(atlas.parityManifest.historicalClusters.length, 6);
-    expect(atlas.parityManifest.mainlineFeatures.length, 2);
+    expect(atlas.parityManifest.historicalClusters.length, 7);
+    expect(atlas.parityManifest.mainlineFeatures.length, 3);
   });
 
   testWidgets('real in-canvas navigation, back trail, ZONES editor, and 36 overlays work', (tester) async {
@@ -53,7 +55,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('1166/1166 · 10590图'), findsOneWidget);
+    expect(find.textContaining('1171/1171 · 10650图'), findsOneWidget);
     expect(find.byKey(const ValueKey('ribbon-zones')), findsOneWidget);
 
     // 1. Trigger real ZONES 区域布局 editor
@@ -100,10 +102,10 @@ void main() {
     expect(find.byKey(const ValueKey('matrix-narrow-320')), findsOneWidget);
     expect(find.byKey(const ValueKey('matrix-wide-tablet')), findsOneWidget);
 
-    // Switch to Gallery (10,590 boards = 10,139 + 451)
+    // Switch to Gallery (10,650 boards = 10,139 + 511)
     await tester.tap(find.byKey(const ValueKey('stage-mode-gallery')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('10590 / 10590 张'), findsOneWidget);
+    expect(find.textContaining('10650 / 10650 张'), findsOneWidget);
 
     // Switch to Compare (10,139 review records)
     await tester.tap(find.byKey(const ValueKey('stage-mode-compare')));
@@ -406,22 +408,26 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Pack filter switches sidebar to 46 extension identities, then 4 proxy, then 7 blueprint compliance
+    // 1. Pack filter switches sidebar to 51 extension identities, then 4 proxy, then 7 blueprint compliance, then 5 mainline v6.1.1
     await tester.tap(find.byKey(const ValueKey('pack-filter-ext-side')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('46/1166 · 10590图'), findsOneWidget);
+    expect(find.textContaining('51/1171 · 10650图'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('pack-filter-proxy_vpn-side')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('4/1166 · 10590图'), findsOneWidget);
+    expect(find.textContaining('4/1171 · 10650图'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('pack-filter-blueprint_compliance-side')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('7/1166 · 10590图'), findsOneWidget);
+    expect(find.textContaining('7/1171 · 10650图'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('pack-filter-mainline_v611-side')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('5/1171 · 10650图'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('pack-filter-all-side')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('1166/1166 · 10590图'), findsOneWidget);
+    expect(find.textContaining('1171/1171 · 10650图'), findsOneWidget);
 
     // 2. Quick pins jump directly to mainline 6.1+ & Phase 5 surfaces
     for (final pinId in const ['proxy.hub', 'translation.zones4', 'room.zone4_tabs', 'platforms.badges_ranks']) {

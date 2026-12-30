@@ -85,9 +85,25 @@ class BoardTests(unittest.TestCase):
         glyphs = audit.cmap(audit.HERE / "samples/NotoSansSC.ttf")
         self.assertTrue({ord("中"), ord("A")} <= glyphs)
         self.assertNotIn(0x21A9, glyphs)
-        for name, counts in [("catalog", (10139, 1120)), ("catalog_extensions", (451, 46))]:
+        for name, counts in [("catalog", (10139, 1120)), ("catalog_extensions", (511, 51))]:
             data = audit.read_json(audit.HERE / "assets" / (name+".json"))
             self.assertEqual((len(data["boards"]), len(data["entries"])), counts)
+
+    def test_mainline_v611(self):
+        ext = audit.read_json(audit.HERE / "assets/catalog_extensions.json")
+        self.assertEqual(len(ext["packs"]), 11)
+        matrix = {
+            "translation.pinned_settings": ("android androidDark windows", "wide_split cat1_tinyasr cloud_byok"),
+            "translation.companion_host": ("windows mac android", "lan_http_warn tls_pinned_pair pairing_error_401"),
+            "mini.translated_window": ("android androidDark windows", "compact_240 controls_avoid system_pip"),
+            "translation.lease_isolation": ("android ipad windows", "pip_handoff cross_room_guard srt_pts_zero"),
+            "system.v611_qa_matrix": ("windows android mac", "soak_telemetry fixes_16 qa_space_313b"),
+        }
+        entries = {k for k, v in ext["entries"].items() if v["pack"] == "mainline_v611"}
+        self.assertEqual(entries, matrix.keys())
+        expected = [f"{key}--{profile}{suffix}" for key, (profiles, stages) in matrix.items()
+                    for profile in profiles.split() for suffix in [""] + ["--"+s for s in stages.split()]]
+        self.assertCountEqual([row[0] for row in ext["boards"] if row[4] == "mainline_v611"], expected)
 
     def test_sources(self):
         with tempfile.TemporaryDirectory(dir=audit.HERE) as tmp:
@@ -273,6 +289,8 @@ class BoardTests(unittest.TestCase):
             assets.mkdir()
             for name, keys in [("catalog", ["a--p", "a--p--x", "a--p--y"]), ("catalog_extensions", ["e--p"])]:
                 data = dict(entries={keys[0][0]: {}}, boards=[[k, 100, 100] for k in keys])
+                if name == "catalog_extensions":
+                    data["packs"] = [{"id": "mainline_v611"}]
                 (assets / (name+".json")).write_text(json.dumps(data), encoding="utf-8")
             for key in ("a--p", "a--p--x", "orphan"):
                 w = 37 if key == "a--p" or key == "a--p--x" else 35
@@ -283,6 +301,7 @@ class BoardTests(unittest.TestCase):
             with patch.object(audit, "scan_sources", return_value=({}, {})):
                 report = audit.audit(studio, 2, studio, gaps_file)
             summary = report["summary"]
+            self.assertEqual(summary["extension_packs"], 1)
             self.assertEqual(summary["blueprint_gaps"], 2)
             for field in ("missing_frames", "orphan_frames", "corrupt_frames", "identical_stage_pairs_base"):
                 self.assertEqual(summary[field], 1)

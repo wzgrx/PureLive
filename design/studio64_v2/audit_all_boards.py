@@ -725,6 +725,7 @@ def audit(studio, workers, sheets=None, gaps=None):
     inventory = dict(missing_frames=sorted(expected.keys()-paths.keys()),
                      orphan_frames=sorted(paths.keys()-expected.keys()), corrupt_frames=[], dimension_mismatches=[])
     summary = dict(workers=workers, expected_boards=len(expected), frames_found=len(paths),
+                   extension_packs=len(ext.get("packs", [])),
                    base_boards=len(base["boards"]), extension_boards=len(ext["boards"]),
                    base_identities=len(base["entries"]), extension_identities=len(ext["entries"]),
                    identities=len(base["entries"])+len(ext["entries"]), hashed_frames=0)

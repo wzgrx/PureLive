@@ -244,8 +244,8 @@ class ReviewMeta64 {
 }
 
 /// Complete PureLive 6.4 atlas merging all 1,120 canonical identities / 10,139
-/// base boards with modular 6.4+ extension Feature Packs (10 packs / 46
-/// identities / 451 boards = 10,590 total boards / 1,166 identities), parity
+/// base boards with modular 6.4+ extension Feature Packs (11 packs / 51
+/// identities / 511 boards = 10,650 total boards / 1,171 identities), parity
 /// manifest, and review records.
 class Atlas64 {
   Atlas64._({

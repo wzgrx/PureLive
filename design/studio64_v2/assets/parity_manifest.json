@@ -5,9 +5,11 @@
   "client_version": "6.4.0+2-clean-root",
   "github_census": {
     "range": "#1..#365",
+    "master_release": "v6.1.1+6102",
+    "master_commit": "413f5467c",
     "issues_total": 258,
-    "issues_open": 5,
-    "issues_closed": 253,
+    "issues_open": 0,
+    "issues_closed": 258,
     "prs_total": 105,
     "prs_open": 0,
     "prs_merged": 103,
@@ -155,10 +157,10 @@
       "id": "desktop_apple_linux",
       "title": "Desktop/Apple/Linux Chrome",
       "domain": "MultiClient_Desktop_Apple",
-      "range": "#4..#364",
+      "range": "#4..#365",
       "issues": 42,
       "prs": 12,
-      "summary": "#102/#214 多屏同步、#238 输入法快捷键、#345/#356 壁纸与弹幕帧预算、#283 Wayland CSD、#296/#328 macOS 窗口、#359 托盘图标、#347 光标自动隐藏、三桌面宿主管控",
+      "summary": "#102/#214 多屏同步、#238 输入法快捷键、#345/#356 壁纸与弹幕帧预算、#283 Wayland CSD、#296/#328 macOS 窗口、#359 托盘图标、#347 光标自动隐藏、#365 桌面宽屏一级菜单切换直播间",
       "boards": [
         "client.macos_window",
         "client.desktop_tray",
@@ -166,7 +168,9 @@
         "craft64.liquid_glass",
         "client.desktop_host_lifecycle",
         "system.perf_frame_budget",
-        "system.hardware_schedule"
+        "system.hardware_schedule",
+        "client.room_quick_switch",
+        "translation.companion_host"
       ]
     },
     {
@@ -176,11 +180,29 @@
       "range": "#21..#363",
       "issues": 23,
       "prs": 6,
-      "summary": "#352 自动轮播、#363 多画面实时字幕与唯一声源租约",
+      "summary": "#352 自动轮播、#363 多画面实时字幕、小窗翻译与跨房间租约隔离",
       "boards": [
         "translation.multiview_cc",
         "translation.multiview_lease",
-        "client.room_quick_switch"
+        "client.room_quick_switch",
+        "mini.translated_window",
+        "translation.lease_isolation"
+      ]
+    },
+    {
+      "id": "mainline_v611",
+      "title": "Mainline 6.1.1",
+      "domain": "Translation_Captions",
+      "range": "#361..#365",
+      "issues": 4,
+      "prs": 1,
+      "summary": "实时字幕顶固预览、Companion 主机、小窗翻译与租约隔离、主线实测矩阵",
+      "boards": [
+        "translation.pinned_settings",
+        "translation.companion_host",
+        "mini.translated_window",
+        "translation.lease_isolation",
+        "system.v611_qa_matrix"
       ]
     },
     {
@@ -243,6 +265,9 @@
     "targetSdk": 37,
     "minSdk": 26,
     "jvmTarget": 21,
+    "jdk": "27 (JVM 21 target)",
+    "hive_ce": "2.28.1",
+    "url_launcher_android": "6.3.36",
     "ndkVersion": "30.0.16248370",
     "cmake": "4.4.5",
     "media3": "1.11.2",
@@ -255,7 +280,7 @@
     "providers_files": 0,
     "platform_icons": 35,
     "catalog_sites": 35,
-    "extension_packs": 10,
+    "extension_packs": 11,
     "pack_boards": {
       "proxy_vpn": 36,
       "translation_v2": 34,
@@ -266,7 +291,8 @@
       "platform_ecosystem": 36,
       "blindspots_64": 36,
       "blueprint_compliance": 90,
-      "blueprint_runtime": 80
+      "blueprint_runtime": 80,
+      "mainline_v611": 60
     },
     "pack_identities": {
       "proxy_vpn": 4,
@@ -278,14 +304,15 @@
       "platform_ecosystem": 4,
       "blindspots_64": 4,
       "blueprint_compliance": 7,
-      "blueprint_runtime": 7
+      "blueprint_runtime": 7,
+      "mainline_v611": 5
     },
     "astra_ui_prod_files": 99,
-    "astra_ui_studio64_files": 68,
+    "astra_ui_studio64_files": 69,
     "astra_ui_room64_files": 6,
     "astra_ui_design64_files": 11,
     "astra_ui_layout64_files": 8,
-    "astra_ui_extension_files": 11,
+    "astra_ui_extension_files": 12,
     "shaders": 1,
     "widget_refs": {
       "FollowingView": 0,
@@ -300,25 +327,25 @@
     },
     "astra_ui_imports": 0,
     "base_boards": 10139,
-    "extension_boards": 451,
-    "total_boards": 10590,
+    "extension_boards": 511,
+    "total_boards": 10650,
     "base_identities": 1120,
-    "extension_identities": 46,
-    "total_identities": 1166,
-    "rendered_frames": 10590
+    "extension_identities": 51,
+    "total_identities": 1171,
+    "rendered_frames": 10650
   },
   "metrics": {
     "U": {
       "label": "Studio UI",
-      "boards": 10590,
-      "identities": 1166
+      "boards": 10650,
+      "identities": 1171
     },
     "V": {
       "label": "渲染覆盖",
-      "rendered_frames": 10590,
+      "rendered_frames": 10650,
       "base_boards": 10139,
       "rendered_base": 10139,
-      "rendered_extensions": 451,
+      "rendered_extensions": 511,
       "coverage": 1.0
     },
     "D": {
@@ -334,9 +361,9 @@
     },
     "E": {
       "label": "扩展功能包",
-      "packs": 10,
-      "identities": 46,
-      "boards": 451,
+      "packs": 11,
+      "identities": 51,
+      "boards": 511,
       "pack_summary": [
         {
           "id": "proxy_vpn",
@@ -407,6 +434,13 @@
           "group": "blueprint_runtime",
           "identities": 7,
           "boards": 80
+        },
+        {
+          "id": "mainline_v611",
+          "label": "主线 6.1.1",
+          "group": "mainline_v611",
+          "identities": 5,
+          "boards": 60
         }
       ]
     },
@@ -453,8 +487,8 @@
       "name": "Android Phone",
       "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
       "evidence": {
-        "android": 1157,
-        "androidDark": 193,
+        "android": 1177,
+        "androidDark": 201,
         "clean_root": true
       }
     },
@@ -493,7 +527,7 @@
       "name": "iPadOS",
       "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
       "evidence": {
-        "ipad": 1013,
+        "ipad": 1017,
         "clean_root": true
       }
     },
@@ -501,7 +535,7 @@
       "name": "Windows",
       "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
       "evidence": {
-        "windows": 1106,
+        "windows": 1129,
         "clean_root": true
       }
     },
@@ -509,7 +543,7 @@
       "name": "macOS",
       "status": "空根重构底座阶段 · 6.4 蓝图与 Studio 交互已就绪，客户端待从零构建 [未实测]",
       "evidence": {
-        "mac": 1053,
+        "mac": 1061,
         "window": true,
         "clean_root": true
       }
@@ -532,6 +566,7 @@
         "Android Phone",
         "Android TV / Fire TV"
       ],
+      "closed_at": "2026-12-30",
       "boards": [
         "system.issue361_362_update",
         "system.trusted_update_preflight"
@@ -545,6 +580,7 @@
       "platforms": [
         "Android TV / Fire TV"
       ],
+      "closed_at": "2026-12-30",
       "boards": [
         "tv.issue362_align",
         "tv.issue362_dpad_guard",
@@ -565,6 +601,7 @@
         "Windows",
         "Android TV / Fire TV"
       ],
+      "closed_at": "2026-12-30",
       "boards": [
         "translation.multiview_cc",
         "translation.multiview_lease"
@@ -578,6 +615,7 @@
       "platforms": [
         "macOS"
       ],
+      "closed_at": "2026-12-30",
       "boards": [
         "client.macos_window",
         "client.desktop_host_lifecycle"
@@ -587,11 +625,13 @@
     },
     {
       "id": "#365",
-      "title": "一级菜单切换直播间",
+      "title": "桌面宽屏一级菜单切换直播间",
       "platforms": [
-        "Android Phone",
-        "iOS"
+        "Windows",
+        "macOS",
+        "Linux"
       ],
+      "closed_at": "2026-12-30",
       "boards": [
         "client.room_quick_switch"
       ],
@@ -616,12 +656,26 @@
     {
       "id": "live_translate_v2",
       "source": "origin/master",
-      "summary": "四区独立显示与双语翻转，支持 HY-MT、ML Kit、Sherpa、OpenCode Go。",
+      "summary": "四区独立显示与双语翻转，支持 Hy-MT3、ML Kit、purelive_tinyasr、OpenCode Go。",
       "boards": [
         "translation.zones4",
         "translation.engines_v2",
         "translation.hud_dual",
         "translation.multiview_cc"
+      ],
+      "studio_status": "Studio 6.4 设计与交互已落地",
+      "client_status": "client 业务层待与 master 合流"
+    },
+    {
+      "id": "mainline_v611",
+      "source": "origin/master",
+      "summary": "主线 6.1.1 实时字幕、Companion 主机、小窗翻译与实测矩阵。",
+      "boards": [
+        "translation.pinned_settings",
+        "translation.companion_host",
+        "mini.translated_window",
+        "translation.lease_isolation",
+        "system.v611_qa_matrix"
       ],
       "studio_status": "Studio 6.4 设计与交互已落地",
       "client_status": "client 业务层待与 master 合流"
@@ -733,7 +787,8 @@
   "blueprint_coverage": {
     "packs": [
       "blueprint_compliance",
-      "blueprint_runtime"
+      "blueprint_runtime",
+      "mainline_v611"
     ],
     "identities": [
       "compliance.hymt_territory_notice",
@@ -749,10 +804,15 @@
       "client.desktop_host_lifecycle",
       "replay.anchor_locked_seek",
       "room.read_anchor_moderation",
-      "iptv.epg_continuity"
+      "iptv.epg_continuity",
+      "translation.pinned_settings",
+      "translation.companion_host",
+      "mini.translated_window",
+      "translation.lease_isolation",
+      "system.v611_qa_matrix"
     ],
-    "board_count": 170,
-    "stage_count": 58,
+    "board_count": 230,
+    "stage_count": 78,
     "compliance_identities": [
       "compliance.hymt_territory_notice",
       "compliance.source_sbom",
@@ -770,6 +830,13 @@
       "replay.anchor_locked_seek",
       "room.read_anchor_moderation",
       "iptv.epg_continuity"
+    ],
+    "mainline_identities": [
+      "translation.pinned_settings",
+      "translation.companion_host",
+      "mini.translated_window",
+      "translation.lease_isolation",
+      "system.v611_qa_matrix"
     ]
   },
   "status_source": "PureLive 6.4 空根重构底座（蓝图 + Studio 6.4 + native/astra_ui 已就绪，新客户端待从零构建）。"

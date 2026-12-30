@@ -1,6 +1,6 @@
 # PureLive 6.4 · 产品视觉、动效材质与全端交互设计总纲（FEATURE_DESIGN_64）
 
-> 本文档为 PureLive 6.4 空根重构（分支 `purelive-6.4`）的权威产品设计、视觉系统、动效物理、35 平台生态与 8 端交互规范。综合 [BLUEPRINT.md](BLUEPRINT.md)、[SURFACES.md](SURFACES.md)、[ZONES.md](ZONES.md)、[RESEARCH.md](RESEARCH.md)、[ACCEPTANCE.md](ACCEPTANCE.md)、8 大开源动效/质感库源码调研，以及 `wzgrx/PureLive` 全历史 `#1`–`#365`（258 条 Issue + 105 条 PR + 358 行 `governance/feedback.csv`）与主线 `origin/master`（`v6.1.0`–`v6.1.1-beta.1`）两大核心新功能定稿。
+> 本文档为 PureLive 6.4 空根重构（分支 `purelive-6.4`）的权威产品设计、视觉系统、动效物理、35 平台生态与 8 端交互规范。综合 [BLUEPRINT.md](BLUEPRINT.md)、[SURFACES.md](SURFACES.md)、[ZONES.md](ZONES.md)、[RESEARCH.md](RESEARCH.md)、[ACCEPTANCE.md](ACCEPTANCE.md)、8 大开源动效/质感库源码调研，以及 `wzgrx/PureLive` 全历史 `#1`–`#365`（258 条 Issue + 105 条 PR + 358 行 `governance/feedback.csv`）与主线 `origin/master`（`v6.1.1`，构建 `6102`，`413f5467c`，2026-12-30）两大核心新功能定稿。
 >
 > 与配套文档的边界：分层依赖与选型见 `ARCHITECTURE_64.md`；30,000+ 组合测试矩阵与防偷懒凭证协议见 `VERIFICATION_PROTOCOL_64.md`。
 
@@ -136,6 +136,7 @@
 ### 域 02 · 直播间六区自由编排引擎（`RoomPlan` + `PortraitRoom64`）
 
 - **对应历史 Issue/PR**：`#14/#202/#207/#365` 工具不遮挡与一级切房、`#108/#349` 单房增益记忆与 150% 超额增益、`#152/#265/#278` 编码与 Raw 标注、`#215` 直播回退、`#295/#316/#317` 镜像/双指缩放/截图。
+- **宽屏桌面一级切房（#365）**。直播间顶栏固定顺序为 `RoomTitle -> Follow -> Record -> SwitchRoom -> More`。切换直播间直接可见，复用 `flip` 动作，手机竖屏保留原布局。
 - **22 项注册动作与六区权限（`room64/plan.dart`）**：
   - Zone 1（主播与房间，上限 3）：`follow`、`listen`、`pip`、`cast`、`vpn`、`record`、`flip`、`stats`。
   - Zone 2（画面上沿，上限 14）与 Zone 3（画面下沿，上限 14）：全量双向互通，包含必选不可移除核心位 **`play` / `full`**，以及原生 **`vpn`（代理节点）**、**`cap`（字幕翻译）**、**`flip`（切换直播间，直接响应 `#365` 进入一级主控条）**、`listen`、`pip`、`cast`、`record`、`snap`、`reload`、`dan`、`tune`、`quality`、`line`。
@@ -192,9 +193,36 @@
 - **对应 Studio 画布**：`translation.zones4`（`main`/`flip`）、`translation.engines_v2`（`main`/`offline`）、`translation.hud_dual`（`main`/`flip`/`overvideo`）、`translation.multiview_cc`（`main`/`solo`）。
 - **核心设计规范**：
   1. **四区独立显示与双语翻转**：`1. 竖屏·主播语音字幕`、`2. 竖屏·底部聊天与 SC`、`3. 横屏·顶部飞行弹幕`、`4. 横屏·底部语音字幕` 四区完全独立配置显示模式（`仅原文` / `仅译文` / `双语`）与**双语上下翻转（`译在上·原在下` <-> `原在上·译在下`）**，并同步驱动双方向缩略预览。
-  2. **四引擎矩阵与资源仲裁**：统一承接 `HY-MT 1.8B Q4 端侧神经翻译`、`Android ML Kit 离线`、`Sherpa VAD+Zipformer 零延迟语音` 与 `OpenCode Go / DeepSeek 云端 BYOK`；明确展示 4 层静音防幻觉门禁、内存/温控资源仲裁只读提示、WebDAV 7 类密钥自动排除徽标，以及 `NumberFlow64` 模型下载进度与推理耗时（`ms`）。
+  2. **引擎与资源仲裁**。按下表展示能力、四层静音防幻觉、内存与温控仲裁提示及 WebDAV 七类密钥排除徽标。用 `NumberFlow64` 显示下载进度和推理耗时。
   3. **直播间双延迟 HUD 与安全避让**：右上角静态磨砂胶囊同屏展示等宽双延迟（`VPN 38ms | 翻译 165ms`）；竖屏字幕自动避让底部 `>= 152dp` 交互与输入法区域；草稿/稳定/定稿三态分明，TV 端隐藏抖动草稿只出定稿。
   4. **多画面实时翻译字幕（`#363`）**：支持「独听跟随字幕（仅出声格显示字幕）」与「全画面同步字幕」切换；混音未指定或全部静音时自动撤下字幕避免误导。
+
+#### Cat 1–4 与固定预览
+
+主线模型目录共 **26 份 manifest**，系统服务、云端预设和伴侣连接单独列出。已有字幕和聊天文本直接进入翻译，跳过语音检测与识别。
+
+| 类别 | 选择与回退 |
+| --- | --- |
+| Cat 1 语音检测 | 内置 Silero VAD v6.3（MIT），按语音段唤醒识别器，保留起始音频。 |
+| Cat 2 语种与识别 | TinyLID v10（3.7 MB，78 种语言）自动选路。TinyASR v10 的 11 包（每包 30–38 MB）为 `ja`、`ko`、`yue`、`en-es-it-pt`、`fr-de`、`en-ru-uk`、`th-lo`、`vi`、`ar`、`id-ms`、`hi-mr-ur`。 |
+| Cat 2 识别与标点 | 中英流式 X-ASR 480ms，普通话回退 Paraformer。可选 SenseVoice Small、Dolphin Small CTC、Parakeet TDT 110M / 0.6B v3、Nemotron 0.6B EN、支持英语热词的 Peel Listen 1（44/68 MB），按需用 CT-Transformer 补标点。 |
+| Cat 3 文本翻译 | Tencent Hy-MT3（Apache-2.0，102 种语言）提供 1.8B Q4_K_M 本机档和 7B / 30B-A3B 桌面档。Android 用 ML Kit 快速预览，iOS、iPadOS、macOS 支持 Apple Native。 |
+| Cat 4 云端与伴侣接入 | BYOK Cloud 提供 9 个语音预设和 OpenCode Go（DeepSeek 1214）、OpenAI、DeepL 等文本服务。内置 Desktop Companion Host 可承接语音与翻译，桌面也可接本地 `llama-server` 或 Ollama。 |
+
+**实时字幕与翻译设置**。可用宽度 `<760px` 时顶部固定可折叠预览，`>=760px` 时左侧固定 348px 预览，右侧设置独立滚动。切区、翻转双语、调整字号、颜色、底衬透明度、描边或发光时原位更新预览。
+
+#### 全形态小窗、Overlay 与 PiP
+
+- 应用内悬浮窗、Android 系统浮窗（Overlay）、系统画中画（PiP）和桌面小窗共用单行双语弹幕 `译 · 原`。队列最多 36 条，TTL 3s，默认每 350ms 放行一条，过期丢弃。
+- 底部迷你语音字幕在宽度 `<240dp` 时收为单行译文。底部净空用 160ms 动画切换，默认 6dp，底栏显示时为按钮尺寸 + 14dp，桌面音量条展开时优先用 44dp。加载、重连和失败期间隐藏字幕。
+- `enablePipDanmaku`、`enablePipCaptions`、`enablePipDanmakuTranslate` 分别控制弹幕、字幕、弹幕翻译。全局翻译开启后显示 `mini-translate-toggle` 胶囊，后两项任一开启即亮起 `#5B93F5`，点击同步关闭两项或从全关同步开启，保留弹幕总开关。
+- 用 `Map<TranslationRoomBinding, Set<Object>>` 按房间登记持有者。进入小窗时按 owner 幂等申请，转入 Overlay/PiP 或回到大屏时先接管再释放旧 owner。退出或切房立即移除对应 owner，集合清空才释放该房间租约。
+
+#### v6.1.1 真机 16 项修复的回归要求
+
+- 切房时按 `roomKey` + `sourceText` 双重匹配译文。YouTube 短 ID 归一到规范房间键，重复提交从 11,206 降至 0。同语种 `skipped` 不重投，重连清除残留草稿，Hy-MT3 不回显上下文旧句。
+- Companion 自签 HTTPS 指纹校验可完成握手，释放时避免并发回调。录制中心冷启动即监听 `TranslationHost` 显示生成字幕入口，导出 `.bilingual.srt` 时以录制起点归零 PTS（`00:00:00`）。云端测速完成立即刷新设置页。
+- 同步回归 ML Kit 跨语种误判与乱码、小红书游客误提示、IPTV M3U 的 `Undefined` 占位组、六间房 `s` 前缀流名及播放器回收竞态。
 
 ### 域 07 · 多画面（Multiview）与画中画（PiP）
 
@@ -257,7 +285,7 @@ PureLive 6.4 覆盖全部 8 类客户端形态，严禁以单一手机 Web 布�
 |---|---|---|---|---|
 | **1. Android 手机** | `320x640`、`360x800`、`393x852`、`1.0x–2.0x` 缩放 | 底部悬浮液态玻璃胶囊（`overVideo` 进房即切静态）；竖屏六区 `PortraitRoom64`；2 行紧凑关注顶栏 | 240ms 长按进编辑；边缘手势与系统侧滑返回仲裁；亮度/音量左右边缘滑杆与锁定键互斥；44–48dp 最小触控热区 | `#14`, `#108`, `#349`, `#365`, `room.zone4_tabs`, `client.room_quick_switch` |
 | **2. Android 平板 / 折叠屏** | `712x840` 折叠、`1024x768`、`1280x800` | 展开态强制尊重 **`24dp` 铰链折痕隔离带**（视频与聊天分居两侧绝不跨折痕排字）；半折悬停态自动切「上视频 / 下互动」；平板悬浮玻璃底栏保持 120Hz 零掉帧 | 聊天面板支持左右换侧与拖拽分隔线；兼容触控 + 外接键鼠；折叠/分屏尺寸跳变保留播放会话与输入草稿 | `#4`, `#9`, `#11`, `#325`, `client.fold_ios_safe` |
-| **3. Android TV / Fire TV** | `1280x720`（Fire TV 强制 `1.25x` 大字）、`1920x1080`、`24dp` 过扫描安全边 | 深色影院左侧导航轨；全 TV 设置页强制居中对齐（最大宽 680/780dp）与统一远场字阶（**标题 24 / 项 19 / 辅 15**）；`2px` 亮白焦点框 + 外晕光环（零 `Transform.scale` 破坏列表边界） | **两段式确定键焦点状态机（`TvTwoStepFocusModel`）**：导航态左右切栏绝不误改滑块/胶囊，按 OK 进入琥珀编辑锁态后左右调值，**单次 Back 经 `PopScope` + `goBack` 退出编辑态（绝不双退）**；设置列表焦点严格单调递增（`index ± 1`）；播放层走 `SurfaceView` 硬件直通 | `#357`, `#358`, `#362(1)-(4)`, `PR #339`, `tv.issue362_align`, `tv.issue362_dpad_guard`, `tv.issue362_caption_focus` |
+| **3. Android TV / Fire TV** | `1280x720`（Fire TV 强制 `1.25x` 大字）、`1920x1080`、四边各留 `5%` 过扫描安全区 | 深色影院左侧导航轨；TV 设置页在安全区内居中对齐（内容列最大宽 720px）与统一远场字阶（**标题 24 / 项 19 / 辅 15**）；`2px` 亮白焦点框 + 外晕光环（零 `Transform.scale` 破坏列表边界） | **两段式确定键焦点状态机（`TvTwoStepFocusModel`）**：导航态左右切栏绝不误改滑块/胶囊，按 OK 进入琥珀编辑锁态后左右调值，**单次 Back 经 `PopScope` + `goBack` 退出编辑态（绝不双退）**；设置列表焦点严格单调递增（`index ± 1`）；播放层走 `SurfaceView` 硬件直通 | `#357`, `#358`, `#362(1)-(4)`, `PR #339`, `tv.issue362_align`, `tv.issue362_dpad_guard`, `tv.issue362_caption_focus` |
 | **4. iPhone (iOS)** | `393x852` / `852x393`、竖屏顶 `59dp` 灵动岛、横屏侧 `54dp` 灵动岛、底 `34dp` Home Indicator | 所有顶部提示、全屏控制栏与底栏避让灵动岛与底部指示条，同源安全区只扣一次；支持左手弧线预设与苹果超椭圆曲率 | 音量/亮度边缘手势适配；播放防息屏；系统侧滑返回中断预览无损回退；画中画往返主界面保持同一播放会话 | `#5`, `#24`, `#41`, `#42`, `client.fold_ios_safe` |
 | **5. iPad (iPadOS)** | `834x1194`、`1024x768`、Split View / Stage Manager 任意窄窗 | 宽窗自动呈现主从双栏与右侧聊天列；缩窄至 Compact 时无缝退化为手机单栏与抽屉 | 浮动键盘弹出不遮挡底部发送按钮；支持触控板悬停态与外接键盘快捷键；多画面搜索不因 IME 焦点切换闪退 | `#4`, `#25`, `#325`, `client.fold_ios_safe` |
 | **6. Windows** | `100%–200%` DPI、`1280x800` 及多显示器混合缩放 | 桌面左侧导航轨 + 多屏连动（副屏多画面 -> 主屏全屏）；系统托盘矢量图标在 **`16/24/48/80px`** 四档保持锐利（含在线/录制红点/静音三态） | **中文输入法组合态严禁拦截 `F`/`M`/`Space` 单键快捷键**；全屏无操作 `3s` 自动隐藏鼠标指针；双 GPU 兼容；`WM_CLOSE` 关闭确认与 `WM_ENDSESSION` 干净释放 FFI/子进程，确保 **`ExitCode=0` 与 0 残留进程** | `#47`, `#102`, `#134`, `#214`, `#238`, `#327`, `#347`, `#359`, `client.desktop_tray` |

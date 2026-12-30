@@ -70,7 +70,7 @@ Future<void> _mountBp(
   await tester.pumpAndSettle();
 }
 
-const _pack9And10Stages = <String, List<String>>{
+const _pack9To11Stages = <String, List<String>>{
   'compliance.hymt_territory_notice': ['main', 'provider_notice', 'blocked_eu_uk_kr', 'opus_fallback'],
   'compliance.source_sbom': ['main', 'corresponding_source', 'mpv_ffmpeg_sbom', 'nonfree_blocked'],
   'compliance.distribution_flavors': ['main', 'sideload', 'google_play', 'apple_store'],
@@ -85,16 +85,21 @@ const _pack9And10Stages = <String, List<String>>{
   'replay.anchor_locked_seek': ['main', 'chapters', 'forward10_pts', 'boundary_clamped'],
   'room.read_anchor_moderation': ['main', 'history_locked', 'deletion_strike', 'timestamp_seek'],
   'iptv.epg_continuity': ['main', 'midnight_boundary', 'rtp_channel', 'cached_offline_retry'],
+  'translation.pinned_settings': ['main', 'wide_split', 'cat1_tinyasr', 'cloud_byok'],
+  'translation.companion_host': ['main', 'lan_http_warn', 'tls_pinned_pair', 'pairing_error_401'],
+  'mini.translated_window': ['main', 'compact_240', 'controls_avoid', 'system_pip'],
+  'translation.lease_isolation': ['main', 'pip_handoff', 'cross_room_guard', 'srt_pts_zero'],
+  'system.v611_qa_matrix': ['main', 'soak_telemetry', 'fixes_16', 'qa_space_313b'],
 };
 
 void main() {
-  test('studioSourceExt64 attributes all 14 Pack 9 + Pack 10 identities', () {
-    for (final id in _pack9And10Stages.keys) {
+  test('studioSourceExt64 attributes all 19 Pack 9 + Pack 10 + Pack 11 identities', () {
+    for (final id in _pack9To11Stages.keys) {
       expect(studioSourceExt64(id), isNotNull, reason: 'missing source for $id');
     }
   });
 
-  testWidgets('All 14 Pack 9 + Pack 10 identities x 58 stages render distinctly with 0 overflow', (
+  testWidgets('All 19 Pack 9-11 identities x 78 stages render distinctly with 0 overflow', (
     tester,
   ) async {
     const viewports = [
@@ -104,7 +109,7 @@ void main() {
       ('windows', 1280.0, 800.0, true, 1.0),
       ('fire', 1280.0, 720.0, true, 1.25),
     ];
-    for (final entry in _pack9And10Stages.entries) {
+    for (final entry in _pack9To11Stages.entries) {
       for (final stage in entry.value) {
         await _mountBp(
           tester,

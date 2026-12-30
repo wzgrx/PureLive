@@ -83,6 +83,29 @@ void main() {
     ),
   };
 
+  const pack11 = {
+    'translation.pinned_settings': (
+      ['android', 'androidDark', 'windows'],
+      ['wide_split', 'cat1_tinyasr', 'cloud_byok'],
+    ),
+    'translation.companion_host': (
+      ['windows', 'mac', 'android'],
+      ['lan_http_warn', 'tls_pinned_pair', 'pairing_error_401'],
+    ),
+    'mini.translated_window': (
+      ['android', 'androidDark', 'windows'],
+      ['compact_240', 'controls_avoid', 'system_pip'],
+    ),
+    'translation.lease_isolation': (
+      ['android', 'ipad', 'windows'],
+      ['pip_handoff', 'cross_room_guard', 'srt_pts_zero'],
+    ),
+    'system.v611_qa_matrix': (
+      ['windows', 'android', 'mac'],
+      ['soak_telemetry', 'fixes_16', 'qa_space_313b'],
+    ),
+  };
+
   test('base inventory remains locked to the original catalog', () {
     expect(base['boards'], hasLength(10139));
     expect(baseKeys, hasLength(10139));
@@ -97,7 +120,7 @@ void main() {
     expect(packs.map((p) => p['id']), unorderedEquals([
       'proxy_vpn', 'translation_v2', 'craft_64_motion', 'multi_client_chrome', 'tv_issues_362',
       'portrait_discussion', 'platform_ecosystem', 'blindspots_64',
-      'blueprint_compliance', 'blueprint_runtime',
+      'blueprint_compliance', 'blueprint_runtime', 'mainline_v611',
     ]));
     expect(ext['groups'].keys, unorderedEquals(packs.map((p) => p['group'])));
     expect(entries.keys, unorderedEquals([
@@ -108,10 +131,11 @@ void main() {
       'tv.issue362_align', 'tv.issue362_dpad_guard', 'tv.issue362_caption_focus', 'system.issue361_362_update',
       ...phase5.keys,
       ...phase7.keys,
+      ...pack11.keys,
     ]));
     expect(entries.keys.where((base['entries'] as Map).containsKey), isEmpty);
-    expect(boards, hasLength(451));
-    expect(base['entries'].length + entries.length, 1166);
+    expect(boards, hasLength(511));
+    expect(base['entries'].length + entries.length, 1171);
     final seen = {...baseKeys}, profiles = <String>{};
     for (final row in boards) {
       if (row case [String key, num w, num h, bool _, String _, String _, String _, String _]) {
@@ -127,14 +151,15 @@ void main() {
         fail('Invalid surface row: $row');
       }
     }
-    expect(seen, hasLength(10590));
+    expect(seen, hasLength(10650));
     expect(profiles, unorderedEquals(['android', 'androidDark', 'narrow', 'ios', 'ipad', 'fold',
       'windows', 'mac', 'linux', 'tv', 'fire', 'large']));
   });
 
-  test('each Phase 7 blueprint Pack 9+10 identity covers every profile x stage', () {
+  test('each Phase 7 blueprint Pack 9+10+11 identity covers every profile x stage', () {
     final allExtKeys = boards.map((row) => row[0] as String).toSet();
-    phase7.forEach((id, cfg) {
+    final bpAll = {...phase7, ...pack11};
+    bpAll.forEach((id, cfg) {
       final (profs, alts) = cfg;
       final Map modes = entries[id]['modes'];
       expect(modes.keys, unorderedEquals(['main', ...alts]), reason: id);
@@ -175,11 +200,11 @@ void main() {
     expect(m['E']['packs'], packs.length);
     expect(m['E']['boards'], boards.length);
     expect(m['E']['identities'], entries.length);
-    expect(m['E']['pack_summary'], hasLength(10));
+    expect(m['E']['pack_summary'], hasLength(11));
     final Map bp = manifest['blueprint_coverage'];
-    expect(bp['identities'], hasLength(14));
-    expect(bp['board_count'], 170);
-    expect(bp['stage_count'], 58);
+    expect(bp['identities'], hasLength(19));
+    expect(bp['board_count'], 230);
+    expect(bp['stage_count'], 78);
     expect(manifest['android_toolchain']['compileSdk'], '37.2');
     expect(manifest['android_toolchain']['media3'], '1.11.2');
     final Map ecosystem = manifest['ecosystem_35'], blindspots = manifest['blindspot_coverage'];
@@ -221,15 +246,17 @@ void main() {
     final List issues = manifest['issues'], features = manifest['mainline_features'];
     final List clusters = manifest['historical_clusters'];
     expect(issues.map((i) => i['id']), unorderedEquals(['#361', '#362', '#363', '#364', '#365']));
-    expect(features.map((f) => f['id']), unorderedEquals(['live_proxy', 'live_translate_v2']));
-    expect(clusters, hasLength(6));
+    expect(features.map((f) => f['id']), unorderedEquals(['live_proxy', 'live_translate_v2', 'mainline_v611']));
+    expect(clusters, hasLength(7));
     for (final item in [...issues, ...features, ...clusters]) {
       expect(item['boards'], allOf(isNotEmpty, everyElement(isIn(entries.keys))), reason: item['id']);
     }
     final Map census = manifest['github_census'];
-    const totals = {'issues_total': 258, 'issues_open': 5, 'issues_closed': 253,
+    const totals = {'issues_total': 258, 'issues_open': 0, 'issues_closed': 258,
       'prs_total': 105, 'prs_merged': 103, 'prs_closed_unmerged': 2, 'feedback_csv_rows': 358};
     totals.forEach((key, value) => expect(census[key], value, reason: key));
+    expect(census['master_release'], 'v6.1.1+6102');
+    expect(census['master_commit'], '413f5467c');
     expect(census['feedback_csv_unverified'], greaterThan(0));
     expect(census['unverified_topics'], isNotEmpty);
     expect((census['domains'] as Map).keys, containsAll([

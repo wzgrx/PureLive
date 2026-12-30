@@ -1,7 +1,7 @@
 # PureLive 6.4 · 总体架构设计总纲 (`ARCHITECTURE_64.md`)
 
 > **当前分支基线**：干净孤儿分支 `purelive-6.4`（`406006abc`，2026-12-29，当前根 `pubspec.yaml` 仅含 `native/astra_ui` 与 `design/studio64_v2` 两个工作区成员，`packages/pl_*` 与 `apps/client` 尚未创建）。
-> **历史参照快照**：旧主线 `origin/master`（`538c1d224`，`v6.1.1-beta.1`）、净室重写线 `origin/astra-6.3-max`（`0a53689ce`）与 Phase 1–5 存档线 `feat/purelive-6.4-craft`（`7fb8f6ec4`）。历史分支的构建与实跑记录仅作基线参考，**绝不继承为 `purelive-6.4` 实施后的验收凭证**。
+> **历史参照快照**：旧主线 `origin/master`（`v6.1.1`，构建 `6102`，`413f5467c`，2026-12-30）、净室重写线 `origin/astra-6.3-max`（`0a53689ce`）与 Phase 1–5 存档线 `feat/purelive-6.4-craft`（`7fb8f6ec4`）。历史分支的构建与实跑记录仅作基线参考，**绝不继承为 `purelive-6.4` 实施后的验收凭证**。
 > **文档边界**：本文档为 PureLive 6.4 空根重构的架构宪法，与 [功能与视觉设计蓝图](FEATURE_DESIGN_64.md)、[反敷衍验证协议](VERIFICATION_PROTOCOL_64.md) 及静态门禁 [`test_plan/check_deps.py`](test_plan/check_deps.py) 强绑定。本文已经过 Astra 6.3 `high` 只读红队架构审稿（`thread_id=01a2c280-d466-7861-8842-c07c3745c24d`，30 项 P0/P1/P2 全部逐条闭环）。
 
 ---
@@ -12,7 +12,7 @@
 2. **设计图 = 生产渲染图（Single-Source UI）**：`native/astra_ui` 是 Studio 6.4（10,420 画布）与 `apps/client`（8 端生产包）的**唯一 UI 源码真源**；其内部仅消费纯不可变数据与回调，绝不依赖 `packages/pl_*`、`sqlite3`、`http`、`riverpod` 或 `apps/client`。彻底终结 `astra-6.3-max` 中 `packages/presentation/lib` 125 文件仅有 2 个（1.6%）导入 `astra_ui` 的双轨漂移。
 3. **无 `VpnService` 环回代理 + 四时域确定性翻译 + 运行时无环引导**：继承 `origin/master` 的纯 `127.0.0.1` 环回混合代理（与用户主 VPN 零冲突）与四套编译期隔离微秒时域（`SourceTimeUs`/`MediaTimeUs`/`MonotonicTimeUs`/`RecordTimeUs`）。运行期以 `BootstrapDirectHttpClient` 与不可变 `ProxyRoutingSnapshot` 隔断代理初始化死锁。
 4. **原生资源所有权与诚实退出协议**：严格区分「交互式优雅关闭（`ExitCode=0`）」与「OS 强制终止（Windows `WM_ENDSESSION(TRUE)` / Android `SIGKILL`）」。所有原生句柄（`libmpv` GPU 纹理、`Media3` `SurfaceView`、`NativeCallable` 回调、ONNX/Sherpa 推理线程、Go `c-shared`/`c-archive` 运行时、SQLite WAL、Win32 JobObject / Unix 托管进程组）均须遵守明确的 `stopRequested -> quiesced -> disposed` 所有权与退场顺序，并持续落盘崩溃可恢复状态。
-5. **合规与分发渠道硬隔离（AGPL-3.0 + 模型地域 + 商店边界）**：基于仓库根 [`LICENSE`](../../LICENSE) 的 **GNU AGPL-3.0** 协议统一制定 AGPL/GPLv3（§13 兼容）与媒体编解码器 SBOM/源码交付义务；严格隔离 `HY-MT 1.5` 地域排除条款（欧盟/英国/韩国）与 `Google Play` / `Apple App Store` / `Sideload` 三条分发轨道。
+5. **合规与分发渠道硬隔离（AGPL-3.0 + 权重许可 + 商店边界）**：基于仓库根 [`LICENSE`](../../LICENSE) 的 **GNU AGPL-3.0** 协议统一制定 AGPL/GPLv3（§13 兼容）与媒体编解码器 SBOM/源码交付义务；逐包审核权重许可，严格隔离  `Google Play` / `Apple App Store` / `Sideload` 三条分发轨道。
 6. **反巨石与实证验收护栏**：新建手写 Dart 文件目标 `<= 600` 行、`> 800` 行阻断；既有 60 个遗留大文件纳入带精确行数上限的数值棘轮；单次实施任务 `<= 5` 文件、测试 `<= 1.0x` 生产代码；所有验证结论必须绑定 `git_sha`、工作区清单与产物 SHA-256，未在真实设备/运行态实测的项强制标 `[未实测]`。
 
 ---
@@ -21,7 +21,7 @@
 
 ### 1.1 四分支真实代码与体积对账（`git ls-tree` / `git log` 实测）
 
-| 维度 | `origin/master` (`v6.1.1-beta.1`, `538c1d22`) | `origin/astra-6.3-max` (`0a53689c`) | `feat/purelive-6.4-craft` (`7fb8f6ec`, Phase 1–5 存档) | `purelive-6.4` 空根 (`406006ab`, 当前基线) |
+| 维度 | `origin/master` (体积统计保留发布前快照 `538c1d224`) | `origin/astra-6.3-max` (`0a53689c`) | `feat/purelive-6.4-craft` (`7fb8f6ec`, Phase 1–5 存档) | `purelive-6.4` 空根 (`406006ab`, 当前基线) |
 | --- | --- | --- | --- | --- |
 | 演进跨度 / 提交数 | 长期迭代主线（含 v6.1.1 新特性） | **14 天（2026-12-12 至 12-26），377 commits** | Phase 1–5 改造存档（含 Studio 6.4 10,420 图） | 干净孤儿起跑线（当前根 `pubspec.yaml` 仅 2 成员） |
 | 仓库总文件 / Dart 文件 | `7,581` 文件 / `2,225` Dart | `1,439` 文件 / `608` Dart | `1,359` 文件 / `794` Dart | **`457` 文件 / `261` Dart** |
@@ -38,6 +38,10 @@
 2. **`live_translate` 确定性实时翻译编排内核**：
    - `translation_time.dart` 利用 Dart 3 `extension type` 零开销隔离 `SourceTimeUs`、`MediaTimeUs`、`MonotonicTimeUs`、`RecordTimeUs` 四套整数微秒时域。
    - `MediaResourceArbiter` + `MultiviewLeaseResolver` 仲裁多画面唯一转写声源租约；`SilenceHallucinationGate` + `ZeroBloatLocalVad` + `HypothesisStabilizer` 四层防护静音幻觉；`flv_audio_tag_tap` / `fmp4_audio_demuxer` / `mpeg_ts_audio_demuxer` 直接从容器流抽取音频；`TranslationSyncIsolation` 隔离 7 类敏感凭据不进入同步配置。
+   - **Rust FFI**。主线 `native/purelive_tinyasr`（v0.1.0，edition 2024，Apache-2.0）由宿主加载。C ABI v1 共 10 个符号，`pl_tinyasr_*` 7 个负责版本、模型生命周期、语言枚举和分段解码，`pl_tinylid_*` 3 个负责加载、预测和释放。TinyLID v10（3.7 MB）识别 78 种语言，TinyASR v10 提供 11 个语言包（每包 30–38 MB）。
+   - Android arm64-v8a / armeabi-v7a 随包交付 16 KB ELF 对齐的 `libpurelive_tinyasr.so`，Linux x64 使用同名库，Windows x64 使用 `purelive_tinyasr.dll`。`macos-26` 构建 Universal `libpurelive_tinyasr.dylib` 和 `libpurelive_singbox.dylib`，两者均作 ad-hoc 签名。
+   - **内置桌面伴侣主机（Built-in Desktop Companion Host）**。默认仅监听 `127.0.0.1:18765`。局域网可传 `SecurityContext` 启用 HTTPS/WSS，客户端固定 TLS 证书 SHA-256 指纹（64 位十六进制）。明文 HTTP/WS 会暴露令牌、文本和音频，须展示警告并显式开启 `allowInsecureLan`，不改变代理核心的环回限制。
+   - `POST /v1/pair` 用 5 分钟有效的 6 位一次性码换取 Bearer 令牌。错码返回 401，滚动 1 分钟内累计 5 次失败后返回 429。鉴权后通过 `POST /v1/translate` 翻译文本，或以 `GET /v1/speech` 升级 WebSocket 传输 16 kHz `pcmS16le` 音频。
 3. **`native/astra_ui` 共享六区与 6.4 光学动效内核**：
    - `room64/{plan,lane,surface,editor}.dart`（原生 `vpn` 槽位与 `scTicker`/`filterBar`/`giftMerge`）、`layout64/{drop_geometry64,drag_session64}.dart`（`0.55x` 缩放不变几何与 `8px` 预览迟滞）、`design64/{number_parts64,motion_policy64,liquid_glass_surface_64}.dart` + `liquid_glass_64.frag`。
 4. **`design/studio64_v2` 工程化视觉验收基座**：
@@ -76,7 +80,7 @@
 | **C. 代理核心** | `concord-net/FlClash`（原 `chen08209/FlClash`） | 74,289 | 2026-12-23 | `GPL-3.0` | `v0.9.7` | 独立多端系统 VPN 客户端（以系统 TUN/`VpnService` 为中心） |
 | **C. 代理核心** | `hiddify/hiddify-app` | 35,550 | 2026-12-29 | `GPL-3.0` | `v5.9.15` | 独立多端 `sing-box` 客户端（以系统 TUN 接管为核心） |
 | **D. 端侧 ASR/MT** | `k2-fsa/sherpa-onnx` | 16,985 | 2026-12-29 | `Apache-2.0` | `sherpa_onnx 2.0.4`（ONNX RT `1.32.0`） | 跨全端离线流式 ASR/VAD，提供 Flutter 插件包（含平台原生库，需注意 ORT 归属去重） |
-| **D. 端侧 ASR/MT** | `Tencent-Hunyuan/Hy-MT` | 856 | 2026-06-01 | **Tencent Hunyuan Community License（明文排除欧盟 EU、英国 UK、韩国 KR 地域，且量化衍生物同等受限）** | `HY-MT 1.5 (1.8B)` | 中文口语/弹幕端侧翻译质量高，但**不可作全球默认捆绑模型**，必须按可选外置权重包 + 地域准入分发 |
+| **D. 端侧 ASR/MT** | Tencent Hy-MT3 | — | — | `Apache-2.0`（全球，无 EU/UK/KR 地域限制） | `1.8B Q4_K_M`（1.35 GB）、`7B`（5.15 GB）、`30B-A3B`（19.5 GB） | 国内可直连 ModelScope 下载，移动端优先 1.8B，桌面可选大模型 |
 | **D. 端侧 ASR/MT** | `moonshine-ai/moonshine`（原 `usefulsensors/moonshine`） | 11,796 | 2026-11-10 | 流式全语种与英文模型 `MIT`；旧非流式非英模型为非商用 Community License | `v0.1.6` | 超低延迟流式语音识别（最低 1MB 微模型），缺官方 Dart 绑定，预留 `SpeechRecognizerPort` 槽位 |
 | **D. 端侧 ASR/MT** | Android ML Kit (`flutter-ml/google_ml_kit_flutter`) | 1,300 | 2026-11-30 | 插件 `MIT`（底层受 Google ML Kit 条款约束，强依赖 Flutter SDK） | `google_mlkit_translation 1.0.3` | Android/iOS 移动端低配离线翻译兜底；必须隔离在 `apps/client` 宿主层，不得污染纯 Dart `pl_translate` |
 | **E. 网络传输** | `rhttp`（GitHub `Tienisto/rhttp` 230★ 已于 `2026-01-31` 归档，**活跃主仓位于 Codeberg `codeberg.org/Tienisto/rhttp`**） | 230（归档镜像） | 2026-12-25（pub.dev） | `MIT` | `0.19.0` | Dart FFI 封装 Rust `reqwest`（HTTP/2+3、精细代理、自定义 TLS），引入 Rust 工具链构建成本 |
@@ -93,13 +97,13 @@
 #### 仓库总许可证与分发合规红线（基于根 `LICENSE`: **GNU AGPL-3.0**）
 - **AGPL-3.0 + GPL-3.0 组合合规**：本仓库根 `LICENSE` 为 **GNU Affero General Public License v3.0 (AGPL-3.0)**。依据 **AGPL-3.0 §13 与 GPL-3.0 §13**，AGPL-3.0 代码允许与 `GPL-3.0-or-later` 代码（如 `SagerNet/sing-box`、GPL 配置的 `mpv`/`FFmpeg`）组合分发，前提是整体分发严格履行各自义务（提供完整的 Corresponding Source、保留版权与许可文本、遵守 `sing-box` 禁止冒用商标/背书条款，以及对任何提供网络交互服务的组件履行 AGPL §13 源码获取义务）。**明确废止“仅拆独立子进程即可规避 GPL/AGPL 义务”的错误假设。**
 - **媒体二进制 SBOM 与配置硬门禁**：`media_kit` 的 `MIT` 仅覆盖 Dart 胶水层。每个分发的 `libmpv` / `FFmpeg` 二进制产物必须随发布附带 **Artifact SBOM**：记录精确编译 `./configure` 参数、上游源码 commit/tarball 哈希、动态链接清单与有效许可证（**明令禁止任何 `--enable-nonfree` 不可再分发构建**；LGPL 构建须保证重链接义务，GPL 构建随 AGPL-3.0/GPLv3 源码一并交付）。
-- **AI 模型权重合规隔离**：`HY-MT 1.5 (1.8B)` 协议**明确排除欧盟（EU）、英国（UK）与韩国（KR）**且量化衍生物同等受限。架构硬约束：① **基础安装包绝不内置 HY-MT 权重**；② 每个可下载 HY-MT 模型发布包必须同时满足地域准入校验，在包内随附完整 `License.txt`、`Notice` 文件与量化修改声明（modified-file notice），并在 **App 内显著可见界面向终端用户明示实际提供方合法身份与腾讯非背书声明**（遵守 License §3(e)）；③ 同步提供**经逐包许可审计的宽松开源无地域限制兜底引擎**（如基于 `Apache-2.0` / `MIT` 权重的 Helsinki-NLP Opus-MT / Marian 轻量 ONNX 模型包 + 移动端 ML Kit + 用户自配 OpenAI-compatible/DeepSeek 云端接口；**明确排除 `CC-BY-NC-4.0` 非商用权重如 `NLLB-200-distilled`**，所有新增模型须通过独立许可准入门禁）。
+- **模型权重准入与迁移**。Tencent Hy-MT3 按 Apache-2.0 全球分发，基础包外按需下载，逐包核验许可和摘要，保留许可、适用的 NOTICE 与量化修改声明。旧 HY-MT 1.5 的 `hy-mt1.5-1.8b-q4km`、`hy-mt1.5-7b-q4km` 已退役，移出下载与推理选项，已安装副本支持一键清理。严格阻断所有 `CC-BY-NC` 权重（含 `NLLB-200-distilled`），Opus-MT / Marian 等候选也须逐包审核。
 
 #### 五大领域最终选型结论
 1. **直播聚合（`packages/pl_providers`）— 【② 深度优化移植】**：以既有 35 源解析器与 `streamlink 8.7.0`（BSD-2-Clause）为协议参照，净室拆薄落入纯 Dart `pl_providers`（单站点按 `catalog`/`playback`/`chat`/`replay` 拆文件，`<= 600` 行/文件）；不复用已停维且仅 4 站的 `dart_simple_live`。
 2. **视频播放（`packages/pl_media` + 宿主引擎）— 【① 直接复用双引擎组合】**：Android/TV 主力 **`Media3 1.11.2`**（Apache-2.0，含 `PR #339` 可选 `SurfaceView` underlay），桌面与 iOS 主力 **`media_kit 1.2.6` + `media_kit_video 2.0.1`**（`libmpv 0.42.0` + `FFmpeg 9.1`），Android 侧按需经 `VerifiedStreamArchive` 校验加载 `libmpv` ABI jar 兜底特殊直播流。不选闭源 `fvp/libmdk` 作主引擎（无法定制 FLV/HLS 实时抽流与代理路由）。
 3. **嵌入式代理（`packages/pl_proxy` + `native/singbox_loopback`）— 【① 直接复用 `sing-box v1.14.12` 内核 + ② 深度优化移植 `live_proxy`】**：拒绝接管系统 TUN 的 `FlClash`/`hiddify-app`；以 125 行纯环回封装承载全协议并净室移植三模式驱动与三阶段直播测速。
-4. **端侧 ASR 与翻译（`packages/pl_translate` + `native/speech_ai`）— 【① 直接复用多引擎分层 + ② 深度优化移植四时域编排器】**：流式 ASR 主力 `sherpa_onnx 2.0.4`（预留 `moonshine v0.1.6` 端口）；翻译支持外置按需 `HY-MT`（含地域门禁）/ 开源 ONNX 兜底 / 宿主层 `google_mlkit_translation 1.0.3` / 云端 OpenAI-compatible；净室拆薄原 `3,894` 行巨石控制器为 4 个 `<= 500` 行子模块。
+4. **端侧 ASR 与翻译（`packages/pl_translate` + `native/speech_ai`）— 【① 直接复用多引擎分层 + ② 深度优化移植四时域编排器】**：流式 ASR 主力 `sherpa_onnx 2.0.4`（预留 `moonshine v0.1.6` 端口）；翻译支持外置按需 `Hy-MT3`（Apache-2.0）/ 开源 ONNX 兜底 / 宿主层 `google_mlkit_translation 1.0.3` / 云端 OpenAI-compatible；净室拆薄原 `3,894` 行巨石控制器为 4 个 `<= 500` 行子模块。
 5. **网络 / 存储 / 状态 / 测试 — 【① 组合直接复用，零 `build_runner`】**：
    - `pl_net` 仅依赖纯 Dart `http 1.7.0` 端口；`apps/client` 宿主层按构建开关注入 `rhttp 0.19.0`（Codeberg 主仓，Rust `reqwest` HTTP/2+3+代理）并保留 `http`/`cronet_http`/`cupertino_http` 回退，拒绝 `dio`。
    - `pl_storage` 直接复用 `sqlite3 3.9.4` 直连 FFI + WAL 写串行器 + 显式 SQL 迁移，拒绝 `drift` 代码生成负担。
@@ -279,17 +283,19 @@ flowchart TD
 > - **当前 `purelive-6.4` 孤儿根（`406006abc`）**：根 `pubspec.yaml` 仅包含 `native/astra_ui` 与 `design/studio64_v2` 两个成员。
 > - **历史实测参考（`feat/purelive-6.4-craft @ 7fb8f6ec4`）**：下列 14 包 `pub outdated`、Android arm64 APK v3 构建与 Windows Release `astra.exe` 实跑记录均取自归档分支 `feat/purelive-6.4-craft`；**待 M1–M8 在 `purelive-6.4` 重建 `pl_*` 与 `apps/client` 后，必须按新 commit SHA 与产物摘要重新出具凭证**。
 
+> **主线发布基线**。v6.1.1（6102）使用 Flutter 3.50.4、Dart 3.14.4、Gradle 9.9.4、AGP 9.5.3、Kotlin 2.5.0、JDK 27（JVM 目标 21）与 Android SDK 37.2，依赖含 `hive_ce 2.28.1`、`url_launcher_android 6.3.36`。#361–#365 已全部关闭，依次覆盖 Android 升级签名、TV 设置、多画面字幕、macos-26 通用库和桌面一级切房。Windows 通过 `WS_CLIPCHILDREN` 与带代次标记的启动帧修复冷启动白窗。
+
 ### 4.1 完整构建工具链锁表（含 Dart/Android/Rust/Go/Apple/CMake）
 
 | 工具链层级 | 组件 | 锁定版本 / 约束 | 锁定文件与本机实测备注 |
 | --- | --- | --- | --- |
 | **Flutter / Dart** | Flutter / Dart SDK | **`3.50.4`**（rev `fd84ba6db8`） / **`3.14.4`**（`sdk: ^3.14.4`） | 本机已安装 `C:\Users\123\flutter\bin\flutter.bat` |
-| **JVM / Gradle / Kotlin** | Temurin JDK / JVM Target / Gradle / AGP / Kotlin | JDK **`25.0.5.1+2`** / JVM Target **`21`** / Gradle **`9.9.4`** / AGP **`9.5.3`** / Kotlin **`2.5.0`** | Windows 本机必须配置 `GRADLE_USER_HOME=F:\Caches\gradle`（避 JDK 25 NTFS Junction zip 校验缺陷）与 `kotlin.incremental=false` |
+| **JVM / Gradle / Kotlin** | JDK / JVM Target / Gradle / AGP / Kotlin | JDK **`27`** / JVM Target **`21`** / Gradle **`9.9.4`** / AGP **`9.5.3`** / Kotlin **`2.5.0`** | JDK `25.0.5.1+2` 与其 Windows 缓存配置仅属归档环境 |
 | **Android SDK / NDK / CMake** | Compile/Target/Min SDK · Build-Tools · NDK · CMake | SDK **`37.2`**（`target=37`, `min=26`）· Build-Tools **`37.0.0`** · NDK **`30.0.16248370`** · CMake **`4.4.5`**（唯一版本） | `android/build.gradle.kts` `finalizeDsl` 强锁 `cmake.version="4.4.5"` |
 | **Desktop CMake & MSVC** | System CMake / Visual Studio / NuGet | CMake **`4.5.2`**（`CMakeLists.txt`: `3.20`, `cmake_policy(VERSION 3.20...4.0)`） | Windows 构建需 `nuget.exe` 在 `PATH` 且不传 `-v`（避 MSBuild `MSB8066` 误判） |
 | **Go 原生代理链** | Go Toolchain + `go.mod` / `go.sum` | **`go 1.24+`**（锁定精确小版本于 `native/singbox_loopback/go.mod`） | Android 编 `c-shared` 16KiB 对齐 `.so`；iOS 编 `XCFramework`（device `arm64` + simulator `arm64`） |
 | **Rust 网络链（宿主可选 `rhttp`）** | `rustc` / `cargo` / `Cargo.lock` | 经 `rust-toolchain.toml` 锁定最新 stable + 完整 `Cargo.lock` | 仅 `apps/client` 启用 `rhttp` 传输适配时触发；`pl_net` 纯 Dart 单测零 Rust 依赖 |
-| **Apple 构建链** | Xcode / iOS SDK / macOS SDK / CocoaPods・SwiftPM | 在 `.github/workflows/apple.yml` 固定 `macos-*` Runner 与 Xcode 版本 | 无本机 Mac，Apple 实机运行项均标 `[未实测]` |
+| **Apple 构建链** | Xcode / iOS SDK / macOS SDK / CocoaPods・SwiftPM | 在 `.github/workflows/apple.yml` 固定 `macos-26` Runner 与 Xcode 版本 | 无本机 Mac，Apple 实机运行项均标 `[未实测]` |
 
 ### 4.2 原生与 Dart 依赖精确锁表（完整 Maven 坐标 + 2026-12-29 `pub.dev` 核验）
 
@@ -299,7 +305,7 @@ flowchart TD
 | **Android WebRTC / WebKit / SRT** | `io.github.webrtc-sdk:android`（`compileOnly`）、`androidx.webkit:webkit`、`io.github.thibaultbee.srtdroid:srtdroid-core` | **`150.7871.10`** / **`1.18.0`** / **`1.10.1`** | `BSD-3-Clause` / `Apache-2.0`（配套 `flutter_webrtc 1.7.0`） |
 | **跨端播放底层** | `media_kit` / `media_kit_video` -> `libmpv` / `FFmpeg` | **`1.2.6`** / **`2.0.1`** -> **`0.42.0`** / **`9.1`** | 封装 `MIT`；原生二进制附 SBOM + configure flags + 源码来源，禁 `--enable-nonfree` |
 | **嵌入式代理核** | `github.com/sagernet/sing-box`（`native/singbox_loopback`） | **`v1.14.12`** | `GPL-3.0-or-later`（遵循 AGPL-3.0 §13 组合条款与商标条款） |
-| **端侧 AI（仅 AI Flavor）** | `sherpa_onnx` / `onnxruntime_core` / `onnxruntime_binaries` / `dart_sentencepiece_tokenizer` / `google_mlkit_translation`（仅移动宿主） | **`2.0.4`** / **`0.1.2+onnxruntime-1.32.0`** / **`1.32.0`** / **`1.4.4`** / **`1.0.3`** | 单平台单 ORT 所有者；`HY-MT 1.5` 权重按地域门禁与完整 Notice 包外置下载，配经逐包许可核验的宽松开源模型（Opus-MT/Marian，禁 `CC-BY-NC`）兜底 |
+| **端侧 AI（仅 AI Flavor）** | `sherpa_onnx` / `onnxruntime_core` / `onnxruntime_binaries` / `dart_sentencepiece_tokenizer` / `google_mlkit_translation`（仅移动宿主） | **`2.0.4`** / **`0.1.2+onnxruntime-1.32.0`** / **`1.32.0`** / **`1.4.4`** / **`1.0.3`** | 单平台单 ORT 所有者；`Hy-MT3` 权重按需外置下载，配经逐包许可核验的宽松开源模型（Opus-MT/Marian，禁 `CC-BY-NC`）兜底 |
 | **网络传输** | `http`（`pl_net` 纯 Dart）+ `rhttp`（宿主可选，Codeberg `Tienisto/rhttp`）+ `cronet_http` / `cupertino_http` | **`1.7.0`** / **`0.19.0`** / **`1.10.3`** / **`3.3.0`** | `BSD-3-Clause` / `MIT` |
 | **存储与状态** | `sqlite3`（+ 运行时校验 `libsqlite3 >= 3.51.3` 或补丁来源）/ `riverpod` / `flutter_riverpod` | **`3.9.4`** / **`3.5.0`** / **`3.5.0`** | `MIT`（零 `build_runner`） |
 | **桌面宿主与基础库** | `nativeapi 0.6.4`、`window_manager 0.7.2`、`tray_manager 0.9.2`、`wakelock_plus 1.8.2`、`material_ui 1.14.0`、`intl 0.20.3`、`xml 7.4.0`、`crypto 3.0.8`、`cryptography 2.9.0`、`brotli 1.1.0`、`archive 4.8.3`、`image 4.15.1`、`mobile_scanner 7.5.1`、`bonsoir 7.1.6` | 见左侧 | 均经 2026-12-29 `pub.dev` 实时核验为最新稳定版 |
@@ -337,7 +343,7 @@ flowchart TD
 | 应用内自更新 / APK 安装 | **开启**（多镜像 + 独立 Ed25519 签名清单 + API 26–37 签名预检） | **编译期完全移除**（禁用 `REQUEST_INSTALL_PACKAGES`，仅走 Play App Updates） | **编译期完全移除**（遵守 Apple §2.5.2，仅走 App Store 更新） |
 | 外部可执行代码 / 运行时下发 `.so`/`.jar` | 构建期校验随包封装，运行期禁下发未签名代码 | **禁止运行期下载任何可执行代码**；全部原生 `.so` 仅通过基础 AAB 或受支持的 Play Feature Delivery 动态功能模块交付（**Play Asset Delivery 明确禁止包含可执行代码，仅用于非可执行模型权重与字体等数据资产**） | **严禁下载可执行代码**（§2.5.2）；全部二进制静态随审 |
 | 直播录制 / 代理核心 / 后台运行 | 全功能开放（遵循 AGPL-3.0 源码义务） | 遵循 Google Play 版权与网络政策按需配置 | **独立提交审核能力清单**（§2.5.4 仅声明后台音频、§5.2.3 第三方录屏/下载合规裁剪、§5.4 代理功能按需剥离或申报，不以“环回”自称豁免） |
-| 端侧翻译模型权重 | 按需下载非可执行权重数据 + `HY-MT` EU/UK/KR 地域门禁 + 开源兜底 | 同左（仅数据权重文件 + 地域门禁 + 开源兜底） | 同左（仅数据权重文件 + 地域门禁 + 开源兜底） |
+| 端侧翻译模型权重 | 按需下载 Hy-MT3 非可执行权重，逐包核验许可 | 仅数据权重，同左 | 仅数据权重，同左 |
 
 ### 5.3 Android 签名隔离、API 26–37 签名预检与可信更新（`#361` & `#362(4)`）
 

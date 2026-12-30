@@ -5,7 +5,7 @@ import 'package:purelive_astra_ui/studio64.dart';
 import 'atlas.dart';
 import 'studio_theme.dart';
 
-/// Live interactive single-device stage rendering any of the 10,590 real
+/// Live interactive single-device stage rendering any of the 10,650 real
 /// PureLive 6.4 boards via [SurfaceFrame64] with full navigation, ZONES drag
 /// customization, and 6-zone live room editing.
 class StudioLiveStage extends StatelessWidget {

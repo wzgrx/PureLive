@@ -123,31 +123,31 @@ Widget? _buildRuntimePreview(String id, PureLiveTokens64 t, BpStageSpec64 st) {
 
 const _pack10Specs = <String, BpBoardSpec64>{
   'translation.model_governance': BpBoardSpec64(
-    '离线模型准入与 AI 构建隔离诊断',
-    'Sherpa 主力 · Moonshine 预留槽 · 单一 ORT 1.32.0 · 4 层静音门控',
+    '离线模型准入与 Cat 1–4 AI 治理诊断',
+    'purelive_tinyasr Rust FFI · Sherpa/Peel/Hy-MT3 Apache-2.0 · 单 ORT · 4 层静音门',
     [
       BpStageSpec64(
-        'main', '治理总览', '单 ORT 所有者', BpTone64.accent,
-        'Standard 零 AI 残留 + AI 风味单一 libonnxruntime 1.32.0 所有者',
-        '每个端侧模型包必须通过逐包许可审计与 SHA-256 校验；Standard 与 AI 风味经独立 pubspec 解析依赖图，严禁双份 ORT 符号冲突。',
+        'main', '治理总览', '26 模型 · 0 冲突', BpTone64.accent,
+        'Standard 零 AI 残留 + Cat 1–4 26 模型逐包许可与 SHA-256 治理',
+        '整合 sherpa_onnx 2.0.4、purelive_tinyasr 0.1.0 (TinyLID v10 + 11 TinyASR 包)、Peel Listen 1 与 Apache-2.0 Hy-MT3；单 ORT 所有者防符号冲突。',
         Icons.model_training_rounded,
-        [('主力 ASR', 'Sherpa 2.0.4', 2.04, BpTone64.success), ('Moonshine', '预留端口', 0, BpTone64.accent), ('ORT 所有者', '唯一 1.32.0', 1, BpTone64.success), ('Standard AI', '0 .onnx', 0, BpTone64.success)],
+        [('ASR/MT 目录', '26 清单', 26, BpTone64.success), ('TinyASR FFI', 'ABI v1·10符号', 10, BpTone64.accent), ('Hy-MT3 协议', 'Apache-2.0', 2, BpTone64.success), ('Standard AI', '0 .onnx', 0, BpTone64.success)],
         [
-          ('Sherpa-ONNX 2.0.4（主力流式 ASR）', 'Apache-2.0 · 已接入 4 时域 MediaTimeUs 与 VAD', '主力已接入', BpTone64.success, Icons.graphic_eq_rounded, true, false),
-          ('Moonshine v0.1.6 (MIT 预留槽位)', 'SpeechRecognizerPort 已预留适配口，缺官方 Dart 绑定（尚未接入）', '预留未接', BpTone64.accent, Icons.extension_outlined, false, false),
-          ('Opus-MT / Marian (Apache-2.0)', '全球无地域限制离线翻译兜底，逐包 SHA-256 验真', '准入通过', BpTone64.success, Icons.translate_rounded, false, false),
+          ('Cat 1：Silero VAD v6.3 + X-ASR 480ms + Peel Listen 1 + TinyASR v10', 'TinyLID 3.7 MB 识别 78 语自动路由 11 个 TinyASR 语言包 (30-38 MB)', '主力已实装', BpTone64.success, Icons.graphic_eq_rounded, true, false),
+          ('Cat 2：Tencent Hy-MT3 1.8B/7B/30B-A3B (Apache-2.0) + ML Kit / Apple', '1.8B 内置零配置 (102 语)，旧 HY-MT1.5 已淘汰下线可一键释放', 'Apache-2.0', BpTone64.success, Icons.translate_rounded, false, false),
+          ('Cat 3/4：BYOK 9 路语音预设 + 内置桌面 Companion 主机 (18765)', '支持 OpenCode Go DeepSeek 1214、Deepgram Nova-3、局域网 TLS 指纹配对', '全栈打通', BpTone64.accent, Icons.dns_rounded, false, false),
         ],
-        actionLabel: '运行 AI 风味依赖审计', actionToast: 'Standard 零 AI 残留 · AI 风味单 libonnxruntime 1.32.0 校验通过',
+        actionLabel: '运行 Cat 1–4 许可与哈希审计', actionToast: '26 份模型清单 SHA-256 与单 ORT 隔离校验通过', navTarget: 'translation.pinned_settings', navLabel: '顶固设置页',
       ),
       BpStageSpec64(
-        'sherpa_moonshine', 'Sherpa/Moonshine', 'ASR 端口对照', BpTone64.success,
-        'Sherpa-ONNX 实时主力运行 · Moonshine 明确标注预留未接入',
-        '生产 ASR 由 sherpa_onnx 2.0.4 驱动（68ms 首字），在 pl_contracts 保留 SpeechRecognizerPort 供未来接入 Moonshine 1MB 微模型。',
+        'sherpa_moonshine', 'TinyASR/Sherpa', 'Rust FFI + ONNX', BpTone64.success,
+        'purelive_tinyasr Rust FFI (TinyLID+11包) + Sherpa/Peel 协同矩阵',
+        'Android 16KB ELF / Win / Linux / macOS Universal 均内置 purelive_tinyasr；X-ASR 480ms 与 Peel Listen 1 (44/68 MB) 覆盖中英实时流，Moonshine 仍作预留口。',
         Icons.mic_rounded,
-        [('Sherpa 首字', '68 ms', 68, BpTone64.success), ('ASR WER', '5.1%', 5.1, BpTone64.accent), ('Moonshine 态', '预留中', 0, BpTone64.warning), ('音频抽流', 'FLV/TS/fMP4', 3, BpTone64.accent)],
+        [('B站实测 ASR', '18 ms', 18, BpTone64.success), ('Parakeet 110M', 'P50 58 ms', 58, BpTone64.accent), ('Peel Listen 1', '44/68 MB', 44, BpTone64.success), ('TinyLID 覆盖', '78 语种', 78, BpTone64.accent)],
         [
-          ('sherpa-onnx Zipformer INT8 (Apache-2.0)', 'SHA-256: 7c3a91e4...20f8 · 当前活跃语音转写核心', 'ACTIVE', BpTone64.success, Icons.record_voice_over_rounded, true, false),
-          ('moonshine-ai/moonshine v0.1.6 (MIT)', '已定义 SpeechRecognizerPort 契约，等待官方稳定 Dart FFI 绑定', 'RESERVED', BpTone64.warning, Icons.schedule_rounded, false, false),
+          ('purelive_tinyasr 0.1.0 (Rust edition 2024 · Apache-2.0)', 'C ABI v1 10 符号，INT4 .tzf 16kHz PCM 解码 + 热词偏置与标点控制', 'ACTIVE', BpTone64.success, Icons.record_voice_over_rounded, true, false),
+          ('Sherpa-ONNX 2.0.4 (X-ASR / Paraformer / SenseVoice / Parakeet / Nemotron)', '桌面端默认 Parakeet 0.6B v3 (25 语)，移动端默认 Parakeet 110M / Peel 44MB', 'ACTIVE', BpTone64.accent, Icons.graphic_eq_rounded, false, false),
         ],
       ),
       BpStageSpec64(
@@ -298,7 +298,7 @@ const _pack10Specs = <String, BpBoardSpec64>{
         Icons.window_rounded,
         [('100x 关闭', '100/100 绿', 100, BpTone64.success), ('父崩孤儿', '0 进程', 0, BpTone64.success), ('IME 隔离', '播放态开启', 1, BpTone64.accent), ('双 GPU 回退', '#327 就绪', 1, BpTone64.accent)],
         [
-          ('WM_QUERYENDSESSION / WM_ENDSESSION 同步收尾', '不依赖返回后异步定时器；FALSE 分支精确回滚退出标记', 'SYNC SAFE', BpTone64.success, Icons.power_settings_new_rounded, true, false),
+          ('WM_QUERYENDSESSION / WS_CLIPCHILDREN 冷启防白窗', '同步收尾录制与子进程，带代次标记启动帧修复冷启白窗并暴露 #365 一级切房', 'SYNC SAFE', BpTone64.success, Icons.power_settings_new_rounded, true, false),
           ('ImmAssociateContext 播放态 IME 隔离 (#238)', '空格/方向键/全屏快捷键在中文输入法开启下 100% 稳定', '已隔离', BpTone64.accent, Icons.keyboard_rounded, false, false),
         ],
       ),
@@ -310,7 +310,7 @@ const _pack10Specs = <String, BpBoardSpec64>{
         [('交通灯净空', '78 px', 78, BpTone64.accent), ('遮挡播放', '持续保活', 1, BpTone64.success), ('全屏退焦', '自动恢复', 1, BpTone64.success), ('Metal 销毁', '同队列串行', 1, BpTone64.accent)],
         [
           ('NSWindowOcclusionState 忽略误暂停 (#58)', '遮挡期间仅暂停非必要重绘，音轨、字幕与录制保持全速', '保活中', BpTone64.success, Icons.play_arrow_rounded, true, false),
-          ('独立原生监督器 + 进程组收割', '父进程异常终止后由 kill(-pgid) 与 waitpid 回收受管子进程', '0 僵尸', BpTone64.accent, Icons.cleaning_services_rounded, false, false),
+          ('macos-26 Universal 原生库 + 独立进程组监督器 (#364)', '嵌入 ad-hoc 签名 libpurelive_tinyasr.dylib 与 libpurelive_singbox.dylib，codesign 全绿', '0 僵尸', BpTone64.accent, Icons.cleaning_services_rounded, false, false),
         ],
       ),
       BpStageSpec64(

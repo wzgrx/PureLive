@@ -2,6 +2,34 @@
   "schema": "purelive-6.4-matrix-v1",
   "seed": 20260604,
   "target_min_tickets": 32000,
+  "mainline": {
+    "source": "origin/master v6.1.1+6102 (413f5467c)",
+    "qa_matrix": {
+      "path": "tools/qa_matrix",
+      "factor_space": "313B",
+      "tasks": 1015,
+      "pairs": 7262,
+      "critical_triples": 1426,
+      "reconciliation": "6.4 maps mainline capabilities into translation scenarios and recomputes valid pairs under its own client constraints. Upstream tasks and critical triples are reference counts only."
+    },
+    "retired": "HY-MT 1.5 (territorial restrictions) replaced by Apache-2.0 Hy-MT3",
+    "translation_descriptors": {
+      "hymt3_1_8b_local_4zone": "Apache-2.0 Hy-MT3 1.8B",
+      "hymt3_7b_local_4zone": "Apache-2.0 Hy-MT3 7B",
+      "hymt3_30b_a3b_local_4zone": "Apache-2.0 Hy-MT3 30B-A3B",
+      "silero_vad_v6_3_silence": "Silero VAD v6.3 silence suppression",
+      "x_asr_480ms": "X-ASR 480ms",
+      "peel_listen_1_44mb": "Peel Listen 1 44MB",
+      "peel_listen_1_68mb": "Peel Listen 1 68MB",
+      "tinylid_v10_tinyasr_v10": "TinyLID v10 (3.7MB, 78 languages) selects TinyASR v10 (11 packs via purelive_tinyasr Rust FFI)",
+      "parakeet_tdt_110m": "Parakeet TDT 110M",
+      "parakeet_tdt_0_6b_v3": "Parakeet TDT 0.6B v3",
+      "nemotron_0_6b_en": "Nemotron 0.6B EN",
+      "desktop_companion_http_lan_18765": "Desktop Companion Host over LAN HTTP on port 18765",
+      "desktop_companion_pinned_tls": "Desktop Companion Host over HTTPS/WSS with TLS pinning",
+      "mini_overlay_pip_translated_danmaku": "Mini-Window/Overlay/PiP translated danmaku with anti-collision mini captions and an owner-scoped lease"
+    }
+  },
   "dimensions": {
     "client": [
       "android_phone",
@@ -120,8 +148,20 @@
     ],
     "translation": [
       "off",
-      "hymt_local_4zone",
-      "sherpa_asr_vad_silence",
+      "hymt3_1_8b_local_4zone",
+      "hymt3_7b_local_4zone",
+      "hymt3_30b_a3b_local_4zone",
+      "silero_vad_v6_3_silence",
+      "x_asr_480ms",
+      "peel_listen_1_44mb",
+      "peel_listen_1_68mb",
+      "tinylid_v10_tinyasr_v10",
+      "parakeet_tdt_110m",
+      "parakeet_tdt_0_6b_v3",
+      "nemotron_0_6b_en",
+      "desktop_companion_http_lan_18765",
+      "desktop_companion_pinned_tls",
+      "mini_overlay_pip_translated_danmaku",
       "mlkit_ondevice",
       "deepseek_cloud_fallback",
       "bilingual_flip_4zone",

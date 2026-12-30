@@ -1023,6 +1023,10 @@ class _ToolContentsState extends State<_ToolContents> {
           options('corner', ['右下', '左下']),
           range('pipWidth', '小窗宽度', .5),
           flag('snap', '靠边吸附', true),
+          group('小窗弹幕与迷你字幕（v6.1.1+）'),
+          flag('enablePipDanmaku', '小窗显示弹幕', true),
+          flag('enablePipCaptions', '小窗显示实时字幕', true),
+          flag('enablePipDanmakuTranslate', '小窗弹幕实时翻译', true),
         ];
       case 'roomRecord':
       case 'recordPrefs':

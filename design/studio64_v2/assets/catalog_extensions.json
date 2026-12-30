@@ -62,7 +62,7 @@
       "label": "蓝图合规与门禁",
       "group": "blueprint_compliance",
       "source": "MASTER_BLUEPRINT_64 / ARCHITECTURE_64 / VERIFICATION_PROTOCOL_64",
-      "summary": "覆盖 HY-MT 地域声明、AGPL/SBOM、三渠道风味、32K 认证审计台、可信更新预检、崩溃重封装与代理无环引导。"
+      "summary": "覆盖 Hy-MT3 许可与 HY-MT 1.5 退役、AGPL/SBOM、三渠道风味、32K 认证审计台、可信更新预检、崩溃重封装与代理无环引导。"
     },
     {
       "id": "blueprint_runtime",
@@ -70,6 +70,13 @@
       "group": "blueprint_runtime",
       "source": "MASTER_BLUEPRINT_64 / FEATURE_DESIGN_64 / ARCHITECTURE_64",
       "summary": "覆盖离线模型治理、多画面转写租约、TV SurfaceView 底层、三桌面宿主管控、PTS 锚定跳转、阅读锚点与跨午夜 EPG。"
+    },
+    {
+      "id": "mainline_v611",
+      "label": "主线 6.1.1",
+      "group": "mainline_v611",
+      "source": "origin/master v6.1.1+6102 (413f5467c)",
+      "summary": "覆盖实时字幕顶固预览、桌面 Companion 主机、小窗翻译、租约隔离与主线实测矩阵。"
     }
   ],
   "groups": {
@@ -82,7 +89,8 @@
     "ecosystem35": "35平台生态与排版",
     "resilience64": "边界与韧性设计",
     "blueprint_compliance": "蓝图合规与门禁",
-    "blueprint_runtime": "蓝图运行时韧性"
+    "blueprint_runtime": "蓝图运行时韧性",
+    "mainline_v611": "主线6.1.1"
   },
   "entries": {
     "proxy.hub": {
@@ -786,7 +794,7 @@
       "group": "multiclient",
       "pack": "multi_client_chrome",
       "type": "page",
-      "summary": "从一级菜单直接打开直播间切换列表。",
+      "summary": "#365 桌面宽屏从一级菜单直接切换直播间，手机保留最近观看与上下间切换。",
       "issues": [
         "#365",
         "#349",
@@ -802,7 +810,7 @@
       "modes": {
         "main": {
           "title": "默认",
-          "summary": "从一级菜单直接打开直播间切换列表。",
+          "summary": "#365 桌面宽屏从一级菜单直接切换直播间，手机保留最近观看与上下间切换。",
           "options": [
             "上一间",
             "最近观看",
@@ -1593,47 +1601,47 @@
       }
     },
     "compliance.hymt_territory_notice": {
-      "title": "HY-MT 地域准入与提供方声明",
+      "title": "Hy-MT3 许可与旧版退役",
       "group": "blueprint_compliance",
       "pack": "blueprint_compliance",
       "type": "page",
-      "summary": "基础包零内置 HY-MT 权重，按需外置下载前核验 EU/UK/KR 排除地域并展示 §3(e) 归属与非背书声明。",
+      "summary": "Hy-MT3（1.8B/7B/30B-A3B）采用 Apache-2.0，HY-MT 1.5 已退役，旧版地域限制随之移除。",
       "issues": [],
       "fields": [
-        "地域准入",
-        "§3(e) 声明",
-        "EU/UK/KR 拦截",
+        "Hy-MT3",
+        "Apache-2.0",
+        "HY-MT 1.5 退役",
         "Opus-MT 兜底"
       ],
       "config": {},
       "workspace": "blueprint_compliance",
       "modes": {
         "main": {
-          "title": "准入总览",
-          "summary": "基础安装包绝不内置 HY-MT 权重，运行期外置按需下载并随包附带 License 与 Notice。",
+          "title": "许可总览",
+          "summary": "Hy-MT3（1.8B/7B/30B-A3B）采用 Apache-2.0，HY-MT 1.5 已退役，旧版地域限制随之移除。",
           "options": [
-            "基础包权重",
-            "排除地域",
-            "全球兜底",
-            "CC-BY-NC"
+            "1.8B",
+            "7B",
+            "30B-A3B",
+            "Apache-2.0"
           ]
         },
         "provider_notice": {
-          "title": "§3(e) 声明",
-          "summary": "端内显著位置常驻展示社区提供方合法身份、Q4 量化变更记录与非腾讯官方背书声明。",
+          "title": "许可与归属",
+          "summary": "按需下载 Hy-MT3 前查看 Apache-2.0 许可、来源与量化修改记录。",
           "options": [
-            "License.txt",
-            "Modified-File",
-            "非背书声明"
+            "LICENSE",
+            "NOTICE",
+            "量化记录"
           ]
         },
         "blocked_eu_uk_kr": {
-          "title": "EU/UK/KR 阻断",
-          "summary": "命中受限地域自动禁用 HY-MT 下载与推理句柄，零残留无缝切换至 Opus-MT。",
+          "title": "旧版地域限制退役",
+          "summary": "HY-MT 1.5 已退役，Hy-MT3 不沿用旧版 EU/UK/KR 地域拦截。",
           "options": [
-            "EU/UK/KR 拦截",
-            "本地零残留",
-            "自动接管"
+            "旧版退役",
+            "EU/UK/KR",
+            "Hy-MT3"
           ]
         },
         "opus_fallback": {
@@ -2006,13 +2014,13 @@
       "group": "blueprint_runtime",
       "pack": "blueprint_runtime",
       "type": "page",
-      "summary": "核验 Sherpa 主力 ASR、Moonshine 预留槽、逐包许可审计、单一 ORT 1.32.0 所有者与 4 层静音防幻觉。",
+      "summary": "核验 purelive_tinyasr 的 TinyLID v10、TinyASR v10（11 个语言包）与 Peel Listen 1，逐包审计许可与摘要。",
       "issues": [],
       "fields": [
-        "Sherpa 2.0.4",
-        "Moonshine 预留",
-        "单 ORT 所有者",
-        "4 层静音门控"
+        "TinyLID v10",
+        "TinyASR v10",
+        "Peel Listen 1",
+        "单 ORT 与静音门"
       ],
       "config": {},
       "workspace": "blueprint_runtime",
@@ -2021,19 +2029,19 @@
           "title": "治理总览",
           "summary": "Standard 零 .onnx 残留、AI 风味单一 libonnxruntime 1.32.0 所有者，逐包通过许可与 SHA-256 核验。",
           "options": [
-            "主力 ASR",
-            "Moonshine 预留",
-            "唯一 ORT",
-            "Standard 零 AI"
+            "TinyLID v10",
+            "TinyASR v10",
+            "Peel Listen 1",
+            "单 ORT 与静音门"
           ]
         },
         "sherpa_moonshine": {
-          "title": "Sherpa/Moonshine",
-          "summary": "Sherpa-ONNX 2.0.4 驱动实时主力流式转写，清晰标示 Moonshine v0.1.6 为预留端口尚未接入。",
+          "title": "purelive_tinyasr",
+          "summary": "核验 purelive_tinyasr 的 TinyLID v10、TinyASR v10（11 个语言包）与 Peel Listen 1，逐包审计许可与摘要。",
           "options": [
-            "Sherpa 68ms",
-            "ASR WER",
-            "Moonshine 预留"
+            "TinyLID v10",
+            "TinyASR v10 共 11 包",
+            "Peel Listen 1"
           ]
         },
         "license_rejected": {
@@ -2394,6 +2402,281 @@
             "保留 128 台",
             "禁白屏清空",
             "原位重试"
+          ]
+        }
+      }
+    },
+    "translation.pinned_settings": {
+      "title": "实时字幕顶固预览",
+      "group": "mainline_v611",
+      "pack": "mainline_v611",
+      "type": "page",
+      "summary": "滚动实时字幕设置时，顶部预览始终可见，字号与双语样式即时更新。",
+      "issues": [],
+      "fields": [
+        "固定预览",
+        "字号",
+        "双语样式",
+        "恢复默认"
+      ],
+      "config": {},
+      "workspace": "mainline_v611",
+      "modes": {
+        "main": {
+          "title": "顶固预览",
+          "summary": "滚动实时字幕设置时，顶部预览始终可见，字号与双语样式即时更新。",
+          "options": [
+            "固定预览",
+            "字号",
+            "双语样式",
+            "恢复默认"
+          ]
+        },
+        "wide_split": {
+          "title": "宽屏分栏",
+          "summary": "宽屏并排显示字幕预览与设置，窄屏恢复顶部预览。",
+          "options": [
+            "预览区",
+            "设置区",
+            "窄屏回退"
+          ]
+        },
+        "cat1_tinyasr": {
+          "title": "Cat 1 本地转写",
+          "summary": "选择 purelive_tinyasr 本地转写，查看语种识别与语言包状态。",
+          "options": [
+            "TinyLID v10",
+            "TinyASR v10",
+            "11 个语言包"
+          ]
+        },
+        "cloud_byok": {
+          "title": "云端自带密钥",
+          "summary": "选择云端服务并检查自带密钥配置，预览区隐藏密钥内容。",
+          "options": [
+            "云端服务",
+            "BYOK",
+            "连接测试"
+          ]
+        }
+      }
+    },
+    "translation.companion_host": {
+      "title": "桌面 Companion 主机",
+      "group": "mainline_v611",
+      "pack": "mainline_v611",
+      "type": "page",
+      "summary": "在桌面启动 Companion 主机，手机配对后查看连接状态。",
+      "issues": [],
+      "fields": [
+        "主机地址",
+        "配对码",
+        "已连接设备",
+        "停止服务"
+      ],
+      "config": {},
+      "workspace": "mainline_v611",
+      "modes": {
+        "main": {
+          "title": "主机与配对",
+          "summary": "在桌面启动 Companion 主机，手机配对后查看连接状态。",
+          "options": [
+            "主机地址",
+            "配对码",
+            "已连接设备",
+            "停止服务"
+          ]
+        },
+        "lan_http_warn": {
+          "title": "局域网明文警告",
+          "summary": "使用局域网 HTTP 前提示明文传输风险，提供取消与切换 TLS 的入口。",
+          "options": [
+            "HTTP",
+            "取消",
+            "切换 TLS"
+          ]
+        },
+        "tls_pinned_pair": {
+          "title": "TLS 指纹配对",
+          "summary": "核对桌面主机显示的证书指纹，确认后固定指纹并完成配对。",
+          "options": [
+            "TLS",
+            "证书指纹",
+            "确认配对"
+          ]
+        },
+        "pairing_error_401": {
+          "title": "配对失败 401",
+          "summary": "收到 HTTP 401 时提示配对失效，支持重新输入配对码。",
+          "options": [
+            "401",
+            "重新配对",
+            "取消"
+          ]
+        }
+      }
+    },
+    "mini.translated_window": {
+      "title": "全形态小窗翻译",
+      "group": "mainline_v611",
+      "pack": "mainline_v611",
+      "type": "page",
+      "summary": "在应用小窗、桌面小窗与系统画中画中查看实时翻译字幕。",
+      "issues": [],
+      "fields": [
+        "原文",
+        "译文",
+        "双语",
+        "系统画中画"
+      ],
+      "config": {},
+      "workspace": "mainline_v611",
+      "modes": {
+        "main": {
+          "title": "小窗字幕",
+          "summary": "在应用小窗、桌面小窗与系统画中画中查看实时翻译字幕。",
+          "options": [
+            "原文",
+            "译文",
+            "双语",
+            "系统画中画"
+          ]
+        },
+        "compact_240": {
+          "title": "240 宽小窗",
+          "summary": "小窗收窄至 240 时优先保留译文，限制行数以免遮挡画面。",
+          "options": [
+            "宽度 240",
+            "译文优先",
+            "行数限制"
+          ]
+        },
+        "controls_avoid": {
+          "title": "避让播放控件",
+          "summary": "播放控件出现时上移字幕，控件收起后恢复字幕位置。",
+          "options": [
+            "播放栏",
+            "字幕位置",
+            "恢复位置"
+          ]
+        },
+        "system_pip": {
+          "title": "系统画中画",
+          "summary": "进入系统画中画后检查译文可见性，返回房间时恢复原有字幕样式。",
+          "options": [
+            "进入画中画",
+            "译文",
+            "返回房间"
+          ]
+        }
+      }
+    },
+    "translation.lease_isolation": {
+      "title": "小窗租约与零串味",
+      "group": "mainline_v611",
+      "pack": "mainline_v611",
+      "type": "page",
+      "summary": "查看当前直播间与小窗的转写租约，确保字幕只来自当前声源。",
+      "issues": [],
+      "fields": [
+        "房间标识",
+        "当前声源",
+        "租约归属",
+        "字幕时间轴"
+      ],
+      "config": {},
+      "workspace": "mainline_v611",
+      "modes": {
+        "main": {
+          "title": "租约归属",
+          "summary": "查看当前直播间与小窗的转写租约，确保字幕只来自当前声源。",
+          "options": [
+            "房间标识",
+            "当前声源",
+            "租约归属",
+            "字幕时间轴"
+          ]
+        },
+        "pip_handoff": {
+          "title": "画中画交接",
+          "summary": "进入或退出画中画时交接转写租约，避免重复转写。",
+          "options": [
+            "释放租约",
+            "接管声源",
+            "单路转写"
+          ]
+        },
+        "cross_room_guard": {
+          "title": "跨房间隔离",
+          "summary": "切换直播间后清空旧字幕，丢弃上一房间迟到的转写结果。",
+          "options": [
+            "清空字幕",
+            "房间校验",
+            "丢弃旧结果"
+          ]
+        },
+        "srt_pts_zero": {
+          "title": "SRT 时间归零",
+          "summary": "以当前房间首个 PTS 为零点导出 SRT，检查首条字幕与后续时间差。",
+          "options": [
+            "首个 PTS",
+            "零点",
+            "SRT 导出"
+          ]
+        }
+      }
+    },
+    "system.v611_qa_matrix": {
+      "title": "主线 6.1.1 实测矩阵",
+      "group": "mainline_v611",
+      "pack": "mainline_v611",
+      "type": "page",
+      "summary": "按平台核对主线 v6.1.1+6102（413f5467c）的测试记录，缺少设备证据时标记 [未实测]。",
+      "issues": [],
+      "fields": [
+        "平台",
+        "构建 6102",
+        "测试记录",
+        "[未实测]"
+      ],
+      "config": {},
+      "workspace": "mainline_v611",
+      "modes": {
+        "main": {
+          "title": "实测矩阵",
+          "summary": "按平台核对主线 v6.1.1+6102（413f5467c）的测试记录，缺少设备证据时标记 [未实测]。",
+          "options": [
+            "平台",
+            "构建 6102",
+            "测试记录",
+            "[未实测]"
+          ]
+        },
+        "soak_telemetry": {
+          "title": "长稳遥测",
+          "summary": "对照长时间运行记录中的内存变化、字幕延迟与中断时间。",
+          "options": [
+            "运行时长",
+            "内存",
+            "字幕延迟"
+          ]
+        },
+        "fixes_16": {
+          "title": "16 项修复回归",
+          "summary": "逐项核对主线 16 项修复的复现条件、预期结果与回归证据。",
+          "options": [
+            "复现条件",
+            "预期结果",
+            "回归证据"
+          ]
+        },
+        "qa_space_313b": {
+          "title": "QA Space 313B",
+          "summary": "核对 QA Space 313B 的测试环境、记录与待复验项目。",
+          "options": [
+            "测试环境",
+            "测试记录",
+            "待复验"
           ]
         }
       }
@@ -3801,19 +4084,19 @@
       "场景"
     ],
     [
-      "client.room_quick_switch--narrow",
-      320,
-      640,
+      "client.room_quick_switch--windows",
+      1280,
+      800,
       false,
       "multiclient",
       "默认",
-      "",
+      "#365 桌面宽屏从一级菜单直接切换直播间，手机保留最近观看与上下间切换。",
       "场景"
     ],
     [
-      "client.room_quick_switch--narrow--boost150",
-      320,
-      640,
+      "client.room_quick_switch--windows--boost150",
+      1280,
+      800,
       false,
       "multiclient",
       "150% 音量增益",
@@ -3821,9 +4104,9 @@
       "场景"
     ],
     [
-      "client.room_quick_switch--narrow--carousel",
-      320,
-      640,
+      "client.room_quick_switch--windows--carousel",
+      1280,
+      800,
       false,
       "multiclient",
       "房间轮播",
@@ -5216,7 +5499,7 @@
       852,
       false,
       "blueprint_compliance",
-      "准入总览",
+      "许可总览",
       "",
       "场景"
     ],
@@ -5226,8 +5509,8 @@
       852,
       false,
       "blueprint_compliance",
-      "§3(e) 声明",
-      "端内显著位置常驻展示社区提供方合法身份、Q4 量化变更记录与非腾讯官方背书声明。",
+      "许可与归属",
+      "按需下载 Hy-MT3 前查看 Apache-2.0 许可、来源与量化修改记录。",
       "场景"
     ],
     [
@@ -5236,8 +5519,8 @@
       852,
       false,
       "blueprint_compliance",
-      "EU/UK/KR 阻断",
-      "命中受限地域自动禁用 HY-MT 下载与推理句柄，零残留无缝切换至 Opus-MT。",
+      "旧版地域限制退役",
+      "HY-MT 1.5 已退役，Hy-MT3 不沿用旧版 EU/UK/KR 地域拦截。",
       "场景"
     ],
     [
@@ -5256,7 +5539,7 @@
       852,
       true,
       "blueprint_compliance",
-      "准入总览",
+      "许可总览",
       "",
       "场景"
     ],
@@ -5266,8 +5549,8 @@
       852,
       true,
       "blueprint_compliance",
-      "§3(e) 声明",
-      "端内显著位置常驻展示社区提供方合法身份、Q4 量化变更记录与非腾讯官方背书声明。",
+      "许可与归属",
+      "按需下载 Hy-MT3 前查看 Apache-2.0 许可、来源与量化修改记录。",
       "场景"
     ],
     [
@@ -5276,8 +5559,8 @@
       852,
       true,
       "blueprint_compliance",
-      "EU/UK/KR 阻断",
-      "命中受限地域自动禁用 HY-MT 下载与推理句柄，零残留无缝切换至 Opus-MT。",
+      "旧版地域限制退役",
+      "HY-MT 1.5 已退役，Hy-MT3 不沿用旧版 EU/UK/KR 地域拦截。",
       "场景"
     ],
     [
@@ -5296,7 +5579,7 @@
       800,
       false,
       "blueprint_compliance",
-      "准入总览",
+      "许可总览",
       "",
       "场景"
     ],
@@ -5306,8 +5589,8 @@
       800,
       false,
       "blueprint_compliance",
-      "§3(e) 声明",
-      "端内显著位置常驻展示社区提供方合法身份、Q4 量化变更记录与非腾讯官方背书声明。",
+      "许可与归属",
+      "按需下载 Hy-MT3 前查看 Apache-2.0 许可、来源与量化修改记录。",
       "场景"
     ],
     [
@@ -5316,8 +5599,8 @@
       800,
       false,
       "blueprint_compliance",
-      "EU/UK/KR 阻断",
-      "命中受限地域自动禁用 HY-MT 下载与推理句柄，零残留无缝切换至 Opus-MT。",
+      "旧版地域限制退役",
+      "HY-MT 1.5 已退役，Hy-MT3 不沿用旧版 EU/UK/KR 地域拦截。",
       "场景"
     ],
     [
@@ -6126,8 +6409,8 @@
       852,
       false,
       "blueprint_runtime",
-      "Sherpa/Moonshine",
-      "Sherpa-ONNX 2.0.4 驱动实时主力流式转写，清晰标示 Moonshine v0.1.6 为预留端口尚未接入。",
+      "purelive_tinyasr",
+      "核验 purelive_tinyasr 的 TinyLID v10、TinyASR v10（11 个语言包）与 Peel Listen 1，逐包审计许可与摘要。",
       "场景"
     ],
     [
@@ -6166,8 +6449,8 @@
       800,
       false,
       "blueprint_runtime",
-      "Sherpa/Moonshine",
-      "Sherpa-ONNX 2.0.4 驱动实时主力流式转写，清晰标示 Moonshine v0.1.6 为预留端口尚未接入。",
+      "purelive_tinyasr",
+      "核验 purelive_tinyasr 的 TinyLID v10、TinyASR v10（11 个语言包）与 Peel Listen 1，逐包审计许可与摘要。",
       "场景"
     ],
     [
@@ -6206,8 +6489,8 @@
       852,
       true,
       "blueprint_runtime",
-      "Sherpa/Moonshine",
-      "Sherpa-ONNX 2.0.4 驱动实时主力流式转写，清晰标示 Moonshine v0.1.6 为预留端口尚未接入。",
+      "purelive_tinyasr",
+      "核验 purelive_tinyasr 的 TinyLID v10、TinyASR v10（11 个语言包）与 Peel Listen 1，逐包审计许可与摘要。",
       "场景"
     ],
     [
@@ -6908,6 +7191,606 @@
       "blueprint_runtime",
       "断网缓存重试",
       "远程 M3U/EPG 超时或 502 时完整保留上次 128 台可用缓存，提供顶部原位重试。",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--android",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "顶固预览",
+      "",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--android--wide_split",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "宽屏分栏",
+      "宽屏并排显示字幕预览与设置，窄屏恢复顶部预览。",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--android--cat1_tinyasr",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "Cat 1 本地转写",
+      "选择 purelive_tinyasr 本地转写，查看语种识别与语言包状态。",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--android--cloud_byok",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "云端自带密钥",
+      "选择云端服务并检查自带密钥配置，预览区隐藏密钥内容。",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--androidDark",
+      393,
+      852,
+      true,
+      "mainline_v611",
+      "顶固预览",
+      "",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--androidDark--wide_split",
+      393,
+      852,
+      true,
+      "mainline_v611",
+      "宽屏分栏",
+      "宽屏并排显示字幕预览与设置，窄屏恢复顶部预览。",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--androidDark--cat1_tinyasr",
+      393,
+      852,
+      true,
+      "mainline_v611",
+      "Cat 1 本地转写",
+      "选择 purelive_tinyasr 本地转写，查看语种识别与语言包状态。",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--androidDark--cloud_byok",
+      393,
+      852,
+      true,
+      "mainline_v611",
+      "云端自带密钥",
+      "选择云端服务并检查自带密钥配置，预览区隐藏密钥内容。",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--windows",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "顶固预览",
+      "",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--windows--wide_split",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "宽屏分栏",
+      "宽屏并排显示字幕预览与设置，窄屏恢复顶部预览。",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--windows--cat1_tinyasr",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "Cat 1 本地转写",
+      "选择 purelive_tinyasr 本地转写，查看语种识别与语言包状态。",
+      "场景"
+    ],
+    [
+      "translation.pinned_settings--windows--cloud_byok",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "云端自带密钥",
+      "选择云端服务并检查自带密钥配置，预览区隐藏密钥内容。",
+      "场景"
+    ],
+    [
+      "translation.companion_host--windows",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "主机与配对",
+      "",
+      "场景"
+    ],
+    [
+      "translation.companion_host--windows--lan_http_warn",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "局域网明文警告",
+      "使用局域网 HTTP 前提示明文传输风险，提供取消与切换 TLS 的入口。",
+      "场景"
+    ],
+    [
+      "translation.companion_host--windows--tls_pinned_pair",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "TLS 指纹配对",
+      "核对桌面主机显示的证书指纹，确认后固定指纹并完成配对。",
+      "场景"
+    ],
+    [
+      "translation.companion_host--windows--pairing_error_401",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "配对失败 401",
+      "收到 HTTP 401 时提示配对失效，支持重新输入配对码。",
+      "场景"
+    ],
+    [
+      "translation.companion_host--mac",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "主机与配对",
+      "",
+      "场景"
+    ],
+    [
+      "translation.companion_host--mac--lan_http_warn",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "局域网明文警告",
+      "使用局域网 HTTP 前提示明文传输风险，提供取消与切换 TLS 的入口。",
+      "场景"
+    ],
+    [
+      "translation.companion_host--mac--tls_pinned_pair",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "TLS 指纹配对",
+      "核对桌面主机显示的证书指纹，确认后固定指纹并完成配对。",
+      "场景"
+    ],
+    [
+      "translation.companion_host--mac--pairing_error_401",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "配对失败 401",
+      "收到 HTTP 401 时提示配对失效，支持重新输入配对码。",
+      "场景"
+    ],
+    [
+      "translation.companion_host--android",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "主机与配对",
+      "",
+      "场景"
+    ],
+    [
+      "translation.companion_host--android--lan_http_warn",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "局域网明文警告",
+      "使用局域网 HTTP 前提示明文传输风险，提供取消与切换 TLS 的入口。",
+      "场景"
+    ],
+    [
+      "translation.companion_host--android--tls_pinned_pair",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "TLS 指纹配对",
+      "核对桌面主机显示的证书指纹，确认后固定指纹并完成配对。",
+      "场景"
+    ],
+    [
+      "translation.companion_host--android--pairing_error_401",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "配对失败 401",
+      "收到 HTTP 401 时提示配对失效，支持重新输入配对码。",
+      "场景"
+    ],
+    [
+      "mini.translated_window--android",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "小窗字幕",
+      "",
+      "场景"
+    ],
+    [
+      "mini.translated_window--android--compact_240",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "240 宽小窗",
+      "小窗收窄至 240 时优先保留译文，限制行数以免遮挡画面。",
+      "场景"
+    ],
+    [
+      "mini.translated_window--android--controls_avoid",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "避让播放控件",
+      "播放控件出现时上移字幕，控件收起后恢复字幕位置。",
+      "场景"
+    ],
+    [
+      "mini.translated_window--android--system_pip",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "系统画中画",
+      "进入系统画中画后检查译文可见性，返回房间时恢复原有字幕样式。",
+      "场景"
+    ],
+    [
+      "mini.translated_window--androidDark",
+      393,
+      852,
+      true,
+      "mainline_v611",
+      "小窗字幕",
+      "",
+      "场景"
+    ],
+    [
+      "mini.translated_window--androidDark--compact_240",
+      393,
+      852,
+      true,
+      "mainline_v611",
+      "240 宽小窗",
+      "小窗收窄至 240 时优先保留译文，限制行数以免遮挡画面。",
+      "场景"
+    ],
+    [
+      "mini.translated_window--androidDark--controls_avoid",
+      393,
+      852,
+      true,
+      "mainline_v611",
+      "避让播放控件",
+      "播放控件出现时上移字幕，控件收起后恢复字幕位置。",
+      "场景"
+    ],
+    [
+      "mini.translated_window--androidDark--system_pip",
+      393,
+      852,
+      true,
+      "mainline_v611",
+      "系统画中画",
+      "进入系统画中画后检查译文可见性，返回房间时恢复原有字幕样式。",
+      "场景"
+    ],
+    [
+      "mini.translated_window--windows",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "小窗字幕",
+      "",
+      "场景"
+    ],
+    [
+      "mini.translated_window--windows--compact_240",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "240 宽小窗",
+      "小窗收窄至 240 时优先保留译文，限制行数以免遮挡画面。",
+      "场景"
+    ],
+    [
+      "mini.translated_window--windows--controls_avoid",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "避让播放控件",
+      "播放控件出现时上移字幕，控件收起后恢复字幕位置。",
+      "场景"
+    ],
+    [
+      "mini.translated_window--windows--system_pip",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "系统画中画",
+      "进入系统画中画后检查译文可见性，返回房间时恢复原有字幕样式。",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--android",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "租约归属",
+      "",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--android--pip_handoff",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "画中画交接",
+      "进入或退出画中画时交接转写租约，避免重复转写。",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--android--cross_room_guard",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "跨房间隔离",
+      "切换直播间后清空旧字幕，丢弃上一房间迟到的转写结果。",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--android--srt_pts_zero",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "SRT 时间归零",
+      "以当前房间首个 PTS 为零点导出 SRT，检查首条字幕与后续时间差。",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--ipad",
+      1024,
+      768,
+      false,
+      "mainline_v611",
+      "租约归属",
+      "",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--ipad--pip_handoff",
+      1024,
+      768,
+      false,
+      "mainline_v611",
+      "画中画交接",
+      "进入或退出画中画时交接转写租约，避免重复转写。",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--ipad--cross_room_guard",
+      1024,
+      768,
+      false,
+      "mainline_v611",
+      "跨房间隔离",
+      "切换直播间后清空旧字幕，丢弃上一房间迟到的转写结果。",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--ipad--srt_pts_zero",
+      1024,
+      768,
+      false,
+      "mainline_v611",
+      "SRT 时间归零",
+      "以当前房间首个 PTS 为零点导出 SRT，检查首条字幕与后续时间差。",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--windows",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "租约归属",
+      "",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--windows--pip_handoff",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "画中画交接",
+      "进入或退出画中画时交接转写租约，避免重复转写。",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--windows--cross_room_guard",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "跨房间隔离",
+      "切换直播间后清空旧字幕，丢弃上一房间迟到的转写结果。",
+      "场景"
+    ],
+    [
+      "translation.lease_isolation--windows--srt_pts_zero",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "SRT 时间归零",
+      "以当前房间首个 PTS 为零点导出 SRT，检查首条字幕与后续时间差。",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--windows",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "实测矩阵",
+      "",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--windows--soak_telemetry",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "长稳遥测",
+      "对照长时间运行记录中的内存变化、字幕延迟与中断时间。",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--windows--fixes_16",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "16 项修复回归",
+      "逐项核对主线 16 项修复的复现条件、预期结果与回归证据。",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--windows--qa_space_313b",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "QA Space 313B",
+      "核对 QA Space 313B 的测试环境、记录与待复验项目。",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--android",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "实测矩阵",
+      "",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--android--soak_telemetry",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "长稳遥测",
+      "对照长时间运行记录中的内存变化、字幕延迟与中断时间。",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--android--fixes_16",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "16 项修复回归",
+      "逐项核对主线 16 项修复的复现条件、预期结果与回归证据。",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--android--qa_space_313b",
+      393,
+      852,
+      false,
+      "mainline_v611",
+      "QA Space 313B",
+      "核对 QA Space 313B 的测试环境、记录与待复验项目。",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--mac",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "实测矩阵",
+      "",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--mac--soak_telemetry",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "长稳遥测",
+      "对照长时间运行记录中的内存变化、字幕延迟与中断时间。",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--mac--fixes_16",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "16 项修复回归",
+      "逐项核对主线 16 项修复的复现条件、预期结果与回归证据。",
+      "场景"
+    ],
+    [
+      "system.v611_qa_matrix--mac--qa_space_313b",
+      1280,
+      800,
+      false,
+      "mainline_v611",
+      "QA Space 313B",
+      "核对 QA Space 313B 的测试环境、记录与待复验项目。",
       "场景"
     ]
   ]
