@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases"><b>Download 6.1.1 Beta</b></a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 6.1.1</b></a>
   &nbsp;·&nbsp; <a href="docs/releases/6.1.1.md">Release Notes</a>
   &nbsp;·&nbsp; <a href="#highlights">Highlights</a>
   &nbsp;·&nbsp; <a href="#screenshots--real-device-demos">Screenshots &amp; Demos</a>
@@ -184,7 +184,7 @@ See [DEVELOPMENT.md](docs/guides/DEVELOPMENT.md), [RELEASE_PROCESS.md](docs/guid
 
 ## Roadmap
 
-| Client | 6.1.1+ build and features | Verification |
+| Client | 6.1.1 build and features | Verification |
 |---|---|---|
 | **Android phones** | Both `arm64-v8a` and `armeabi-v7a` retain the 5.8 / 5.9 / 6.0 release signature (#361) and bundle `libpurelive_tinyasr.so` with 16 KB ELF alignment. ARM64 also includes `libpurelive_singbox.so` and `libpurelive_llama.so`. | Redmi ARM64 passed the 35-source check, 30-minute mixed soak, MultiView (#363) and Hy-MT3 ARM64 testbench. Live Bilibili speech captions measured 18 ms. TinyLID downloaded directly in China without a proxy and passed SHA-256 verification. |
 | **Android tablets and foldables** | Shared Android APK | Wide-screen widget tests passed. Extended device testing is pending. |
