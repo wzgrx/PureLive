@@ -1526,9 +1526,18 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
       RoomDisplay.portraitFullscreen => isDouyinVertical ? 'douyinVertical' : 'portraitFullscreen',
       RoomDisplay.fullscreen || RoomDisplay.windowFullscreen => 'landscape',
     };
+    // The pointer follows the controls in a desktop fullscreen (the inline
+    // room keeps it: the page around the picture still needs it). Flutter
+    // only hides a cursor a region asks for, so the whole picture asks for
+    // [SystemMouseCursors.none] while the controls are hidden; the hidden
+    // bars are IgnorePointer already, and their own cursors (buttons, the
+    // lock) still win while they stay hit-testable. The next mouse move is a
+    // hover, and [_touch] brings both the controls and the pointer back.
+    final hidePointer = widget.platform.desktop && widget.display != RoomDisplay.inline && !_controls;
     return ColoredBox(
       color: OnVideoColors.ground,
       child: MouseRegion(
+        cursor: hidePointer ? SystemMouseCursors.none : MouseCursor.defer,
         onHover: (_) => _touch(),
         child: Stack(
           fit: StackFit.expand,

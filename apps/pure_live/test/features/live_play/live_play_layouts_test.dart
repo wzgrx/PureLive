@@ -359,6 +359,24 @@ void main() {
       await _close(tester, room);
     });
 
+    testWidgets('desktop fullscreen: the pointer hides with the controls and comes back on the next move', (
+      tester,
+    ) async {
+      final room = await _pump(tester, width: 1280, height: 800, platform: TargetPlatform.windows);
+      await _tap(tester, 'live-play-fullscreen');
+      Finder hiddenPointer() => find.descendant(
+        of: find.byType(RoomPlayer),
+        matching: find.byWidgetPredicate((w) => w is MouseRegion && w.cursor == SystemMouseCursors.none),
+      );
+      expect(hiddenPointer(), findsNothing, reason: 'the controls show, so the pointer does');
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(hiddenPointer(), findsOneWidget, reason: 'hidden controls leave the pointer hidden too');
+      await _wake(tester);
+      expect(hiddenPointer(), findsNothing, reason: 'a mouse move brings the controls and the pointer back');
+      await _close(tester, room);
+    });
+
     testWidgets("A18.2 c8: a Mac's full screen space and the room's full screen are one", (tester) async {
       final room = await _pump(tester, width: 1280, height: 800, platform: TargetPlatform.macOS);
       addTearDown(() => DesktopWindow.fullScreen.value = false);
