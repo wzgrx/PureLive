@@ -1667,7 +1667,12 @@ extension _Watch on _Frame {
 
   Widget live(BuildContext ctx) {
     final station = b.id.startsWith('site.');
-    final room = _historyRoom;
+    final rawPicked = values['activeRoom'];
+    final picked =
+        rawPicked is int && rawPicked >= 0 && rawPicked < _stories.length
+            ? rawPicked
+            : null;
+    final room = picked ?? _historyRoom;
     final identity = _stories[room ?? 0];
     final hostLabel =
         identity.$3 + ' · ' + identity.$4.replaceAll('万', ' 万') + '人气';

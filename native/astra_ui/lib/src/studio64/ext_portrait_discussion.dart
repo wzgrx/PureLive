@@ -917,6 +917,7 @@ class _RoomScTickerRail64State extends State<_RoomScTickerRail64> {
     ),
   ];
 
+  List<_ScTickerItem> _liveTiers = List<_ScTickerItem>.of(_tiers);
   int? _expandedIndex;
   bool _multiCurrency = false;
   int _extraCount = 0;
@@ -937,6 +938,7 @@ class _RoomScTickerRail64State extends State<_RoomScTickerRail64> {
   }
 
   void _applyStage(String stage) {
+    _liveTiers = List<_ScTickerItem>.of(_tiers);
     _extraCount = 0;
     _extraTotal = 0;
     switch (stage) {
@@ -955,9 +957,12 @@ class _RoomScTickerRail64State extends State<_RoomScTickerRail64> {
   @override
   Widget build(BuildContext context) {
     final tokens = PureLiveTokens64.of(context);
-    final totalCount = _tiers.length + _extraCount;
+    final totalCount = _liveTiers.length;
     final totalCny = 3880 + _extraTotal;
-    final expanded = _expandedIndex == null ? null : _tiers[_expandedIndex!];
+    final expanded =
+        (_expandedIndex != null && _expandedIndex! < _liveTiers.length)
+            ? _liveTiers[_expandedIndex!]
+            : null;
 
     final stageLabel = switch (widget.spec.stage) {
       'expanded' => '已展开 ¥2,000',
@@ -1038,6 +1043,22 @@ class _RoomScTickerRail64State extends State<_RoomScTickerRail64> {
                           onPressed: () => setState(() {
                             _extraCount++;
                             _extraTotal += 100;
+                            _liveTiers.insert(
+                              0,
+                              _ScTickerItem(
+                                id: 'sim_$_extraCount',
+                                author: '现场观众 #$_extraCount',
+                                cnyAmount: '¥100',
+                                cnyValue: 100,
+                                globalAmount: '\$15 USD',
+                                tierLabel: '绿档 5m',
+                                color: const Color(0xFF178A5B),
+                                remainingFrac: 1.0,
+                                remainingClock: '05:00',
+                                body: '实时模拟投喂醒目留言 #$_extraCount，已加入倒计时轨！',
+                              ),
+                            );
+                            _expandedIndex = 0;
                           }),
                           child: const Text('+ ¥100 模拟投喂'),
                         ),
@@ -1051,10 +1072,10 @@ class _RoomScTickerRail64State extends State<_RoomScTickerRail64> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      for (int i = 0; i < _tiers.length; i++) ...[
+                      for (int i = 0; i < _liveTiers.length; i++) ...[
                         _ScRailChip(
-                          key: ValueKey('sc-chip-${_tiers[i].id}'),
-                          item: _tiers[i],
+                          key: ValueKey('sc-chip-${_liveTiers[i].id}'),
+                          item: _liveTiers[i],
                           multiCurrency: _multiCurrency,
                           selected: _expandedIndex == i,
                           onTap: () => setState(
@@ -1062,7 +1083,7 @@ class _RoomScTickerRail64State extends State<_RoomScTickerRail64> {
                                 _expandedIndex == i ? null : i,
                           ),
                         ),
-                        if (i < _tiers.length - 1) const SizedBox(width: 8),
+                        if (i < _liveTiers.length - 1) const SizedBox(width: 8),
                       ],
                     ],
                   ),
@@ -1398,6 +1419,14 @@ class _RoomDiscussionFilters64State extends State<_RoomDiscussionFilters64> {
       marked: false,
       accent: Color(0xFF7B57C9),
     ),
+    _FilterMsg(
+      user: 'ad_push_04',
+      category: '全部',
+      role: '推广消息',
+      body: '点击广告外链领福利抽奖链接',
+      marked: false,
+      accent: Color(0xFF94A3B8),
+    ),
   ];
 
   String _activeFilter = '全部';
@@ -1441,6 +1470,10 @@ class _RoomDiscussionFilters64State extends State<_RoomDiscussionFilters64> {
   Widget build(BuildContext context) {
     final tokens = PureLiveTokens64.of(context);
     final filtered = _allMessages.where((m) {
+      if (_blockUsers.contains(m.user)) return false;
+      for (final kw in _blockKeywords) {
+        if (kw.isNotEmpty && m.body.contains(kw)) return false;
+      }
       if (_activeFilter == '全部') return true;
       if (_activeFilter == '标记大哥') return m.marked;
       return m.category == _activeFilter;
@@ -2021,11 +2054,9 @@ class _RoomVpnLiveSlot64State extends State<_RoomVpnLiveSlot64> {
                               ),
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              _domesticDirect
-                                  ? '哔哩哔哩 · 山野阿澈'
-                                  : 'Twitch · KaelLive',
-                              style: const TextStyle(
+                            const Text(
+                              'Twitch · KaelLive',
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,
@@ -2081,7 +2112,7 @@ class _RoomVpnLiveSlot64State extends State<_RoomVpnLiveSlot64> {
                     const SizedBox(height: 16),
                     Text(
                       _domesticDirect
-                          ? '风起雪山，等日照金山（18 国内平台自动直连）'
+                          ? 'Tokyo Night Walk 4K60（已切直连 · 仅换传输线路不切房）'
                           : 'Tokyo Night Walk 4K60（16 海外平台 sing-box 环回）',
                       style: const TextStyle(
                         fontSize: 15,

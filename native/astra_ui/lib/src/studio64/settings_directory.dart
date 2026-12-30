@@ -8,7 +8,11 @@ const _groups64 = <List<int>>[
 ];
 const _moreSettings64 = <int, Map<String, String>>{
   1: {'route.Multiview': '多画面同看'},
-  3: {'route.SettingsDanmuShield': '弹幕屏蔽', 'translation.service': '实时字幕与翻译'},
+  3: {
+    'route.SettingsDanmuShield': '弹幕屏蔽',
+    'translation.service': '实时字幕与翻译',
+    'translation.pinned_settings': '实时字幕顶固预览 · Cat 1–4',
+  },
   4: {'route.RecordPage': '录制中心'},
   5: {'route.SettingsAccount': '平台账号管理'},
   6: {'route.SettingsTags': '标签管理'},
@@ -19,7 +23,7 @@ const _moreSettings64 = <int, Map<String, String>>{
     'route.RemoteSync': '设备同步',
   },
   9: {'route.PlaybackRemote': '播放遥控', 'route.ScreenMirror': '屏幕镜像'},
-  10: {'route.Logs': '日志'},
+  10: {'proxy.hub': '代理订阅与节点 (sing-box)', 'route.Logs': '日志'},
   11: {'route.About': '关于 PureLive', 'route.VersionHistory': '版本历史'},
 };
 

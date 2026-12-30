@@ -14,6 +14,11 @@ import time
 import unicodedata
 import zlib
 
+if __package__:
+    from . import prepare
+else:
+    import prepare
+
 HERE = Path(__file__).resolve().parent
 PNG = b"\x89PNG\r\n\x1a\n"
 CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
@@ -715,6 +720,23 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+def review_archive_integrity(studio, base, ext, report=None, frames_dir=None):
+    if not (studio / "review").is_dir():
+        return {"ok": False, "error": "Missing review archive"}
+    errors = prepare.review_archive_errors(studio / "review", base)
+    if errors["malformed_rows"]:
+        return dict(ok=False, pending_extension_reviews=[], **errors)
+    meta = prepare.build_review_meta(ext, studio / "review", audit_report=report,
+                                     frames_dir=frames_dir or studio / "frames")
+    expected = {row[0] for row in ext["boards"]}
+    reviews = meta["extension_reviews"]
+    errors["missing_extension_reviews"] = sorted(expected - reviews.keys())
+    errors["pending_extension_reviews"] = sorted(k for k, v in reviews.items() if v["status"] == "pending_audit")
+    if len(base["boards"]) == 10139 and len(expected) != 511:
+        errors["cardinality_errors"].append(f"extension_reviews: {len(expected)}")
+    return dict(ok=not any(errors.values()), **errors, **meta["stats"])
+
+
 def audit(studio, workers, sheets=None, gaps=None):
     start = time.perf_counter()
     base, ext = (read_json(studio / "assets" / name) for name in ("catalog.json", "catalog_extensions.json"))
@@ -761,6 +783,19 @@ def audit(studio, workers, sheets=None, gaps=None):
             report["contact_sheets"][category] = contact_sheets(sheets, category, report[category], paths)
     for section in (inventory, glyphs, ui):
         summary.update({key: len(values) for key, values in section.items()})
+    ext_keys = {row[0] for row in ext["boards"]}
+    defective_keys = {
+        hit["key"]
+        for hits in (inventory["corrupt_frames"], inventory["dimension_mismatches"],
+                     report["overflow_stripes"], report["red_error_screens"])
+        for hit in hits
+    }
+    report["audited_extension_hashes"] = {
+        k: hashes[k] for k in sorted(ext_keys) if k in hashes and k not in defective_keys
+    }
+    archive = report["review_archive_integrity"] = review_archive_integrity(
+        studio, base, ext, report=report, frames_dir=frames)
+    summary["review_archive_integrity"] = archive["ok"]
     summary["contact_sheets"] = sum(map(len, report["contact_sheets"].values()))
     bg = report["blueprint_gaps"]
     summary["blueprint_gaps"] = len(bg["gaps"]) if isinstance(bg, dict) and isinstance(bg.get("gaps"), list) else len(bg)

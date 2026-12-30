@@ -1004,6 +1004,7 @@ class _DesktopTrayChrome64State extends State<_DesktopTrayChrome64> {
   _TrayState _trayState = _TrayState.normal;
   bool _waylandSingleBar = true;
   int _cursorCountdown = 3;
+  bool _quitConfirmPending = false;
 
   @override
   void initState() {
@@ -1023,6 +1024,7 @@ class _DesktopTrayChrome64State extends State<_DesktopTrayChrome64> {
     _trayState = _TrayState.normal;
     _waylandSingleBar = true;
     _cursorCountdown = 3;
+    _quitConfirmPending = false;
     switch (stage) {
       case 'recording':
         _trayState = _TrayState.recording;
@@ -1196,9 +1198,68 @@ class _DesktopTrayChrome64State extends State<_DesktopTrayChrome64> {
                         key: const ValueKey('tray-menu-quit'),
                         icon: Icons.power_settings_new_rounded,
                         iconColor: tokens.danger,
-                        label: '退出 PureLive（干净释放 FFI）',
-                        onTap: () => widget.onToast('已触发干净退出流程（ExitCode 0）'),
+                        label: recording
+                            ? '退出 PureLive（有 2 路录制进行中 · 需确认）'
+                            : '退出 PureLive（干净释放 FFI）',
+                        onTap: () {
+                          if (recording) {
+                            setState(() => _quitConfirmPending = true);
+                            widget.onToast('检测到 2 路录制正在进行，请确认安全封尾后退出');
+                          } else {
+                            widget.onToast('已触发干净退出流程（ExitCode 0）');
+                          }
+                        },
                       ),
+                      if (_quitConfirmPending && recording)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                          child: DecoratedBox(
+                            key: const ValueKey('tray-quit-confirm-bar'),
+                            decoration: ShapeDecoration(
+                              color: tokens.danger.withValues(alpha: 0.14),
+                              shape: SurfaceScale64.squircle(
+                                10,
+                                side: BorderSide(
+                                  color: tokens.danger.withValues(alpha: 0.45),
+                                ),
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    '仍有 2 路活跃录制，确定停止并原子封尾退出？',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: tokens.ink,
+                                    ),
+                                  ),
+                                  OutlinedButton(
+                                    onPressed: () => setState(
+                                      () => _quitConfirmPending = false,
+                                    ),
+                                    child: const Text('继续录制'),
+                                  ),
+                                  FilledButton.tonal(
+                                    onPressed: () {
+                                      setState(() {
+                                        _quitConfirmPending = false;
+                                        _trayState = _TrayState.normal;
+                                      });
+                                      widget.onToast('已完成 .part->.ts 封尾并干净退出（ExitCode 0）');
+                                    },
+                                    child: const Text('封尾并退出'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -2179,8 +2240,25 @@ class _RoomQuickSwitch64State extends State<_RoomQuickSwitch64> {
     }
   }
 
+  double _lastNonZeroVolume = 100.0;
+
+  void _toggleMute() {
+    setState(() {
+      if (_muted) {
+        _muted = false;
+        if (_volume <= 0) {
+          _volume = _lastNonZeroVolume > 0 ? _lastNonZeroVolume : 100.0;
+        }
+      } else {
+        if (_volume > 0) _lastNonZeroVolume = _volume;
+        _muted = true;
+      }
+    });
+  }
+
   void _applyStage(String stage) {
     _muted = false;
+    _lastNonZeroVolume = 100.0;
     switch (stage) {
       case 'boost150':
         _activeHost = 0;
@@ -2393,27 +2471,37 @@ class _RoomQuickSwitch64State extends State<_RoomQuickSwitch64> {
                           runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            FilledButton.tonalIcon(
-                              key: const ValueKey('room-primary-switch-btn'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: _drawerOpen
-                                    ? const Color(0xFF1E56C5)
-                                    : const Color(0x2E82B3FF),
-                                foregroundColor: Colors.white,
-                                shape: SurfaceScale64.squircle(11),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 11,
-                                  vertical: 8,
+                            if (widget.spec.width >= 600 ||
+                                widget.spec.stage == 'drawer')
+                              FilledButton.tonalIcon(
+                                key: const ValueKey('room-primary-switch-btn'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: _drawerOpen
+                                      ? const Color(0xFF1E56C5)
+                                      : const Color(0x2E82B3FF),
+                                  foregroundColor: Colors.white,
+                                  shape: SurfaceScale64.squircle(11),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 8,
+                                  ),
                                 ),
+                                onPressed: () =>
+                                    setState(() => _drawerOpen = !_drawerOpen),
+                                icon: const Icon(
+                                  AstraIcons.switchRoom,
+                                  size: 16,
+                                ),
+                                label: const Text('切换直播间'),
+                              )
+                            else
+                              _HudToolbarButton(
+                                key: const ValueKey('room-primary-switch-btn'),
+                                icon: AstraIcons.switchRoom,
+                                label: '更多·切房',
+                                onTap: () =>
+                                    setState(() => _drawerOpen = !_drawerOpen),
                               ),
-                              onPressed: () =>
-                                  setState(() => _drawerOpen = !_drawerOpen),
-                              icon: const Icon(
-                                AstraIcons.switchRoom,
-                                size: 16,
-                              ),
-                              label: const Text('切换直播间'),
-                            ),
                             _HudToolbarButton(
                               icon: AstraIcons.dan,
                               label: '弹幕',
@@ -2430,7 +2518,7 @@ class _RoomQuickSwitch64State extends State<_RoomQuickSwitch64> {
                                   : AstraIcons.sound,
                               label: '$effectiveVol%',
                               accent: isBoost,
-                              onTap: () => setState(() => _muted = !_muted),
+                              onTap: _toggleMute,
                             ),
                             _HudToolbarButton(
                               icon: Icons.skip_next_rounded,
@@ -2658,6 +2746,7 @@ class _RoomQuickSwitch64State extends State<_RoomQuickSwitch64> {
                       divisions: 30,
                       onChanged: (v) => setState(() {
                         _volume = v;
+                        if (v > 0) _lastNonZeroVolume = v;
                         _muted = v == 0;
                       }),
                     ),
@@ -2668,7 +2757,7 @@ class _RoomQuickSwitch64State extends State<_RoomQuickSwitch64> {
                       children: [
                         OutlinedButton(
                           key: const ValueKey('vol-mute-btn'),
-                          onPressed: () => setState(() => _muted = !_muted),
+                          onPressed: _toggleMute,
                           child: Text(_muted ? '取消静音' : '静音'),
                         ),
                         OutlinedButton(
@@ -2773,6 +2862,7 @@ class _RoomQuickSwitch64State extends State<_RoomQuickSwitch64> {
 
 class _HudToolbarButton extends StatelessWidget {
   const _HudToolbarButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,

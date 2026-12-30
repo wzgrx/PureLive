@@ -8,3 +8,6 @@ design/*.html
 design/assets/mark_*.webp
 design/assets/CustomIcons.ttf
 .local/
+# Studio 6.4 personal walkthroughs
+design/studio64_v2/review/user_reviews.local.json
+design/studio64_v2/review/*.local.json

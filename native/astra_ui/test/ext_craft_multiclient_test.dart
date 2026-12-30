@@ -436,8 +436,9 @@ void main() {
     });
 
     testWidgets(
-      'client.room_quick_switch exposes Level-1 switcher, 150% boost & carousel',
+      'client.room_quick_switch exposes Level-1 switcher on wide desktop, compact gate on narrow phone, 150% boost & carousel',
       (tester) async {
+        // Narrow phone keeps primary #365 switcher tucked in compact entry.
         await _mount(
           tester,
           _makeSpec(
@@ -449,8 +450,21 @@ void main() {
           ),
           builder: buildExtMultiClientChrome64,
         );
+        expect(find.text('更多·切房'), findsOneWidget);
 
-        // Open Level-1 quick switch drawer (#365)
+        // Wide desktop exposes Level-1 quick switch button (#365).
+        await _mount(
+          tester,
+          _makeSpec(
+            'client.room_quick_switch',
+            profile: 'windows',
+            width: 1280,
+            height: 800,
+            group: 'multiclient',
+          ),
+          builder: buildExtMultiClientChrome64,
+        );
+
         expect(find.text('切换直播间'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('room-primary-switch-btn')));
         await tester.pumpAndSettle();

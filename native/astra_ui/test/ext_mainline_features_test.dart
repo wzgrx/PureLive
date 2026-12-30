@@ -327,7 +327,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('translation.multiview_cc toggles all-tiles vs solo-follow captions across narrow & tv', (
+    testWidgets('translation.multiview_cc enforces #363 single-audio-lease default, all-mute clear & comparison toggle across narrow & tv', (
       tester,
     ) async {
       final toasts = <String>[];
@@ -337,23 +337,33 @@ void main() {
         builder: buildExtTranslationV264,
         toasts: toasts,
       );
-      // Main stage defaults to all-4 synchronous captions -> all 4 tiles render cleanly.
-      for (var i = 0; i < 4; i++) {
-        expect(find.byKey(ValueKey('mvcc-caption-$i')), findsOneWidget);
-      }
-      expect(find.byKey(const ValueKey('mvcc-solo-banner')), findsNothing);
-
-      // Toggle to solo-follow mode -> only active tile 0 shows caption.
-      await tester.tap(find.byKey(const ValueKey('mvcc-mode-toggle')));
-      await tester.pumpAndSettle();
+      // #363 default enforces single-audio-lease (<=1): only active tile 0 shows caption.
       expect(find.byKey(const ValueKey('mvcc-solo-banner')), findsOneWidget);
       expect(find.byKey(const ValueKey('mvcc-caption-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('mvcc-caption-1')), findsNothing);
 
+      // Tapping tile 2 transfers the single speech lease cleanly.
       await tester.tap(find.byKey(const ValueKey('mvcc-tile-2')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('mvcc-caption-2')), findsOneWidget);
       expect(find.byKey(const ValueKey('mvcc-caption-0')), findsNothing);
+
+      // Muting all releases all captions (0 active leases).
+      await tester.tap(find.byKey(const ValueKey('mvcc-mute-all')));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 4; i++) {
+        expect(find.byKey(ValueKey('mvcc-caption-$i')), findsNothing);
+      }
+
+      // Unmute and toggle comparison mode -> all 4 tiles render cleanly.
+      await tester.tap(find.byKey(const ValueKey('mvcc-mute-all')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mvcc-mode-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mvcc-solo-banner')), findsNothing);
+      for (var i = 0; i < 4; i++) {
+        expect(find.byKey(ValueKey('mvcc-caption-$i')), findsOneWidget);
+      }
 
       // Toggle 1+3 layout on TV fire 1.25x.
       await _mountExt(

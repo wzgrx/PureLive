@@ -1,11 +1,15 @@
+import hashlib
+from http.client import HTTPConnection
 import json
 from pathlib import Path
 import random
 import tempfile
+from threading import Thread
 import unittest
 from unittest.mock import patch
 
 from design.studio64_v2 import audit_all_boards as audit
+from design.studio64_v2 import prepare, serve
 
 Y = bytes.fromhex("ffff00ff")
 D = bytes.fromhex("131722ff")
@@ -18,6 +22,151 @@ def image(fn):
 
 
 class BoardTests(unittest.TestCase):
+    def test_review_archive(self):
+        base = audit.read_json(audit.HERE / "assets/catalog.json")
+        ext = audit.read_json(audit.HERE / "assets/catalog_extensions.json")
+        meta = prepare.build_review_meta(ext)
+        key = "route.Favorite--android"
+        self.assertTrue(meta["native"][key].startswith("5.9 浅色"))
+        self.assertRegex(meta["native_sha"][key], r"^[a-f0-9]{64}$")
+        pair = meta["paired"]["route.FavoriteAreas--android"]
+        self.assertEqual(set(pair), {"ref_sha", "current_sha", "baseline_sha"})
+        self.assertTrue(pair["ref_sha"].startswith("a7257c65"))
+        self.assertEqual(meta["compared64"]["route.VideoCatalog--android"]["sha64"],
+                         meta["native_sha"]["route.VideoCatalog--android"])
+        self.assertEqual(len(meta["compared64"]), 196)
+        self.assertEqual(len(meta["extension_reviews"]), 511)
+        self.assertEqual(meta["extension_reviews"]["proxy.hub--android--singbox"]["stage"], "singbox")
+        for name, count in meta["counts"].items():
+            self.assertEqual(meta["stats"][name + "_count"], len(meta[name]))
+            self.assertEqual(count, len(meta[name]))
+        report = audit.read_json(audit.HERE / "audit_10420_report.json")
+        report["audited_extension_hashes"] = {
+            key: hashlib.sha256((audit.HERE / "frames" / f"{key}.png").read_bytes()).hexdigest()
+            for key in meta["extension_reviews"]
+        }
+        result = audit.review_archive_integrity(audit.HERE, base, ext, report)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["extension_audited_count"], 511)
+
+    def test_extension_evidence(self):
+        key = "e--p"
+        ext = dict(boards=[[key, 1, 1, "", "", "stage"]],
+                   entries={"e": dict(title="e", group="g", pack="p")})
+        report = dict(summary=dict(frames_found=1, overflow_stripes=0, red_error_screens=0,
+                                   corrupt_frames=0, missing_frames=0, missing_glyphs=0))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def status(evidence=None):
+                return prepare.build_review_meta(ext, root, evidence, root)["extension_reviews"][key]["status"]
+            path = root / f"{key}.png"
+            png = audit.encode_png(1, 1, W)
+            path.write_bytes(png)
+            self.assertEqual(status(), "pending_audit")
+            self.assertEqual(status(report), "pending_audit")
+            for data in (b"", b"not a PNG"):
+                path.write_bytes(data)
+                report["audited_extension_hashes"] = {key: hashlib.sha256(data).hexdigest()}
+                self.assertEqual(status(report), "pending_audit", data)
+            report["audited_extension_hashes"] = {key: hashlib.sha256(png).hexdigest()}
+            path.write_bytes(audit.encode_png(1, 1, D))
+            self.assertEqual(status(report), "pending_audit")
+            path.unlink()
+            self.assertEqual(status(report), "pending_audit")
+            path.write_bytes(png)
+            self.assertEqual(status(report), "machine_audited")
+            del report["summary"]["frames_found"]
+            review = prepare.build_review_meta(ext, root, report, root)["extension_reviews"][key]
+            self.assertIn("已通过 1 帧", review["note"])
+            report["inventory"] = {"corrupt_frames": [{"key": key}]}
+            self.assertEqual(status(report), "pending_audit")
+
+    def test_raw_archive_errors(self):
+        base = dict(boards=[["a"]], entries={"a": {}})
+        ext = dict(boards=[])
+        sha = "ab" * 32
+        rows = {"observations.tsv": f"1\ta\tnote\t{sha}", "native.tsv": f"1\ta\t{sha}\tnote",
+                "paired.tsv": "a" + ("\t" + sha)*3, "compared64.tsv": "a" + ("\t" + sha)*4,
+                "versions.json": '{"a":{}}'}
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "review"
+            directory.mkdir()
+            for name, row in rows.items():
+                (directory / name).write_text(row, encoding="utf-8")
+            self.assertTrue(audit.review_archive_integrity(Path(tmp), base, ext)["ok"])
+            for name in ("paired.tsv", "compared64.tsv", "native.tsv"):
+                row = rows[name]
+                for bad, field in [(row.rsplit("\t", 1)[0], "malformed_rows"),
+                                   (row.replace(sha, "bad"), "invalid_digests"),
+                                   (row + "\n" + row, "duplicate_keys"),
+                                   (row.replace("note", sha), "hash_as_notes")]:
+                    if bad == row:
+                        continue
+                    (directory / name).write_text(bad, encoding="utf-8")
+                    result = audit.review_archive_integrity(Path(tmp), base, ext)
+                    self.assertFalse(result["ok"])
+                    self.assertTrue(result[field])
+                (directory / name).write_text(row, encoding="utf-8")
+
+    def test_skip_invalid_notes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "native.tsv").write_text(
+                "1\ta\thash\t  \n2\tb\thash\t" + "AF"*32 + "\n3\tc\thash\t说明\n", encoding="utf-8")
+            meta = prepare.build_review_meta({"boards": []}, Path(tmp))
+            self.assertEqual(meta["native"], {"c": "说明"})
+            self.assertEqual(meta["native_sha"], {"c": "hash"})
+
+    def test_frame_status_and_local_reviews(self):
+        with tempfile.TemporaryDirectory() as tmp, serve.ReusableThreadingServer(
+                (serve.HOST, 0), serve.StudioHandler) as server:
+            root = Path(tmp)
+            server.board_keys = serve._served_board_keys(audit.HERE / "assets")
+            server.frames_dirs = [root, root / "other"]
+            server.frames_dirs[1].mkdir()
+            for name in ("route.Favorite--android", "proxy.hub--android", "other/proxy.hub--android", "junk"):
+                (root / (name + ".png")).touch()
+            (root / "proxy.hub--android--singbox.png").mkdir()
+            thread = Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+            thread.start()
+            client = HTTPConnection(*server.server_address, timeout=3)
+
+            def request(method="GET", path="/api/reviews", body=None, status=200, headers=None):
+                client.request(method, path, body, headers or {})
+                response = client.getresponse()
+                raw = response.read()
+                self.assertEqual(response.status, status)
+                if status in (200, 409):
+                    return json.loads(raw)
+
+            try:
+                with patch.object(serve, "REVIEWS_FILE", root / "review/user_reviews.local.json"):
+                    self.assertEqual(request(path="/api/frames-status"), {"rendered": 2, "total": 10650})
+                    self.assertEqual(request(), dict(revision=0, reviews={}, notes={}))
+                    data = {"reviews": {"a": "已审"}, "notes": {"a": "好"}, "updated_at": 123}
+                    self.assertEqual(request("POST", body=json.dumps(dict(data, base_revision=0))),
+                                     dict(ok=True, revision=1))
+                    request("POST", body=json.dumps(dict(reviews={}, notes={})), status=400)
+                    self.assertEqual(request(), dict(data, revision=1))
+                    stale = dict(reviews={}, notes={}, base_revision=0)
+                    self.assertEqual(request("POST", body=json.dumps(stale), status=409),
+                                     dict(error="conflict", revision=1, reviews=data["reviews"], notes=data["notes"]))
+                    for invalid in (True, -1, None, 1.0):
+                        request("POST", body=json.dumps(dict(data, base_revision=invalid)), status=400)
+                    request("POST", body="{", status=400)
+                    request("POST", body='{"reviews":[],"notes":{}}', status=400)
+                    request("POST", headers={"Content-Length": str(serve.MAX_REVIEW_BYTES+1)}, status=413)
+                    request("POST", headers={"Origin": "https://example.org"}, status=403)
+                    self.assertEqual(request(), dict(data, revision=1))
+                    serve.REVIEWS_FILE.write_text(json.dumps(data), encoding="utf-8")
+                    self.assertEqual(request(), dict(data, revision=0))
+                    for revision in (0, 1):
+                        self.assertEqual(request("POST", body=json.dumps(dict(data, base_revision=revision))),
+                                         dict(ok=True, revision=revision+1))
+            finally:
+                client.close()
+                server.shutdown()
+                thread.join()
+
     def test_png(self):
         pixels = random.Random(42).randbytes(40000)
         data = audit.encode_png(100, 100, pixels)
@@ -270,13 +419,18 @@ class BoardTests(unittest.TestCase):
             (studio / "assets").mkdir()
             (studio / "assets/catalog.json").write_text(json.dumps({"entries": {}, "boards": []}), encoding="utf-8")
             ext_data = {"entries": {"e": {}}, "boards": [["e--p", 100, 100], ["e--p--x", 100, 100]]}
+            png = audit.encode_png(35, 35, W*1225)
+            for key, size in (("e--q", 100), ("e--r", 200)):
+                ext_data["boards"].append([key, size, size])
+                (studio / f"frames/{key}.png").write_bytes(png)
             (studio / "assets/catalog_extensions.json").write_text(json.dumps(ext_data), encoding="utf-8")
             (studio / "frames/e--p.png").write_bytes(b"corrupt-identical")
             (studio / "frames/e--p--x.png").write_bytes(b"corrupt-identical")
             with patch.object(audit, "scan_sources", return_value=({}, {})):
                 report = audit.audit(studio, 1)
             self.assertEqual(report["summary"]["corrupt_frames"], 2)
-            self.assertEqual(report["summary"]["hashed_frames"], 2)
+            self.assertEqual(report["summary"]["hashed_frames"], 4)
+            self.assertEqual(report["audited_extension_hashes"], {"e--q": hashlib.sha256(png).hexdigest()})
             self.assertEqual(report["summary"]["identical_stage_groups_ext"], 0)
             self.assertEqual(report["summary"]["identical_stage_pairs_ext"], 0)
 

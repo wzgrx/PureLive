@@ -1743,8 +1743,10 @@ class _PerfFrameBudgetSurfaceState extends State<_PerfFrameBudgetSurface> {
                     ),
                     _bsPill(
                       t64,
-                      'FPS >= 60 锁定',
-                      tone: t64.success,
+                      _model.fps >= 60
+                          ? 'FPS ${_model.fps} 锁定'
+                          : 'FPS ${_model.fps} 掉帧告警',
+                      tone: _model.fps >= 60 ? t64.success : t64.danger,
                       fontSize: 11,
                     ),
                   ],
@@ -2086,37 +2088,43 @@ class _A11yPrivacyI18nSurfaceState extends State<_A11yPrivacyI18nSurface> {
                 const SizedBox(height: 10),
                 Semantics(
                   container: true,
+                  button: true,
                   label: '直播间阿岚在路上，状态直播中，VPN 健康 38 毫秒，双击进入房间',
-                  child: _bsCard(
-                    t64,
-                    radius: 12,
-                    color: t64.surfaceSecondary,
-                    topRim: false,
-                    child: Padding(
-                      padding: const EdgeInsets.all(11),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '阿岚在路上 · 4K60 慢直播',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13.5 * _model.previewScale,
-                              fontWeight: FontWeight.w700,
-                              color: t64.ink,
+                  child: InkWell(
+                    key: const ValueKey('a11y-enter-room-card'),
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => widget.onToast('已响应读屏激活：进入直播间「阿岚在路上」'),
+                    child: _bsCard(
+                      t64,
+                      radius: 12,
+                      color: t64.surfaceSecondary,
+                      topRim: false,
+                      child: Padding(
+                        padding: const EdgeInsets.all(11),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '阿岚在路上 · 4K60 慢直播',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5 * _model.previewScale,
+                                fontWeight: FontWeight.w700,
+                                color: t64.ink,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'TalkBack / VoiceOver 朗读：直播间「阿岚在路上」，状态直播中，VPN 健康 38 毫秒，双击进入房间。',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: t64.inkMuted,
-                              height: 1.4,
+                            const SizedBox(height: 4),
+                            Text(
+                              'TalkBack / VoiceOver 朗读：直播间「阿岚在路上」，状态直播中，VPN 健康 38 毫秒，双击进入房间。',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: t64.inkMuted,
+                                height: 1.4,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

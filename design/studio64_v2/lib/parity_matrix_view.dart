@@ -44,7 +44,7 @@ class ParityMatrixView extends StatelessWidget {
     return switch (name) {
       'Android Phone' => const [
         ('route.Favorite', 'android', null, '关注首页'),
-        ('client.room_quick_switch', 'android', null, '#365 快捷切换'),
+        ('mini.translated_window', 'android', null, '小窗翻译'),
         ('proxy.hub', 'android', null, '代理总控'),
       ],
       'Android Tablet/Fold' => const [
@@ -239,7 +239,7 @@ class ParityMatrixView extends StatelessWidget {
                   _sectionCard(
                     chrome,
                     title:
-                        'C. 全历史 #1–#365 台账与 6 大高频返工聚类 + 5 项开放 Issue',
+                        'C. 全历史 #1–#365 台账 · ${manifest.historicalClusters.length} 大高频聚类 · ${issuesOpen == 0 ? "5 项核心 Issue 已全部闭环 (#361–#365)" : "$issuesOpen 项开放 Issue"}',
                     trailing: Text(
                       '${census['range'] ?? '#1..#365'} 全量统计',
                       style: TextStyle(
@@ -318,7 +318,7 @@ class ParityMatrixView extends StatelessWidget {
                         ],
                         const SizedBox(height: 14),
                         Text(
-                          '6 大高频返工聚类（点击画布徽章直达 Studio 实时交互）',
+                          '${manifest.historicalClusters.length} 大高频返工聚类（点击画布徽章直达 Studio 实时交互）',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -336,7 +336,7 @@ class ParityMatrixView extends StatelessWidget {
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          '当前 5 项开放 Issue（#361–#365）对账',
+                          '核心 ${manifest.issues.length} 项 Issue（#361–#365 · ${issuesOpen == 0 ? "origin/master 已全部关闭" : "$issuesOpen 项开放"}）对账',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -358,7 +358,8 @@ class ParityMatrixView extends StatelessWidget {
                   const SizedBox(height: 14),
                   _sectionCard(
                     chrome,
-                    title: 'D. 主线 origin/master 2 大新功能对账卡',
+                    title:
+                        'D. 主线 origin/master ${manifest.mainlineFeatures.length} 大核心模块对账卡',
                     trailing: Text(
                       'Studio 6.4 设计与交互已落地 · 客户端业务层待合流',
                       style: TextStyle(fontSize: 11, color: chrome.inkMuted),
@@ -750,10 +751,15 @@ class ParityMatrixView extends StatelessWidget {
     final studioStatus = (feat['studio_status'] ?? '').toString();
     final clientStatus = (feat['client_status'] ?? '').toString();
     final boards = _asStringList(feat['boards']);
-    final title = id == 'live_proxy'
+    final rawTitle = (feat['title'] ?? '').toString().trim();
+    final title = rawTitle.isNotEmpty
+        ? '$id · $rawTitle'
+        : id == 'live_proxy'
         ? 'live_proxy · 内置 sing-box VPN 代理'
         : id == 'live_translate_v2'
         ? 'live_translate v2 · 四区翻译与端侧引擎'
+        : id == 'mainline_v611'
+        ? 'mainline_v611 · 主线 v6.1.1 顶固预览 · Companion · 小窗翻译'
         : id;
 
     return Container(

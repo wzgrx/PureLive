@@ -1108,8 +1108,10 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
   late int _probeStage; // 0: 连通初筛, 1: 平台解锁探测, 2: 流媒体吞吐评分
   late bool _probingActive;
   int _sweepCount = 0;
+  int _probeRunId = 0;
 
   void _syncFromStage(String stage) {
+    _probeRunId++;
     _probingActive = stage == 'probing';
     _probeStage = _probingActive ? 1 : 2;
   }
@@ -1129,26 +1131,32 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
   }
 
   Future<bool> _sweepAll() async {
+    final runId = ++_probeRunId;
     setState(() {
       _probingActive = true;
       _probeStage = 0;
     });
     await Future<void>.delayed(const Duration(milliseconds: 25));
-    if (!mounted) return false;
+    if (!mounted || runId != _probeRunId) return false;
     setState(() => _probeStage = 1);
     await Future<void>.delayed(const Duration(milliseconds: 25));
-    if (!mounted) return false;
+    if (!mounted || runId != _probeRunId) return false;
     setState(() {
       _sweepCount++;
       _probeStage = 2;
       _probingActive = false;
-      _nodes = [
+      final updated = [
         for (final (i, n) in _nodes.indexed)
           n.copyWith(
             latencyMs: (n.latencyMs + ((_sweepCount + i).isEven ? -4 : 3)).clamp(18, 220),
             mbps: (n.mbps + ((_sweepCount + i).isEven ? 12 : -6)).clamp(64, 320),
           ),
       ];
+      updated.sort((a, b) {
+        final byMbps = b.mbps.compareTo(a.mbps);
+        return byMbps != 0 ? byMbps : a.latencyMs.compareTo(b.latencyMs);
+      });
+      _nodes = updated;
     });
     widget.onToast('三阶段测速完成 · 已按流媒体吞吐重排');
     return true;
@@ -1244,6 +1252,7 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                           ),
                           onPressed: () {
+                            _probeRunId++;
                             setState(() {
                               _probingActive = false;
                               _probeStage = 2;
@@ -1469,6 +1478,7 @@ class _ProxyRoomSheetView64 extends StatefulWidget {
 
 class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
   late int _activeIdx;
+  int _failedFromIdx = 0;
   bool _overseasProxyRule = true;
   late bool _overVideoCompact;
   late bool _failoverActive;
@@ -1476,6 +1486,7 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
   void _syncFromStage(String stage) {
     _overVideoCompact = stage == 'overvideo';
     _failoverActive = stage == 'failover';
+    _failedFromIdx = 0;
     _activeIdx = _failoverActive ? 1 : 0;
     _overseasProxyRule = true;
   }
@@ -1498,7 +1509,8 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
 
   Future<bool> _failoverBest() async {
     setState(() {
-      _activeIdx = (_activeIdx + 1) % 3;
+      _failedFromIdx = _activeIdx;
+      _activeIdx = (_activeIdx + 1) % _defaultProxyNodes64.length;
       _overseasProxyRule = true;
       _failoverActive = true;
     });
@@ -1574,7 +1586,10 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                     InkWell(
                       key: const ValueKey('proxy-room-rule-toggle'),
                       onTap: () {
-                        setState(() => _overseasProxyRule = !_overseasProxyRule);
+                        setState(() {
+                          _overseasProxyRule = !_overseasProxyRule;
+                          if (!_overseasProxyRule) _failoverActive = false;
+                        });
                         widget.onToast(
                           _overseasProxyRule ? '当前直播间走海外代理' : '当前直播间已切国内直连',
                         );
@@ -1618,7 +1633,9 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          _failoverActive ? '备用 ' : 'VPN ',
+                          !_overseasProxyRule
+                              ? '直连 '
+                              : (_failoverActive ? '备用 ' : 'VPN '),
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 12,
@@ -1626,7 +1643,7 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                           ),
                         ),
                         NumberFlow64(
-                          text: '${_active.latencyMs}ms',
+                          text: _overseasProxyRule ? '${_active.latencyMs}ms' : '0ms',
                           throttle: Duration.zero,
                           style: const TextStyle(
                             color: Colors.white,
@@ -1636,7 +1653,9 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                         ),
                         Flexible(
                           child: Text(
-                            ' · ${_active.name} · $protoShort',
+                            _overseasProxyRule
+                                ? ' · ${_active.name} · $protoShort'
+                                : ' · 国内直连 · 零代理开销',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -1833,7 +1852,7 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                '原线路 JP-Tokyo-02 故障 · 已切备用 ${_active.name} (${_active.latencyMs}ms)',
+                                '原线路 ${_defaultProxyNodes64[_failedFromIdx].name} 故障 · 已切备用 ${_active.name} (${_active.latencyMs}ms)',
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -1860,10 +1879,12 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                               ),
                               onPressed: () {
                                 setState(() {
-                                  _activeIdx = 0;
+                                  _activeIdx = _failedFromIdx;
                                   _failoverActive = false;
                                 });
-                                widget.onToast('已重试原节点 JP-Tokyo-02');
+                                widget.onToast(
+                                  '已重试原节点 ${_defaultProxyNodes64[_failedFromIdx].name}',
+                                );
                               },
                               child: const Text(
                                 '重试原节点',
@@ -1926,6 +1947,7 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                     setState(() {
                       _activeIdx = i;
                       _overseasProxyRule = true;
+                      _failoverActive = false;
                     });
                     widget.onToast('已切换至 ${node.name} 并重连画面');
                   },
@@ -2036,6 +2058,7 @@ enum _ProxyTvTab64 { overview, nodes, routing }
 class _ProxyTvView64State extends State<_ProxyTvView64> {
   late _ProxyTvTab64 _tab;
   int _column = 1; // 0 = left mode/subscription rail, 1 = right panel
+  bool _topTabFocused = false;
   int _railFocus = 0;
   late int _nodeFocus;
   int _routingFocus = 0;
@@ -2085,6 +2108,23 @@ class _ProxyTvView64State extends State<_ProxyTvView64> {
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    if (_topTabFocused) {
+      if (key == LogicalKeyboardKey.arrowLeft ||
+          key == LogicalKeyboardKey.arrowRight) {
+        final idx = _ProxyTvTab64.values.indexOf(_tab);
+        final delta = key == LogicalKeyboardKey.arrowLeft ? -1 : 1;
+        final next = (idx + delta).clamp(0, _ProxyTvTab64.values.length - 1);
+        setState(() => _tab = _ProxyTvTab64.values[next]);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.arrowDown ||
+          key == LogicalKeyboardKey.enter ||
+          key == LogicalKeyboardKey.select) {
+        setState(() => _topTabFocused = false);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     if (key == LogicalKeyboardKey.arrowLeft) {
       setState(() => _column = 0);
       return KeyEventResult.handled;
@@ -2096,11 +2136,23 @@ class _ProxyTvView64State extends State<_ProxyTvView64> {
     if (key == LogicalKeyboardKey.arrowUp) {
       setState(() {
         if (_column == 0) {
-          _railFocus = (_railFocus - 1).clamp(0, _railItems.length - 1);
+          if (_railFocus == 0) {
+            _topTabFocused = true;
+          } else {
+            _railFocus--;
+          }
         } else if (_tab == _ProxyTvTab64.routing) {
-          _routingFocus = (_routingFocus - 1).clamp(0, _routingRules.length - 1);
+          if (_routingFocus == 0) {
+            _topTabFocused = true;
+          } else {
+            _routingFocus--;
+          }
         } else {
-          _nodeFocus = (_nodeFocus - 1).clamp(0, 3);
+          if (_nodeFocus == 0) {
+            _topTabFocused = true;
+          } else {
+            _nodeFocus--;
+          }
         }
       });
       return KeyEventResult.handled;

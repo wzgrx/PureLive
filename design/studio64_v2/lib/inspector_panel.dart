@@ -15,12 +15,14 @@ class StudioInspectorPanel extends StatelessWidget {
     required this.onOpenOverlays,
     required this.onEditNote,
     required this.onImportLayout,
+    required this.onImportReviews,
   });
 
   final StudioDeskState state;
   final VoidCallback onOpenOverlays;
   final VoidCallback onEditNote;
   final VoidCallback onImportLayout;
+  final VoidCallback onImportReviews;
 
   @override
   Widget build(BuildContext context) {
@@ -145,6 +147,15 @@ class StudioInspectorPanel extends StatelessWidget {
                 const SizedBox(width: 7),
               ],
               const Spacer(),
+              if (state.customAccent != null) ...[
+                _MiniChip(
+                  chrome: chrome,
+                  label: '默认',
+                  active: false,
+                  onTap: () => state.setCustomAccent(null),
+                ),
+                const SizedBox(width: 5),
+              ],
               Text(
                 state.hexOf(state.effectiveAccent),
                 style: TextStyle(
@@ -266,10 +277,12 @@ class StudioInspectorPanel extends StatelessWidget {
               _SectionLabel(chrome: chrome, title: '我的设计标记'),
               const Spacer(),
               Text(
-                '已审 ${state.reviewedCount} 张',
+                '${state.serverSaveFailed ? "本机保存失败 · " : state.serverReviewsSynced ? "本机同步 · " : ""}已审 ${state.reviewedCount} 张',
                 style: TextStyle(
                   fontSize: 11,
-                  color: chrome.statusWired,
+                  color: (state.storageSaveFailed || state.serverSaveFailed)
+                      ? chrome.statusRefactor
+                      : chrome.statusWired,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -356,6 +369,22 @@ class StudioInspectorPanel extends StatelessWidget {
                 label: '恢复默认',
                 active: false,
                 onTap: state.resetCurrentPlan,
+              ),
+              _MiniChip(
+                key: const ValueKey('inspector-export-reviews'),
+                chrome: chrome,
+                label: '导出审阅 JSON',
+                active: false,
+                onTap: () => Clipboard.setData(
+                  ClipboardData(text: state.exportReviewsJson()),
+                ),
+              ),
+              _MiniChip(
+                key: const ValueKey('inspector-import-reviews'),
+                chrome: chrome,
+                label: '导入审阅进度',
+                active: false,
+                onTap: onImportReviews,
               ),
             ],
           ),

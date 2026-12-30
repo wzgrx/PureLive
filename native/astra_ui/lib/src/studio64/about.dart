@@ -1,7 +1,8 @@
 part of 'framework.dart';
 
 const _aboutAddress64 = 'https://github.com/wzgrx/PureLive';
-const _aboutVersion64 = 'PureLive Studio 6.4 · 设计预览';
+const _aboutVersion64 =
+    'PureLive Studio 6.4 · 设计预览 (主线基线 v6.1.1+6102 · 413f5467c)';
 
 extension _AboutView64 on _Frame {
   Future<bool> _copyAbout(String source) async {
@@ -263,7 +264,25 @@ extension _AboutView64 on _Frame {
               spacing: 12,
               children: [logo, name, badge],
             )
-          : Column(children: [logo, const SizedBox(height: 10), name, badge]),
+          : Column(
+              children: [
+                logo,
+                const SizedBox(height: 10),
+                name,
+                badge,
+                if (!tight) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '主线基线 v6.1.1+6102 · 413f5467c',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: t64.inkMuted,
+                      fontFeatures: const [ui.FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
     );
     final updates = <Widget>[], project = <Widget>[];
     void item(

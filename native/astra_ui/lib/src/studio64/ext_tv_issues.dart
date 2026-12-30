@@ -133,55 +133,131 @@ class TvTwoStepFocusModel extends ChangeNotifier {
     '网络与代理',
   ];
 
-  final List<TvGuardControlItem> controls = <TvGuardControlItem>[
-    TvGuardControlItem(
-      id: 'danmaku_size',
-      label: '弹幕字号',
-      subtitle: '需按确定键进入编辑态后，再用左右键调整数值',
-      kind: TvGuardControlKind.slider,
-      value: 18,
-      min: 12,
-      max: 30,
-      step: 2,
-      unit: ' sp',
-    ),
-    TvGuardControlItem(
-      id: 'danmaku_opacity',
-      label: '透明度',
-      subtitle: '编辑态按 ← / → 每次步进 5%，导航态绝不误触',
-      kind: TvGuardControlKind.slider,
-      value: 75,
-      min: 20,
-      max: 100,
-      step: 5,
-      unit: '%',
-    ),
-    TvGuardControlItem(
-      id: 'buffer_seconds',
-      label: '缓冲时长',
-      subtitle: '直播低延迟缓冲窗口，按确定键解锁步进微调',
-      kind: TvGuardControlKind.slider,
-      value: 3,
-      min: 1,
-      max: 10,
-      step: 1,
-      unit: 's',
-    ),
-    TvGuardControlItem(
-      id: 'hw_decode',
-      label: '硬件解码胶囊开关',
-      subtitle: '左右键仅在编辑锁定态切换，导航态仅用于跨栏返回',
-      kind: TvGuardControlKind.capsule,
-      enabled: true,
-    ),
-    TvGuardControlItem(
-      id: 'dpad_guard',
-      label: '两段式防误触保护',
-      subtitle: 'Issue #362(2) 与 #357 遥控器返回一步退出保护',
-      kind: TvGuardControlKind.capsule,
-      enabled: true,
-    ),
-  ];
+  final List<List<TvGuardControlItem>> _controlsByCategory =
+      <List<TvGuardControlItem>>[
+        <TvGuardControlItem>[
+          TvGuardControlItem(
+            id: 'danmaku_size',
+            label: '弹幕字号',
+            subtitle: '需按确定键进入编辑态后，再用左右键调整数值',
+            kind: TvGuardControlKind.slider,
+            value: 18,
+            min: 12,
+            max: 30,
+            step: 2,
+            unit: ' sp',
+          ),
+          TvGuardControlItem(
+            id: 'danmaku_opacity',
+            label: '透明度',
+            subtitle: '编辑态按 ← / → 每次步进 5%，导航态绝不误触',
+            kind: TvGuardControlKind.slider,
+            value: 75,
+            min: 20,
+            max: 100,
+            step: 5,
+            unit: '%',
+          ),
+          TvGuardControlItem(
+            id: 'buffer_seconds',
+            label: '缓冲时长',
+            subtitle: '直播低延迟缓冲窗口，按确定键解锁步进微调',
+            kind: TvGuardControlKind.slider,
+            value: 3,
+            min: 1,
+            max: 10,
+            step: 1,
+            unit: 's',
+          ),
+          TvGuardControlItem(
+            id: 'hw_decode',
+            label: '硬件解码胶囊开关',
+            subtitle: '左右键仅在编辑锁定态切换，导航态仅用于跨栏返回',
+            kind: TvGuardControlKind.capsule,
+            enabled: true,
+          ),
+          TvGuardControlItem(
+            id: 'dpad_guard',
+            label: '两段式防误触保护',
+            subtitle: 'Issue #362(2) 与 #357 遥控器返回一步退出保护',
+            kind: TvGuardControlKind.capsule,
+            enabled: true,
+          ),
+        ],
+        <TvGuardControlItem>[
+          TvGuardControlItem(
+            id: 'cc_font_size',
+            label: '电视双语字幕字号',
+            subtitle: '10 英尺大屏建议 22–28 sp，按确定键步进微调',
+            kind: TvGuardControlKind.slider,
+            value: 24,
+            min: 16,
+            max: 34,
+            step: 2,
+            unit: ' sp',
+          ),
+          TvGuardControlItem(
+            id: 'cc_bg_alpha',
+            label: '字幕底衬透明度',
+            subtitle: '强光场景建议 >= 72%，防白底画面吞字',
+            kind: TvGuardControlKind.slider,
+            value: 72,
+            min: 30,
+            max: 100,
+            step: 6,
+            unit: '%',
+          ),
+          TvGuardControlItem(
+            id: 'cc_bilingual',
+            label: '译文优先双语显示',
+            subtitle: '上行中文译文、下行原语，静音自动释放租约',
+            kind: TvGuardControlKind.capsule,
+            enabled: true,
+          ),
+        ],
+        <TvGuardControlItem>[
+          TvGuardControlItem(
+            id: 'tv_scale',
+            label: 'TV 界面缩放比例',
+            subtitle: '适配 720p 盒端与 4K 客厅大屏焦点安全区',
+            kind: TvGuardControlKind.slider,
+            value: 100,
+            min: 85,
+            max: 130,
+            step: 5,
+            unit: '%',
+          ),
+          TvGuardControlItem(
+            id: 'tv_center_align',
+            label: '左栏垂直居中对齐 (#362)',
+            subtitle: '首页、设置与历史栏强制轴线对齐',
+            kind: TvGuardControlKind.capsule,
+            enabled: true,
+          ),
+        ],
+        <TvGuardControlItem>[
+          TvGuardControlItem(
+            id: 'proxy_timeout',
+            label: '单源更新超时阈值',
+            subtitle: '主源超时立即回退 jsDelivr / 镜像源',
+            kind: TvGuardControlKind.slider,
+            value: 8,
+            min: 4,
+            max: 15,
+            step: 1,
+            unit: 's',
+          ),
+          TvGuardControlItem(
+            id: 'proxy_loopback',
+            label: 'sing-box 纯环回代理',
+            subtitle: '不占用 Android TV VpnService 系统通道',
+            kind: TvGuardControlKind.capsule,
+            enabled: true,
+          ),
+        ],
+      ];
+
+  List<TvGuardControlItem> get controls => _controlsByCategory[_categoryIndex];
 
   TvFocusPhase _phase;
   TvFocusPane _pane;
@@ -192,8 +268,8 @@ class TvTwoStepFocusModel extends ChangeNotifier {
   TvFocusPhase get phase => _phase;
   TvFocusPane get pane => _pane;
   int get categoryIndex => _categoryIndex;
-  int get controlIndex => _controlIndex;
-  TvGuardControlItem get activeControl => controls[_controlIndex];
+  int get controlIndex => _controlIndex.clamp(0, controls.length - 1);
+  TvGuardControlItem get activeControl => controls[controlIndex];
   String get lastGuardMessage => _lastGuardMessage;
   bool get isEditing => _phase == TvFocusPhase.editing;
 
@@ -202,7 +278,8 @@ class TvTwoStepFocusModel extends ChangeNotifier {
     _phase = TvFocusPhase.browsing;
     _pane = TvFocusPane.categories;
     _categoryIndex = next;
-    _lastGuardMessage = '导航态：已定位一级分类「${categories[next]}」，按 → 进入二级列表';
+    _controlIndex = 0;
+    _lastGuardMessage = '导航态：已定位一级分类「${categories[next]}」（${controls.length} 项），按 → 进入二级列表';
     notifyListeners();
     return TvFocusActionResult.movedFocus;
   }
@@ -522,6 +599,16 @@ class UpdateMirrorFallbackModel extends ChangeNotifier {
 
   void selectMirror(int index) {
     final next = index.clamp(0, mirrors.length - 1);
+    if (!mirrors[next].healthy) {
+      // Do not allow unhealthy timed-out primary mirror to masquerade as healthy fallback;
+      // jump straight to the first healthy fallback mirror instead.
+      final healthyIdx = mirrors.indexWhere((m) => m.healthy);
+      if (healthyIdx >= 0) {
+        _activeMirrorIndex = healthyIdx;
+        notifyListeners();
+        return;
+      }
+    }
     _activeMirrorIndex = next;
     notifyListeners();
   }
@@ -2448,13 +2535,13 @@ class _SystemIssue361UpdateSurfaceState
         final signatureCard = _extTvCard(
           t64,
           borderColor: sigFocused
-              ? t64.success.withValues(alpha: 0.85)
+              ? t64.danger.withValues(alpha: 0.85)
               : t64.cardHairline,
           borderWidth: sigFocused ? 2.0 : t64.borderWidth,
           shadows: sigFocused
               ? [
                   BoxShadow(
-                    color: t64.success.withValues(alpha: 0.24),
+                    color: t64.danger.withValues(alpha: 0.24),
                     blurRadius: 16,
                   ),
                 ]
@@ -2470,9 +2557,11 @@ class _SystemIssue361UpdateSurfaceState
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Icon(
-                      Icons.verified_user_outlined,
+                      sigFocused
+                          ? Icons.gpp_bad_rounded
+                          : Icons.verified_user_outlined,
                       size: 20,
-                      color: t64.success,
+                      color: sigFocused ? t64.danger : t64.success,
                     ),
                     Text(
                       'Android 安装包签名兼容预检',
@@ -2482,13 +2571,18 @@ class _SystemIssue361UpdateSurfaceState
                         color: t64.ink,
                       ),
                     ),
-                    _extTvPill(t64, '#361', tone: t64.success, fontSize: 11),
+                    _extTvPill(
+                      t64,
+                      '#361',
+                      tone: sigFocused ? t64.danger : t64.success,
+                      fontSize: 11,
+                    ),
                     if (sigFocused)
                       _extTvPill(
                         t64,
-                        '预检通过 · 隔离包可安全并存',
-                        tone: t64.success,
-                        icon: Icons.verified_rounded,
+                        '签名不一致 · 已阻止覆盖安装',
+                        tone: t64.danger,
+                        icon: Icons.block_rounded,
                         fontSize: 11,
                       ),
                   ],
@@ -2508,7 +2602,7 @@ class _SystemIssue361UpdateSurfaceState
                           children: [
                             Expanded(
                               child: Text(
-                                '正式版包名 · com.mystyle.purelive',
+                                '已装正式版 · com.mystyle.purelive',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -2547,20 +2641,22 @@ class _SystemIssue361UpdateSurfaceState
                           children: [
                             Expanded(
                               child: Text(
-                                '6.4 测试隔离包 · com.mystyle.purelive.astra',
+                                sigFocused
+                                    ? '候选更新包 · com.mystyle.purelive (不匹配)'
+                                    : '6.4 测试隔离包 · com.mystyle.purelive.astra',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: t64.accent,
+                                  color: sigFocused ? t64.danger : t64.accent,
                                 ),
                               ),
                             ),
                             _extTvPill(
                               t64,
-                              '并存零冲突',
-                              tone: t64.success,
+                              sigFocused ? '签名冲突阻断' : '并存零冲突',
+                              tone: sigFocused ? t64.danger : t64.success,
                               fontSize: 10.5,
                             ),
                           ],
@@ -2570,7 +2666,7 @@ class _SystemIssue361UpdateSurfaceState
                           'SHA-256: B8:3C:11:F4:...:4D:9F · v6.4.0+16401',
                           style: TextStyle(
                             fontSize: 11.5,
-                            color: t64.inkMuted,
+                            color: sigFocused ? t64.danger : t64.inkMuted,
                             fontFeatures: _extTvTabular,
                           ),
                         ),
@@ -2580,10 +2676,12 @@ class _SystemIssue361UpdateSurfaceState
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '独立 applicationId 并存隔离：升级前自动比对签名字节指纹，杜绝「签名不一致导致安装失败」。',
+                  sigFocused
+                      ? '阻断原因：同包名证书指纹不一致（4A:91 ≠ B8:3C），已停止调起系统安装器。请改用正式签名包或安装独立隔离包 com.mystyle.purelive.astra。'
+                      : '独立 applicationId 并存隔离：升级前自动比对签名字节指纹，杜绝「签名不一致导致安装失败」。',
                   style: TextStyle(
                     fontSize: 12,
-                    color: t64.inkMuted,
+                    color: sigFocused ? t64.danger : t64.inkMuted,
                     height: 1.4,
                   ),
                 ),

@@ -42,6 +42,12 @@ const Map<String, String> pins64 = {
   'room.zone4_tabs': '弹幕SC',
   'platforms.badges_ranks': '35平台',
   'system.resilience_matrix': '韧性边界',
+  'compliance.hymt_territory_notice': '合规门禁',
+  'verification.certification_dashboard': '32K认证',
+  'tv.surfaceview_lifecycle': '运行韧性',
+  'translation.pinned_settings': '顶固设置',
+  'translation.companion_host': '伴侣主机',
+  'mini.translated_window': '小窗翻译',
 };
 
 class FeaturePack64 {
@@ -74,6 +80,7 @@ class FeaturePack64 {
     'blindspots_64' => '边界韧性',
     'blueprint_compliance' => '合规门禁',
     'blueprint_runtime' => '运行韧性',
+    'mainline_v611' => '主线6.1.1',
     _ => label,
   };
 }
@@ -227,18 +234,28 @@ class ReviewMeta64 {
     required this.observations,
     required this.nativeNotes,
     required this.paired,
+    required this.compared64,
+    required this.extensionReviews,
     required this.versions,
+    this.stats = const <String, int>{},
+    this.loadError,
   });
 
   final Map<String, String> observations;
   final Map<String, String> nativeNotes;
-  final Map<String, List<Map<String, String>>> paired;
+  final Map<String, Map<String, String>> paired;
+  final Map<String, Map<String, String>> compared64;
+  final Map<String, Map<String, String>> extensionReviews;
   final Map<String, Map<String, String>> versions;
+  final Map<String, int> stats;
+  final String? loadError;
 
   static const empty = ReviewMeta64(
     observations: {},
     nativeNotes: {},
     paired: {},
+    compared64: {},
+    extensionReviews: {},
     versions: {},
   );
 }
@@ -263,6 +280,7 @@ class Atlas64 {
     required this.packByEntry,
     required this.parity,
     required this.parityManifest,
+    this.loadWarnings = const <String>[],
   });
 
   final Map<String, String> groups;
@@ -279,6 +297,7 @@ class Atlas64 {
   final Map<String, FeaturePack64> packByEntry;
   final Map<String, dynamic> parity;
   final ParityManifest64 parityManifest;
+  final List<String> loadWarnings;
 
   bool isExtensionKey(String key) => packByKey.containsKey(key);
   bool isExtensionEntry(String id) => packByEntry.containsKey(id);
@@ -620,6 +639,11 @@ class Atlas64 {
 
     final review = await _loadReviewMeta();
     final parityRaw = await _loadParityManifest();
+    final warnings = <String>[
+      if (ext.warning != null) ext.warning!,
+      if (review.loadError != null) review.loadError!,
+      if (parityRaw.isEmpty) 'parity_manifest.json 为空或加载失败',
+    ];
     final atlas = Atlas64._(
       groups: groups,
       entries: entries,
@@ -635,6 +659,7 @@ class Atlas64 {
       packByEntry: ext.packByEntry,
       parity: parityRaw,
       parityManifest: ParityManifest64.fromJson(parityRaw),
+      loadWarnings: warnings,
     );
     if (atlas.keys.length != mergedBoards.length ||
         atlas.byEntry.length != entries.length) {
@@ -650,6 +675,7 @@ class Atlas64 {
       Map<String, FeaturePack64> packByKey,
       Map<String, FeaturePack64> packByEntry,
       int entryCount,
+      String? warning,
     })
   >
   _loadExtensions({
@@ -666,6 +692,7 @@ class Atlas64 {
           packByKey: const <String, FeaturePack64>{},
           packByEntry: const <String, FeaturePack64>{},
           entryCount: 0,
+          warning: 'catalog_extensions.json 内容为空',
         );
       }
       final decoded = jsonDecode(raw) as Map;
@@ -785,14 +812,16 @@ class Atlas64 {
         packByKey: resolvedByKey,
         packByEntry: resolvedByEntry,
         entryCount: usedEntries.length,
+        warning: null,
       );
-    } catch (_) {
+    } catch (err) {
       return (
         packs: const <FeaturePack64>[],
         boards: const <SurfaceSpec64>[],
         packByKey: const <String, FeaturePack64>{},
         packByEntry: const <String, FeaturePack64>{},
         entryCount: 0,
+        warning: '扩展画布索引加载失败：$err',
       );
     }
   }
@@ -810,6 +839,27 @@ class Atlas64 {
     }
   }
 
+  static Map<String, Map<String, String>> _parseNestedStringMap(Object? raw) {
+    final out = <String, Map<String, String>>{};
+    if (raw is! Map) return out;
+    for (final e in raw.entries) {
+      final key = e.key.toString();
+      final v = e.value;
+      if (v is Map) {
+        out[key] = {
+          for (final sub in v.entries) sub.key.toString(): sub.value.toString(),
+        };
+      } else if (v is List && v.isNotEmpty && v.first is Map) {
+        final first = v.first as Map;
+        out[key] = {
+          for (final sub in first.entries)
+            sub.key.toString(): sub.value.toString(),
+        };
+      }
+    }
+    return out;
+  }
+
   static Future<ReviewMeta64> _loadReviewMeta() async {
     try {
       final raw = await rootBundle.loadString('assets/review_meta.json');
@@ -822,16 +872,9 @@ class Atlas64 {
         for (final e in (decoded['native'] as Map? ?? const {}).entries)
           e.key.toString(): e.value.toString(),
       };
-      final pair = <String, List<Map<String, String>>>{};
-      for (final e in (decoded['paired'] as Map? ?? const {}).entries) {
-        pair[e.key.toString()] = [
-          for (final row in (e.value as List))
-            {
-              'version': (row['version'] ?? '').toString(),
-              'label': (row['label'] ?? '').toString(),
-            },
-        ];
-      }
+      final pair = _parseNestedStringMap(decoded['paired']);
+      final cmp64 = _parseNestedStringMap(decoded['compared64']);
+      final extRev = _parseNestedStringMap(decoded['extension_reviews']);
       final ver = <String, Map<String, String>>{};
       for (final e in (decoded['versions'] as Map? ?? const {}).entries) {
         final v = e.value as Map;
@@ -840,14 +883,29 @@ class Atlas64 {
           'old': (v['old'] ?? '').toString(),
         };
       }
+      final stats = <String, int>{
+        for (final e in (decoded['stats'] as Map? ?? const {}).entries)
+          if (e.value is num) e.key.toString(): (e.value as num).toInt(),
+      };
       return ReviewMeta64(
         observations: obs,
         nativeNotes: nat,
         paired: pair,
+        compared64: cmp64,
+        extensionReviews: extRev,
         versions: ver,
+        stats: stats,
       );
-    } catch (_) {
-      return ReviewMeta64.empty;
+    } catch (err) {
+      return ReviewMeta64(
+        observations: const {},
+        nativeNotes: const {},
+        paired: const {},
+        compared64: const {},
+        extensionReviews: const {},
+        versions: const {},
+        loadError: 'review_meta.json 加载失败：$err',
+      );
     }
   }
 }

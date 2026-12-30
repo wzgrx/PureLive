@@ -380,9 +380,10 @@ def scan_parity(repo_root: Path | None = None) -> dict:
               "discussion_boards": discussion["board_count"]},
     }
     issues = [
-        {"id": issue, "title": title, "platforms": platforms, "closed_at": "2026-12-30",
+        {"id": issue, "title": title, "platforms": platforms,
+         "state": "closed", "closed_at": "2026-12-30",
          "boards": [key for key, entry in entries.items() if issue in entry["issues"]],
-         "studio_status": STUDIO_STATUS, "client_status": status}
+         "studio_status": STUDIO_STATUS, "client_status": f"origin/master v6.1.1+6102 已关闭 · {status}"}
         for issue, title, platforms, status in (
             ("#361", "APK 更新签名预检", ["Android Phone", "Android TV / Fire TV"], "签名与安装待实机验收"),
             ("#362", "电视对齐、方向键、字幕焦点与更新镜像", ["Android TV / Fire TV"], "遥控器与更新待实机验收"),
@@ -392,13 +393,16 @@ def scan_parity(repo_root: Path | None = None) -> dict:
         )
     ]
     features = [
-        {"id": name, "source": "origin/master", "summary": summary,
+        {"id": name, "title": title, "source": "origin/master", "summary": summary,
          "boards": [key for key, entry in entries.items() if entry["pack"] == pack],
          "studio_status": STUDIO_STATUS, "client_status": MERGE_PENDING}
-        for name, pack, summary in (
-            ("live_proxy", "proxy_vpn", "内置 sing-box 环回代理 127.0.0.1，不占用 Android VpnService，三阶段探测节点。"),
-            ("live_translate_v2", "translation_v2", "四区独立显示与双语翻转，支持 Hy-MT3、ML Kit、purelive_tinyasr、OpenCode Go。"),
-            ("mainline_v611", "mainline_v611", "主线 6.1.1 实时字幕、Companion 主机、小窗翻译与实测矩阵。"),
+        for name, pack, title, summary in (
+            ("live_proxy", "proxy_vpn", "内置 sing-box VPN 代理",
+             "内置 sing-box 环回代理 127.0.0.1，不占用 Android VpnService，三阶段探测节点。"),
+            ("live_translate_v2", "translation_v2", "四区翻译与端侧引擎",
+             "四区独立显示与双语翻转，支持 Hy-MT3、ML Kit、purelive_tinyasr、OpenCode Go。"),
+            ("mainline_v611", "mainline_v611", "主线 v6.1.1 顶固预览 · Companion · 小窗翻译",
+             "主线 6.1.1 实时字幕、Companion 主机、小窗翻译与实测矩阵。"),
         )
     ]
     census = github_census(root)

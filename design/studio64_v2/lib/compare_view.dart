@@ -125,7 +125,10 @@ class _CompareToolbar extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _ModePill(
                 chrome: chrome,
@@ -133,14 +136,12 @@ class _CompareToolbar extends StatelessWidget {
                 selected: !state.compareOverlay,
                 onTap: () => state.setCompareOverlay(false),
               ),
-              const SizedBox(width: 6),
               _ModePill(
                 chrome: chrome,
                 label: '卷帘滑块',
                 selected: state.compareOverlay,
                 onTap: () => state.setCompareOverlay(true),
               ),
-              const SizedBox(width: 12),
               _ModePill(
                 key: const ValueKey('compare-native-inspect'),
                 chrome: chrome,
@@ -148,46 +149,47 @@ class _CompareToolbar extends StatelessWidget {
                 selected: false,
                 onTap: onOpenInspect,
               ),
-              const SizedBox(width: 14),
-              Text(
-                '缩放 ${(state.compareZoom * 100).round()}%',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: chrome.inkMuted,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              SizedBox(
-                width: 112,
-                child: SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 2.5,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 6,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '缩放 ${(state.compareZoom * 100).round()}%',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: chrome.inkMuted,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                  child: Slider(
-                    value: state.compareZoom,
-                    min: 0.5,
-                    max: 1.5,
-                    onChanged: state.setCompareZoom,
+                  SizedBox(
+                    width: 112,
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 2.5,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 6,
+                        ),
+                      ),
+                      child: Slider(
+                        value: state.compareZoom,
+                        min: 0.5,
+                        max: 1.5,
+                        onChanged: state.setCompareZoom,
+                      ),
+                    ),
                   ),
-                ),
+                  _ModePill(
+                    chrome: chrome,
+                    label: '1:1',
+                    selected: (state.compareZoom - 1.0).abs() < 0.01,
+                    onTap: () => state.setCompareZoom(1.0),
+                  ),
+                ],
               ),
-              _ModePill(
-                chrome: chrome,
-                label: '1:1',
-                selected: (state.compareZoom - 1.0).abs() < 0.01,
-                onTap: () => state.setCompareZoom(1.0),
-              ),
-              const Spacer(),
-              Flexible(
-                child: Text(
-                  capture.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, color: chrome.inkSubtle),
-                ),
+              Text(
+                capture.subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: chrome.inkSubtle),
               ),
             ],
           ),
@@ -393,65 +395,113 @@ class _ReviewBaselineStrip extends StatelessWidget {
     final review = state.atlas.review;
     final obs = review.observations[b.key];
     final nat = review.nativeNotes[b.key];
-    final pairs = review.paired[b.key] ?? const <Map<String, String>>[];
+    final paired = review.paired[b.key];
+    final cmp64 = review.compared64[b.key];
+    final extRev = review.extensionReviews[b.key];
     final ver = review.versions[b.id];
+    final userNote = state.notes[b.key];
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       decoration: BoxDecoration(
         color: chrome.panel,
         border: Border(top: BorderSide(color: chrome.border)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 168),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '逐图审阅档案 (${review.observations.length} 张记录 · ${review.nativeNotes.length} 张原尺寸 · ${review.paired.length} 张四版对照)',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: chrome.accent,
-                ),
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    '逐图审阅档案 (${review.observations.length} 张记录 · ${review.nativeNotes.length} 张 1:1 复核 · ${review.paired.length} 张配对 · ${review.compared64.length} 张四版对照 · ${review.extensionReviews.length} 张 6.4+ 审计)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: chrome.accent,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (ver != null && (ver['neon']?.isNotEmpty ?? false))
+                    Text(
+                      '6.0 基线：${ver['neon']}',
+                      style: TextStyle(fontSize: 11.5, color: chrome.inkMuted),
+                    ),
+                  if (cmp64 != null)
+                    Text(
+                      '四版实录已匹配 (5.8 / 6.0 / 6.3 / 6.4)',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: chrome.statusWired,
+                      ),
+                    )
+                  else if (paired != null)
+                    Text(
+                      '历史配对已命中 (ref/cur/base)',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: chrome.statusReady,
+                      ),
+                    )
+                  else if (extRev != null)
+                    Text(
+                      extRev['status'] == 'machine_audited'
+                          ? '6.4+ 扩展画板 · 机器审计通过（零溢出/零红屏/零缺字）'
+                          : '6.4+ 扩展画板 · 待完成机器与视觉审计',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: extRev['status'] == 'machine_audited'
+                            ? chrome.statusWired
+                            : chrome.statusRefactor,
+                      ),
+                    ),
+                ],
               ),
-              if (ver != null && (ver['neon']?.isNotEmpty ?? false))
+              const SizedBox(height: 6),
+              if (extRev != null)
                 Text(
-                  '6.0 基线：${ver['neon']}',
-                  style: TextStyle(fontSize: 11.5, color: chrome.inkMuted),
+                  '6.4+ 扩展审计：${extRev['note'] ?? ''}',
+                  style: TextStyle(fontSize: 12.5, height: 1.45, color: chrome.ink),
+                )
+              else
+                Text(
+                  obs ?? '此画布暂无历史目视观察记录。',
+                  style: TextStyle(fontSize: 12.5, height: 1.45, color: chrome.ink),
                 ),
-              if (pairs.isNotEmpty)
+              if (nat != null && nat.isNotEmpty) ...[
+                const SizedBox(height: 4),
                 Text(
-                  '已配对版本：${pairs.map((e) => e['version']).join(' / ')}',
+                  '原尺寸 1:1 复核：$nat',
                   style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                    height: 1.4,
+                    color: chrome.inkMuted,
+                  ),
+                ),
+              ],
+              if (userNote != null && userNote.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '我的个人复核备注：$userNote',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
                     color: chrome.statusWired,
                   ),
                 ),
+              ],
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            obs ?? '此画布暂无历史目视观察记录。',
-            style: TextStyle(fontSize: 12.5, height: 1.45, color: chrome.ink),
-          ),
-          if (nat != null && nat.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              '原尺寸 1:1 复核：$nat',
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.4,
-                color: chrome.inkMuted,
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -605,7 +655,7 @@ class _ModePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? chrome.accent : chrome.panelElevated,
+      color: selected ? chrome.accentBg : chrome.panelElevated,
       borderRadius: BorderRadius.circular(7),
       child: InkWell(
         onTap: onTap,

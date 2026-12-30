@@ -7,127 +7,9 @@ import 'package:purelive_astra_ui/studio64.dart';
 import 'atlas.dart';
 import 'client_config_export.dart';
 import 'storage.dart';
+import 'studio_chrome_tokens.dart';
 
-enum StudioStageMode {
-  live('Live', '实时交互'),
-  matrix('Matrix', '4 屏同步'),
-  gallery('Gallery', '全量图墙'),
-  compare('Compare', '实机与四版对照'),
-  labMap('Lab & Map', '6.4 实验室');
-
-  const StudioStageMode(this.shortLabel, this.label);
-  final String shortLabel;
-  final String label;
-}
-
-enum StudioTone {
-  original('原设', 0, false),
-  light('浅色', 1, false),
-  dark('深色', 2, false),
-  oled('OLED', 3, false),
-  highContrast('高对比', 1, true);
-
-  const StudioTone(this.label, this.frameTheme, this.isHighContrast);
-  final String label;
-  final int frameTheme;
-  final bool isHighContrast;
-}
-
-@immutable
-class StudioAccentPreset {
-  const StudioAccentPreset(this.name, this.hex, this.color);
-  final String name;
-  final String hex;
-  final Color color;
-
-  static const all = <StudioAccentPreset>[
-    StudioAccentPreset('光学钴蓝', '#1E56C5', Color(0xFF1E56C5)),
-    StudioAccentPreset('经典品牌蓝', '#235BC6', Color(0xFF235BC6)),
-    StudioAccentPreset('青翠碧玉', '#0D9488', Color(0xFF0D9488)),
-    StudioAccentPreset('静谧鸢尾', '#6D28D9', Color(0xFF6D28D9)),
-    StudioAccentPreset('绯红直播', '#DC2626', Color(0xFFDC2626)),
-    StudioAccentPreset('琥珀暖金', '#D97706', Color(0xFFD97706)),
-  ];
-}
-
-@immutable
-class StudioChromeColors {
-  const StudioChromeColors({
-    required this.isDark,
-    required this.bg,
-    required this.panel,
-    required this.panelElevated,
-    required this.canvasBg,
-    required this.canvasDot,
-    required this.border,
-    required this.borderStrong,
-    required this.ink,
-    required this.inkMuted,
-    required this.inkSubtle,
-    required this.accent,
-    required this.accentSoft,
-    required this.statusWired,
-    required this.statusReady,
-    required this.statusRefactor,
-  });
-
-  final bool isDark;
-  final Color bg;
-  final Color panel;
-  final Color panelElevated;
-  final Color canvasBg;
-  final Color canvasDot;
-  final Color border;
-  final Color borderStrong;
-  final Color ink;
-  final Color inkMuted;
-  final Color inkSubtle;
-  final Color accent;
-  final Color accentSoft;
-  final Color statusWired;
-  final Color statusReady;
-  final Color statusRefactor;
-
-  static const dark = StudioChromeColors(
-    isDark: true,
-    bg: Color(0xFF0A0C10),
-    panel: Color(0xFF10131A),
-    panelElevated: Color(0xFF171C26),
-    canvasBg: Color(0xFF0C0F15),
-    canvasDot: Color(0xFF222938),
-    border: Color(0xFF1E2432),
-    borderStrong: Color(0xFF2E3649),
-    ink: Color(0xFFF0F3F8),
-    inkMuted: Color(0xFF9BA5B8),
-    inkSubtle: Color(0xFF69748A),
-    accent: Color(0xFF4F86F7),
-    accentSoft: Color(0x244F86F7),
-    statusWired: Color(0xFF34D399),
-    statusReady: Color(0xFF60A5FA),
-    statusRefactor: Color(0xFFFBBF24),
-  );
-
-  static const light = StudioChromeColors(
-    isDark: false,
-    bg: Color(0xFFF3F5F9),
-    panel: Color(0xFFFFFFFF),
-    panelElevated: Color(0xFFF0F3F8),
-    canvasBg: Color(0xFFEAEEF5),
-    canvasDot: Color(0xFFCBD3E2),
-    border: Color(0xFFE0E5EE),
-    borderStrong: Color(0xFFC8D0DF),
-    ink: Color(0xFF0F141E),
-    inkMuted: Color(0xFF535E72),
-    inkSubtle: Color(0xFF7B869B),
-    accent: Color(0xFF1E56C5),
-    accentSoft: Color(0x1A1E56C5),
-    statusWired: Color(0xFF059669),
-    statusReady: Color(0xFF2563EB),
-    statusRefactor: Color(0xFFD97706),
-  );
-
-  static StudioChromeColors resolve(bool darkChrome) => darkChrome ? dark : light;
-}
+export 'studio_chrome_tokens.dart';
 
 typedef TrailRecord = ({
   SurfaceSpec64 board,
@@ -137,23 +19,39 @@ typedef TrailRecord = ({
   String? section,
 });
 
-/// Central reactive state driving all 1,120 UIs, 10,139 canvas boards, real
-/// cross-page navigation, ZONES layout persistence, 10,139-frame gallery, and
+/// Central reactive state driving all 1,171 UIs, 10,650 canvas boards, real
+/// cross-page navigation, ZONES layout persistence, 10,650-frame gallery, and
 /// 6.4 Design OS knobs.
 class StudioDeskState extends ChangeNotifier {
+  static const _validReviewValues = <String>{'需调整', '已审'};
+
   StudioDeskState(this.atlas, {String? initialBoardKey}) {
     _memo = loadDeskStorage();
     plans = Map<String, dynamic>.from((_memo['plans'] as Map?) ?? const {});
-    reviews = Map<String, String>.from(
-      ((_memo['reviews'] as Map?) ?? const {}).map(
-        (k, v) => MapEntry(k.toString(), v.toString()),
-      ),
-    );
-    notes = Map<String, String>.from(
-      ((_memo['notes'] as Map?) ?? const {}).map(
-        (k, v) => MapEntry(k.toString(), v.toString()),
-      ),
-    );
+    reviews = <String, String>{};
+    for (final e in ((_memo['reviews'] as Map?) ?? const {}).entries) {
+      final k = e.key.toString();
+      final v = e.value.toString();
+      if (atlas.keys.containsKey(k) && _validReviewValues.contains(v)) {
+        reviews[k] = v;
+      }
+    }
+    notes = <String, String>{};
+    for (final e in ((_memo['notes'] as Map?) ?? const {}).entries) {
+      final k = e.key.toString();
+      final v = e.value.toString().trim();
+      if (atlas.keys.containsKey(k) && v.isNotEmpty) {
+        notes[k] = v;
+      }
+    }
+    for (final rawKey in (_memo['dirty_reviews'] as List?) ?? const []) {
+      final k = rawKey.toString();
+      if (atlas.keys.containsKey(k)) _dirtyReviewSeq[k] = ++_editSeq;
+    }
+    for (final rawKey in (_memo['dirty_notes'] as List?) ?? const []) {
+      final k = rawKey.toString();
+      if (atlas.keys.containsKey(k)) _dirtyNoteSeq[k] = ++_editSeq;
+    }
     final frag = initialBoardKey ?? initialFragmentKey();
     final savedLast = _memo['last']?.toString();
     board =
@@ -163,6 +61,9 @@ class StudioDeskState extends ChangeNotifier {
         atlas.boards.first;
     previewTool = initialQueryParam('tool');
     framesTotalCount = atlas.boards.length;
+    if (atlas.loadWarnings.isNotEmpty) {
+      statusNote = '资产诊断告警：${atlas.loadWarnings.join(' · ')}';
+    }
     _rebuildFilteredEntries();
   }
 
@@ -210,8 +111,19 @@ class StudioDeskState extends ChangeNotifier {
   String galleryProfile = '';
   String galleryReviewFilter = '';
   int framesRenderedCount = 0;
-  int framesTotalCount = 10139;
+  int framesTotalCount = 10650;
   int framesCacheBust = 0;
+
+  bool storageSaveFailed = false;
+  bool serverReviewsSynced = false;
+  bool serverSaveFailed = false;
+  int? _serverRevision;
+  int _editSeq = 0;
+  final Map<String, int> _dirtyReviewSeq = <String, int>{};
+  final Map<String, int> _dirtyNoteSeq = <String, int>{};
+  Future<bool>? _persistChain;
+  bool _persistQueued = false;
+  String? serverSyncNote;
 
   String compareCaptureId = 'oneplus_real';
   bool compareOverlay = false;
@@ -291,6 +203,22 @@ class StudioDeskState extends ChangeNotifier {
   int reviewedCountForGroup(String groupKey) =>
       reviewedByGroup[groupKey] ?? 0;
 
+  int reviewedCountForPack(String packId) {
+    if (packId == '__ext__') {
+      return atlas.extensionBoards
+          .where((b) => reviews[b.key] == '已审')
+          .length;
+    }
+    return atlas.boards
+        .where((b) => atlas.packByKey[b.key]?.id == packId && reviews[b.key] == '已审')
+        .length;
+  }
+
+  int boardCountForPack(String packId) {
+    if (packId == '__ext__') return atlas.extensionBoardCount;
+    return atlas.packById(packId)?.boardCount ?? 0;
+  }
+
   bool jumpNextUnreviewed({
     bool respectGroupFilter = true,
     bool switchToLive = true,
@@ -325,7 +253,7 @@ class StudioDeskState extends ChangeNotifier {
       for (final x in atlas.boards)
         if (ids.contains(x.id) &&
             (galleryProfile.isEmpty || x.profile == galleryProfile) &&
-            (!onlyUnreviewed || reviews[x.key] == null) &&
+            (!onlyUnreviewed || reviews[x.key] != '已审') &&
             (galleryReviewFilter.isEmpty ||
                 (reviews[x.key] ?? '待审') == galleryReviewFilter))
           x,
@@ -336,8 +264,295 @@ class StudioDeskState extends ChangeNotifier {
     _memo['plans'] = plans;
     _memo['reviews'] = reviews;
     _memo['notes'] = notes;
+    _memo['dirty_reviews'] = _dirtyReviewSeq.keys.toList();
+    _memo['dirty_notes'] = _dirtyNoteSeq.keys.toList();
     if (!embeddedChild) _memo['last'] = board.key;
-    saveDeskStorage(_memo);
+    final ok = saveDeskStorage(_memo);
+    storageSaveFailed = !ok;
+    if (!ok) {
+      statusNote = '警告：浏览器本地存储写入失败（配额不足或无痕模式），请使用“导出全部审阅 JSON”保存进度';
+    }
+  }
+
+  void _applyRemoteSnapshot(
+    Map<String, String> remoteReviews,
+    Map<String, String> remoteNotes, {
+    required bool preserveDirtyOnly,
+  }) {
+    final nextReviews = <String, String>{};
+    for (final e in remoteReviews.entries) {
+      if (atlas.keys.containsKey(e.key) && _validReviewValues.contains(e.value)) {
+        nextReviews[e.key] = e.value;
+      }
+    }
+    if (preserveDirtyOnly) {
+      for (final k in _dirtyReviewSeq.keys) {
+        if (reviews.containsKey(k)) {
+          nextReviews[k] = reviews[k]!;
+        } else {
+          nextReviews.remove(k);
+        }
+      }
+    }
+    final nextNotes = <String, String>{};
+    for (final e in remoteNotes.entries) {
+      final clean = e.value.trim();
+      if (atlas.keys.containsKey(e.key) && clean.isNotEmpty) {
+        nextNotes[e.key] = clean;
+      }
+    }
+    if (preserveDirtyOnly) {
+      for (final k in _dirtyNoteSeq.keys) {
+        if (notes.containsKey(k)) {
+          nextNotes[k] = notes[k]!;
+        } else {
+          nextNotes.remove(k);
+        }
+      }
+    }
+    reviews = nextReviews;
+    notes = nextNotes;
+  }
+
+  Future<void> syncReviewsFromServer() async {
+    if (_persistChain != null) {
+      await _persistChain;
+    }
+    final remote = await fetchServerReviews();
+    if (remote == null) {
+      serverReviewsSynced = false;
+      return;
+    }
+    // Reject stale out-of-order pull responses that trail an already observed revision.
+    if (_serverRevision != null && remote.revision < _serverRevision!) {
+      return;
+    }
+    // Re-read shared localStorage dirty markers so another tab's already-synced
+    // offline edit is never replayed over newer server state.
+    final latestDisk = loadDeskStorage();
+    if (latestDisk.containsKey('dirty_reviews')) {
+      final diskDirtyR = {
+        for (final k in (latestDisk['dirty_reviews'] as List?) ?? const [])
+          k.toString(),
+      };
+      _dirtyReviewSeq.removeWhere((k, _) => !diskDirtyR.contains(k));
+    }
+    if (latestDisk.containsKey('dirty_notes')) {
+      final diskDirtyN = {
+        for (final k in (latestDisk['dirty_notes'] as List?) ?? const [])
+          k.toString(),
+      };
+      _dirtyNoteSeq.removeWhere((k, _) => !diskDirtyN.contains(k));
+    }
+    _serverRevision = remote.revision;
+    serverReviewsSynced = true;
+    serverSaveFailed = false;
+    final hasPendingDirty =
+        _dirtyReviewSeq.isNotEmpty || _dirtyNoteSeq.isNotEmpty;
+    if (remote.revision > 0 || remote.reviews.isNotEmpty || remote.notes.isNotEmpty) {
+      _applyRemoteSnapshot(
+        remote.reviews,
+        remote.notes,
+        preserveDirtyOnly: true,
+      );
+      _reviewedByGroupCache = null;
+      _rebuildFilteredEntries();
+      _writeStorage();
+    }
+    notifyListeners();
+    if (hasPendingDirty) {
+      await _persistReviewsToServer();
+    }
+  }
+
+  Future<bool> _persistReviewsToServer() {
+    if (_dirtyReviewSeq.isEmpty && _dirtyNoteSeq.isEmpty) {
+      return Future<bool>.value(true);
+    }
+    if (_persistChain != null) {
+      _persistQueued = true;
+      return _persistChain!;
+    }
+    final future = _drainPersistQueue();
+    _persistChain = future;
+    return future;
+  }
+
+  Future<bool> _drainPersistQueue() async {
+    var lastOk = true;
+    try {
+      do {
+        _persistQueued = false;
+        if (_dirtyReviewSeq.isEmpty && _dirtyNoteSeq.isEmpty) break;
+        lastOk = await _persistOnce();
+      } while (_persistQueued && lastOk);
+    } finally {
+      _persistChain = null;
+    }
+    return lastOk;
+  }
+
+  Future<bool> _persistOnce() async {
+    if (_serverRevision == null) {
+      final remote = await fetchServerReviews();
+      if (remote == null) {
+        serverReviewsSynced = false;
+        serverSaveFailed = true;
+        serverSyncNote = '本机服务不可达，待恢复后同步';
+        if (storageSaveFailed) {
+          statusNote = '警告：浏览器本地与本机服务均保存失败，请立即导出审阅 JSON 防止丢失';
+        }
+        notifyListeners();
+        return false;
+      }
+      _serverRevision = remote.revision;
+      if (remote.revision > 0 || remote.reviews.isNotEmpty || remote.notes.isNotEmpty) {
+        _applyRemoteSnapshot(
+          remote.reviews,
+          remote.notes,
+          preserveDirtyOnly: true,
+        );
+        _reviewedByGroupCache = null;
+        _rebuildFilteredEntries();
+        _writeStorage();
+      }
+    }
+
+    final submittedReviewSeq = Map<String, int>.of(_dirtyReviewSeq);
+    final submittedNoteSeq = Map<String, int>.of(_dirtyNoteSeq);
+    final snapshotReviews = Map<String, String>.of(reviews);
+    final snapshotNotes = Map<String, String>.of(notes);
+
+    var result = await saveServerReviews(
+      snapshotReviews,
+      snapshotNotes,
+      baseRevision: _serverRevision!,
+    );
+    if (result.conflict &&
+        result.serverReviews != null &&
+        result.serverNotes != null) {
+      _serverRevision = result.revision ?? _serverRevision;
+      _applyRemoteSnapshot(
+        result.serverReviews!,
+        result.serverNotes!,
+        preserveDirtyOnly: true,
+      );
+      _reviewedByGroupCache = null;
+      _rebuildFilteredEntries();
+      _writeStorage();
+      final retryReviewSeq = Map<String, int>.of(_dirtyReviewSeq);
+      final retryNoteSeq = Map<String, int>.of(_dirtyNoteSeq);
+      result = await saveServerReviews(
+        Map<String, String>.of(reviews),
+        Map<String, String>.of(notes),
+        baseRevision: _serverRevision!,
+      );
+      if (result.ok) {
+        submittedReviewSeq
+          ..clear()
+          ..addAll(retryReviewSeq);
+        submittedNoteSeq
+          ..clear()
+          ..addAll(retryNoteSeq);
+      }
+    }
+    if (result.ok) {
+      _serverRevision = result.revision ?? ((_serverRevision ?? 0) + 1);
+      for (final e in submittedReviewSeq.entries) {
+        if (_dirtyReviewSeq[e.key] == e.value) {
+          _dirtyReviewSeq.remove(e.key);
+        }
+      }
+      for (final e in submittedNoteSeq.entries) {
+        if (_dirtyNoteSeq[e.key] == e.value) {
+          _dirtyNoteSeq.remove(e.key);
+        }
+      }
+      if (_dirtyReviewSeq.isNotEmpty || _dirtyNoteSeq.isNotEmpty) {
+        _persistQueued = true;
+      }
+      _writeStorage();
+      serverReviewsSynced = true;
+      serverSaveFailed = false;
+      serverSyncNote = '已写入本机 user_reviews.local.json (rev $_serverRevision)';
+      notifyListeners();
+      return true;
+    }
+    serverReviewsSynced = false;
+    serverSaveFailed = true;
+    serverSyncNote = result.conflict
+        ? '本机审阅版本冲突，请刷新后重试'
+        : '本机服务保存失败';
+    if (storageSaveFailed) {
+      statusNote = '警告：浏览器本地与本机服务均保存失败，请立即导出审阅 JSON 防止丢失';
+    }
+    notifyListeners();
+    return false;
+  }
+
+  String exportReviewsJson() {
+    return const JsonEncoder.withIndent('  ').convert({
+      'format': 'studio64-reviews/1',
+      'total_boards': atlas.boards.length,
+      'reviewed_count': reviewedCount,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+      'reviews': reviews,
+      'notes': notes,
+    });
+  }
+
+  Future<bool> importReviewsJson(String raw) async {
+    try {
+      final decoded = jsonDecode(raw) as Map;
+      final incomingReviews = decoded['reviews'];
+      final incomingNotes = decoded['notes'];
+      if (incomingReviews is! Map && incomingNotes is! Map) {
+        throw const FormatException();
+      }
+      var importedReviews = 0;
+      var importedNotes = 0;
+      if (incomingReviews is Map) {
+        for (final e in incomingReviews.entries) {
+          final k = e.key.toString();
+          final v = e.value.toString();
+          if (atlas.keys.containsKey(k) && _validReviewValues.contains(v)) {
+            reviews[k] = v;
+            _dirtyReviewSeq[k] = ++_editSeq;
+            importedReviews++;
+          }
+        }
+      }
+      if (incomingNotes is Map) {
+        for (final e in incomingNotes.entries) {
+          final k = e.key.toString();
+          final v = e.value.toString().trim();
+          if (atlas.keys.containsKey(k) && v.isNotEmpty) {
+            notes[k] = v;
+            _dirtyNoteSeq[k] = ++_editSeq;
+            importedNotes++;
+          }
+        }
+      }
+      _reviewedByGroupCache = null;
+      _rebuildFilteredEntries();
+      _writeStorage();
+      final serverOk = await _persistReviewsToServer();
+      if (storageSaveFailed && !serverOk) {
+        statusNote =
+            '警告：已导入 $importedReviews 条状态、$importedNotes 条备注到内存，但浏览器与本机服务均保存失败，刷新将丢失！';
+        notifyListeners();
+        return false;
+      }
+      statusNote = storageSaveFailed
+          ? '已导入并同步本机服务（浏览器本地存储不可用）：$importedReviews 条状态、$importedNotes 条备注'
+          : '已导入审阅进度：$importedReviews 条状态、$importedNotes 条备注';
+      notifyListeners();
+      return true;
+    } catch (_) {
+      statusNote = '审阅 JSON 格式无效，未导入';
+      notifyListeners();
+      return false;
+    }
   }
 
   void _rebuildFilteredEntries() {
@@ -347,7 +562,7 @@ class StudioDeskState extends ChangeNotifier {
       final okPack = packFilter.isEmpty ||
           (packFilter == '__ext__' ? atlas.isExtensionEntry(k) : atlas.packByEntry[k]?.id == packFilter);
       return okPack && (groupFilter.isEmpty || groupFilter == e['group']) &&
-          (!onlyUnreviewed || atlas.byEntry[k]!.any((s) => reviews[s.key] == null)) &&
+          (!onlyUnreviewed || atlas.byEntry[k]!.any((s) => reviews[s.key] != '已审')) &&
           (text.isEmpty || ('$k ${e['title']} ${e['fields']}').toLowerCase().contains(text) || text.startsWith('${k.toLowerCase()}--'));
     }).toList();
   }
@@ -499,6 +714,17 @@ class StudioDeskState extends ChangeNotifier {
         );
         return;
       }
+      if (stage == 'pip') {
+        final fallback =
+            atlas.keys['route.LivePlay--android--pip'] ??
+            atlas.keys['mini.translated_window--android'];
+        if (fallback != null) {
+          select(fallback);
+          statusNote = '当前端型无独立 PiP 变体，已跳转小窗预览（${fallback.key}）';
+          notifyListeners();
+          return;
+        }
+      }
     }
     if (id == 'density') {
       final idx = (DensityMode64.values.indexOf(density) + 1) %
@@ -513,7 +739,7 @@ class StudioDeskState extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (id == 'reload') {
+    if (id == 'reload' || id == 'refresh') {
       revision++;
       statusNote = '已重新加载当前界面';
       notifyListeners();
@@ -846,9 +1072,11 @@ class StudioDeskState extends ChangeNotifier {
     } else {
       reviews[board.key] = value;
     }
+    _dirtyReviewSeq[board.key] = ++_editSeq;
     _reviewedByGroupCache = null;
     _rebuildFilteredEntries();
     _writeStorage();
+    _persistReviewsToServer();
     notifyListeners();
   }
 
@@ -860,7 +1088,9 @@ class StudioDeskState extends ChangeNotifier {
     } else {
       notes[board.key] = clean;
     }
+    _dirtyNoteSeq[board.key] = ++_editSeq;
     _writeStorage();
+    _persistReviewsToServer();
     notifyListeners();
   }
 

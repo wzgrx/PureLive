@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
@@ -53,6 +54,12 @@ class _PureLiveStudioAppState extends State<PureLiveStudioApp> {
     widget.atlas,
     initialBoardKey: widget.initialBoardKey,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_state.syncReviewsFromServer());
+  }
 
   @override
   void dispose() {
@@ -359,6 +366,48 @@ class _StudioWorkbenchShellState extends State<StudioWorkbenchShell> {
     }
   }
 
+  Future<void> _openImportReviewsDialog() async {
+    final state = widget.state;
+    final chrome = state.chrome;
+    var value = '';
+    final answer = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: chrome.panel,
+        title: Text(
+          '导入个人审阅进度 JSON',
+          style: TextStyle(fontSize: 15, color: chrome.ink),
+        ),
+        content: SizedBox(
+          width: 440,
+          child: TextFormField(
+            maxLines: 6,
+            autofocus: true,
+            style: TextStyle(fontSize: 13, color: chrome.ink),
+            decoration: InputDecoration(
+              hintText: '粘贴导出的 studio64-reviews/1 或 user_reviews.local.json 内容',
+              hintStyle: TextStyle(color: chrome.inkSubtle),
+              border: const OutlineInputBorder(),
+            ),
+            onChanged: (v) => value = v,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, value),
+            child: const Text('导入进度'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || answer == null || answer.trim().isEmpty) return;
+    await state.importReviewsJson(answer);
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
@@ -423,6 +472,7 @@ class _StudioWorkbenchShellState extends State<StudioWorkbenchShell> {
                           onEditNote: () => _openTextDialog(importLayout: false),
                           onImportLayout: () =>
                               _openTextDialog(importLayout: true),
+                          onImportReviews: _openImportReviewsDialog,
                         ),
                   ],
                 ),
@@ -911,17 +961,27 @@ class _WalkthroughStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chrome = state.chrome;
+    final hasPack = state.packFilter.isNotEmpty;
     final hasGroup = state.groupFilter.isNotEmpty;
-    final total = hasGroup
+    final total = hasPack
+        ? state.boardCountForPack(state.packFilter)
+        : hasGroup
         ? (state.atlas.boardCountByGroup[state.groupFilter] ?? 0)
         : state.atlas.boards.length;
-    final done = hasGroup
+    final done = hasPack
+        ? state.reviewedCountForPack(state.packFilter)
+        : hasGroup
         ? state.reviewedCountForGroup(state.groupFilter)
         : state.reviewedCount;
     final ratio = total == 0 ? 0.0 : (done / total).clamp(0.0, 1.0);
-    final label = hasGroup
+    final label = hasPack
+        ? (state.packFilter == '__ext__'
+              ? '6.4+ 扩展'
+              : (state.atlas.packById(state.packFilter)?.shortLabel ??
+                    state.packFilter))
+        : hasGroup
         ? (state.atlas.groups[state.groupFilter] ?? '当前模块')
-        : '逐一设计巡检';
+        : '个人巡检进度';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),

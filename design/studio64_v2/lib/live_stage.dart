@@ -110,13 +110,21 @@ class StudioLiveStage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Text(
-                      b.key,
-                      style: TextStyle(
-                        fontSize: 11,
-                        letterSpacing: 0.2,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: chrome.inkSubtle,
+                    Flexible(
+                      flex: 0,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 320),
+                        child: Text(
+                          b.key,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            letterSpacing: 0.2,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: chrome.inkSubtle,
+                          ),
+                        ),
                       ),
                     ),
                   ],

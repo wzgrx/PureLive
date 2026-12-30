@@ -36,7 +36,22 @@ void main() {
     expect(atlas.isExtensionKey('mini.translated_window--android--compact_240'), isTrue);
     expect(atlas.isExtensionKey('route.Favorite--android'), isFalse);
     expect(atlas.review.observations.length, 10139);
-    expect(atlas.review.nativeNotes.length, greaterThan(2000));
+    expect(atlas.review.nativeNotes.length, 2387);
+    expect(atlas.review.paired.length, 1349);
+    expect(atlas.review.compared64.length, 196);
+    expect(atlas.review.extensionReviews.length, 511);
+    final shaRe = RegExp(r'^[0-9a-fA-F]{64}$');
+    expect(
+      atlas.review.nativeNotes.values.any((v) => shaRe.hasMatch(v.trim())),
+      isFalse,
+      reason: 'P0-01 regression: nativeNotes must contain Chinese notes, never SHA-256 hashes',
+    );
+    expect(
+      atlas.review.paired.keys.every((k) => atlas.keys.containsKey(k)),
+      isTrue,
+      reason: 'P0-02 regression: paired must be keyed by real board keys',
+    );
+    expect(atlas.loadWarnings, isEmpty);
     expect(atlas.parityManifest.isEmpty, isFalse);
     expect(atlas.parityManifest.platforms.length, 8);
     expect(atlas.parityManifest.issues.length, 5);
@@ -120,7 +135,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  test('StudioDeskState command routes and layout JSON round-trip cleanly', () {
+  test('StudioDeskState command routes and layout JSON round-trip cleanly', () async {
     final state = StudioDeskState(atlas, initialBoardKey: 'route.Favorite--android');
     addTearDown(state.dispose);
 
@@ -148,6 +163,25 @@ void main() {
       preferredStage: 'wayland',
     );
     expect(state.board.key, 'client.desktop_tray--linux--wayland');
+
+    // Phase 9 regressions: review JSON round-trip, onlyUnreviewed includes 需调整, refresh alias works
+    state.setReviewStatus('需调整');
+    state.setPersonalNote('验证本地持久化备注');
+    state.setOnlyUnreviewed(true);
+    expect(
+      state.filteredGalleryBoards.any((b) => b.key == 'client.desktop_tray--linux--wayland'),
+      isTrue,
+    );
+    final exportedRev = state.exportReviewsJson();
+    expect(exportedRev, contains('studio64-reviews/1'));
+    final state2 = StudioDeskState(atlas, initialBoardKey: 'route.Favorite--android');
+    addTearDown(state2.dispose);
+    expect(await state2.importReviewsJson(exportedRev), isTrue);
+    expect(state2.reviews['client.desktop_tray--linux--wayland'], '需调整');
+    expect(state2.notes['client.desktop_tray--linux--wayland'], '验证本地持久化备注');
+    final revBefore = state2.revision;
+    state2.command('refresh');
+    expect(state2.revision, revBefore + 1);
   });
 
   testWidgets('Walkthrough progress, 1:1 native zoom modal, and keyboard shortcuts work cleanly', (tester) async {

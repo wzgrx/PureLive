@@ -1967,6 +1967,17 @@ class _DndZonesPhysics64State extends State<_DndZonesPhysics64> {
     widget.onToast('兄弟位让位完成：「${item.label}」已移至第 ${next + 1} 槽位');
   }
 
+  bool _wouldDisplacePinned(List<_ZoneToolItem> source, String movingId) {
+    final movingIdx = source.indexWhere((e) => e.id == movingId);
+    if (movingIdx < 0) return false;
+    final maxPinnedIdx = source.indexed
+        .where((e) => e.$2.pinned)
+        .fold<int>(-1, (prev, e) => math.max(prev, e.$1));
+    // Removing an item before a pinned item that sits at the last slot would
+    // shrink the list below its locked slot index and displace the pinned slot.
+    return maxPinnedIdx >= source.length - 1 && movingIdx < maxPinnedIdx;
+  }
+
   void _moveAcrossZone() {
     final item = _find(_selectedId);
     if (item == null) return;
@@ -1976,6 +1987,11 @@ class _DndZonesPhysics64State extends State<_DndZonesPhysics64> {
     }
     if (item.requiredSlot) {
       widget.onToast('核心必选位 (${item.id}) 须常驻主控条，禁止移出');
+      return;
+    }
+    final source = _isInTop(item.id) ? _topZone : _mainZone;
+    if (_wouldDisplacePinned(source, item.id)) {
+      widget.onToast('末位槽位处于 Pin 锁定保护，移出「${item.label}」会导致锁定槽位前移，已拦截');
       return;
     }
     setState(() {
@@ -2050,6 +2066,11 @@ class _DndZonesPhysics64State extends State<_DndZonesPhysics64> {
     final toTop = identical(target, _topZone);
     if (dragged.requiredSlot && fromTop != toTop) {
       widget.onToast('核心必选位 (${dragged.id}) 禁止移出主控条');
+      return;
+    }
+    if (fromTop != toTop &&
+        _wouldDisplacePinned(fromTop ? _topZone : _mainZone, draggedId)) {
+      widget.onToast('源区末位处于 Pin 锁定保护，禁止跨区抽出导致锁定槽位移位');
       return;
     }
     setState(() {

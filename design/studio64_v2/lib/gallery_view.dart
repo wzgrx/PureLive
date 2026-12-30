@@ -74,18 +74,7 @@ class StudioGalleryView extends StatefulWidget {
 }
 
 class _StudioGalleryViewState extends State<StudioGalleryView> {
-  static const _quickProfiles = <String>[
-    '',
-    'android',
-    'narrow',
-    'ios',
-    'land',
-    'ipad',
-    'pad',
-    'windows',
-    'mac',
-    'tv',
-  ];
+  static final List<String> _allProfiles = <String>['', ...clients64.keys];
 
   @override
   void initState() {
@@ -178,10 +167,13 @@ class _StudioGalleryViewState extends State<StudioGalleryView> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      for (final p in _quickProfiles) ...[
+                      for (final p in _allProfiles) ...[
                         _FilterChipPill(
+                          key: ValueKey('gallery-profile-${p.isEmpty ? "all" : p}'),
                           chrome: chrome,
-                          label: p.isEmpty ? '全部 20 端型' : (clients64[p] ?? p),
+                          label: p.isEmpty
+                              ? '全部 ${clients64.length} 端型'
+                              : (clients64[p] ?? p),
                           selected: state.galleryProfile == p,
                           onTap: () => state.setGalleryProfile(p),
                         ),

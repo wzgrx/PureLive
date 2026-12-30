@@ -801,6 +801,7 @@ class _TranslationEnginesV2View64State
 
   void _syncFromStage(String stage) {
     _offlineOnly = stage == 'offline';
+    _hymtProgress = _offlineOnly ? 92 : 100;
     _selectedId = _offlineOnly ? 'ml_kit' : 'hy_mt';
   }
 
@@ -905,16 +906,34 @@ class _TranslationEnginesV2View64State
                     ),
                     const SizedBox(width: 7),
                     Expanded(
-                      child: Text(
-                        '端侧离线翻译模式 · 零云端调用 · 2/3 模型已就绪 (ML Kit / Sherpa)',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.ink,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                      child: Builder(
+                        builder: (_) {
+                          final ready = visibleEngines
+                              .where((e) => e.progressPct >= 100)
+                              .length;
+                          final total = visibleEngines.length;
+                          final readyNames = visibleEngines
+                              .where((e) => e.progressPct >= 100)
+                              .map((e) => switch (e.id) {
+                                'hy_mt' => 'Hy-MT3',
+                                'ml_kit' => 'ML Kit',
+                                _ => 'Sherpa/TinyASR',
+                              })
+                              .join(' / ');
+                          return Text(
+                            '端侧离线翻译模式 · 零云端调用 · $ready/$total 模型已就绪 ($readyNames)',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.ink,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ],
@@ -1755,10 +1774,16 @@ class _TranslationMultiViewCc64 extends StatefulWidget {
 class _TranslationMultiViewCc64State extends State<_TranslationMultiViewCc64> {
   int _activeTile = 0;
   late bool _followSoloOnly;
+  bool _allMuted = false;
   bool _mainPlusThree = false;
 
   void _syncFromStage(String stage) {
-    _followSoloOnly = stage == 'solo';
+    // Enforce #363 single-audio-lease rule by default (activeSpeechLeaseCount <= 1).
+    // `main` shows 2x2 grid with tile 1 active; `solo` shows 1+3 solo-focus layout
+    // with tile 1 enlarged so both stages stay visually distinct & compliant.
+    _followSoloOnly = true;
+    _allMuted = false;
+    _mainPlusThree = stage == 'solo';
     _activeTile = 0;
   }
 
@@ -1785,8 +1810,8 @@ class _TranslationMultiViewCc64State extends State<_TranslationMultiViewCc64> {
 
   Widget _tileBox(BuildContext context, int index) {
     final tokens = PureLiveTokens64.of(context);
-    final active = _activeTile == index;
-    final showCaption = !_followSoloOnly || active;
+    final active = !_allMuted && _activeTile == index;
+    final showCaption = !_allMuted && (!_followSoloOnly || active);
     final info = _tiles[index];
 
     return Material(
@@ -1802,8 +1827,11 @@ class _TranslationMultiViewCc64State extends State<_TranslationMultiViewCc64> {
       child: InkWell(
         key: ValueKey('mvcc-tile-$index'),
         onTap: () {
-          setState(() => _activeTile = index);
-          widget.onToast('已独听画面 ${index + 1} · ${info.$1}');
+          setState(() {
+            _allMuted = false;
+            _activeTile = index;
+          });
+          widget.onToast('已转移唯一语音租约至画面 ${index + 1} · ${info.$1}');
         },
         child: LayoutBuilder(
           builder: (context, box) {
@@ -1958,9 +1986,11 @@ class _TranslationMultiViewCc64State extends State<_TranslationMultiViewCc64> {
           _trHeader(
             context,
             title: '多画面实时翻译字幕 (#363)',
-            subtitle: _followSoloOnly
-                ? '独听跟随字幕 · 仅当前声源出字幕'
-                : '全画面同步字幕 · 4 路独立双语',
+            subtitle: _allMuted
+                ? '全部静音 · 语音租约已释放 (0 活跃字幕)'
+                : _followSoloOnly
+                ? '唯一声源租约 (<=1) · 仅当前独听画面出字幕'
+                : '模拟对照模式 · 4 路同步字幕展示',
             onBack: widget.onBack,
           ),
           Padding(
@@ -1975,7 +2005,7 @@ class _TranslationMultiViewCc64State extends State<_TranslationMultiViewCc64> {
                   selected: _followSoloOnly,
                   showCheckmark: false,
                   label: Text(
-                    _followSoloOnly ? '独听跟随字幕' : '全画面同步字幕',
+                    _followSoloOnly ? '唯一声源租约 (<=1)' : '模拟 4 路对照',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
@@ -1987,8 +2017,27 @@ class _TranslationMultiViewCc64State extends State<_TranslationMultiViewCc64> {
                   onSelected: (_) {
                     setState(() => _followSoloOnly = !_followSoloOnly);
                     widget.onToast(
-                      _followSoloOnly ? '已切换：独听跟随字幕' : '已切换：全画面同步字幕',
+                      _followSoloOnly
+                          ? '已恢复：#363 唯一声源租约 (<=1)'
+                          : '已切换：4 路模拟对照模式',
                     );
+                  },
+                ),
+                FilterChip(
+                  key: const ValueKey('mvcc-mute-all'),
+                  selected: _allMuted,
+                  showCheckmark: false,
+                  label: Text(
+                    _allMuted ? '已全静音 (0 租约)' : '全部静音撤字幕',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _allMuted ? tokens.danger : tokens.ink,
+                    ),
+                  ),
+                  onSelected: (v) {
+                    setState(() => _allMuted = v);
+                    widget.onToast(v ? '已全部静音并自动撤销语音字幕租约' : '已恢复独听画面语音字幕');
                   },
                 ),
                 ChoiceChip(

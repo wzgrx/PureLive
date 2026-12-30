@@ -291,7 +291,9 @@ void main() {
         builder: buildExtPortraitDiscussion64,
       );
       expect(find.text('国内直连 · 0 代理开销'), findsOneWidget);
-      expect(find.text('哔哩哔哩 · 山野阿澈'), findsOneWidget);
+      // Toggling transport to direct preserves the active room identity.
+      expect(find.text('Twitch · KaelLive'), findsOneWidget);
+      expect(find.textContaining('仅换传输线路不切房'), findsOneWidget);
     });
 
     testWidgets('platforms.badges_ranks: main vs western vs krjp', (

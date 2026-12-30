@@ -72,6 +72,10 @@ class _NativeInspectModalState extends State<_NativeInspectModal> {
     }
     final route = ModalRoute.of(context);
     if (route != null && !route.isCurrent) return false;
+    final hw = HardwareKeyboard.instance;
+    if (hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed) {
+      return false;
+    }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       Navigator.of(context).maybePop();
@@ -121,7 +125,7 @@ class _NativeInspectModalState extends State<_NativeInspectModal> {
     final padH = math.max(120.0, _viewportSize.height - 48);
     final scale = math
         .min(padW / b.width, padH / b.height)
-        .clamp(0.5, 5.0)
+        .clamp(0.25, 5.0)
         .toDouble();
     final dx = (_viewportSize.width - b.width * scale) * 0.5;
     final dy = (_viewportSize.height - b.height * scale) * 0.5;
@@ -141,7 +145,9 @@ class _NativeInspectModalState extends State<_NativeInspectModal> {
         final obs = review.observations[b.key];
         final nat = review.nativeNotes[b.key];
         final userNote = state.notes[b.key];
-        final pairs = review.paired[b.key] ?? const <Map<String, String>>[];
+        final paired = review.paired[b.key];
+        final cmp64 = review.compared64[b.key];
+        final extRev = review.extensionReviews[b.key];
         final ver = review.versions[b.id];
         final frameUrl = Uri.base
             .resolve('/frames/${b.key}.png?v=${state.framesCacheBust}')
@@ -170,7 +176,7 @@ class _NativeInspectModalState extends State<_NativeInspectModal> {
                         key: const ValueKey('native-inspect-viewer'),
                         transformationController: _transform,
                         constrained: false,
-                        minScale: 0.5,
+                        minScale: 0.25,
                         maxScale: 5.0,
                         boundaryMargin: const EdgeInsets.all(640),
                         child: Container(
@@ -223,7 +229,9 @@ class _NativeInspectModalState extends State<_NativeInspectModal> {
                   obs: obs,
                   nat: nat,
                   userNote: userNote,
-                  pairs: pairs,
+                  paired: paired,
+                  compared64: cmp64,
+                  extRev: extRev,
                   ver: ver,
                 ),
               ],
@@ -377,25 +385,77 @@ class _NativeInspectModalState extends State<_NativeInspectModal> {
     );
   }
 
+  Future<void> _editPersonalNote() async {
+    final state = widget.state;
+    if (state.embeddedChild) return;
+    var draft = state.notes[state.board.key] ?? '';
+    final answer = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF10131A),
+        title: const Text(
+          '编辑本画布 1:1 复核备注',
+          style: TextStyle(fontSize: 15, color: Color(0xFFF0F3F8)),
+        ),
+        content: SizedBox(
+          width: 440,
+          child: TextFormField(
+            initialValue: draft,
+            maxLines: 5,
+            autofocus: true,
+            style: const TextStyle(fontSize: 13, color: Color(0xFFF0F3F8)),
+            decoration: const InputDecoration(
+              hintText: '输入原尺寸复核发现、间距或文字微调意见...',
+              hintStyle: TextStyle(color: Color(0xFF8B96AE)),
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (v) => draft = v,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, draft),
+            child: const Text('保存备注'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || answer == null) return;
+    state.setPersonalNote(answer);
+  }
+
   Widget _buildBottomDetails({
     required StudioDeskState state,
     required String? obs,
     required String? nat,
     required String? userNote,
-    required List<Map<String, String>> pairs,
+    required Map<String, String>? paired,
+    required Map<String, String>? compared64,
+    required Map<String, String>? extRev,
     required Map<String, String>? ver,
   }) {
     const fg = Color(0xFFE8ECF5);
-    const muted = Color(0xFF9BA5B8);
+    const muted = Color(0xFFA8B3C7);
     const border = Color(0xFF1F2636);
-    const accent = Color(0xFF4F86F7);
+    const accent = Color(0xFF5B93F5);
 
+    final isExt = extRev != null;
     final versionTags = <(String, String)>[
-      for (final p in pairs)
-        if ((p['version'] ?? '').isNotEmpty)
-          (p['version']!, p['label'] ?? ''),
+      if (compared64 != null)
+        ('四版实录', '5.8 / 6.0 / 6.3 / 6.4 摘要已归档')
+      else if (paired != null)
+        ('历史配对', 'ref / current / baseline 已命中'),
+      if (isExt)
+        (
+          '6.4+ 扩展',
+          '${extRev['pack'] ?? ''} · ${extRev['status'] == 'machine_audited' ? '机器审计通过' : '待审计'}',
+        ),
       if (ver != null && (ver['old']?.isNotEmpty ?? false))
-        ('5.8/旧版', ver['old']!),
+        ('历史旧版', ver['old']!),
       if (ver != null && (ver['neon']?.isNotEmpty ?? false))
         ('6.0 基线', ver['neon']!),
       ('6.4 当前', '${state.board.title} · ${state.board.label}'),
@@ -416,20 +476,42 @@ class _NativeInspectModalState extends State<_NativeInspectModal> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
               child: Row(
                 children: [
-                  const Text(
-                    '多版本基线 (5.8.0 / 6.0 / 6.3 / 6.4) 与 1:1 审阅意见',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: accent,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          isExt
+                              ? '6.4+ 扩展画板审计与 1:1 复核（无 5.8 历史旧图）'
+                              : '多版本基线 (5.8 / 6.0 / 6.3 / 6.4) 与 1:1 审阅意见',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                          ),
+                        ),
+                        const Text(
+                          '快捷键：←/→ 切画布 · 1 还原 1:1 · F 适应 · Esc 关闭',
+                          style: TextStyle(fontSize: 11, color: muted),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  const Text(
-                    '快捷键：←/→ 切画布 · 1 还原 1:1 · F 适应 · Esc 关闭',
-                    style: TextStyle(fontSize: 11, color: muted),
-                  ),
-                  const Spacer(),
+                  if (!state.embeddedChild) ...[
+                    const SizedBox(width: 8),
+                    _ModalPill(
+                      key: const ValueKey('inspect-edit-note'),
+                      label: userNote != null && userNote.isNotEmpty
+                          ? '编辑备注'
+                          : '+ 写备注',
+                      active: userNote != null && userNote.isNotEmpty,
+                      activeColor: const Color(0xFF34D399),
+                      onTap: _editPersonalNote,
+                    ),
+                  ],
+                  const SizedBox(width: 6),
                   Icon(
                     _detailsExpanded
                         ? Icons.expand_more_rounded
@@ -443,7 +525,7 @@ class _NativeInspectModalState extends State<_NativeInspectModal> {
           ),
           if (_detailsExpanded)
             ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 152),
+              constraints: const BoxConstraints(maxHeight: 164),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Column(
@@ -476,7 +558,9 @@ class _NativeInspectModalState extends State<_NativeInspectModal> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      obs != null && obs.isNotEmpty
+                      isExt
+                          ? '6.4+ 扩展审计：${extRev['note'] ?? ''}'
+                          : obs != null && obs.isNotEmpty
                           ? '目视观察：$obs'
                           : '目视观察：暂无历史记录。',
                       style: const TextStyle(

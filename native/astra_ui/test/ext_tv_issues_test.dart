@@ -411,7 +411,8 @@ void main() {
         tester,
         _spec('system.issue361_362_update', profile: 'android', width: 393, height: 852, dark: false, stage: 'signature'),
       );
-      expect(find.text('预检通过 · 隔离包可安全并存'), findsOneWidget);
+      expect(find.text('签名不一致 · 已阻止覆盖安装'), findsOneWidget);
+      expect(find.text('签名冲突阻断'), findsOneWidget);
 
       await _pumpExt(
         tester,

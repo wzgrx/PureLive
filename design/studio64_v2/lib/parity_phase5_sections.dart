@@ -43,6 +43,13 @@ class ParityPhase5Sections extends StatelessWidget {
     final ecoCatalog = _asInt(eco['catalog_site_entries']);
     final ecoProviders = _asInt(eco['provider_source_files']);
     final ecoIcons = _asInt(eco['icon_assets']);
+    final missingIcons = _asStringList(eco['missing_icons']);
+    final missingSites = _asStringList(eco['missing_site_entries']);
+    final ecoAllMatched =
+        ecoTotal > 0 &&
+        ecoCatalog >= ecoTotal &&
+        missingIcons.isEmpty &&
+        missingSites.isEmpty;
     final ecoBoards = _asStringList(eco['boards']);
     final ecoDims = _asStringList(eco['dimensions']);
 
@@ -63,8 +70,10 @@ class ParityPhase5Sections extends StatelessWidget {
             title: 'E. 35 平台生态对账（ecosystem_35）',
             trailing: _pill(
               chrome,
-              text: '$ecoCatalog/$ecoTotal 平台全齐 · $ecoProviders Provider 文件',
-              tone: chrome.statusWired,
+              text: ecoAllMatched
+                  ? '$ecoCatalog/$ecoTotal 平台画布与图标齐备 · Provider 文件 $ecoProviders（空根待建）'
+                  : '$ecoCatalog/$ecoTotal 平台存在缺漏 (缺图标 ${missingIcons.length} / 缺目录 ${missingSites.length})',
+              tone: ecoAllMatched ? chrome.statusWired : chrome.statusRefactor,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

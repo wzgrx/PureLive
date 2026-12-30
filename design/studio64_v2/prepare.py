@@ -8,10 +8,14 @@ import csv
 import hashlib
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
-import parity_scan
+if __package__:
+    from . import parity_scan
+else:
+    import parity_scan
 
 here = Path(__file__).resolve().parent
 root = here.parent.parent
@@ -32,12 +36,146 @@ def copy_if_changed(src: Path, dst: Path) -> bool:
     return True
 
 
-def build_review_meta() -> dict[str, int]:
-    """Compile review/{observations.tsv, native.tsv, paired.tsv, versions.json} into compact JSON."""
-    review_dir = here / "review"
+def review_archive_errors(directory, base):
+    """Inspect raw rows before metadata filtering can discard or merge them."""
+    catalog = {row[0] for row in base["boards"]}
+    full = len(catalog) == 10139
+    errors = dict(malformed_rows=[], duplicate_keys=[], invalid_digests=[], hash_as_notes=[],
+                  invalid_paired_keys=[], invalid_compared64_keys=[], cardinality_errors=[])
+    digest = re.compile(r"[0-9a-fA-F]{64}")
+    for name, key_col, width, hashes in (
+            ("observations", 1, 4, ()), ("native", 1, 4, (2,)),
+            ("paired", 0, 4, range(1, 4)), ("compared64", 0, 5, range(1, 5))):
+        path = directory / f"{name}.tsv"
+        seen = set()
+        try:
+            with path.open(encoding="utf-8-sig", newline="") as stream:
+                for line, row in enumerate(csv.reader(stream, delimiter="\t", strict=True), 1):
+                    location = f"{path.name}:{line}"
+                    if len(row) != width or not all(field.strip() for field in row):
+                        errors["malformed_rows"].append(location)
+                        if len(row) != width:
+                            continue
+                    key = row[key_col]
+                    if key in seen:
+                        errors["duplicate_keys"].append(f"{location}:{key}")
+                    seen.add(key)
+                    if key not in catalog:
+                        if name in ("paired", "compared64"):
+                            errors[f"invalid_{name}_keys"].append(key)
+                        else:
+                            errors["malformed_rows"].append(f"{location}:{key}")
+                    if name == "native" and digest.fullmatch(row[3].strip()):
+                        errors["hash_as_notes"].append(key)
+                    for index in hashes:
+                        if not digest.fullmatch(row[index]):
+                            errors["invalid_digests"].append(f"{location}:{key}[{index}]")
+        except (OSError, UnicodeError, csv.Error) as exc:
+            errors["malformed_rows"].append(f"{path.name}: {exc}")
+        if (not seen or (name == "observations" and seen != catalog)
+                or (full and name == "native" and len(seen) < 2387)
+                or (full and name == "paired" and len(seen) != 1349)
+                or (full and name == "compared64" and len(seen) != 196)):
+            errors["cardinality_errors"].append(f"{path.name}: {len(seen)}")
+
+    def unique_object(items):
+        obj = {}
+        for key, value in items:
+            if key in obj:
+                errors["duplicate_keys"].append(f"versions.json:{key}")
+            obj[key] = value
+        return obj
+
+    try:
+        versions = json.loads((directory / "versions.json").read_text(encoding="utf-8-sig"),
+                              object_pairs_hook=unique_object)
+        if not isinstance(versions, dict) or not all(isinstance(v, dict) for v in versions.values()):
+            errors["malformed_rows"].append("versions.json")
+        elif versions.keys() != base["entries"].keys():
+            errors["cardinality_errors"].append(f"versions.json: {len(versions)}")
+    except (OSError, ValueError) as exc:
+        errors["malformed_rows"].append(f"versions.json: {exc}")
+    return errors
+
+
+def _audit_defects(report):
+    """Return excluded keys, or None when the summary cannot establish a pass."""
+    summary = report.get("summary") if isinstance(report, dict) else None
+    checks = ("overflow_stripes", "red_error_screens", "corrupt_frames", "missing_frames", "missing_glyphs")
+    if (not isinstance(summary, dict) or type(summary.get("frames_found", 0)) is not int
+            or summary.get("frames_found", 0) < 0
+            or any(type(summary.get(k)) is not int or summary[k] != 0 for k in checks)):
+        return None
+    excluded = set()
+    for section in (report, report.get("inventory", {}), report.get("font_glyph_audit", {}),
+                    report.get("static_ui_scan", {})):
+        if not isinstance(section, dict):
+            return None
+        for hits in section.values():
+            if isinstance(hits, list):
+                for hit in hits:
+                    key = hit.get("key") if isinstance(hit, dict) else hit
+                    if isinstance(key, str):
+                        excluded.add(key)
+    return excluded
+
+
+def _is_valid_png_structure(data: bytes) -> bool:
+    if len(data) < 33 or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return False
+    pos, has_ihdr, has_idat, has_iend = 8, False, False, False
+    while pos + 12 <= len(data):
+        length = int.from_bytes(data[pos:pos + 4], "big")
+        ctype = data[pos + 4:pos + 8]
+        end = pos + 12 + length
+        if end > len(data):
+            return False
+        if ctype == b"IHDR" and length == 13:
+            w = int.from_bytes(data[pos + 8:pos + 12], "big")
+            h = int.from_bytes(data[pos + 12:pos + 16], "big")
+            has_ihdr = w > 0 and h > 0
+        elif ctype == b"IDAT" and length > 0:
+            has_idat = True
+        elif ctype == b"IEND" and length == 0:
+            has_iend = end == len(data)
+            break
+        pos = end
+    return has_ihdr and has_idat and has_iend
+
+
+def _matches_audited_png(path: Path, digest) -> bool:
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return False
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return False
+    return _is_valid_png_structure(data) and hashlib.sha256(data).hexdigest() == digest
+
+
+def build_review_meta(ext_data: dict, review_dir: Path | None = None,
+                      audit_report=None, frames_dir=None) -> dict:
+    """Compile archive data in memory so audits never rewrite Studio assets."""
+    if review_dir is None:
+        review_dir = here / "review"
+        frames_dir = frames_dir or here / "frames"
+        report_path = here / "audit_10420_report.json"
+        if audit_report is None and report_path.is_file():
+            try:
+                audit_report = json.loads(report_path.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                audit_report = None
+    excluded = _audit_defects(audit_report)
+    if excluded is None:
+        audit_report = {}
+    audited_extension_hashes = audit_report.get("audited_extension_hashes")
+    if not isinstance(audited_extension_hashes, dict):
+        audited_extension_hashes = {}
+    summary = audit_report.get("summary", {})
+    verified_frames = summary.get("frames_found", len(audited_extension_hashes))
     observations: dict[str, str] = {}
     native_notes: dict[str, str] = {}
-    paired: dict[str, list[dict[str, str]]] = {}
+    native_sha: dict[str, str] = {}
     versions: dict[str, dict] = {}
 
     obs_path = review_dir / "observations.tsv"
@@ -51,17 +189,39 @@ def build_review_meta() -> dict[str, int]:
     if nat_path.is_file():
         with nat_path.open("r", encoding="utf-8") as f:
             for row in csv.reader(f, delimiter="\t"):
-                if len(row) >= 3 and row[1]:
-                    native_notes[row[1]] = row[2]
+                if len(row) != 4 or not row[1]:
+                    continue
+                note = row[3].strip()
+                if note and not re.fullmatch(r"[0-9a-fA-F]{64}", note):
+                    native_notes[row[1]] = note
+                    native_sha[row[1]] = row[2]
 
-    pair_path = review_dir / "paired.tsv"
-    if pair_path.is_file():
-        with pair_path.open("r", encoding="utf-8") as f:
-            for row in csv.reader(f, delimiter="\t"):
-                if len(row) >= 4 and row[1]:
-                    paired.setdefault(row[1], []).append(
-                        {"version": row[2], "label": row[3]}
-                    )
+    def comparisons(filename, fields):
+        path = review_dir / filename
+        if not path.is_file():
+            return {}
+        with path.open(encoding="utf-8-sig") as f:
+            return {row[0]: dict(zip(fields, row[1:])) for row in csv.reader(f, delimiter="\t")
+                    if len(row) == len(fields) + 1 and all(row)}
+
+    paired = comparisons("paired.tsv", ("ref_sha", "current_sha", "baseline_sha"))
+    compared64 = comparisons("compared64.tsv", ("sha64", "sha58", "sha60", "sha63"))
+    extension_reviews = {}
+    audited = 0
+    for row in ext_data["boards"]:
+        key = row[0]
+        identity, _, *stages = key.split("--")
+        entry = ext_data["entries"][identity]
+        passed = (excluded is not None and key not in excluded and frames_dir is not None
+                  and _matches_audited_png(frames_dir / f"{key}.png", audited_extension_hashes.get(key)))
+        audited += int(passed)
+        note = (f"已通过 {verified_frames:,} 帧机器审计且 SHA-256 核验一致；无 5.8 历史旧图"
+                if passed else "待完成机器与视觉审计")
+        extension_reviews[key] = {
+            "pack": entry["pack"], "group": entry["group"], "identity": identity,
+            "stage": stages[0] if stages else "main", "status": "machine_audited" if passed else "pending_audit",
+            "note": f"{entry['title']} · {row[5]} · 6.4+ 扩展画板（{note}）",
+        }
 
     ver_path = review_dir / "versions.json"
     if ver_path.is_file():
@@ -74,22 +234,17 @@ def build_review_meta() -> dict[str, int]:
                 }
 
     out = {
-        "counts": {
-            "observations": len(observations),
-            "native": len(native_notes),
-            "paired": len(paired),
-            "versions": len(versions),
-        },
         "observations": observations,
         "native": native_notes,
         "paired": paired,
+        "compared64": compared64,
+        "extension_reviews": extension_reviews,
         "versions": versions,
     }
-    dst = ASSETS_DST / "review_meta.json"
-    data = json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    if not dst.is_file() or dst.read_bytes() != data:
-        dst.write_bytes(data)
-    return out["counts"]
+    counts = {name: len(rows) for name, rows in out.items()}
+    stats = {f"{name}_count": count for name, count in counts.items()}
+    stats.update(extension_audited_count=audited, extension_pending_count=len(extension_reviews) - audited)
+    return {**out, "native_sha": native_sha, "counts": counts, "stats": stats}
 
 
 def load_extensions(cat: dict, base_keys: list[str]) -> dict:
@@ -223,7 +378,12 @@ def prepare(compare_dirs=(), compare_files=()) -> dict:
     elif not sample.is_file():
         raise FileNotFoundError(f"Missing brand.png at both {brand} and {sample}")
 
-    counts = build_review_meta()
+    meta = build_review_meta(ext)
+    counts = meta["counts"]
+    dst = ASSETS_DST / "review_meta.json"
+    data = json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if not dst.is_file() or dst.read_bytes() != data:
+        dst.write_bytes(data)
 
     COMPARE_DST.mkdir(parents=True, exist_ok=True)
     gitkeep = COMPARE_DST / ".gitkeep"

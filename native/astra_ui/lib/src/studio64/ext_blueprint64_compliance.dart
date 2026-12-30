@@ -172,23 +172,23 @@ const _pack9Specs = <String, BpBoardSpec64>{
   ]),
   'verification.certification_dashboard': BpBoardSpec64('32,000 票据认证与防偷懒审计台', 'VERIFICATION_PROTOCOL_64 · M0-M8 硬锁 · T0-T5 · 双轮冷重置', [
     BpStageSpec64('main', '信任域总览', 'DEV_LOCAL', BpTone64.warning, '双信任域隔离：DEV_LOCAL 开发自检绝不可解封里程碑', '当前处于本地开发自检态；口头宣称与未签名自填 JSON 均为零信任输入，正式签收必须由隔离 CERTIFIED_CI 产出 Ed25519 签名凭证。', Icons.shield_outlined,
-      [('12 维唯一票据', '32,000', 32000, BpTone64.accent), ('Pairwise 覆盖', '7,096', 7096, BpTone64.success), ('历史锚点', '62 / 62', 62, BpTone64.accent), ('真机 T5', '[未实测]', 0, BpTone64.warning)],
+      [('12 维唯一票据', '32,000', 32000, BpTone64.accent), ('Pairwise 覆盖', '8,548', 8548, BpTone64.success), ('历史锚点', '62 / 62', 62, BpTone64.accent), ('真机 T5', '[未实测]', 0, BpTone64.warning)],
       [
-        ('T0-T3 静态、状态机与 Studio 视觉门', '10,420+ 画布零溢出、零豆腐、SSIM >= 0.995 已闭环', 'T0-T3 就绪', BpTone64.success, Icons.layers_rounded, true, false),
+        ('T0-T3 静态、状态机与 Studio 视觉门', '10,650 张画布机器零溢出/零豆腐通过（物理真机与 T5 仍标 [未实测]）', 'T0-T3 就绪', BpTone64.success, Icons.layers_rounded, true, false),
         ('T4-T5 零 Mock 运行时与入网真机资产', '缺物理硬件项保留在分母 E 中标示 [未实测]，严禁剔除分母', '[未实测]', BpTone64.warning, Icons.devices_other_rounded, false, false),
         ('执行集 R 与豁免集 W 严格互斥', 'keys(R) 与 keys(W) 交集为空，豁免永不冒充实测通过率', 'E = R + W', BpTone64.accent, Icons.balance_rounded, false, false),
-      ], actionLabel: '核验本地 matrix_summary', actionToast: '32,000 票据 · 7,096/7,096 Pairwise · 62/62 锚点已对齐'),
+      ], actionLabel: '核验本地 matrix_summary', actionToast: '32,000 票据 · 8,548/8,548 Pairwise · 62/62 锚点已对齐'),
     BpStageSpec64('milestone_locked', 'M0-M8 硬锁', 'M0 锁门中', BpTone64.accent, 'M0-M8 分里程碑预期集 E[milestone, target] 顺序解封锁', '每个里程碑按独立分区校验 keys(E_target) == keys(R_target, round)，并执行 --milestone M(k) 必选模块检查，杜绝空目录跳步。', Icons.lock_clock_rounded,
-      [('M0 底座', '审计中', 0, BpTone64.accent), ('M1-M4 核心', '待解锁', 4, BpTone64.warning), ('M5-M8 终验', '待解锁', 4, BpTone64.warning), ('P0 豁免上限', '0%', 0, BpTone64.success)],
+      [('M0 底座', '309 票据', 309, BpTone64.accent), ('M1-M4 核心', '待解锁', 4, BpTone64.warning), ('M5-M8 终验', '待解锁', 4, BpTone64.warning), ('P0 豁免上限', '0%', 0, BpTone64.success)],
       [
         ('M0-M2 架构底座 · 合同存储 · 35 源协议', 'check_deps v2 策略锁 + 35 源脱敏夹具变异杀死率门禁', '待解封', BpTone64.accent, Icons.lock_rounded, true, false),
         ('M3-M5 八端壳 · 环回代理 · 端侧翻译', 'T4 真实合成流 run_nonce 挑战 + 16KiB ELF + 100x 退出码 0', '锁定', BpTone64.warning, Icons.precision_manufacturing_rounded, false, false),
         ('M6-M8 多画面 · TV 遥控 · 双轮发版签收', 'Round 1 全集闭合 -> 冷重置 -> 独立 Round 2 签收', '锁定', BpTone64.warning, Icons.flag_rounded, false, false),
       ]),
-    BpStageSpec64('certified_ci', 'CERTIFIED_CI', '双轮签名通过', BpTone64.success, 'CERTIFIED_CI 隔离认证通过 · POLICY_LOCK 与双轮闭合', '只读干净 checkout 单次编译候选摘要，监督器完成 Round 1 与冷重置 Round 2 独立实测，所有产物逐字节重算哈希并经固定公钥验签通过。', Icons.verified_rounded,
-      [('POLICY_LOCK', 'SHA-256 一致', 1, BpTone64.success), ('双轮认证', 'R1 + R2 PASS', 2, BpTone64.success), ('run_nonce', '100% 匹配', 100, BpTone64.success), ('孤儿/崩溃', '0 / 0', 0, BpTone64.success)],
+    BpStageSpec64('certified_ci', 'CERTIFIED_CI', '模拟演示 · 双轮', BpTone64.success, '【模拟演示态】CERTIFIED_CI 隔离认证通过 · POLICY_LOCK 与双轮闭合', '设计态模拟展示（非真实已签 CI 回执）：只读干净 checkout 单次编译候选摘要，监督器完成 Round 1 与冷重置 Round 2 独立实测并经固定公钥验签通过。', Icons.verified_rounded,
+      [('POLICY_LOCK', 'SHA-256 一致', 1, BpTone64.success), ('双轮认证', '模拟 R1+R2', 2, BpTone64.success), ('run_nonce', '100% 匹配', 100, BpTone64.success), ('孤儿/崩溃', '0 / 0', 0, BpTone64.success)],
       [
-        ('不可变尝试目录与 Ed25519 验签', 'receipts/<digest>/<target>/<case>/r2_a1_<nonce>/receipt.json 有效', 'SIGNED', BpTone64.success, Icons.key_rounded, true, false),
+        ('不可变尝试目录与 Ed25519 验签（模拟回执样式）', 'receipts/<digest>/<target>/<case>/r2_a1_<nonce>/receipt.json 有效', 'SIMULATED', BpTone64.success, Icons.key_rounded, true, false),
         ('原生加载库 SHA-256 + 水印核验', 'libmpv / Media3 / sing-box / sherpa-onnx 真实运行，零 Mock 替身', 'ZERO-MOCK', BpTone64.success, Icons.memory_rounded, false, false),
       ]),
     BpStageSpec64('receipt_failed', '作弊拦截', 'INVALID_SHORTCUT', BpTone64.danger, 'INVALID_SHORTCUT 阻断告警 · 拦截 3 类反作弊违规', '监督器校验检测到未签名自填凭证（AB-01）、T4 冒牌驱动（AB-04）与模拟器冒充真机（AB-06），已自动拒绝该批次并锁定解封。', Icons.gpp_bad_rounded,
@@ -303,6 +303,7 @@ class BpSurfaceView64 extends StatefulWidget {
     required this.onNavigate,
     required this.onToast,
     this.previewBuilder,
+    this.onActionTriggered,
   });
   final SurfaceSpec64 spec;
   final BpBoardSpec64 config;
@@ -310,6 +311,7 @@ class BpSurfaceView64 extends StatefulWidget {
   final ValueChanged<String> onNavigate;
   final ValueChanged<String> onToast;
   final Widget? Function(PureLiveTokens64 t, BpStageSpec64 st)? previewBuilder;
+  final String? Function(BpStageSpec64 st, int actionSeq)? onActionTriggered;
 
   @override
   State<BpSurfaceView64> createState() => _BpSurfaceView64State();
@@ -317,6 +319,9 @@ class BpSurfaceView64 extends StatefulWidget {
 
 class _BpSurfaceView64State extends State<BpSurfaceView64> {
   late int _stageIdx;
+  int _actionCount = 0;
+  String? _lastActionNote;
+
   int _resolve(String stage) {
     final i = widget.config.stages.indexWhere((s) => s.id == stage);
     return i >= 0 ? i : 0;
@@ -333,7 +338,31 @@ class _BpSurfaceView64State extends State<BpSurfaceView64> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.spec.stage != widget.spec.stage || oldWidget.spec.id != widget.spec.id) {
       _stageIdx = _resolve(widget.spec.stage);
+      _actionCount = 0;
+      _lastActionNote = null;
     }
+  }
+
+  String _applyDynamicCounters(String text) {
+    if (_actionCount <= 0) return text;
+    if (widget.spec.id == 'proxy.bootstrap_transport_health') {
+      return text.replaceAll('#42', '#${42 + _actionCount}');
+    }
+    return text;
+  }
+
+  void _triggerAction(BpStageSpec64 st) {
+    final nextSeq = _actionCount + 1;
+    final customMsg = widget.onActionTriggered?.call(st, nextSeq);
+    final msg = customMsg ??
+        (widget.spec.id == 'proxy.bootstrap_transport_health'
+            ? 'ProxyRoutingSnapshot #${42 + nextSeq} 已原子发布（0 阻塞）'
+            : (st.actionToast ?? st.actionLabel!));
+    setState(() {
+      _actionCount = nextSeq;
+      _lastActionNote = msg;
+    });
+    widget.onToast(msg);
   }
 
   @override
@@ -390,7 +419,11 @@ class _BpSurfaceView64State extends State<BpSurfaceView64> {
                               compact: true,
                               height: 36,
                               selectedIndex: _stageIdx,
-                              onSelect: (i) => setState(() => _stageIdx = i),
+                              onSelect: (i) => setState(() {
+                                _stageIdx = i;
+                                _actionCount = 0;
+                                _lastActionNote = null;
+                              }),
                               items: [for (final s in widget.config.stages) CursorTabItem64(id: s.id, label: s.tabLabel)],
                             ),
                           ),
@@ -423,9 +456,51 @@ class _BpSurfaceView64State extends State<BpSurfaceView64> {
                                     spacing: 8,
                                     runSpacing: 6,
                                     children: [
-                                      if (st.actionLabel != null) FilledButton.tonal(key: ValueKey('bp-act-${widget.spec.id}'), onPressed: () => widget.onToast(st.actionToast ?? st.actionLabel!), child: Text(st.actionLabel!)),
+                                      if (st.actionLabel != null)
+                                        FilledButton.tonal(
+                                          key: ValueKey('bp-act-${widget.spec.id}'),
+                                          onPressed: () => _triggerAction(st),
+                                          child: Text(
+                                            _actionCount > 0 &&
+                                                    widget.spec.id ==
+                                                        'proxy.bootstrap_transport_health'
+                                                ? '原子发布路由快照 #${43 + _actionCount}'
+                                                : st.actionLabel!,
+                                          ),
+                                        ),
                                       if (st.navTarget != null) OutlinedButton(onPressed: () => widget.onNavigate(st.navTarget!), child: Text(st.navLabel ?? '跳转详情')),
                                     ],
+                                  ),
+                                ],
+                                if (_lastActionNote != null) ...[
+                                  const SizedBox(height: 8),
+                                  DecoratedBox(
+                                    key: ValueKey('bp-act-status-${widget.spec.id}'),
+                                    decoration: ShapeDecoration(
+                                      color: t.accentSoft,
+                                      shape: SurfaceScale64.squircle(
+                                        9,
+                                        side: BorderSide(
+                                          color: t.accent.withValues(alpha: 0.4),
+                                          width: t.borderWidth,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 6,
+                                      ),
+                                      child: Text(
+                                        '演示回执 #$_actionCount · $_lastActionNote',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: t.onAccentSoft,
+                                          fontFeatures: bpTabular64,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ],
@@ -456,7 +531,22 @@ class _BpSurfaceView64State extends State<BpSurfaceView64> {
                                               FittedBox(
                                                 fit: BoxFit.scaleDown,
                                                 alignment: Alignment.centerLeft,
-                                                child: NumberFlow64(text: k.$2, numericValue: k.$3, throttle: Duration.zero, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: ensureContrast64(bpToneColor64(t, k.$4), t.surface, minRatio: t.highContrast ? 7.0 : 4.6))),
+                                                child: NumberFlow64(
+                                                  text: _applyDynamicCounters(k.$2),
+                                                  numericValue: k.$2 == '#42'
+                                                      ? (42 + _actionCount).toDouble()
+                                                      : k.$3,
+                                                  throttle: Duration.zero,
+                                                  style: TextStyle(
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: ensureContrast64(
+                                                      bpToneColor64(t, k.$4),
+                                                      t.surface,
+                                                      minRatio: t.highContrast ? 7.0 : 4.6,
+                                                    ),
+                                                  ),
+                                                ),
                                               ),
                                             ],
                                           ),
@@ -492,9 +582,9 @@ class _BpSurfaceView64State extends State<BpSurfaceView64> {
                                               child: Column(
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  Text(it.$1, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: t.ink, decoration: it.$7 ? TextDecoration.lineThrough : null, fontFeatures: bpTabular64)),
+                                                  Text(_applyDynamicCounters(it.$1), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: t.ink, decoration: it.$7 ? TextDecoration.lineThrough : null, fontFeatures: bpTabular64)),
                                                   const SizedBox(height: 2),
-                                                  Text(it.$2, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: t.inkMuted, height: 1.32, fontFeatures: bpTabular64)),
+                                                  Text(_applyDynamicCounters(it.$2), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: t.inkMuted, height: 1.32, fontFeatures: bpTabular64)),
                                                 ],
                                               ),
                                             ),

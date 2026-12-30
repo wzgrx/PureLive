@@ -733,6 +733,8 @@ class _ToolContentsState extends State<_ToolContents> {
         for (final (i, room) in selected.indexed) {
           m.setCell(slots[i], room);
         }
+      } else if (selected.isNotEmpty) {
+        data['activeRoom'] = selected.first;
       }
     });
     close();
@@ -1216,21 +1218,37 @@ class _ToolContentsState extends State<_ToolContents> {
           done('完成', () => close()),
         ];
       case 'rooms':
+        final isMultiview = m.b.id == 'route.Multiview';
         return [
           input('查找房间', onChanged: (s) => setState(() => query = s)),
-          if (!m.isWall) group('已选 ${selected.length} / 4'),
+          if (!m.isWall)
+            group(isMultiview ? '已选 ${selected.length} / 4' : '点选切换当前直播间'),
           for (final (i, row) in _stories.indexed)
             if (row.$3.contains(query) || row.$2.contains(query))
               item(
                 row.$3,
                 AstraIcons.grid,
-                () => setState(() {
-                  if (!selected.remove(i) && selected.length < 4)
-                    selected.add(i);
-                }),
-                active: selected.contains(i),
+                () {
+                  if (isMultiview) {
+                    setState(() {
+                      if (!selected.remove(i) && selected.length < 4) {
+                        selected.add(i);
+                      }
+                    });
+                  } else {
+                    setState(() {
+                      selected
+                        ..clear()
+                        ..add(i);
+                    });
+                    sync(() => data['activeRoom'] = i);
+                  }
+                },
+                active: isMultiview
+                    ? selected.contains(i)
+                    : (data['activeRoom'] ?? 0) == i,
               ),
-          if (!m.isWall) done('确认选择', confirmSelection),
+          if (!m.isWall) done(isMultiview ? '确认选择' : '完成切换', confirmSelection),
           if (query.isNotEmpty &&
               !_stories.any(
                 (r) => r.$2.contains(query) || r.$3.contains(query),
