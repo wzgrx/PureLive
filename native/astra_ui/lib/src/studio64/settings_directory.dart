@@ -57,6 +57,7 @@ extension _SettingsIndex64 on _Frame {
     BuildContext context,
     List<Widget> children, {
     double radius = SurfaceScale64.card,
+    double dividerIndent = 16,
   }) {
     final t = Theme.of(context);
     final t64 = PureLiveTokens64.of(context);
@@ -89,7 +90,7 @@ extension _SettingsIndex64 on _Frame {
               Divider(
                 height: 0.75,
                 thickness: 0.75,
-                indent: 16,
+                indent: dividerIndent,
                 endIndent: 16,
                 color: t64.hairline.withValues(alpha: t64.isDark ? 0.85 : 0.72),
               ),
@@ -330,11 +331,9 @@ extension _SettingsIndex64 on _Frame {
     final split = settingsRail;
     final rail = split && density != 0;
     final sideInset = rail ? math.min(12.0, inset) : inset;
-    // Keep 44 px pointer rows and 48 px touch rows. Short windows scroll
-    // instead of scaling down text or shrinking the interactive area.
-    final rowHeight = b.desktop ? 44.0 : 48.0;
+    final railRowHeight = b.desktop ? 36.0 : 44.0;
     final directoryWidth = rail
-        ? ((b.width - 78) * .29).clamp(252.0, 308.0).toDouble()
+        ? ((b.width - 78) * .24).clamp(236.0, 252.0).toDouble()
         : math.min(394.0, (b.width - 78) * .40);
 
     final groups = List<int>.from(personal['groups'] ?? [0, 1, 2, 3]);
@@ -506,50 +505,40 @@ extension _SettingsIndex64 on _Frame {
     Widget category(int i) {
       final chosen = split && active == i;
       final n = showing ? entries.values.where((v) => v == i).length : 0;
-      final iconColor = chosen ? t64.onAccentSoft : t64.accent;
+      final showBadge = !showing && widget.fontScale * b.scale <= 1.15;
       final row = ListTile(
         key: ValueKey('settings-category-' + _areas64[i]),
         dense:
             rail || short || density == 2 || (b.height < 690 && density == 1),
-        minTileHeight: rail ? rowHeight : null,
-        minLeadingWidth: rail ? 24 : null,
-        visualDensity: rail ? VisualDensity.standard : null,
-        horizontalTitleGap: rail ? 9 : 12,
+        minTileHeight: rail ? railRowHeight : null,
+        minLeadingWidth: rail ? 20 : 22,
+        visualDensity: rail
+            ? (b.desktop
+                  ? const VisualDensity(vertical: -3.0)
+                  : VisualDensity.compact)
+            : null,
+        horizontalTitleGap: rail ? 10 : 14,
         contentPadding: EdgeInsets.symmetric(
-          horizontal: short || rail ? 10 : 14,
-          vertical: short || rail ? 0 : 2,
+          horizontal: rail ? 10 : (short ? 12 : 16),
+          vertical: rail ? 0 : (short ? 1 : 3),
         ),
+        shape: rail ? SurfaceScale64.squircle(10) : null,
         onTap: () => focus(i),
         selected: chosen,
         selectedTileColor: t64.accentSoft,
-        leading: rail
-            ? Icon(
-                _icons64[i],
-                size: 19,
-                color: chosen ? t64.accent : t64.inkMuted,
-              )
-            : DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: chosen ? t64.accent.withValues(alpha: t64.isDark ? 0.24 : 0.14) : t64.accentSoft,
-                  shape: SurfaceScale64.squircle(
-                    10,
-                    side: BorderSide(
-                      color: t64.accent.withValues(
-                        alpha: chosen ? 0.34 : (t64.isDark ? 0.18 : 0.12),
-                      ),
-                      width: 0.75,
-                    ),
-                  ),
-                ),
-                child: SizedBox.square(
-                  dimension: 34,
-                  child: Icon(_icons64[i], size: 18, color: iconColor),
-                ),
-              ),
+        leading: Icon(
+          _icons64[i],
+          size: rail ? 18 : 20,
+          color: chosen
+              ? t64.accent
+              : rail
+              ? t64.inkMuted
+              : t64.accent,
+        ),
         title: txt(
           _options64[i],
-          size: rail ? 14 : 15,
-          lines: rail ? 2 : 1,
+          size: rail ? 13.5 : 15,
+          lines: 1,
           bold: !rail || chosen,
           color: chosen ? t64.onAccentSoft : t64.ink,
         ),
@@ -558,7 +547,7 @@ extension _SettingsIndex64 on _Frame {
             : txt(
                 _examples64[i],
                 size: 12,
-                lines: 2,
+                lines: 1,
                 color: t64.inkMuted,
               ),
         trailing: Row(
@@ -578,17 +567,17 @@ extension _SettingsIndex64 on _Frame {
                   ),
                 ),
               ),
-            if (i == 11 && !showing && widget.fontScale * b.scale <= 1.05)
+            if (!rail && (i == 5 || i == 11) && showBadge)
               Padding(
                 padding: const EdgeInsets.only(right: 5),
                 child: _s64Pill(
                   context,
-                  '6.4',
+                  i == 5 ? '已登录 0/9' : 'v6.4',
                   bg: t64.surfaceSecondary,
                   fg: t64.inkMuted,
                   borderColor: t64.hairline,
                   fontSize: 11,
-                  bold: true,
+                  bold: i == 11,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 7,
                     vertical: 2,
@@ -615,14 +604,29 @@ extension _SettingsIndex64 on _Frame {
       );
       // Keep moved settings reachable in their original search context.
       final tile = rail
-          ? Tooltip(
-              message: _examples64[i],
-              triggerMode: TooltipTriggerMode.manual,
-              child: row,
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 1.5),
+              child: Tooltip(
+                message: _examples64[i],
+                triggerMode: TooltipTriggerMode.manual,
+                child: row,
+              ),
             )
           : row;
       return showing && separated(id) ? tile : inlineBit(id, tile);
     }
+
+    Widget directEntry(TopLevelSettingDirect64 item) => buildTopLevelDirectRow64(
+      context,
+      item,
+      keyPrefix: 'settings-direct',
+      rail: rail,
+      compact: short || density == 2,
+      railRowHeight: railRowHeight,
+      desktop: b.desktop,
+      showBadge: widget.fontScale * b.scale <= 1.15,
+      onTap: () => fire(item.targetRoute),
+    );
 
     Widget entry(String key, {bool hit = false}) {
       final i = entries[key]!;
@@ -688,8 +692,10 @@ extension _SettingsIndex64 on _Frame {
           : '';
       final alert = info['kind'] == 'confirm';
       final customShortcut = _moreSettings64[i]?.containsKey(key) == true;
-      final icon = !resultPage
+      final icon = customShortcut
           ? moreSettingsIcon64(key, _icons64[i])
+          : !resultPage
+          ? _rowIcon(key, section ?? parent, _icons64[i])
           : switch (key) {
               'setting.live_play_pickers_in_video' => Icons.tune_rounded,
               'setting.live_play_desktop_split_pickers' =>
@@ -699,21 +705,44 @@ extension _SettingsIndex64 on _Frame {
               'setting.reset_room_playback' => Icons.restart_alt_rounded,
               _ => _categoryIcon(key, section ?? parent, _icons64[i]),
             };
+      if (!hit && !resultPage && needed == null && key == 'setting.theme_mode') {
+        final inline = buildInlineThemeModeRow64(
+          context,
+          tileKey: ValueKey('settings-option-' + key),
+          value: (value ?? '跟随系统').toString(),
+          onChanged: (v) => update(() => writeSetting64(key, v)),
+          compact: short || density == 2,
+        );
+        return individual('option:' + key, title, icon, run, inline, words: true);
+      }
+      if (!hit && !resultPage && needed == null && key == 'setting.text_scale') {
+        final inline = buildInlineTextScaleRow64(
+          context,
+          tileKey: ValueKey('settings-option-' + key),
+          value: parseSettingNum64(value, 100),
+          onChanged: (v) => update(() => writeSetting64(key, v)),
+          compact: short || density == 2,
+        );
+        return individual('option:' + key, title, icon, run, inline, words: true);
+      }
+      final isChoice = const {'choice', 'segments'}.contains(info['kind']);
       final row = ListTile(
         key: ValueKey('settings-option-' + key),
         onTap: run,
         dense: short || density == 2,
         contentPadding: EdgeInsets.symmetric(
-          horizontal: short ? 10 : 14,
+          horizontal: short ? 10 : 16,
           vertical: short ? 0 : 2,
         ),
-        leading: hit || resultPage || customShortcut
-            ? Icon(
-                icon,
-                size: 20,
-                color: resultPage && alert ? t64.danger : t64.accent,
-              )
-            : null,
+        leading: Icon(
+          icon,
+          size: 20,
+          color: alert
+              ? t64.danger
+              : needed == null
+              ? t64.accent
+              : t64.inkSubtle,
+        ),
         title: resultLabel(
           title,
           bold: hit,
@@ -763,7 +792,9 @@ extension _SettingsIndex64 on _Frame {
                     ),
                   const SizedBox(width: 2),
                   Icon(
-                    Icons.chevron_right_rounded,
+                    isChoice
+                        ? Icons.keyboard_arrow_down_rounded
+                        : Icons.chevron_right_rounded,
                     size: 18,
                     color: t64.inkSubtle,
                   ),
@@ -897,25 +928,34 @@ extension _SettingsIndex64 on _Frame {
     }
 
     List<Widget> directoryGroup(int g) {
-      final rows = <Widget>[];
+      final rows = <Widget>[
+        for (final d in topLevelDirectSettings64)
+          if (d.groupIndex == g && d.afterCategoryIndex == -1) directEntry(d),
+      ];
       for (final i in _groups64[g]) {
         final tile = category(i);
         if (!separated('category:' + _areas64[i])) rows.add(tile);
+        for (final d in topLevelDirectSettings64)
+          if (d.groupIndex == g && d.afterCategoryIndex == i)
+            rows.add(directEntry(d));
       }
       if (rows.isEmpty) return [];
-      return [
-        if (rail)
+      if (rail) {
+        return [
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 9, 8, 5),
+            padding: EdgeInsets.fromLTRB(10, g == 0 ? 6 : 11, 8, 3),
             child: txt(
               _orgNames[g],
               bold: true,
               size: 11.5,
               color: t64.inkSubtle,
             ),
-          )
-        else
-          _s64Heading(context, _orgNames[g]),
+          ),
+          ...rows,
+        ];
+      }
+      return [
+        _s64Heading(context, _orgNames[g]),
         _s64Group(
           context,
           paired
@@ -929,6 +969,7 @@ extension _SettingsIndex64 on _Frame {
                     ),
                 ]
               : rows,
+          dividerIndent: paired ? 16 : 50,
         ),
       ];
     }
@@ -989,8 +1030,10 @@ extension _SettingsIndex64 on _Frame {
     }
 
     Widget detail(int index) {
+      final catId = 'category.' + _areas64[index];
       final visible = ordered.where((k) => entries[k] == index);
-      final buckets = <String, List<String>>{};
+      final basicBuckets = <String, List<String>>{};
+      final advBuckets = <String, List<String>>{};
       for (final key in visible) {
         final item = data[key];
         final custom = _moreSettings64[index]?.containsKey(key) == true;
@@ -1001,88 +1044,154 @@ extension _SettingsIndex64 on _Frame {
             ? '常用入口'
             : (item['fields'] as List?)?.elementAtOrNull(1)?.toString() ??
                   '常用设置';
-        (buckets[settingSection64(title)] ??= []).add(key);
+        final target = !showing && !custom && isAdvancedSetting64(catId, key)
+            ? advBuckets
+            : basicBuckets;
+        (target[settingSection64(title)] ??= []).add(key);
       }
-      return ListView(
-        primary: false,
-        key: ValueKey((index, filter)),
-        padding: EdgeInsets.fromLTRB(20, 10, inset, 28),
-        children: [
-          Row(
+      if (!showing) {
+        if (index == 3 && basicBuckets.containsKey('弹幕显示')) {
+          final lead = basicBuckets.remove('弹幕显示')!;
+          final rest = Map<String, List<String>>.of(basicBuckets);
+          basicBuckets
+            ..clear()
+            ..['弹幕显示'] = lead
+            ..addAll(rest);
+        }
+        final moreShortcuts = basicBuckets.remove('常用入口');
+        if (moreShortcuts != null) basicBuckets['常用入口'] = moreShortcuts;
+      }
+      final advCount = advBuckets.values.fold<int>(0, (s, l) => s + l.length);
+      final advKey = 'adv:settings:' + _areas64[index];
+      final advExpanded = values[advKey] == true;
+      Widget pillarSlot(String id) => buildCategoryPillarSlot64(
+        context,
+        categoryId: id,
+        readSetting: readSetting64,
+        writeSetting: (k, v) => update(() => writeSetting64(k, v)),
+        onCustomizeSlots: () => fire('route.LivePlay'),
+      );
+      return LayoutBuilder(
+        builder: (ctx, box) {
+          final hPad = math.max(24.0, (box.maxWidth - 820.0) / 2.0);
+          return ListView(
+            primary: false,
+            key: ValueKey((index, filter)),
+            padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 32),
             children: [
-              DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: t64.accentSoft,
-                  shape: SurfaceScale64.squircle(11),
-                ),
-                child: SizedBox.square(
-                  dimension: 34,
-                  child: Icon(_icons64[index], size: 18, color: t64.accent),
-                ),
+              Row(
+                children: [
+                  Icon(_icons64[index], size: 22, color: t64.accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        txt(
+                          _options64[index],
+                          size: 20,
+                          bold: true,
+                          lines: 1,
+                          color: t64.ink,
+                        ),
+                        txt(
+                          _examples64[index],
+                          size: 12.5,
+                          lines: 1,
+                          color: t64.inkMuted,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '打开完整分类',
+                    onPressed: () => fire(catId),
+                    icon: Icon(
+                      Icons.open_in_new_rounded,
+                      size: 18,
+                      color: t64.inkMuted,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: txt(
-                  _options64[index],
-                  size: 20,
-                  bold: true,
-                  lines: 2,
-                  color: t64.ink,
-                ),
-              ),
-              IconButton(
-                tooltip: '打开完整分类',
-                onPressed: () => fire('category.' + _areas64[index]),
-                icon: Icon(
-                  Icons.open_in_new_rounded,
-                  size: 18,
-                  color: t64.inkMuted,
-                ),
-              ),
-            ],
-          ),
-          if (index == 5 && !showing) ...[
-            _s64Heading(context, '常用平台'),
-            _s64Group(context, [
-              for (final (i, site) in _platformTitles.indexed)
-                ListTile(
-                  leading: mark(i, 24),
-                  title: txt(site, bold: true, color: t64.ink),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      _s64Pill(
-                        context,
-                        '未配置',
-                        bg: t64.surfaceSecondary,
-                        fg: t64.inkMuted,
-                        borderColor: t64.hairline,
-                        bold: false,
-                        fontSize: 11,
+              if (!showing && index == 3) ...[
+                const SizedBox(height: 10),
+                pillarSlot('category.danmaku'),
+              ],
+              if (index == 5 && !showing) ...[
+                _s64Heading(context, '常用平台'),
+                _s64Group(context, [
+                  for (final (i, site) in _platformTitles.indexed)
+                    ListTile(
+                      leading: mark(i, 24),
+                      title: txt(site, bold: true, color: t64.ink),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          _s64Pill(
+                            context,
+                            '未配置',
+                            bg: t64.surfaceSecondary,
+                            fg: t64.inkMuted,
+                            borderColor: t64.hairline,
+                            bold: false,
+                            fontSize: 11,
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: t64.inkSubtle,
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 18,
-                        color: t64.inkSubtle,
+                      onTap: () => fire('route.' + _accountPaths64[_sites[i]]!),
+                    ),
+                ], dividerIndent: 52),
+              ],
+              for (final e in basicBuckets.entries) ...[
+                _s64Heading(context, e.key),
+                _s64Group(
+                  context,
+                  [for (final k in e.value) entry(k)],
+                  dividerIndent: 50,
+                ),
+              ],
+              if (!showing && (index == 0 || index == 2)) ...[
+                _s64Heading(
+                  context,
+                  index == 0
+                      ? '质感、动效与单手可达 · 6.4'
+                      : '列表密度与直播间快捷槽 · 6.4',
+                ),
+                pillarSlot(catId),
+              ],
+              if (!showing && advCount > 0)
+                SettingsDisclosure64(
+                  toggleKey: ValueKey('settings-advanced-toggle-' + _areas64[index]),
+                  count: advCount,
+                  expanded: advExpanded,
+                  onToggle: () => update(() => values[advKey] = !advExpanded),
+                  children: [
+                    for (final e in advBuckets.entries) ...[
+                      _s64Heading(context, e.key),
+                      _s64Group(
+                        context,
+                        [for (final k in e.value) entry(k)],
+                        dividerIndent: 50,
                       ),
                     ],
-                  ),
-                  onTap: () => fire('route.' + _accountPaths64[_sites[i]]!),
+                  ],
                 ),
-            ]),
-          ],
-          for (final e in buckets.entries) ...[
-            _s64Heading(context, e.key),
-            _s64Group(context, [for (final k in e.value) entry(k)]),
-          ],
-          if (buckets.isEmpty)
-            TextButton(
-              onPressed: () => fire('category.' + _areas64[index]),
-              child: Text('打开' + _options64[index]),
-            ),
-        ],
+              if (basicBuckets.isEmpty && advBuckets.isEmpty)
+                TextButton(
+                  onPressed: () => fire(catId),
+                  child: Text('打开' + _options64[index]),
+                ),
+            ],
+          );
+        },
       );
     }
 

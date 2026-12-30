@@ -434,11 +434,32 @@ extension _CategoryView64 on _Frame {
         }
       }
 
+      if (dedicated && ok && id == 'setting.theme_mode') {
+        final inline = buildInlineThemeModeRow64(
+          context,
+          tileKey: ValueKey('category-item-' + id),
+          value: (value ?? '跟随系统').toString(),
+          onChanged: (v) => update(() => writeSetting64(id, v)),
+          compact: landscape,
+        );
+        return individual('option:' + id, name, icon, act, inline, words: true);
+      }
+      if (dedicated && ok && id == 'setting.text_scale') {
+        final inline = buildInlineTextScaleRow64(
+          context,
+          tileKey: ValueKey('category-item-' + id),
+          value: parseSettingNum64(value, 100),
+          onChanged: (v) => update(() => writeSetting64(id, v)),
+          compact: landscape,
+        );
+        return individual('option:' + id, name, icon, act, inline, words: true);
+      }
       final explanation = helper.isNotEmpty && (site == null || !ok)
           ? helper
           : '';
+      final unit = (cfg['unit'] ?? '').toString();
       final label = mode == 'slider'
-          ? value.toString() + ' ' + (cfg['unit'] ?? '')
+          ? value.toString() + (unit == '%' || unit == 'sp' || unit == 'dp' || unit.isEmpty ? unit : ' ' + unit)
           : value is String
           ? value
           : '';
@@ -502,7 +523,9 @@ extension _CategoryView64 on _Frame {
               Padding(
                 padding: const EdgeInsets.only(left: 2),
                 child: Icon(
-                  Icons.chevron_right_rounded,
+                  const {'choice', 'segments'}.contains(mode)
+                      ? Icons.keyboard_arrow_down_rounded
+                      : Icons.chevron_right_rounded,
                   size: 18,
                   color: t64.inkSubtle,
                 ),
@@ -603,12 +626,65 @@ extension _CategoryView64 on _Frame {
     }
 
     Widget groupList() {
+      final source = dedicated ? visible : groups;
+      final foldAdvanced = dedicated && !subpage && filter.isEmpty;
+      final basicMap = <String, List<String>>{};
+      final advMap = <String, List<String>>{};
+      for (final e in source.entries) {
+        for (final id in e.value) {
+          final dst = foldAdvanced && isAdvancedSetting64(b.id, id)
+              ? advMap
+              : basicMap;
+          (dst[e.key] ??= []).add(id);
+        }
+      }
+      final advCount = advMap.values.fold<int>(0, (s, l) => s + l.length);
+      final advExpanded =
+          values['adv:' + b.id] == true ||
+          (anchor != null && isAdvancedSetting64(b.id, anchor));
+      Widget pillarSlot(String id) => buildCategoryPillarSlot64(
+        context,
+        categoryId: id,
+        readSetting: readSetting64,
+        writeSetting: (k, v) => update(() => writeSetting64(k, v)),
+        onCustomizeSlots: () => fire('route.LivePlay'),
+      );
+      List<Widget> renderBuckets(Map<String, List<String>> map) => [
+        for (final e in map.entries) ...[
+          _s64Heading(context, e.key),
+          _s64Group(
+            context,
+            [
+              for (final id in e.value) ...[
+                options[id] ?? tile(id),
+                if (b.id == 'category.danmaku' && id == 'setting.pip_danmaku')
+                  ...buildPipExtraTiles64(
+                    pipEnabled: selected('setting.pip_danmaku') == true,
+                    dedicated: dedicated,
+                    landscape: landscape,
+                    accent: t64.accent,
+                    ink: t64.ink,
+                    inkMuted: t64.inkMuted,
+                    inkSubtle: t64.inkSubtle,
+                    readValue: readSetting64,
+                    onChanged: (k, v) => update(() => writeSetting64(k, v)),
+                  ),
+              ],
+            ],
+            dividerIndent: dedicated ? 50 : 16,
+          ),
+        ],
+      ];
       return ListView(
         key: dedicated ? const ValueKey('category-body') : null,
         controller: subpageScroll,
         primary: false,
         padding: EdgeInsets.fromLTRB(inset, 4, inset, 24),
         children: [
+          if (dedicated &&
+              filter.isEmpty &&
+              (b.id == 'category.danmaku' || b.id == 'subpage.diagnostics'))
+            pillarSlot(b.id),
           if (b.id == 'route.RecordSettings' && filter.isEmpty)
             _s64Group(context, [
               setting(
@@ -705,27 +781,28 @@ extension _CategoryView64 on _Frame {
                 child: txt('匹配项已移至快捷位置', color: t64.inkMuted),
               ),
             )
-          else
-            for (final e in (dedicated ? visible : groups).entries) ...[
-              _s64Heading(context, e.key),
-              _s64Group(context, [
-                for (final id in e.value) ...[
-                  options[id] ?? tile(id),
-                  if (b.id == 'category.danmaku' && id == 'setting.pip_danmaku')
-                    ...buildPipExtraTiles64(
-                      pipEnabled: selected('setting.pip_danmaku') == true,
-                      dedicated: dedicated,
-                      landscape: landscape,
-                      accent: t64.accent,
-                      ink: t64.ink,
-                      inkMuted: t64.inkMuted,
-                      inkSubtle: t64.inkSubtle,
-                      readValue: readSetting64,
-                      onChanged: (k, v) => update(() => writeSetting64(k, v)),
-                    ),
-                ],
-              ]),
+          else ...[
+            ...renderBuckets(basicMap),
+            if (dedicated &&
+                filter.isEmpty &&
+                (b.id == 'category.appearance' || b.id == 'category.playback')) ...[
+              _s64Heading(
+                context,
+                b.id == 'category.appearance'
+                    ? '质感、动效与单手可达 · 6.4'
+                    : '列表密度与直播间快捷槽 · 6.4',
+              ),
+              pillarSlot(b.id),
             ],
+            if (advCount > 0)
+              SettingsDisclosure64(
+                toggleKey: ValueKey('category-advanced-toggle-' + b.id),
+                count: advCount,
+                expanded: advExpanded,
+                onToggle: () => update(() => values['adv:' + b.id] = !advExpanded),
+                children: renderBuckets(advMap),
+              ),
+          ],
           if (dedicated && !subpage && _moreSettings64[area] != null) ...[
             () {
               final tiles = buildCategoryMoreTiles64(
@@ -745,7 +822,7 @@ extension _CategoryView64 on _Frame {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _s64Heading(context, '常用入口'),
-                  _s64Group(context, tiles),
+                  _s64Group(context, tiles, dividerIndent: 50),
                 ],
               );
             }(),
@@ -808,22 +885,36 @@ extension _CategoryView64 on _Frame {
       }
 
       final selected = i == area;
-      final color = selected ? t64.onAccentSoft : t64.inkMuted;
-      final row = ListTile(
-        key: dedicated ? ValueKey('category-link-' + _areas64[i]) : null,
-        dense: true,
-        minTileHeight: dedicated ? (b.desktop ? 44 : 48) : null,
-        selected: selected,
-        selectedTileColor: t64.accentSoft,
-        shape: SurfaceScale64.squircle(SurfaceScale64.control),
-        leading: Icon(_icons64[i], size: 19, color: color),
-        title: txt(
-          _options64[i],
-          bold: selected,
-          color: selected ? t64.onAccentSoft : t64.ink,
-          lines: 2,
+      final railHeight = b.desktop ? 36.0 : 44.0;
+      final row = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1.5),
+        child: ListTile(
+          key: dedicated ? ValueKey('category-link-' + _areas64[i]) : null,
+          dense: true,
+          minTileHeight: dedicated ? railHeight : null,
+          visualDensity: b.desktop
+              ? const VisualDensity(vertical: -3.0)
+              : VisualDensity.compact,
+          minLeadingWidth: 20,
+          horizontalTitleGap: 10,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          selected: selected,
+          selectedTileColor: t64.accentSoft,
+          shape: SurfaceScale64.squircle(10),
+          leading: Icon(
+            _icons64[i],
+            size: 18,
+            color: selected ? t64.accent : t64.inkMuted,
+          ),
+          title: txt(
+            _options64[i],
+            size: 13.5,
+            bold: selected,
+            color: selected ? t64.onAccentSoft : t64.ink,
+            lines: 1,
+          ),
+          onTap: open,
         ),
-        onTap: open,
       );
       return dedicated
           ? individual(
@@ -838,17 +929,35 @@ extension _CategoryView64 on _Frame {
     }
 
     List<Widget> sectionGroup(int g) {
-      final links = <Widget>[];
+      final railHeight = b.desktop ? 36.0 : 44.0;
+      Widget directRow(TopLevelSettingDirect64 d) => buildTopLevelDirectRow64(
+        context,
+        d,
+        keyPrefix: 'category-direct',
+        rail: true,
+        compact: true,
+        railRowHeight: railHeight,
+        desktop: b.desktop,
+        showBadge: false,
+        onTap: () => fire(d.targetRoute),
+      );
+      final links = <Widget>[
+        for (final d in topLevelDirectSettings64)
+          if (d.groupIndex == g && d.afterCategoryIndex == -1) directRow(d),
+      ];
       for (final i in _groups64[g]) {
         final w = section(i);
         if (!dedicated || !separated('button:category.' + _areas64[i]))
           links.add(w);
+        for (final d in topLevelDirectSettings64)
+          if (d.groupIndex == g && d.afterCategoryIndex == i)
+            links.add(directRow(d));
       }
       if (links.isEmpty) return [];
       return [
         if (dedicated)
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 8, 5),
+            padding: EdgeInsets.fromLTRB(10, g == 0 ? 6 : 11, 8, 3),
             child: txt(
               _orgNames[g],
               bold: true,
@@ -858,7 +967,7 @@ extension _CategoryView64 on _Frame {
           )
         else
           const SizedBox(height: 8),
-        _s64Group(context, links),
+        ...links,
       ];
     }
 
@@ -937,7 +1046,9 @@ extension _CategoryView64 on _Frame {
         ? Row(
             children: [
               SizedBox(
-                width: landscape ? 225 : math.min(330, b.width * .305),
+                width: landscape
+                    ? 225
+                    : (b.desktop ? 252.0 : math.min(280.0, b.width * .28)),
                 child: sidebar(),
               ),
               VerticalDivider(width: 1, thickness: 0.75, color: t64.hairline),

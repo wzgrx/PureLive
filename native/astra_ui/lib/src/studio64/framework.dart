@@ -29,6 +29,8 @@ import '../tokens/surface_scale.dart';
 import '../design64/feedback_island_64.dart';
 import '../design64/interaction_64.dart';
 import 'settings_semantics.dart';
+import 'settings_inline_widgets.dart';
+import 'settings_tier_catalog.dart';
 import '../design64/liquid_glass_surface64.dart';
 import '../design64/motion_64.dart';
 import '../design64/number_flow64.dart';

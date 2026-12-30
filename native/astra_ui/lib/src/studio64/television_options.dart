@@ -301,10 +301,10 @@ extension _RemoteSettings on _Frame {
               const SizedBox(width: 7),
               Expanded(
                 child: _tv64Txt(
-                  '按确定键操作当前项 · 左右切栏不误触',
+                  '按确定键操作 · 左右切栏不误触',
                   size: 13.5,
                   color: t.inkMuted,
-                  lines: 2,
+                  lines: 1,
                 ),
               ),
             ],
@@ -586,78 +586,190 @@ extension _RemoteSettings on _Frame {
       );
     }
 
-    final summaryMeta = switch (category) {
-      'appearance' => ('外观与 10ft 可读性', '深色高对比画布 · 默认字号放大 · 安全边距避让过扫描'),
-      'navigation' => ('频道与平台索引', '已启用 9 个常用平台 · 支持方向键重排与 IPTV 源同步'),
-      'playback' => ('播放与录制引擎', '硬解优先 · 独立录制画质 · 断流自动重连'),
-      'danmaku' => ('弹幕与本地互动', '大屏高可读描边 · 醒目留言过滤 · 本地体验仅本机可见'),
-      'translation' => ('双语字幕与翻译链路', '支持 Cat 1–4 离线引擎、云端 BYOK 及桌面 Companion :18765'),
-      'proxy' => ('内置 sing-box 1.13 代理', '电视遥控一键启停 · 自动分流海外直播源 · 局域网扫码导入'),
-      'accounts' => ('账号授权与多端协同', '各平台独立登录 · WebDAV 与局域网设备同步默认跳过敏感 Cookie'),
-      _ => ('系统诊断与版本状态', 'PureLive 6.4 TV · 本地日志分级筛选 · 离线检查更新演示'),
-    };
-    final optionsList = ListView(
-      primary: false,
-      key: ValueKey(category),
-      children: [
-        for (final (i, item) in items.indexed) row(i, item),
-        if (home) ...[
-          const SizedBox(height: 10),
-          _tv64SquircleCard(
-            t: t,
-            radius: SurfaceScale64.card,
-            color: t.surface,
-            borderColor: t.cardHairline,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-              child: Row(
-                children: [
-                  _tv64IconEmblem(
-                    t,
-                    _tvMenuCategories[category]?.$2 ?? Icons.tune_rounded,
-                    size: 44,
-                    iconSize: 22,
-                  ),
-                  const SizedBox(width: 15),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _tv64Txt(
-                                summaryMeta.$1,
-                                size: 17.5,
-                                bold: true,
-                                color: t.ink,
-                              ),
-                            ),
-                            _tv64Badge(
-                              t,
-                              '${items.length} 项入口',
-                              accent: true,
-                              fontSize: 13.5,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 5),
-                        _tv64Txt(
-                          summaryMeta.$2,
-                          size: 14.5,
-                          color: t.inkMuted,
-                          lines: 2,
-                        ),
-                      ],
+    Widget buildDirectTvRow(TvSettingRowSpec64 spec, {required bool first}) {
+      final optKey = 'tv-opt:$category:${spec.id}';
+      final on = values[optKey] is bool
+          ? values[optKey] as bool
+          : spec.initialBool;
+      final choiceIdx = (values[optKey] is int
+              ? (values[optKey] as int).clamp(
+                  0,
+                  math.max(0, spec.choices.length - 1),
+                )
+              : math.max(0, spec.choices.indexOf(spec.initialValue)))
+          .toInt();
+      final choiceText = spec.choices.isNotEmpty
+          ? spec.choices[choiceIdx]
+          : spec.initialValue;
+      Future<void> invoke() async {
+        switch (spec.kind) {
+          case TvSettingKind64.toggle:
+            update(() => values[optKey] = !on);
+          case TvSettingKind64.choice:
+            await tvPick(
+              ctx,
+              optKey,
+              spec.title,
+              spec.choices,
+              initial: choiceIdx,
+            );
+          case TvSettingKind64.link:
+            if (spec.route != null) fire(spec.route!);
+        }
+      }
+
+      final swatch = spec.swatchColor == null
+          ? null
+          : switch (choiceText) {
+              '海蓝' => const Color(0xFF2B6CE6),
+              '靛青' => const Color(0xFF5B5CE6),
+              '翡翠' => const Color(0xFF10B981),
+              '琥珀' => const Color(0xFFF59E0B),
+              _ => spec.swatchColor,
+            };
+      return _TvTarget(
+        key: ValueKey('tv-direct-$category-${spec.id}'),
+        first: false,
+        radius: 10,
+        invoke: invoke,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          child: Row(
+            children: [
+              Icon(spec.icon, size: 22, color: t.accent),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _tv64Txt(
+                      spec.title,
+                      size: 18,
+                      bold: true,
+                      color: t.ink,
+                      lines: 1,
                     ),
-                  ),
-                ],
+                    if (spec.subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      _tv64Txt(
+                        spec.subtitle,
+                        size: 14,
+                        color: t.inkMuted,
+                        lines: 2,
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(width: 16),
+              switch (spec.kind) {
+                TvSettingKind64.toggle => _tv64TogglePill(t, on: on),
+                TvSettingKind64.choice => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (swatch != null) ...[
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: swatch,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.45),
+                            width: 1,
+                          ),
+                        ),
+                        child: const SizedBox.square(dimension: 14),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    _tv64Txt(
+                      choiceText,
+                      size: 16,
+                      bold: true,
+                      color: t.inkMuted,
+                      tabular: true,
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: t.inkSubtle,
+                    ),
+                  ],
+                ),
+                TvSettingKind64.link => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (spec.initialValue.isNotEmpty) ...[
+                      _tv64Badge(
+                        t,
+                        spec.initialValue,
+                        accent: false,
+                        fontSize: 13.5,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 22,
+                      color: t.inkSubtle,
+                    ),
+                  ],
+                ),
+              },
+            ],
           ),
-        ],
-      ],
-    );
+        ),
+      );
+    }
+
+    final tvGroups = tvDirectSettings64[category] ?? const [];
+    final optionsList = home
+        ? ListView(
+            primary: false,
+            key: ValueKey('tv-direct-$category'),
+            children: [
+              for (final (gIdx, grp) in tvGroups.indexed) ...[
+                Padding(
+                  padding: EdgeInsets.fromLTRB(6, gIdx == 0 ? 2 : 18, 6, 8),
+                  child: _tv64Txt(
+                    grp.title,
+                    size: 15.5,
+                    bold: true,
+                    color: t.accent,
+                  ),
+                ),
+                _tv64SquircleCard(
+                  t: t,
+                  radius: SurfaceScale64.card,
+                  color: t.surface,
+                  borderColor: t.cardHairline,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (rIdx, spec) in grp.rows.indexed) ...[
+                        if (rIdx > 0)
+                          Divider(
+                            height: 0.75,
+                            thickness: 0.75,
+                            indent: 56,
+                            endIndent: 18,
+                            color: t.hairline.withValues(alpha: 0.72),
+                          ),
+                        buildDirectTvRow(spec, first: gIdx == 0 && rIdx == 0),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          )
+        : ListView(
+            primary: false,
+            key: ValueKey(category),
+            children: [for (final (i, item) in items.indexed) row(i, item)],
+          );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
