@@ -551,8 +551,8 @@ void main() {
     });
   });
 
-  group('issue #12 (computers): the wheel and the arrow keys change the volume', () {
-    testWidgets('nothing over the picture; the controls come up and the bar says the level a moment', (tester) async {
+  group('issue #367 (computers): centered volume HUD on wheel, arrow keys, mute, and slider', () {
+    testWidgets('wheel and arrow keys show centered numeric HUD without popping up control bars', (tester) async {
       final room = await _pump(tester, width: 1280, height: 800, platform: TargetPlatform.windows);
       double opacity(String key, Duration duration) => tester
           .widgetList<AnimatedOpacity>(find.ancestor(of: _key(key), matching: find.byType(AnimatedOpacity)))
@@ -565,38 +565,42 @@ void main() {
       await _settle(tester);
       expect(controls(), 0);
       expect(words(), 0);
+      expect(_key('gesture-level-volume'), findsNothing);
+
+      // Boundary hit at 100%: scrolling up still surfaces the prominent 100% HUD.
+      final picture = tester.getCenter(find.byType(PlayerGestureLayer));
+      tester.binding.handlePointerEvent(PointerScrollEvent(position: picture, scrollDelta: const Offset(0, -20)));
+      await _settle(tester);
+      expect(_key('gesture-level-volume'), findsOneWidget);
+      expect(_text(tester, 'gesture-level-percent'), '100%');
+      expect(controls(), 0, reason: 'wheel does not wake the full control bars');
 
       // Three notches down at once add up: 100 % to 85 %.
-      final picture = tester.getCenter(find.byType(PlayerGestureLayer));
       for (var i = 0; i < 3; i++) {
         tester.binding.handlePointerEvent(PointerScrollEvent(position: picture, scrollDelta: const Offset(0, 20)));
       }
       await _settle(tester);
-      expect(_key('gesture-level-volume'), findsNothing, reason: 'the picture stays clear');
-      expect(controls(), 1);
-      expect(words(), 1);
-      expect(_text(tester, 'live-play-volume-percent'), '85%');
-      expect(tester.widget<Slider>(_key('live-play-volume-slider')).value, closeTo(0.85, 0.001));
-      // A moment later the words go; the controls keep their 4 s.
-      await tester.pump(const Duration(seconds: 2));
-      await _settle(tester);
-      expect(words(), 0);
-      expect(controls(), 1);
-
-      // The arrow keys: the same.
-      await tester.pump(const Duration(seconds: 5));
-      await _settle(tester);
+      expect(_key('gesture-level-volume'), findsOneWidget);
+      expect(_text(tester, 'gesture-level-percent'), '85%');
       expect(controls(), 0);
+      expect(tester.widget<Slider>(_key('live-play-volume-slider')).value, closeTo(0.85, 0.001));
+      // Auto-hides cleanly after 1200 ms.
+      await tester.pump(const Duration(milliseconds: 1300));
+      await _settle(tester);
+      expect(_key('gesture-level-volume'), findsNothing);
+      expect(controls(), 0);
+
+      // The arrow keys: same centered HUD, bars remain hidden.
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await _settle(tester);
-      expect(controls(), 1);
-      expect(words(), 1);
-      expect(_text(tester, 'live-play-volume-percent'), '90%');
-      await tester.pump(const Duration(seconds: 2));
+      expect(_key('gesture-level-volume'), findsOneWidget);
+      expect(_text(tester, 'gesture-level-percent'), '90%');
+      expect(controls(), 0);
+      await tester.pump(const Duration(milliseconds: 1300));
       await _settle(tester);
-      expect(words(), 0);
+      expect(_key('gesture-level-volume'), findsNothing);
 
-      // Dragging the slider: the words while it is held.
+      // Dragging the slider: inline words stay visible while held and HUD mirrors it.
       final slider = tester.widget<Slider>(_key('live-play-volume-slider'));
       slider.onChangeStart!(0.9);
       await _settle(tester);
@@ -610,9 +614,10 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await _settle(tester);
       expect(words(), 0);
+      expect(_key('gesture-level-volume'), findsNothing);
       await _close(tester, room);
     });
-    testWidgets('the next wheel notch starts from a slider change made during the same burst', (tester) async {
+    testWidgets('the next wheel notch starts from a slider or mute change made during the same burst', (tester) async {
       final room = await _pump(tester, width: 1280, height: 800, platform: TargetPlatform.windows);
       final picture = tester.getCenter(find.byType(PlayerGestureLayer));
       void scroll() =>
@@ -620,6 +625,7 @@ void main() {
       scroll();
       await _settle(tester);
       expect(tester.widget<Slider>(_key('live-play-volume-slider')).value, closeTo(0.95, 0.001));
+      expect(_text(tester, 'gesture-level-percent'), '95%');
       final slider = tester.widget<Slider>(_key('live-play-volume-slider'));
       slider.onChangeStart!(0.95);
       slider.onChanged!(0.4);
@@ -629,17 +635,21 @@ void main() {
       await _settle(tester);
       expect(tester.widget<Slider>(_key('live-play-volume-slider')).value, closeTo(0.35, 0.001));
       expect(_text(tester, 'live-play-volume-percent'), '35%');
-      expect(_key('gesture-level-volume'), findsNothing);
+      expect(_key('gesture-level-volume'), findsOneWidget);
+      expect(_text(tester, 'gesture-level-percent'), '35%');
       await tester.tap(_in('live-play-volume', find.byTooltip('静音')));
       await _settle(tester);
+      expect(_text(tester, 'gesture-level-percent'), '0%');
       tester.binding.handlePointerEvent(PointerScrollEvent(position: picture, scrollDelta: const Offset(0, -20)));
       await _settle(tester);
       expect(_text(tester, 'live-play-volume-percent'), '5%', reason: 'starts from the muted level');
+      expect(_text(tester, 'gesture-level-percent'), '5%');
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await _settle(tester);
       scroll();
       await _settle(tester);
       expect(_text(tester, 'live-play-volume-percent'), '5%', reason: 'starts from the keyboard level');
+      expect(_text(tester, 'gesture-level-percent'), '5%');
       await _close(tester, room);
     });
 

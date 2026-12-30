@@ -85,6 +85,7 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
 
   /// The level the bar shows; the drag writes it several times a frame.
   final ValueNotifier<double> _levelShown = ValueNotifier(0);
+  int _lastVolumeRevision = 0;
   Timer? _hide;
   Timer? _save;
 
@@ -127,12 +128,19 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
   @override
   void initState() {
     super.initState();
+    _lastVolumeRevision = widget.controller.volumeIntentRevision;
+    widget.controller.addListener(_onControllerChanged);
     _trace('attached');
   }
 
   @override
   void didUpdateWidget(covariant PlayerGestureLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      _lastVolumeRevision = widget.controller.volumeIntentRevision;
+      widget.controller.addListener(_onControllerChanged);
+    }
     if (oldWidget.enabled != widget.enabled) _trace('enabled-changed');
     if (oldWidget.enabled && !widget.enabled) {
       _touches.clear();
@@ -141,8 +149,17 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
     }
   }
 
+  void _onControllerChanged() {
+    final revision = widget.controller.volumeIntentRevision;
+    if (revision == _lastVolumeRevision) return;
+    _lastVolumeRevision = revision;
+    if (!mounted || _systemVolume) return;
+    _show(GestureLevel.volume, widget.controller.volume);
+  }
+
   @override
   void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
     _dragEpoch++;
     if (_sending case final id?) SchedulerBinding.instance.cancelFrameCallbackWithId(id);
     if (_unsent case final kind?) unawaited(_send(kind, _level));
@@ -171,7 +188,7 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
       });
       _levelShown.value = shown;
     }
-    _hide = Timer(const Duration(seconds: 1), () {
+    _hide = Timer(const Duration(milliseconds: 1200), () {
       if (mounted) setState(() => _showing = null);
     });
   }
@@ -220,14 +237,15 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
   }
 
   /// Changes the volume by [delta] (arrow keys, the mouse wheel).
-  /// A phone's system volume shows its level in the middle; a computer's
-  /// player volume is shown by the bar's own slider, not over the picture
-  /// (issue #12: "影响了视觉感官").
+  /// Shows the centered numeric volume HUD on both desktop and mobile (#367)
+  /// so wheel/keyboard adjustments remain immediately visible without staring
+  /// at the bottom-right corner slider.
   Future<void> nudgeVolume(double delta) async {
     if (!_systemVolume) {
       // PlaybackSession updates its state before awaiting the engine. Quick
       // notches add up there, including any intervening slider or mute change.
       final level = (widget.controller.volume + delta).clamp(0.0, 1.0);
+      _show(GestureLevel.volume, level);
       await _send(GestureLevel.volume, level);
       return;
     }
@@ -424,46 +442,64 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
         content,
         if (showing != null)
           IgnorePointer(
-            child: Center(
+            child: Align(
+              alignment: const Alignment(0, -0.08),
               // Its own layer, and its only moving part is the level itself:
-              // a drag repaints this card, not the picture behind it.
+              // a drag or scroll burst repaints this pill, not the picture behind it.
               child: RepaintBoundary(
                 key: const ValueKey('gesture-level-paint'),
                 child: ValueListenableBuilder<double>(
                   valueListenable: _levelShown,
-                  builder: (context, level, _) => DecoratedBox(
-                    key: ValueKey('gesture-level-${showing.name}'),
-                    decoration: BoxDecoration(color: OnVideoColors.panel, borderRadius: BorderRadius.circular(10)),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(gestureLevelIcon(showing, level), color: OnVideoColors.foreground),
-                          const SizedBox(width: 8),
-                          SizedBox(
-                            width: 100,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
-                              child: LinearProgressIndicator(
-                                value: level,
-                                minHeight: 6,
-                                backgroundColor: OnVideoColors.track,
-                                color: OnVideoColors.foreground,
+                  builder: (context, level, _) {
+                    final percent = (level * 100).round();
+                    final muted = showing == GestureLevel.volume && percent <= 0;
+                    return DecoratedBox(
+                      key: ValueKey('gesture-level-${showing.name}'),
+                      decoration: BoxDecoration(
+                        color: OnVideoColors.panel,
+                        borderRadius: AppRadii.md,
+                        border: Border.all(color: OnVideoColors.borderSubtle),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              gestureLevelIcon(showing, level),
+                              size: 22,
+                              color: muted ? OnVideoColors.active : OnVideoColors.foreground,
+                            ),
+                            const SizedBox(width: 10),
+                            SizedBox(
+                              width: 112,
+                              child: ClipRRect(
+                                borderRadius: AppRadii.xs,
+                                child: LinearProgressIndicator(
+                                  value: level,
+                                  minHeight: 6,
+                                  backgroundColor: OnVideoColors.track,
+                                  color: muted ? OnVideoColors.active : OnVideoColors.foreground,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${(level * 100).round()}%',
-                            key: const ValueKey('gesture-level-percent'),
-                            style: Theme.of(context).textTheme.bodyMedium?.emphasis.tabular
-                                .copyWith(color: OnVideoColors.foreground),
-                          ),
-                        ],
+                            const SizedBox(width: 12),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 46),
+                              child: Text(
+                                '$percent%',
+                                key: const ValueKey('gesture-level-percent'),
+                                textAlign: TextAlign.end,
+                                maxLines: 1,
+                                style: Theme.of(context).textTheme.titleMedium?.emphasis.tabular
+                                    .copyWith(color: muted ? OnVideoColors.active : OnVideoColors.foreground),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
             ),

@@ -544,13 +544,10 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   /// was paused: the play key, the notification, a headset); playing again
   /// lets them hide as usual.
   void _onPlayback(PlaybackState state) {
-    // Issue #12: on a computer the wheel and the arrow keys change the
-    // volume without the controls; they come up, and the bar's slider shows
-    // the level (the picture stays clear).
-    if (state.volume != _volume) {
-      _volume = state.volume;
-      if (mounted && !widget.platform.mobile && !widget.pip) _touch();
-    }
+    // Track volume changes without waking the top/bottom bars on desktop:
+    // PlayerGestureLayer renders the centered numeric volume HUD directly (#367)
+    // while keeping fullscreen playback and cursor auto-hide unobtrusive.
+    if (state.volume != _volume) _volume = state.volume;
     final paused = state.status == PlaybackStatus.paused;
     if (paused == _paused || !mounted) return;
     _paused = paused;
@@ -1306,11 +1303,8 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
                                     fps: fps,
                                     pausedBehavior: pausedBehavior,
                                     maxVisible: maxVisible,
-                                    // Keep flying danmaku clear of visible top-bar icons in BOTH
-                                    // fullscreen and inline modes (fixes inline overlap with [🎧][📺][⧉]).
-                                    topClearance: _controls && !_locked && pictureHasControls(_room.stage)
-                                        ? (_inline ? controlBarHeight : padding.top + controlBarHeight + 4)
-                                        : 0,
+                                    // Issue #366: keep flying danmaku lanes anchored when playback
+                                    // controls show or hide so clicking never pushes danmaku downward.
                                     stacked: portraitRows && portraitChatLayout == 'stacked',
                                   ),
                                 ],
@@ -1526,9 +1520,15 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
       RoomDisplay.portraitFullscreen => isDouyinVertical ? 'douyinVertical' : 'portraitFullscreen',
       RoomDisplay.fullscreen || RoomDisplay.windowFullscreen => 'landscape',
     };
+    // PR #370: the pointer follows the controls in desktop fullscreen (inline
+    // keeps it so the surrounding page remains usable). While controls hide,
+    // ask the player's MouseRegion for [SystemMouseCursors.none]; hovering
+    // wakes both controls and pointer via [_touch].
+    final hidePointer = widget.platform.desktop && widget.display != RoomDisplay.inline && !_controls;
     return ColoredBox(
       color: OnVideoColors.ground,
       child: MouseRegion(
+        cursor: hidePointer ? SystemMouseCursors.none : MouseCursor.defer,
         onHover: (_) => _touch(),
         child: Stack(
           fit: StackFit.expand,

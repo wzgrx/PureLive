@@ -32,6 +32,7 @@ import 'package:pure_live/features/live_play/player/player_view.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/portrait_chat_overlay.dart';
 import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 
@@ -41,10 +42,11 @@ import 'live_play_support.dart';
 import 'no_images.dart';
 
 final class _Room {
-  new(this.services, this.engine, this.orientations);
+  new(this.services, this.engine, this.danmaku, this.orientations);
 
   final AppServices services;
   final FakeEngine engine;
+  final FakeDanmaku danmaku;
 
   /// Orientations the page asked the system for, in order.
   final List<Object?> orientations;
@@ -87,6 +89,7 @@ Future<_Room> _pump(
   });
   addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(systemAccess, null));
   final engine = FakeEngine();
+  final danmaku = FakeDanmaku();
   final previous = AppNavigator.toast;
   AppNavigator.toast = (_) {};
   addTearDown(() => AppNavigator.toast = previous);
@@ -96,7 +99,7 @@ Future<_Room> _pump(
       overrides: [
         appServicesProvider.overrideWithValue(services),
         sitesProvider.overrideWithValue(SiteRegistry({SiteIds.bilibili: () => site})),
-        danmakuProvider.overrideWithValue(DanmakuRegistry({SiteIds.bilibili: FakeDanmaku.new})),
+        danmakuProvider.overrideWithValue(DanmakuRegistry({SiteIds.bilibili: () => danmaku})),
         playbackSessionFactoryProvider.overrideWithValue(({config}) => fakeSession(engine)),
       ],
       child: MaterialApp(
@@ -123,7 +126,7 @@ Future<_Room> _pump(
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
   }
-  return _Room(services, engine, orientations);
+  return _Room(services, engine, danmaku, orientations);
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -356,6 +359,24 @@ void main() {
       await _tap(tester, 'live-play-unlock');
       expect(_key('live-play-bottom-bar'), findsOneWidget);
       expect(_in('live-play-lock', find.byIcon(AppIcons.unlocked)), findsOneWidget);
+      await _close(tester, room);
+    });
+
+    testWidgets('desktop fullscreen: the pointer hides with the controls and comes back on the next move', (
+      tester,
+    ) async {
+      final room = await _pump(tester, width: 1280, height: 800, platform: TargetPlatform.windows);
+      await _tap(tester, 'live-play-fullscreen');
+      Finder hiddenPointer() => find.descendant(
+        of: find.byType(RoomPlayer),
+        matching: find.byWidgetPredicate((w) => w is MouseRegion && w.cursor == SystemMouseCursors.none),
+      );
+      expect(hiddenPointer(), findsNothing, reason: 'the controls show, so the pointer does');
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(hiddenPointer(), findsOneWidget, reason: 'hidden controls leave the pointer hidden too');
+      await _wake(tester);
+      expect(hiddenPointer(), findsNothing, reason: 'a mouse move brings the controls and the pointer back');
       await _close(tester, room);
     });
 
@@ -1623,15 +1644,15 @@ void main() {
     );
 
     testWidgets(
-      'Inline Portrait: danmaku topClearance & top-right zoom badge clear visible top bar, and 320/360dp bottom bar never clips StreamPickers',
+      'Issue #366: toggling playback controls never pushes flying danmaku downward; 320/360dp bottom bar never clips StreamPickers',
       (tester) async {
         for (final width in [320.0, 360.0]) {
           final room = await _pump(tester, width: width, height: 780);
           final overlay = tester.widget<StyledDanmakuOverlay>(find.byType(StyledDanmakuOverlay));
           expect(
             overlay.topClearance,
-            controlBarHeight,
-            reason: 'Inline danmaku clears [🎧][📺][⧉] while controls show',
+            0,
+            reason: 'Showing controls must keep flying danmaku topClearance anchored at 0 (#366)',
           );
           final badges = tester.getRect(_key('live-play-top-right-badges'));
           final topBar = tester.getRect(_key('live-play-top-bar'));
@@ -1648,12 +1669,49 @@ void main() {
             );
             expect(scroll.position.maxScrollExtent, 0, reason: '360dp inline bottom bar fits without scroll');
           }
-          // When controls hide, inline topClearance returns to 0.
-          await tester.tap(find.byType(LiveVideoView));
+          // When controls hide, topClearance remains identically 0 (zero vertical jump).
+          await tester.tap(find.byType(LiveVideoView), warnIfMissed: false);
           await tester.pump(const Duration(seconds: 1));
           expect(tester.widget<StyledDanmakuOverlay>(find.byType(StyledDanmakuOverlay)).topClearance, 0);
           await _close(tester, room);
         }
+
+        // Windows desktop inline + fullscreen: clicking to reveal controls keeps danmaku lane y invariant.
+        final desktop = await _pump(tester, width: 1280, height: 800, platform: TargetPlatform.windows);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pump();
+        final danmakuState = tester.state<DanmakuOverlayState>(find.byType(DanmakuOverlay));
+        const beforeMsg = LiveMessage(
+          type: .chat,
+          userName: 'u1',
+          message: 'before-controls',
+          color: LiveMessageColor.white,
+        );
+        desktop.danmaku.emit(const DanmakuReceived(beforeMsg));
+        await tester.pump(const Duration(milliseconds: 80));
+        final yBefore = danmakuState.rectOf(beforeMsg)!.top;
+
+        // Click video to reveal playback controls — topClearance stays 0, existing
+        // flying danmaku does not jump, and after lane 0 clears the next message
+        // enters the exact same top lane (y == yBefore) while controls are visible.
+        await tester.tap(find.byType(LiveVideoView), warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(tester.widget<StyledDanmakuOverlay>(find.byType(StyledDanmakuOverlay)).topClearance, 0);
+        expect(danmakuState.rectOf(beforeMsg)!.top, closeTo(yBefore, 0.5));
+        await tester.pump(const Duration(seconds: 9));
+        await tester.tap(find.byType(LiveVideoView), warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(tester.widget<StyledDanmakuOverlay>(find.byType(StyledDanmakuOverlay)).topClearance, 0);
+        const afterMsg = LiveMessage(
+          type: .chat,
+          userName: 'u2',
+          message: 'with-controls',
+          color: LiveMessageColor.white,
+        );
+        desktop.danmaku.emit(const DanmakuReceived(afterMsg));
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(danmakuState.rectOf(afterMsg)!.top, closeTo(yBefore, 0.5));
+        await _close(tester, desktop);
       },
     );
 

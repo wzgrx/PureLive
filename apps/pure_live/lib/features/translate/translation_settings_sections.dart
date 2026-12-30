@@ -546,6 +546,7 @@ class TranslationPlaygroundCard extends StatefulWidget {
 class _TranslationPlaygroundCardState extends State<TranslationPlaygroundCard> {
   final TextEditingController _text = TextEditingController(text: '配信ありがとう！');
   _TranslationTrial? _result;
+  int _resultLoadMs = 0;
   Object? _resultConfig;
   bool _busy = false;
 
@@ -573,6 +574,7 @@ class _TranslationPlaygroundCardState extends State<TranslationPlaygroundCard> {
       if (!mounted || config != _config) return;
       setState(() {
         _result = result;
+        _resultLoadMs = widget.host.lastQuickTranslateLoadMs ?? 0;
         _resultConfig = config;
       });
     } on Object catch (error) {
@@ -662,7 +664,12 @@ class _TranslationPlaygroundCardState extends State<TranslationPlaygroundCard> {
                       style: Theme.of(context).textTheme.bodyMedium
                           ?.copyWith(color: result.ok ? scheme.onSecondaryContainer : scheme.onErrorContainer),
                     ),
-                    Text('${result.engine} · ${result.latencyMs} ms', style: Theme.of(context).textTheme.labelSmall),
+                    Text(
+                      _resultLoadMs > 0
+                          ? '${result.engine} · 推理 ${result.latencyMs} ms（首次加载模型 ${(_resultLoadMs / 1000).toStringAsFixed(1)} s）'
+                          : '${result.engine} · ${result.latencyMs} ms',
+                      style: Theme.of(context).textTheme.labelSmall?.tabular,
+                    ),
                   ],
                 ),
               ),
