@@ -537,17 +537,21 @@ final class TranslationOfflineController {
     return asrActive ? 1 : 2;
   }
 
-  /// Uses the same model and speech budget for live sessions, probes and sample translations.
+  /// Resolves the installed model and its share of the inference threads.
+  ///
+  /// Pass [asrRunning] as false for text-only probes and idle speech sessions.
   ({String path, String modelId, int threads})? resolveHyMtConfig(
     TranslationPreferences prefs,
     String asrLanguage, {
     List<ZipformerBundlePaths>? candidates,
+    bool asrRunning = true,
   }) {
     final model = _hyMtEnabled ? resolveInstalledHyMtModelRaw() : null;
     if (model == null) return null;
     final threads = resolveHyMtThreads(
       platform: defaultTargetPlatform,
       asrActive:
+          asrRunning &&
           prefs.inputSource != TranslationInputSource.existingSubtitleOnly &&
           (candidates ?? resolveReadyAsrCandidates(asrLanguage)).isNotEmpty,
     );

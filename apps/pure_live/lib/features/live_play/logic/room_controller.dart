@@ -177,6 +177,9 @@ class LiveRoomController extends ChangeNotifier implements TranslationRoomBindin
   _RoomInterruption? _interruptionSnapshot;
   _RoomInterruption? _pendingInterruptionRestore;
 
+  /// Advances on every volume adjustment, including repeated boundary hits.
+  int get volumeIntentRevision => _volumeIntentRevision;
+
   /// An explicit foreground interruption fences every old media operation.
   bool get interruptionHeld => _interrupted;
 
@@ -398,19 +401,25 @@ class LiveRoomController extends ChangeNotifier implements TranslationRoomBindin
   Future<bool?> readHardwareVideoDecodeActive() async {
     if (_disposed || _audioOnly) return true;
     final engine = session.engine;
-    if (engine case final PlaybackStatsSource source) {
-      try {
-        final stats = await source.readStats().timeout(const Duration(milliseconds: 500));
-        return switch (stats.hardwareDecodeStatus) {
-          HardwareDecodeStatus.zeroCopy || HardwareDecodeStatus.copy => true,
-          HardwareDecodeStatus.software || HardwareDecodeStatus.fallbackToSoftware => false,
-          HardwareDecodeStatus.unknown => null,
-        };
-      } on Object {
+    const timeout = Duration(milliseconds: 500);
+    try {
+      final HardwareDecodeStatus status;
+      if (engine case final HardwareDecodeStatusSource hwSource) {
+        status = await hwSource.readHardwareDecodeStatus().timeout(timeout);
+      } else if (engine case final PlaybackStatsSource source) {
+        final stats = await source.readStats().timeout(timeout);
+        status = stats.hardwareDecodeStatus;
+      } else {
         return null;
       }
+      return switch (status) {
+        HardwareDecodeStatus.zeroCopy || HardwareDecodeStatus.copy => true,
+        HardwareDecodeStatus.software || HardwareDecodeStatus.fallbackToSoftware => false,
+        HardwareDecodeStatus.unknown => null,
+      };
+    } on Object {
+      return null;
     }
-    return null;
   }
 
   @override

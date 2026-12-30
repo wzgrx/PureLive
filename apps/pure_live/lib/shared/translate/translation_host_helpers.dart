@@ -12,6 +12,8 @@ import 'package:pure_live/shared/translate/translation_room_binding.dart';
 GuardBannerModel? deriveTranslationGuardBanner(TranslationRuntimeSnapshot snapshot, {required bool enabled}) {
   if (!enabled) return null;
   return switch (snapshot.reason) {
+    // Leave decoder status to TranslationEngineStatusStrip.
+    TranslationStateReason.hwDecodeProbing || TranslationStateReason.softwareVideoDecode => null,
     TranslationStateReason.recordPreempted => const GuardBannerModel(
       kind: GuardBannerKind.recordingPreempted,
       title: '录制优先，实时语音已让渡',

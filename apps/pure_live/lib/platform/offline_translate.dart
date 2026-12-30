@@ -321,13 +321,29 @@ final class _OfflineCacheEntry {
 ///   for speech finals & SuperChats with matched-only terminology intervention & rolling dialogue context
 final class OnDeviceOfflineTextTranslator implements TextTranslator {
   /// Creates an on-device offline text translator.
-  new({this.bridge = const OfflineTranslateBridge(), this.hyMtEngine});
+  new({this.bridge = const OfflineTranslateBridge(), this.hyMtEngine, this.installedMlKitLanguages});
 
   /// Native ML Kit bridge.
   final OfflineTranslateBridge bridge;
 
   /// Optional resident flagship `Hy-MT3-1.8B` engine for Tier 2 streaming refinement.
   final OfflineHyMtEngine? hyMtEngine;
+
+  /// Current ML Kit packs, or null when the native bridge manages availability.
+  final Set<String> Function()? installedMlKitLanguages;
+
+  bool _hasMlKitPacksFor(String sourceLanguage, String targetLanguage) {
+    final installed = installedMlKitLanguages?.call();
+    if (installed == null) return true;
+    final source = shortOfflineLanguage(sourceLanguage);
+    final target = shortOfflineLanguage(targetLanguage);
+    return _missingMlKitPacks(installed, source, target).isEmpty;
+  }
+
+  static Iterable<String> _missingMlKitPacks(Set<String> installed, String source, String target) sync* {
+    if (target != 'en' && !installed.contains(target)) yield target;
+    if (source.isNotEmpty && source != 'auto' && source != 'en' && !installed.contains(source)) yield source;
+  }
 
   static const int _maxCacheEntries = 4096;
   static const int _maxCacheBytes = 2 * 1024 * 1024;
@@ -577,16 +593,48 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
   @override
   Future<ProviderHealthResult> testConnection({String targetLanguage = 'zh', String sourceLanguage = 'auto'}) async {
     final sw = Stopwatch()..start();
-    if (hyMtEngine?.isReady == true) {
+    ProviderHealthResult unavailable(String message, {TranslationErrorKind? kind}) => ProviderHealthResult(
+      ok: false,
+      authenticated: true,
+      latencyMs: sw.elapsedMilliseconds,
+      errorKind: kind ?? TranslationErrorKind.modelUnavailable,
+      message: message,
+    );
+
+    final hyMt = hyMtEngine;
+    if (hyMt != null && hyMt.isReady) {
+      const ready = '腾讯混元 Hy-MT3 1.8B 旗舰离线翻译已常驻就绪（断网可用 · 流式输出）';
+      final needsProbe =
+          defaultTargetPlatform == TargetPlatform.android && !_hasMlKitPacksFor(sourceLanguage, targetLanguage);
+      if (needsProbe) {
+        final prompt = HyMtPromptBuilder.buildPrompt(
+          sourceText: shortOfflineLanguage(targetLanguage) == 'en' ? '你好' : 'Hello',
+          targetLanguage: targetLanguage,
+          modelId: hyMt.loadedModelId,
+        );
+        final probe = hyMt.translatePrompt(
+          requestId: 'health',
+          itemId: 'probe',
+          prompt: prompt,
+          maxTokens: 16,
+          priority: false,
+        );
+        var translated = false;
+        await for (final event in probe) {
+          if (event is TranslationFailure) return unavailable(event.error.message, kind: event.error.kind);
+          if (event is TranslationResult) translated = event.translatedText.trim().isNotEmpty;
+        }
+        if (!translated) return unavailable('Hy-MT3 未返回译文');
+      }
       return ProviderHealthResult(
         ok: true,
         authenticated: true,
-        latencyMs: hyMtEngine!.lastTtftMs ?? sw.elapsedMilliseconds,
-        message: '腾讯混元 Hy-MT3 1.8B 旗舰离线翻译已常驻就绪（断网可用 · 流式输出）',
+        latencyMs: needsProbe ? sw.elapsedMilliseconds : hyMt.lastTtftMs ?? sw.elapsedMilliseconds,
+        message: ready,
       );
     }
-    final supported = await bridge.isSupported();
-    if (!supported) {
+
+    if (!await bridge.isSupported()) {
       return ProviderHealthResult(
         ok: false,
         authenticated: false,
@@ -596,20 +644,11 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     }
     try {
       final installed = await bridge.listInstalled(strict: true);
-      final target = shortOfflineLanguage(targetLanguage);
       final source = shortOfflineLanguage(sourceLanguage);
-      final missing = <String>[
-        if (target.isNotEmpty && target != 'en' && !installed.contains(target)) target,
-        if (source.isNotEmpty && source != 'auto' && source != 'en' && !installed.contains(source)) source,
-      ];
+      final target = shortOfflineLanguage(targetLanguage);
+      final missing = _missingMlKitPacks(installed, source, target);
       if (missing.isNotEmpty) {
-        return ProviderHealthResult(
-          ok: false,
-          authenticated: true,
-          latencyMs: sw.elapsedMilliseconds,
-          errorKind: TranslationErrorKind.modelUnavailable,
-          message: '缺少离线语言包：${missing.join(', ')}（当前已装：${installed.join(', ')}）',
-        );
+        return unavailable('缺少离线语言包：${missing.join(', ')}（当前已装：${installed.join(', ')}）');
       }
       // Run a real 1-word warm inference check when a testable source != target pack exists.
       String? probeFrom;
@@ -630,23 +669,10 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
             message: '已安装 (${installed.join(', ')}) · 源语种与目标语种相同，无需跨语种推理',
           );
         }
-        return ProviderHealthResult(
-          ok: false,
-          authenticated: true,
-          latencyMs: sw.elapsedMilliseconds,
-          errorKind: TranslationErrorKind.modelUnavailable,
-          message: '仅安装内置英语包，请至少再下载一个源语言包（如中文/日语）后再进行跨语种离线翻译',
-        );
+        return unavailable('仅安装内置英语包，请至少再下载一个源语言包（如中文/日语）后再进行跨语种离线翻译');
       }
-      final warmOk = await bridge.warmUp(from: probeFrom, to: target);
-      if (!warmOk) {
-        return ProviderHealthResult(
-          ok: false,
-          authenticated: true,
-          latencyMs: sw.elapsedMilliseconds,
-          errorKind: TranslationErrorKind.modelUnavailable,
-          message: '离线翻译语言包预热失败（$probeFrom -> $target），请重新下载语言包',
-        );
+      if (!await bridge.warmUp(from: probeFrom, to: target)) {
+        return unavailable('离线翻译语言包预热失败（$probeFrom -> $target），请重新下载语言包');
       }
       return ProviderHealthResult(
         ok: true,
@@ -702,14 +728,15 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
         ? GlossaryResolver.fingerprintEntries(ctx.glossaryEntries)
         : GlossaryResolver.fingerprint(ctx.glossary);
     final hyMt = hyMtEngine;
-    // Two-tier routing (strictly consistent with `resolveInstant` tier separation):
-    // - Android: Tier 2 (`Hy-MT3-1.8B`) handles anchor speech finals & SuperChats; Tier 1 (`ML Kit`) handles
-    //   15ms previews, regular chat bursts, and fallback.
-    // - Desktop (Linux/Windows/macOS): ML Kit is unavailable, so `Hy-MT3 1.8B` handles ALL non-preview requests
-    //   (speech finals, SuperChats, and chat messages) natively on desktop CPU/GPU.
+    // Without ML Kit packs, reserve Hy-MT3 for committed text and skip speech previews.
     final isDesktop = defaultTargetPlatform != TargetPlatform.android;
+    final mlKitReady = !isDesktop && _hasMlKitPacksFor(request.sourceLanguage, request.targetLanguage);
     final canUseHyMt =
-        hyMt != null && hyMt.isReady && !request.isPreview && (isDesktop || request.isSuperChat || !request.isChat);
+        hyMt != null &&
+        hyMt.isReady &&
+        !request.isPreview &&
+        (isDesktop || request.isSuperChat || !request.isChat || !mlKitReady);
+    if (!canUseHyMt && request.isPreview && hyMt != null && hyMt.isReady && !mlKitReady) return;
     final cacheTier = canUseHyMt ? 'hymt' : 'mlkit';
     final hyMtCtxSig = canUseHyMt && !request.isChat ? _contextSignature(ctx.recentSentences) : '';
 
@@ -892,7 +919,6 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     if (pending.isEmpty || (request.cancelToken?.isCancelled ?? false)) return;
     if (!canUseHyMt) {
       if (isDesktop) {
-        if (request.isPreview && hyMt != null && hyMt.isReady) return;
         yield TranslationFailure(
           requestId: request.requestId,
           error: const TranslationError(
@@ -1051,7 +1077,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
           yield TranslationResult(requestId: request.requestId, itemId: item.id, translatedText: hyMtFinal);
           continue;
         }
-        if (isDesktop) {
+        if (!mlKitReady) {
           if (hyMtFailure != null) yield hyMtFailure;
           continue;
         }
