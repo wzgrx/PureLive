@@ -86,6 +86,12 @@ jobs:
             (cd "$pkg" && flutter analyze --no-pub)
           done
 
+      - name: Setup Rust for TinyASR
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run TinyASR FFI tests
+        run: cargo test --manifest-path native/purelive_tinyasr/Cargo.toml --features purelive-ffi
+
       - name: Run pure-Dart unit tests
         run: |
           set -euo pipefail

@@ -227,6 +227,7 @@ bool FlutterWindow::OnCreate() {
       return;
     }
     if (call.method_name() == "layoutReady") {
+      ++startup_frame_generation_;
       if (startup_recovery_) startup_recovery_->OnLayoutReady();
       result->Success();
       return;
@@ -254,6 +255,7 @@ bool FlutterWindow::OnCreate() {
       return;
     }
     if (call.method_name() == "contentReady") {
+      ++startup_frame_generation_;
       if (startup_recovery_) startup_recovery_->OnContentReady();
       result->Success();
       return;
@@ -278,6 +280,7 @@ void FlutterWindow::OnDestroy() {
   KillTimer(GetHandle(), StartupSurfaceRecovery::kCheckTimerId);
   KillTimer(GetHandle(), StartupSurfaceRecovery::kRestoreTimerId);
   if (startup_callback_) {
+    ++startup_frame_generation_;
     startup_callback_->window = nullptr;
     startup_callback_->armed = false;
     startup_callback_->rearm_requested = false;
@@ -321,6 +324,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       normal_close_barrier_->Handle(hwnd, message, wparam, lparam)) return 0;
   if (message == kStartupFrame) {
     if (!flutter_controller_destroying_ && startup_recovery_) {
+      // A frame queued before layout or content was ready cannot confirm it.
+      if (wparam != static_cast<WPARAM>(startup_frame_generation_)) {
+        if (startup_callback_ && !startup_callback_->armed &&
+            startup_recovery_->NeedsNudge()) {
+          ArmStartupNextFrameCallback();
+        }
+        return 0;
+      }
       startup_recovery_->OnNativeFrame();
       if (startup_callback_ && startup_callback_->rearm_requested) {
         startup_callback_->rearm_requested = false;
@@ -387,14 +398,16 @@ void FlutterWindow::ArmStartupNextFrameCallback() {
     startup_callback_->rearm_requested = true;
     return;
   }
+  startup_callback_->generation = startup_frame_generation_;
   startup_callback_->armed = true;
   startup_callback_->rearm_requested = false;
   const std::weak_ptr<StartupCallback> callback = startup_callback_;
   flutter_controller_->engine()->SetNextFrameCallback([callback]() {
     if (auto state = callback.lock()) {
+      const uint64_t gen = state->generation;
       state->armed = false;
       if (state->window) {
-        PostMessage(state->window, kStartupFrame, 0, 0);
+        PostMessage(state->window, kStartupFrame, static_cast<WPARAM>(gen), 0);
       }
     }
   });

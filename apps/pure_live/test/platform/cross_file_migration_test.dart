@@ -10,6 +10,7 @@ import 'package:file_picker_darwin/file_picker_darwin.dart';
 import 'package:file_picker_linux/file_picker_linux.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:share_plus_platform_interface/method_channel/method_channel_share.dart';
 import 'package:share_plus_platform_interface/share_plus_platform_interface.dart' hide XFile;
@@ -49,7 +50,7 @@ void main() {
   });
 
   test('picked local files retain paths, zero sizes, and byte streams', () async {
-    final source = File('${folder.path}/generated 文档.txt');
+    final source = File(p.join(folder.path, 'generated 文档.txt'));
     await source.writeAsString('generated fixture');
     final picked = [
       AndroidPlatformFile.fromMap({'path': source.path, 'name': 'generated 文档.txt'}),
@@ -63,7 +64,7 @@ void main() {
       expect(await file.readAsBytes(), utf8.encode('generated fixture'));
       expect(await file.readAsByteStream().expand((chunk) => chunk).toList(), utf8.encode('generated fixture'));
     }
-    final empty = File('${folder.path}/empty.txt');
+    final empty = File(p.join(folder.path, 'empty.txt'));
     await empty.writeAsBytes([]);
     expect(await LinuxPlatformFile.fromPath(empty.path).length(), 0);
     expect(LinuxPlatformFile.fromPath(empty.path, bytes: Uint8List(0)).lengthSync(), 0);
@@ -89,7 +90,7 @@ void main() {
   });
 
   test('sharing a local log keeps its path and MIME type', () async {
-    final source = File('${folder.path}/log.txt');
+    final source = File(p.join(folder.path, 'log.txt'));
     await source.writeAsString('generated log');
     final result = await MethodChannelShare().share(ShareParams(files: [XFile.fileSystem(path: source.path)]));
     expect(result.status, ShareResultStatus.success);

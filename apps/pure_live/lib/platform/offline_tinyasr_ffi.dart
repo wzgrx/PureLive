@@ -59,6 +59,10 @@ final class PureLiveTinyAsrLibrary {
       name,
       p.join(p.dirname(Platform.resolvedExecutable), name),
       p.join(p.dirname(Platform.resolvedExecutable), 'lib', name),
+      if (Platform.isMacOS || Platform.isIOS) ...[
+        p.join(p.dirname(Platform.resolvedExecutable), '..', 'Frameworks', name),
+        p.join(p.dirname(Platform.resolvedExecutable), 'Frameworks', name),
+      ],
       'native/purelive_tinyasr/build/$name',
       '../../native/purelive_tinyasr/build/$name',
     }) {
