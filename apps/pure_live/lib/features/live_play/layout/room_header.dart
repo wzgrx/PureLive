@@ -13,6 +13,7 @@ import 'package:pure_live/features/live_play/buttons/room_menu_button.dart';
 import 'package:pure_live/features/live_play/layout/room_info_bar.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
+import 'package:pure_live/features/live_play/switch_room/room_switch_panel.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/record/record_state.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
@@ -33,6 +34,7 @@ class RoomHeader extends ConsumerStatefulWidget {
     this.compactPortrait = false,
     this.showAudience = true,
     this.showClock = false,
+    this.showSwitchRoom = false,
     this.orientation,
     this.extraAction,
     super.key,
@@ -53,6 +55,9 @@ class RoomHeader extends ConsumerStatefulWidget {
 
   /// Shows on-air duration beside audience in wide desktop headers (Sheet 07).
   final bool showClock;
+
+  /// Exposes a direct level-1 room switcher button on wide desktop headers (issue #365).
+  final bool showSwitchRoom;
 
   /// Original per-room choices moved into the compact menu.
   final RoomOrientationChoice? orientation;
@@ -113,8 +118,10 @@ class _RoomHeaderState extends ConsumerState<RoomHeader> {
               : autoRecordOn(task) && !task!.status.isActive
               ? _pillWidth(context, i18n('live_play_auto_record'))
               : kMinInteractiveDimension;
+          final switchRoom = widget.showSwitchRoom ? kMinInteractiveDimension : 0.0;
           final compact =
-              constraints.maxWidth - follow - record - kMinInteractiveDimension - 4 < roomHeaderTitleMinWidth;
+              constraints.maxWidth - follow - record - switchRoom - kMinInteractiveDimension - 4 <
+              roomHeaderTitleMinWidth;
           return Row(
             children: [
               Expanded(
@@ -149,6 +156,13 @@ class _RoomHeaderState extends ConsumerState<RoomHeader> {
                     compact: compact,
                     enabled: !controller.isArchive,
                   ),
+                ),
+              if (widget.showSwitchRoom)
+                IconButton(
+                  key: const ValueKey('live-play-header-switch-room'),
+                  tooltip: i18n('switch_live_room'),
+                  onPressed: () => showRoomSwitchPanel(context, controller),
+                  icon: const Icon(AppIcons.switchRoom),
                 ),
               RoomMenuButton(
                 controller: controller,

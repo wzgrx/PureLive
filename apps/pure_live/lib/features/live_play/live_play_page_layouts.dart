@@ -292,6 +292,7 @@ extension _LivePlayPageLayouts on _LivePlayPageState {
             compactPortrait: _compactPortraitChrome && page.maxHeight >= page.maxWidth,
             showAudience: layout != RoomPageLayout.landscape,
             showClock: layout == RoomPageLayout.wide,
+            showSwitchRoom: layout == RoomPageLayout.wide,
             orientation: _orientation,
             extraAction: layout == RoomPageLayout.wide
                 ? ListenableSelector<bool>(

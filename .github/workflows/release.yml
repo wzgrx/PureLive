@@ -134,6 +134,7 @@ jobs:
               echo "::error::Signing mismatch on $apk: got=$actual_sha expected=$expected_sha"
               exit 1
             fi
+            unzip -l "$apk" | grep -F 'libpurelive_tinyasr.so'
           done
 
       - name: Cleanup temporary signing material
@@ -186,13 +187,28 @@ jobs:
           path: native/purelive_llama/build/purelive_llama.dll
           key: purelive-llama-win-x64-3234c400-${{ hashFiles('native/purelive_llama/purelive_llama.*', 'native/purelive_llama/build_windows.ps1') }}
 
-      - name: Build native Windows sing-box & HY-MT1.5 llama DLLs
+      - name: Setup Rust for TinyASR
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore cached purelive_tinyasr.dll
+        uses: actions/cache@v6
+        with:
+          path: native/purelive_tinyasr/build
+          key: >-
+            purelive-tinyasr-win-x64-${{ hashFiles('native/purelive_tinyasr/Cargo.toml',
+            'native/purelive_tinyasr/src/**', 'native/purelive_tinyasr/build_windows.ps1') }}
+
+      - name: Build native Windows sing-box, Hy-MT3 llama & TinyASR DLLs
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           pwsh -NoProfile -File native\singbox_loopback\build_windows.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path native\purelive_tinyasr\build\purelive_tinyasr.dll -PathType Leaf)) {
+            pwsh -NoProfile -File native\purelive_tinyasr\build_windows.ps1
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           if (-not (Test-Path native\purelive_llama\build\purelive_llama.dll)) {
             $llamaSrc = Join-Path $env:RUNNER_TEMP 'llama_src'
             git init $llamaSrc
@@ -221,6 +237,9 @@ jobs:
           } finally { Pop-Location }
           New-Item -ItemType Directory -Force dist\windows | Out-Null
           $release = "apps\pure_live\build\windows\x64\runner\Release"
+          if (-not (Test-Path "$release\purelive_tinyasr.dll" -PathType Leaf)) {
+            throw "Missing purelive_tinyasr.dll in $release"
+          }
           $stage = Join-Path $env:RUNNER_TEMP "$prefix-windows-x64-portable"
           New-Item -ItemType Directory -Force $stage | Out-Null
           Get-ChildItem -LiteralPath $release -Force |
@@ -270,10 +289,24 @@ jobs:
           path: native/purelive_llama/build/libpurelive_llama.so
           key: purelive-llama-linux-x64-3234c400-${{ hashFiles('native/purelive_llama/purelive_llama.*', 'native/purelive_llama/build_linux.sh') }}
 
-      - name: Build native Linux sing-box & HY-MT1.5 llama .so
+      - name: Setup Rust for TinyASR
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore cached libpurelive_tinyasr.so
+        uses: actions/cache@v6
+        with:
+          path: native/purelive_tinyasr/build
+          key: >-
+            purelive-tinyasr-linux-x64-${{ hashFiles('native/purelive_tinyasr/Cargo.toml',
+            'native/purelive_tinyasr/src/**', 'native/purelive_tinyasr/build_linux.sh') }}
+
+      - name: Build native Linux sing-box, Hy-MT3 llama & TinyASR .so
         run: |
           set -euo pipefail
           bash native/singbox_loopback/build_linux.sh
+          if [[ ! -s native/purelive_tinyasr/build/libpurelive_tinyasr.so ]]; then
+            bash native/purelive_tinyasr/build_linux.sh
+          fi
           if [[ ! -f native/purelive_llama/build/libpurelive_llama.so ]]; then
             llama_src="$RUNNER_TEMP/llama_src"
             git init "$llama_src"
@@ -290,6 +323,8 @@ jobs:
           bash tools/ffmpeg_kit/fetch.sh linux
           mkdir -p dist/linux
           bash tools/release/package_linux.sh dist/linux
+          test -s apps/pure_live/build/linux/x64/release/bundle/lib/libpurelive_tinyasr.so
+          tar -tzf dist/linux/*.tar.gz | grep -F '/lib/libpurelive_tinyasr.so'
           ls -lh dist/linux
 
       - uses: actions/upload-artifact@v7

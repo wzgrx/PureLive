@@ -79,14 +79,37 @@ jobs:
             bash tools/ffmpeg_kit/fetch.sh ios
           fi
 
+      - name: Setup Rust for macOS TinyASR
+        if: ${{ github.event_name == 'push' || inputs.macos }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Restore cached universal libpurelive_tinyasr.dylib
+        if: ${{ github.event_name == 'push' || inputs.macos }}
+        uses: actions/cache@v6
+        with:
+          path: native/purelive_tinyasr/build
+          key: >-
+            purelive-tinyasr-macos-universal-${{ hashFiles('native/purelive_tinyasr/Cargo.toml',
+            'native/purelive_tinyasr/src/**', 'native/purelive_tinyasr/build_macos.sh') }}
+
       - name: Build & pack macOS universal
         if: ${{ github.event_name == 'push' || inputs.macos }}
         run: |
           set -euo pipefail
+          if [[ ! -s native/purelive_tinyasr/build/libpurelive_tinyasr.dylib ]]; then
+            bash native/purelive_tinyasr/build_macos.sh
+          fi
           (cd apps/pure_live && flutter build macos --release)
           name="${{ steps.meta.outputs.name }}"
           app=apps/pure_live/build/macos/Build/Products/Release/PureLive.app
           test -x "$app/Contents/MacOS/PureLive"
+          dylib="$app/Contents/Frameworks/libpurelive_tinyasr.dylib"
+          mkdir -p "$app/Contents/Frameworks"
+          cp native/purelive_tinyasr/build/libpurelive_tinyasr.dylib "$dylib"
+          codesign --force --sign - "$dylib"
+          codesign --force --sign - --entitlements apps/pure_live/macos/Runner/Release.entitlements "$app"
           codesign --verify --deep --strict "$app"
           mkdir -p out
           ditto -c -k --sequesterRsrc --keepParent "$app" "out/$name-macos-universal.zip"

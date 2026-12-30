@@ -1057,5 +1057,31 @@ void main() {
       ]);
       await _close(tester, upright);
     });
+
+    testWidgets('issue #365: wide desktop header exposes direct level-1 switch room button while phone stays compact', (
+      tester,
+    ) async {
+      RoomSwitchPanel.follows = FollowsRefresher(refresh: () async => 0, lastRefreshedAt: DateTime.now);
+      for (final platform in const [TargetPlatform.windows, TargetPlatform.linux, TargetPlatform.macOS]) {
+        final wide = await _pump(tester, width: 1280, height: 800, platform: platform, follows: [_room('2')]);
+        expect(
+          _key('live-play-header-switch-room'),
+          findsOneWidget,
+          reason: '$platform wide header exposes direct level-1 switch button',
+        );
+        await _tap(tester, 'live-play-header-switch-room');
+        await _settle(tester);
+        expect(_key('live-play-switch-panel'), findsOneWidget, reason: '$platform opens switch panel in 1 click');
+        await _close(tester, wide);
+      }
+
+      final phone = await _pump(tester, width: 393, height: 852);
+      expect(
+        _key('live-play-header-switch-room'),
+        findsNothing,
+        reason: 'compact phone portrait header stays uncluttered',
+      );
+      await _close(tester, phone);
+    });
   });
 }

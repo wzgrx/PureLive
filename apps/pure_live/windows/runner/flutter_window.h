@@ -6,6 +6,7 @@
 #include <flutter/flutter_view_controller.h>
 #include <flutter/method_channel.h>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -49,9 +50,11 @@ class FlutterWindow : public Win32Window {
   // The frame callback may outlive the HWND/controller. It owns only this token.
   struct StartupCallback {
     HWND window = nullptr;
+    uint64_t generation = 0;
     bool armed = false;
     bool rearm_requested = false;
   };
+  uint64_t startup_frame_generation_ = 0;
   std::shared_ptr<StartupCallback> startup_callback_;
   std::unique_ptr<StartupSurfaceRecovery> startup_recovery_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> startup_channel_;
