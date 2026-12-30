@@ -2199,12 +2199,12 @@ class _RoomVpnLiveSlot64State extends State<_RoomVpnLiveSlot64> {
             ),
           ),
           const SizedBox(height: 12),
-          // Unified Live-Room `代理节点` Popup Tray (1:1 with Room64 `vpn` panel)
           if (_trayOpen) ...[
-            _PdCard(
+            Material(
               key: const ValueKey('vpn-slot-tray'),
-              padding: EdgeInsets.zero,
-              borderColor: tokens.accent.withValues(alpha: 0.42),
+              color: tokens.surfaceElevated,
+              shape: SurfaceScale64.squircle(SurfaceScale64.card),
+              clipBehavior: Clip.antiAlias,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

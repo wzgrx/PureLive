@@ -603,7 +603,7 @@ extension _Watch on _Frame {
           if (unit == 'giftCombo') ('新月', '送出 星光 ×999'),
           if (unit == 'emote') ('海风', '[喜欢]  这就是我想去的地方  [鼓掌]'),
           ...dialogue,
-          if (filter == 3 || values['cc'] == true)
+          if (filter == 3 || values['cc'] == true && prefs64['chat'] != false)
             ('山野来信', '译文 · 我们来得正好。'),
           for (final text in local) ('本地', text),
         ].indexed)
@@ -870,7 +870,12 @@ extension _Watch on _Frame {
 
   Widget conversation(BuildContext context) {
     if (channelGuide) return stationGuide();
-    if (nativeRoom || playerPage)
+    final liveRoomOn = values['cc'] == true || prefs64['liveRoomEnabled'] == true;
+    final bilingualChat = b.id == 'translation.live' ||
+        (liveRoomOn && (prefs64['chat'] ?? true));
+    // Keep the switch reachable even when the user hides translations.
+    final liveControls = !localChatOnly && (liveRoomOn || b.id == 'translation.live');
+    if ((nativeRoom || playerPage) && !liveControls)
       return LiveDiscussionPanel(
         retry: chatConnection,
         scTicker: liveScTicker(context),
@@ -985,6 +990,7 @@ extension _Watch on _Frame {
             'discussionSettings',
             '消息设置',
             IconButton(
+              tooltip: '消息设置',
               icon: const Icon(AstraIcons.prefs, size: 21),
               onPressed: () => chatOptions(context),
             ),
@@ -993,7 +999,7 @@ extension _Watch on _Frame {
       retry: chatConnection,
       scTicker: liveScTicker(context),
       filterStrip: liveFilterStrip(context),
-      headerSlot: itemEnabled || localChatOnly
+      headerSlot: itemEnabled || localChatOnly || liveControls
           ? Material(
               color: colors.surface,
               child: Row(
@@ -1017,6 +1023,7 @@ extension _Watch on _Frame {
                       ),
                     ),
                   ),
+                  if (liveControls) ccLiveHeaderControls(context),
                   controls,
                 ],
               ),
@@ -1034,6 +1041,8 @@ extension _Watch on _Frame {
       ),
       messages: b.id == 'translation.chat'
           ? ccChatLines()
+          : liveControls && bilingualChat
+          ? ccLiveBilingualComments(context)
           : Builder(builder: comments),
       composer: composerBit(
         compact: providerRoom && b.width > b.height && !b.tv && chatSize < 320,
@@ -1172,6 +1181,8 @@ extension _Watch on _Frame {
 
   Widget film({bool controls = false, bool subtitle = false}) {
     final loading = b.stage == 'loading', failure = b.stage == 'error';
+    final liveCaptionsOn = subtitle || b.id == 'translation.live' ||
+        values['cc'] == true || prefs64['liveRoomEnabled'] == true;
     final lock =
         b.stage == 'lock' ||
         b.scene == '0.locked' ||
@@ -1237,48 +1248,6 @@ extension _Watch on _Frame {
       fit: StackFit.expand,
       children: [
         sampleFilm(),
-        if (values['cc'] == true &&
-            !simple &&
-            !loading &&
-            !failure &&
-            !lock &&
-            !subtitle)
-          IgnorePointer(
-            child: Align(
-              alignment: const Alignment(0, .30),
-              child: Container(
-                constraints: BoxConstraints(maxWidth: b.width * .78),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: ShapeDecoration(
-                  color: const Color(0xC60A0E16),
-                  shape: SurfaceScale64.squircle(
-                    11,
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      width: 0.65,
-                    ),
-                  ),
-                ),
-                child: Text(
-                  switch (values['bilingual']) {
-                    2 => 'Look at the mountains.',
-                    1 => '看远处的雪山。',
-                    _ => 'Look at the mountains.\n看远处的雪山。',
-                  },
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white,
-                    height: 1.38,
-                    fontSize: 12.0 + 6.0 * (values['captionSize'] ?? .5),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (loading || failure) const ColoredBox(color: Color(0xCC0A0D14)),
         if (exampleRoom && paused && show && !lock && !loading && !failure)
           Center(
             child: Material(
@@ -1435,8 +1404,8 @@ extension _Watch on _Frame {
               ),
             ),
           ),
-        if ((subtitle || b.id == 'translation.live') && !lock && !simple)
-          captionLayer(),
+        if (liveCaptionsOn && !lock && !simple && !loading && !failure)
+          captionLayer(edit: values['adjust'] == true, vertical: b.stage == 'vertical'),
         if (controls && !simple && !lock) ...[
           Align(
             alignment: Alignment.topCenter,
@@ -1645,6 +1614,9 @@ extension _Watch on _Frame {
   RoomPlan _layoutExample() {
     if (widget.roomPlan != null) return widget.roomPlan!;
     final p = RoomPlan.standard().preset(widget.hand ? 3 : 0);
+    if (!widget.hand && (b.id == 'route.LivePlay' || b.id == 'translation.live')) {
+      p.rows[2] = ['vpn', 'cap', 'listen', 'pip'];
+    }
     if (channelGuide) {
       p.rows[1] = [];
       p.rows[2] = ['listen', 'cast', 'pip'];
@@ -1678,6 +1650,8 @@ extension _Watch on _Frame {
 
   Widget live(BuildContext ctx) {
     final station = b.id.startsWith('site.');
+    final translate = values['cc'] == true || prefs64['liveRoomEnabled'] == true ||
+        b.id == 'translation.live';
     final room = currentRoom;
     final identity = _stories[room ?? 0];
     final hostLabel =
@@ -1758,6 +1732,7 @@ extension _Watch on _Frame {
         following: _roomFollowing,
         vpnLabel: liveVpnLabel,
         vpnActive: liveVpnActive,
+        translate: translate,
         video: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => update(() => show = !show),
@@ -2019,6 +1994,7 @@ extension _Watch on _Frame {
       dan: dan,
       vpnLabel: liveVpnLabel,
       vpnActive: liveVpnActive,
+      translate: translate,
       ready: b.stage != 'error' && b.stage != 'loading',
       visible: show,
       initial: _layoutExample(),

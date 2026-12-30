@@ -239,7 +239,7 @@ void main() {
     );
 
     testWidgets(
-      'Studio live room unifies VPN & quality popups on PanelHost64 choice + PanelTitle64 (zero RoomSheetTitle)',
+      'Quality stays compact while VPN and more share the full drawer',
       (t) async {
         t.view.devicePixelRatio = 1;
         t.view.physicalSize = const Size(393, 852);
@@ -287,22 +287,31 @@ void main() {
         await t.tap(find.byTooltip('关闭'));
         await t.pumpAndSettle();
 
-        // 3. Tap VPN slot -> opens unified PanelHost64(PanelMode64.choice) + PanelTitle64 + SurfacePanel64(compact: true).
+        SurfacePanel64 drawer() {
+          final panel = t.widget<SurfacePanel64>(find.byType(SurfacePanel64));
+          expect(panel.compact, isFalse);
+          expect(panel.grouped, isTrue);
+          return panel;
+        }
+
+        await t.tap(find.byKey(const ValueKey('room64-menu')));
+        await t.pumpAndSettle();
+        final more = drawer();
+        await t.tap(find.byTooltip('关闭'));
+        await t.pumpAndSettle();
+
         await t.tap(find.byKey(const ValueKey('live-control-vpn')));
         await t.pumpAndSettle();
         expect(find.byType(PanelTitle64), findsOneWidget);
         expect(find.byType(RoomSheetTitle), findsNothing);
         expect(find.text('代理节点'), findsOneWidget);
-        expect(
-          t.widget<SurfacePanel64>(find.byType(SurfacePanel64)).compact,
-          isTrue,
-        );
+        expect(drawer().bounds, more.bounds);
         expect(find.byKey(const ValueKey('room64-vpn-failover')), findsOneWidget);
         expect(find.byKey(const ValueKey('room64-vpn-opt-tokyo')), findsOneWidget);
         expect(find.byKey(const ValueKey('room64-vpn-opt-hk')), findsOneWidget);
         expect(find.byKey(const ValueKey('room64-vpn-opt-sg')), findsOneWidget);
 
-        // Failover cycles tokyo (28ms) -> hk (36ms) and closes direct choice popup.
+        // Failover cycles tokyo (28ms) -> hk (36ms) and closes the drawer.
         await t.tap(find.byKey(const ValueKey('room64-vpn-failover')));
         await t.pumpAndSettle();
         expect(find.text('36ms'), findsOneWidget);
@@ -372,7 +381,13 @@ void main() {
         await t.pumpAndSettle();
         expect(find.text('更多操作'), findsOneWidget);
         expect(find.text('代理节点'), findsOneWidget);
-        expect(find.text('28ms'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SurfacePanel64),
+            matching: find.text('28ms'),
+          ),
+          findsOneWidget,
+        );
 
         await t.tap(find.text('代理节点'));
         await t.pumpAndSettle();
@@ -386,17 +401,68 @@ void main() {
         await t.pumpAndSettle();
         expect(find.byTooltip('返回'), findsOneWidget);
 
-        // Pop back to 更多操作 -> 代理节点 subtitle immediately reflects 36ms.
+        // Pop back to 更多操作 -> 代理节点 subtitle & live VPN pill immediately reflect 36ms.
         await t.tap(find.byTooltip('返回'));
         await t.pumpAndSettle();
         expect(find.text('更多操作'), findsOneWidget);
-        expect(find.text('36ms'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SurfacePanel64),
+            matching: find.text('36ms'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('live-vpn-pill')),
+            matching: find.text('36ms'),
+          ),
+          findsOneWidget,
+        );
 
         await t.tap(find.byTooltip('关闭'));
         await t.pumpAndSettle();
         expect(t.takeException(), isNull);
       },
     );
+
+    testWidgets('Subtitle preview follows the shared switch and preset', (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(393, 852);
+      addTearDown(t.view.resetDevicePixelRatio);
+      addTearDown(t.view.resetPhysicalSize);
+      Map prefs = {};
+      await t.pumpWidget(MaterialApp(
+        theme: AstraTheme.build(brightness: Brightness.light),
+        home: SurfaceFrame64(
+          spec: SurfaceSpec64(
+            ['route.LivePlay--android', 393, 852, false, 'live', '默认', '0.main', ''],
+            {'title': '直播间', 'group': 'room'},
+          ),
+          previewTool: 'translate',
+          onCaptionLayout: (value) => prefs = value,
+          reduce: true,
+          onAction: (_) {},
+          image: (_) => _samplePng,
+        ),
+      ));
+      await t.pumpAndSettle();
+      final preview = find.byKey(const ValueKey('room64-subtitle-preview'));
+      expect(preview, findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('room64-subtitle-toggle')));
+      await t.pumpAndSettle();
+      expect(prefs['liveRoomEnabled'], isTrue);
+      expect(prefs['enabled'], isTrue);
+      await t.tap(find.byKey(const ValueKey('room64-sub-preset-cinema')));
+      await t.pumpAndSettle();
+      expect(prefs['preset'], 'cinema');
+      expect(prefs['black'], isTrue);
+      await t.tap(find.text('引擎与同步'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('云端 BYOK'));
+      await t.pumpAndSettle();
+      expect(find.descendant(of: preview, matching: find.text('云端 BYOK')), findsOneWidget);
+    });
 
     testWidgets(
       'VPN previewTool renders cleanly with zero overflow across narrow, landscape, desktop, and TV',

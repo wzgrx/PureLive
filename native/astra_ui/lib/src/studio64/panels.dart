@@ -373,7 +373,7 @@ extension _Panels on _Frame {
         ? PanelMode64.tools
         : id == 'composer'
         ? PanelMode64.input
-        : ['message', 'inspect', 'cell', 'sleep', 'gift', 'vpn'].contains(id)
+        : ['message', 'inspect', 'cell', 'gift'].contains(id)
         ? PanelMode64.choice
         : discussion.contains(id)
         ? PanelMode64.conversation
@@ -383,23 +383,18 @@ extension _Panels on _Frame {
       mode,
       tools64[id]!.$1,
       (c) => _ToolContents(model: this, entry: id),
-      width: id == 'vpn'
-          ? (b.tv ? 430 : 292)
-          : mode == PanelMode64.choice
-          ? 292
-          : side,
+      width: mode == PanelMode64.choice ? 292 : side,
       height: id == 'composer'
           ? 205
           : id == 'gift'
           ? 276
-          : id == 'vpn'
-          ? (b.tv ? 460 : 396)
           : mode == PanelMode64.choice
           ? 369
           : null,
     );
     if (!mounted || !context.mounted || res == null) return;
-    if (res.startsWith('route.') || res.startsWith('proxy.')) {
+    if (res.startsWith('route.') || res.startsWith('proxy.') ||
+        res.startsWith('translation.')) {
       fire(res);
     } else if (res == 'layout' ||
         res == 'rate' ||
@@ -997,39 +992,7 @@ class _ToolContentsState extends State<_ToolContents> {
             m.txt('没有匹配的标记'),
         ];
       case 'pipStyle':
-        return [
-          Container(
-            height: 170,
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            padding: const EdgeInsets.all(9),
-            child: Align(
-              alignment: (data['corner'] ?? 0) == 0
-                  ? Alignment.bottomRight
-                  : Alignment.bottomLeft,
-              child: FractionallySizedBox(
-                widthFactor: .38 + (data['pipWidth'] ?? .5) * .52,
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: m.photo(0),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          group('位置与大小'),
-          options('corner', ['右下', '左下']),
-          range('pipWidth', '小窗宽度', .5),
-          flag('snap', '靠边吸附', true),
-          group('小窗弹幕与迷你字幕（v6.1.1+）'),
-          flag('enablePipDanmaku', '小窗显示弹幕', true),
-          flag('enablePipCaptions', '小窗显示实时字幕', true),
-          flag('enablePipDanmakuTranslate', '小窗弹幕实时翻译', true),
-        ];
+        return _buildPipStyleSheet();
       case 'roomRecord':
       case 'recordPrefs':
       case 'cellRecord':
@@ -1260,17 +1223,7 @@ class _ToolContentsState extends State<_ToolContents> {
         ];
       case 'translate':
       case 'captions':
-        return [
-          flag('cc', '显示字幕', false),
-          group('语言'),
-          options('language', ['简体中文', 'English', '日本語']),
-          group('字幕显示'),
-          options('bilingual', ['双语', '仅译文', '仅原文']),
-          if (id == 'translate')
-            link('transcript', AstraIcons.rows)
-          else
-            range('captionSize', '字幕大小', .6),
-        ];
+        return _buildRoomSubtitleDesigner();
       case 'version':
         return [
           group('选择客户端 · 预览模式'),
@@ -1395,19 +1348,39 @@ class _ToolContentsState extends State<_ToolContents> {
           if (stack.isEmpty) close();
         }
 
+        final tokens = PureLiveTokens64.of(context);
+        final nodes = _liveVpnOptions64.where((o) => o.$5).toList();
+        final next = (nodes.indexOf(currentOpt) + 1) % nodes.length;
         return [
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: ShapeDecoration(
+              color: tokens.surfaceElevated,
+              shape: SurfaceScale64.squircle(14),
+            ),
+            child: Row(children: [
+              Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  m.txt(currentOpt.$2.split(' · ').first, bold: true, color: tokens.ink),
+                  m.txt(currentOpt.$4, size: 12, color: tokens.inkMuted),
+                ],
+              )),
+              Material(
+                shape: SurfaceScale64.squircle(10),
+                color: tokens.accentSoft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  child: m.txt(currentOpt.$3, bold: true, color: tokens.onAccentSoft),
+                ),
+              ),
+            ]),
+          ),
           item(
             '断流秒切最优节点',
             Icons.flash_on_rounded,
-            () {
-              final healthy = _liveVpnOptions64
-                  .where((o) => o.$5 && o.$1 != currentId)
-                  .toList();
-              final nextOpt = healthy.isNotEmpty
-                  ? healthy.first
-                  : _liveVpnOptions64.first;
-              selectVpn(nextOpt);
-            },
+            () => selectVpn(nodes[next]),
             key: const ValueKey('room64-vpn-failover'),
             subtitle: '当前 ${currentOpt.$2}',
             focus: true,
@@ -1471,6 +1444,11 @@ class _ToolContentsState extends State<_ToolContents> {
             color: tokens.hairline,
           ),
           if (hint.isNotEmpty) Text(hint),
+          if (id == 'translate' || id == 'captions')
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+              child: _subtitlePreview(),
+            ),
           Expanded(
             child: PageStorage(
               bucket: pages,

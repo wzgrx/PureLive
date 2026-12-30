@@ -87,6 +87,13 @@ extension _CaptionCanvas on _Frame {
   CaptionDisplayFormat get format64 => switch (phase64) {
     'source' => CaptionDisplayFormat.sourceOnly,
     'target' => CaptionDisplayFormat.targetOnly,
+    _ when b.id != 'translation.live' && prefs64['format'] == null &&
+        (values['cc'] == true || prefs64['liveRoomEnabled'] == true) =>
+      switch (values['bilingual']) {
+        1 => CaptionDisplayFormat.targetOnly,
+        2 => CaptionDisplayFormat.sourceOnly,
+        _ => CaptionDisplayFormat.bilingual,
+      },
     _ => CaptionDisplayFormat.values.firstWhere(
       (e) => e.name == prefs64['format'],
       orElse: () => CaptionDisplayFormat.bilingual,
@@ -98,6 +105,7 @@ extension _CaptionCanvas on _Frame {
     sourceFontSize: (prefs64['small'] as num?)?.toDouble() ?? 12,
     scrimOpacity: (prefs64['opacity'] as num?)?.toDouble() ?? .74,
     strokeEnabled: prefs64['stroke'] ?? true,
+    targetFirst: prefs64['targetFirst'] ?? true,
     preferLetterboxBottom: prefs64['black'] ?? false,
     preset: CaptionPreset.values.firstWhere(
       (p) => p.name == prefs64['preset'],
@@ -255,6 +263,112 @@ extension _CaptionCanvas on _Frame {
     return ccAlert();
   }
 
+  Widget ccLiveHeaderControls(BuildContext ctx) {
+    final tokens = PureLiveTokens64.of(ctx);
+    final enabled = prefs64['chat'] != false;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          key: const ValueKey('live-translate-latency-pill'),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: ShapeDecoration(
+            color: tokens.accentSoft,
+            shape: SurfaceScale64.squircle(12),
+          ),
+          child: Text(
+            '1.0s',
+            style: TextStyle(
+              color: tokens.accent,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [ui.FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+        IconButton(
+          key: const ValueKey('live-translate-chat-toggle'),
+          tooltip: '切换双语弹幕',
+          isSelected: enabled,
+          onPressed: () => setSub('chat', !enabled),
+          icon: Text(
+            '文A',
+            style: TextStyle(
+              color: enabled ? tokens.accent : tokens.inkMuted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget ccLiveBilingualComments(BuildContext ctx) {
+    final filter = values['chatFilter'] ?? 0;
+    if (waitingRoom || pendingLive || values['showChat'] == false ||
+        featured && unit == 'superEmpty' || filter == 2) {
+      return comments(ctx);
+    }
+    final tokens = PureLiveTokens64.of(ctx);
+    final paid = featured || filter == 1;
+    final translated = prefs64['chat'] != false && (!paid || prefs64['sc'] != false);
+    final names = readSetting64('showName', true) == true;
+    final entries = paid
+        ? const [
+            ('Kenji', 'Is the sun coming up?', '太阳快升起来了吗？'),
+            ('Chris', 'Wonderful view from the ridge!', '山脊上的风景真好！'),
+          ]
+        : const [
+            ('山野来信', 'We made it in time.', '我们来得正好。'),
+            ('Mike', 'Where are you hiking today?', '今天在哪里徒步？'),
+            ('海风', 'Can you hear the wind?', '能听到风声吗？'),
+            ('十七', 'Stay warm up there!', '山上注意保暖呀！'),
+          ];
+    return ListView(
+      primary: false,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      children: [
+        for (final (i, (name, source, target)) in entries.indexed)
+          if (!_blocked(source) && !_blocked(target))
+            GestureDetector(
+              onDoubleTap: () => Clipboard.setData(ClipboardData(text: source)),
+              onLongPress: () {
+                values['pickedMessage'] = (name, source);
+                launchTool(ctx, 'message');
+              },
+              child: Container(
+                margin: const EdgeInsets.symmetric(vertical: 6),
+                padding: const EdgeInsets.only(left: 10),
+                decoration: BoxDecoration(
+                  border: Border(left: BorderSide(
+                    color: paid ? tokens.warning : tokens.accent,
+                    width: 2,
+                  )),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (names || paid)
+                      txt(
+                        [if (names) name, if (paid) i == 0 ? '¥50' : '¥20'].join('  '),
+                        size: 12, color: tokens.inkMuted,
+                      ),
+                    if (translated) ...[
+                      txt('[译] $target', bold: true, lines: 3, color: tokens.ink),
+                      txt('[原] $source', size: 12.5, lines: 3, color: tokens.inkMuted),
+                    ] else
+                      txt(source, lines: 3, color: tokens.ink),
+                  ],
+                ),
+              ),
+            ),
+        if (!paid && filter != 3)
+          for (final message in local)
+            if (!_blocked(message)) txt(message, lines: 4, color: tokens.ink),
+      ],
+    );
+  }
+
   Widget captionLayer({
     bool edit = false,
     bool compact = false,
@@ -263,8 +377,10 @@ extension _CaptionCanvas on _Frame {
     bool bare = false,
   }) {
     final phase = phase64;
+    final liveRoom = b.id != 'translation.live' &&
+        (values['cc'] == true || prefs64['liveRoomEnabled'] == true);
     if (!edit &&
-        (prefs64['enabled'] == false || phase == 'off' || phase == 'locked'))
+        (!liveRoom && prefs64['enabled'] == false || phase == 'off' || phase == 'locked'))
       return const SizedBox.shrink();
     if (phase == 'empty' || phase == 'loading' || phase == 'draft' && b.tv) {
       return Align(
@@ -312,12 +428,13 @@ extension _CaptionCanvas on _Frame {
             stable = phase == 'stable',
             draft = phase == 'draft';
         final en = lang64 == 'English' && !draft;
-        final int index = values['cue'] ?? 2;
+        final int index = liveRoom ? _phrases64.length - 1 : values['cue'] ?? 2;
         final int offset = prefs64['ms'];
-        // The replay slider lands exactly at each cue's start.
+        // The live preview sits at the start of the latest available cue.
+        // A delay shows the previous cue, just like the replay slider.
         final cueIndex = offset > 0 ? index - 1 : index;
         if (phase == 'replay' && cueIndex < 0) return const SizedBox.shrink();
-        final cue = phase == 'replay' ? _phrases64[cueIndex] : null;
+        final cue = phase == 'replay' || liveRoom ? _phrases64[cueIndex] : null;
         final source =
             cue?.$2 ??
             (large

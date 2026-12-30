@@ -20,18 +20,42 @@ extension _DiscussionPreview64 on _Frame {
   Widget _danOverlay({bool mini = false}) {
     final text = localChatOnly ? local.lastOrNull : _roomMessage;
     if (text == null || _blocked(text)) return const SizedBox.shrink();
+    if (mini) {
+      final translated = readSetting64('setting.pip_danmaku_translate', true) == true;
+      final line = Row(mainAxisSize: MainAxisSize.min, children: [
+        if (translated)
+          Container(
+            margin: const EdgeInsets.only(right: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            decoration: ShapeDecoration(
+              color: tokens64.accent, shape: SurfaceScale64.squircle(7),
+            ),
+            child: txt('译', size: 11, bold: true, color: tokens64.onAccent),
+          ),
+        Text(translated ? 'Look at the snow mountain! · $text' : text,
+          style: const TextStyle(fontSize: 12, color: Colors.white,
+              fontWeight: FontWeight.w600, shadows: [Shadow(blurRadius: 6)])),
+      ]);
+      return IgnorePointer(child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: widget.reduce ? 0.0 : 1.0, end: 0.0),
+        duration: widget.reduce ? Duration.zero : const Duration(seconds: 4),
+        builder: (_, x, child) => FractionalTranslation(
+          translation: Offset(x, 0), child: child),
+        child: FittedBox(fit: BoxFit.scaleDown, child: line),
+      ));
+    }
     return IgnorePointer(
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: mini ? 0 : 50),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 50),
         child: Align(
-          alignment: mini ? const Alignment(0, -.48) : Alignment(-.68,
+          alignment: Alignment(-.68,
             switch (values['flow']) { 1 => -.5, 2 => .48, _ => -.19 }),
           child: Text(
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: mini ? 12 : _danFont,
+              fontSize: _danFont,
               color: Colors.white.withValues(alpha: _danAlpha),
               fontWeight: FontWeight.w600,
               shadows: const [Shadow(blurRadius: 6)],

@@ -1627,7 +1627,6 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                     ),
                     const SizedBox(width: 6),
                     InkWell(
-                      key: const ValueKey('proxy-room-rule-toggle'),
                       onTap: () {
                         setState(() {
                           _overseasProxyRule = !_overseasProxyRule;
@@ -1962,6 +1961,25 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
               ],
               _choiceRow(
                 context,
+                key: const ValueKey('proxy-room-rule-toggle'),
+                title: _overseasProxyRule ? '海外代理分流 · 已启用' : '国内直连 · 零代理开销',
+                icon: _overseasProxyRule
+                    ? Icons.public_rounded
+                    : Icons.bolt_rounded,
+                subtitle: '切换当前直播间代理/直连策略',
+                active: _overseasProxyRule,
+                onTap: () {
+                  setState(() {
+                    _overseasProxyRule = !_overseasProxyRule;
+                    if (!_overseasProxyRule) _failoverActive = false;
+                  });
+                  widget.onToast(
+                    _overseasProxyRule ? '当前直播间走海外代理' : '当前直播间已切国内直连',
+                  );
+                },
+              ),
+              _choiceRow(
+                context,
                 key: const ValueKey('proxy-room-failover-btn'),
                 title: '断流秒切最优节点',
                 icon: Icons.flash_on_rounded,
@@ -2043,23 +2061,12 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
           final available = bounds.biggest;
           final tv = widget.spec.tv;
           final wide = available.width >= 700;
-          final topClear = wide ? 64.0 : 96.0;
-          final bottomClear = _overVideoCompact ? 62.0 : 18.0;
-          final maxPanelH = (available.height - topClear - bottomClear)
-              .clamp(220.0, available.height);
-          final desiredH = tv
-              ? 460.0
-              : (_failoverActive ? 452.0 : 396.0);
           final panelRect = PanelGeometry64.bounds(
             available,
-            PanelMode64.choice,
+            PanelMode64.tools,
             tv: tv,
-            origin: Offset(
-              available.width - (wide ? 36.0 : 20.0),
-              wide ? 54.0 : 72.0,
-            ),
-            preferredWidth: tv ? 430.0 : 292.0,
-            preferredHeight: desiredH.clamp(220.0, maxPanelH),
+            left: false,
+            preferredWidth: tv ? 430.0 : (wide ? 360.0 : 330.0),
           );
           return Stack(
             fit: StackFit.expand,
@@ -2071,7 +2078,8 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                   bounds: panelRect,
                   available: available,
                   tv: tv,
-                  compact: !tv,
+                  compact: false,
+                  grouped: true,
                   child: _switcherSheet(context),
                 ),
               ),

@@ -609,6 +609,7 @@ extension _UtilityMedia64 on _Frame {
         ],
       );
     }
+    if (floating && unit != 'mini-chat') return _floatingBoard(ctx);
     final local = unit == 'player';
     final double seek = values['seek'] ?? .25833;
     final labels = unit == 'mini-chat'
@@ -756,80 +757,20 @@ extension _UtilityMedia64 on _Frame {
       ],
     );
     if (floating) {
-      final width = math.min(
-        394.0,
-        math.min(
-          b.width - 16,
-          math.max(248.0, math.min(b.width * .62, (b.height - 120) * 16 / 9)),
-        ),
-      );
-      final Offset pos =
-          values['offset'] ??
-          Offset(
-            b.width - width - (unit == 'floating' ? 8 : 16),
-            b.height - width * 9 / 16 - 83,
-          );
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          sampleBackground('Favorite'),
-          Positioned(
-            left: pos.dx,
-            top: pos.dy,
-            width: width,
-            height: width * 9 / 16,
-            child: GestureDetector(
-              onPanEnd: (d) {
-                final Offset end = values['offset'] ?? pos;
-                setU(
-                  'offset',
-                  Offset(
-                    end.dx + width / 2 < b.width / 2
-                        ? 8.0
-                        : b.width - width - 8,
-                    end.dy,
-                  ),
-                );
-              },
-              onPanUpdate: (d) => setU(
-                'offset',
-                Offset(
-                  (pos.dx + d.delta.dx).clamp(8.0, b.width - width - 8),
-                  (pos.dy + d.delta.dy).clamp(
-                    8.0,
-                    b.height - width * 9 / 16 - (b.wide ? 12 : 80),
-                  ),
-                ),
-              ),
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  shape: SurfaceScale64.squircle(SurfaceScale64.card),
-                  shadows: const [
-                    BoxShadow(
-                      color: Color(0x66060911),
-                      blurRadius: 20,
-                      spreadRadius: -2,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Material(
-                  color: Colors.black,
-                  clipBehavior: Clip.antiAlias,
-                  shape: SurfaceScale64.squircle(
-                    SurfaceScale64.card,
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.22),
-                      width: 0.9,
-                    ),
-                  ),
-                  child: media,
-                ),
-              ),
-            ),
+      final w = math.min(394.0, math.min(b.width - 16, math.max(248.0, b.width * .62)));
+      final pos = (values['offset'] as Offset?) ?? Offset(b.width - w - 16, b.height - w * 9 / 16 - 83);
+      return Stack(fit: StackFit.expand, children: [
+        sampleBackground('Favorite'),
+        Positioned(
+          left: pos.dx, top: pos.dy, width: w, height: w * 9 / 16,
+          child: Material(
+            color: Colors.black, clipBehavior: Clip.antiAlias,
+            shape: SurfaceScale64.squircle(SurfaceScale64.card,
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 0.9)),
+            child: media,
           ),
-        ],
-      );
+        ),
+      ]);
     }
     if (values['full'] == true || b.height < 420) return media;
     Widget clipRow(int i) => actionU(
