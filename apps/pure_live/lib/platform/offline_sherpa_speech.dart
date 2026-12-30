@@ -12,13 +12,16 @@ import 'package:pure_live/platform/asr_glossary_corrector.dart';
 import 'package:pure_live/platform/asr_isolate_pool.dart';
 import 'package:pure_live/platform/asr_text_overlap.dart';
 import 'package:pure_live/platform/desktop_ffmpeg_aac_decoder.dart';
+import 'package:pure_live/platform/offline_tinyasr_ffi.dart';
 import 'package:pure_live/platform/offline_vad_segmenter.dart';
+import 'package:pure_live/platform/peel_text_formatter.dart';
+import 'package:pure_live/platform/tinylid_router.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 export 'package:pure_live/platform/asr_text_overlap.dart';
 
 bool _isSlidingModel(String type) =>
-    type == 'sense_voice' || type == 'paraformer' || type == 'nemo_transducer' || type == 'dolphin';
+    const {'sense_voice', 'paraformer', 'nemo_transducer', 'dolphin', 'peel_transducer', 'tinyasr_tzf'}.contains(type);
 
 bool _isPunctuatedStreamingModel(String modelType, String modelId) {
   if (modelType == 'online_nemo_transducer') return true;
@@ -39,7 +42,15 @@ final class ZipformerBundlePaths {
     required this.joiner,
     required this.tokens,
     this.modelType = 'zipformer',
+    this.bpeVocab = '',
+    this.tinyLidModelPath,
   });
+
+  /// Optional BPE vocabulary for Peel.
+  final String bpeVocab;
+
+  /// Installed language detector for automatic TinyASR routing.
+  final String? tinyLidModelPath;
 
   /// Sherpa model architecture for this bundle.
   final String modelType;
@@ -69,6 +80,7 @@ final class SherpaOnnxOfflineSpeechProvider implements DynamicAudioFormatSpeechP
   const new({
     required this.bundle,
     this.fallbackBundles = const [],
+    this.tinyLidModelPath,
     this.sileroVadPath,
     this.punctModelPath,
     this.bundleFingerprint,
@@ -84,6 +96,9 @@ final class SherpaOnnxOfflineSpeechProvider implements DynamicAudioFormatSpeechP
     this.onAsrWorkSample,
     this.aacChannelOverride,
   });
+
+  /// Overrides the installed detector for automatic language routing.
+  final String? tinyLidModelPath;
 
   /// Optional absolute path to bundled `silero_vad.onnx` (v6.3) for neural VAD endpointing.
   final String? sileroVadPath;
@@ -184,11 +199,10 @@ final class SherpaOnnxOfflineSpeechProvider implements DynamicAudioFormatSpeechP
   Future<ProviderHealthResult> testConnection() async {
     final paths = [
       bundle.encoder,
-      bundle.tokens,
-      if (!const {'sense_voice', 'paraformer', 'dolphin'}.contains(bundle.modelType)) ...[
-        bundle.decoder,
-        bundle.joiner,
-      ],
+      if (bundle.modelType != 'tinyasr_tzf') bundle.tokens,
+      if (bundle.modelType == 'peel_transducer') bundle.bpeVocab,
+      if (!const {'sense_voice', 'paraformer', 'dolphin', 'tinyasr_tzf'}.contains(bundle.modelType))
+        ...[bundle.decoder, bundle.joiner],
     ];
     for (final path in paths) {
       final file = File(path);
@@ -233,7 +247,7 @@ final class SherpaOnnxOfflineSpeechProvider implements DynamicAudioFormatSpeechP
       );
       _activeSessions.add(session);
       try {
-        await session.start(startupTimeout, recognizerFactoryOverride);
+        await session.start(startupTimeout, recognizerFactoryOverride, tinyLidModelPath);
       } on Object {
         if (index == candidates.length - 1 || (request.cancelToken?.isCancelled ?? false)) rethrow;
         continue;
@@ -469,7 +483,8 @@ final class _SherpaSpeechSession implements ResettableSpeechSession {
     };
   }
 
-  Future<void> start(Duration timeout, sherpa.OnlineRecognizer Function(sherpa.OnlineRecognizerConfig)? factory) async {
+  Future<void> start(Duration timeout, sherpa.OnlineRecognizer Function(sherpa.OnlineRecognizerConfig)? factory,
+      String? tinyLidModelPath) async {
     final ready = Completer<void>();
     // A fast worker may fail before Isolate.spawn returns.
     ready.future.ignore();
@@ -608,6 +623,11 @@ final class _SherpaSpeechSession implements ResettableSpeechSession {
     }
 
     final config = _workerConfig();
+    if (bundle.modelType == 'tinyasr_tzf') config['tinyLidModelPath'] = tinyLidModelPath ?? bundle.tinyLidModelPath;
+    if (bundle.modelType == 'peel_transducer') config['bpeVocab'] = bundle.bpeVocab;
+    if (bundle.modelType == 'peel_transducer' || bundle.modelType == 'tinyasr_tzf') {
+      config['hotwords'] = request.glossary.keys.take(128).toList();
+    }
     try {
       final poolKey = jsonEncode([bundle.modelId, bundleFingerprint, config]);
       final warm = factory == null ? SherpaOnnxOfflineSpeechProvider.warmPool.take(poolKey) : null;
@@ -1305,66 +1325,89 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
   });
 
   Future<void> runSlidingWorker() async {
-    final language = (init['sourceLanguage']! as String).trim().toLowerCase().split(RegExp('[-_]')).first;
-    final model = switch (modelType) {
-      'paraformer' => sherpa.OfflineModelConfig(
-        paraformer: sherpa.OfflineParaformerModelConfig(model: encoder),
-        tokens: tokens,
-        numThreads: threads,
-        debug: false,
-      ),
-      'dolphin' => sherpa.OfflineModelConfig(
-        dolphin: sherpa.OfflineDolphinModelConfig(model: encoder),
-        tokens: tokens,
-        numThreads: threads,
-        debug: false,
-      ),
-      'sense_voice' => sherpa.OfflineModelConfig(
+    final language = resolveEffectiveAsrLanguage(configuredSourceLanguage: init['sourceLanguage']! as String);
+    final peel = modelType == 'peel_transducer';
+    final hotwords = init['hotwords'] as List<String>? ?? const [];
+    late final sherpa.OfflineRecognizer rec;
+    TinyAsrNativeModel? tinyModel;
+    TinyLidRouter? router;
+    late final List<String> languages;
+    String? detected;
+    if (modelType == 'tinyasr_tzf') {
+      final api = PureLiveTinyAsrLibrary.open();
+      tinyModel = TinyAsrNativeModel.load(api, encoder, threads: threads);
+      releases.add(tinyModel.dispose);
+      languages = tinyModel.languages;
+      final path = init['tinyLidModelPath'] as String?;
+      if (language == 'auto' && languages.length > 1 && path != null) {
+        final lid = TinyLidNativeModel.load(api, path, threads: threads);
+        releases.add(lid.dispose);
+        router = TinyLidRouter(predictor: (pcm, codes) => lid.predictSpeech(pcm, candidates: codes),
+            candidates: languages);
+        releases.add(router.close);
+      }
+    } else {
+      String? hotwordsPath;
+      if (peel && hotwords.isNotEmpty) {
+        final dir = Directory.systemTemp.createTempSync('peel-');
+        releases.add(() => dir.deleteSync(recursive: true));
+        hotwordsPath = await PeelTextFormatter.writeHotwordsFile(dir, hotwords);
+        if (disposed) return;
+      }
+      final model = sherpa.OfflineModelConfig(
+        tokens: tokens, numThreads: threads, debug: false,
+        paraformer: sherpa.OfflineParaformerModelConfig(model: modelType == 'paraformer' ? encoder : ''),
+        dolphin: sherpa.OfflineDolphinModelConfig(model: modelType == 'dolphin' ? encoder : ''),
         senseVoice: sherpa.OfflineSenseVoiceModelConfig(
-          model: encoder,
+          model: modelType == 'sense_voice' ? encoder : '',
           language: const {'zh', 'en', 'ja', 'ko', 'yue'}.contains(language) ? language : 'auto',
           useInverseTextNormalization: true,
         ),
-        tokens: tokens,
-        numThreads: threads,
-        debug: false,
-      ),
-      'nemo_transducer' => sherpa.OfflineModelConfig(
         transducer: sherpa.OfflineTransducerModelConfig(
-          encoder: encoder,
-          decoder: init['decoder']! as String,
-          joiner: init['joiner']! as String,
+          encoder: peel || modelType == 'nemo_transducer' ? encoder : '',
+          decoder: init['decoder']! as String, joiner: init['joiner']! as String,
         ),
-        tokens: tokens,
-        numThreads: threads,
-        modelType: modelType,
-        debug: false,
-      ),
-      _ => throw ArgumentError.value(modelType, 'modelType', 'Unsupported offline ASR modelType'),
-    };
-    final rec = sherpa.OfflineRecognizer(sherpa.OfflineRecognizerConfig(model: model));
-    releases.add(rec.free);
+        modelType: peel ? 'transducer' : modelType == 'nemo_transducer' ? modelType : '',
+        modelingUnit: peel ? 'bpe' : '', bpeVocab: init['bpeVocab'] as String? ?? '',
+      );
+      rec = sherpa.OfflineRecognizer(sherpa.OfflineRecognizerConfig(
+        model: model, decodingMethod: peel ? 'modified_beam_search' : 'greedy_search',
+        hotwordsFile: hotwordsPath ?? '', hotwordsScore: 1,
+      ));
+      releases.add(rec.free);
+    }
     await Future<void>.delayed(Duration.zero);
     if (disposed) return;
 
     VadDecodeResult decodeWindow(Float32List samples, {bool? hardSplit, int? start}) {
       final window = hardSplit == null ? samples : overlap.window(samples, start: start);
       final buf = window is Float32List ? window : Float32List.fromList(window);
+      if (tinyModel != null) {
+        final sw = Stopwatch()..start();
+        if (start != null) {
+          final chunk = TinyLidSpeechChunk(pcm: buf, mediaStartUs: _samplesUs(start), durationUs: _samplesUs(buf.length));
+          detected = router?.addSpeech(chunk).lockedLanguage;
+        }
+        final targetLang = languages.contains(language) ? language
+            : languages.contains(detected) ? detected! : languages.first;
+        final text = tinyModel.decodeSegment(buf, language: targetLang, hotwords: hotwords,
+            finalPunct: hardSplit == null);
+        return (text: text, lang: targetLang, decodeUs: sw.elapsedMicroseconds);
+      }
       final st = rec.createStream();
       try {
-        st.acceptWaveform(samples: buf, sampleRate: 16000);
+        st.acceptWaveform(samples: peel ? PeelTextFormatter.padWindow(buf) : buf, sampleRate: 16000);
         final sw = Stopwatch()..start();
         rec.decode(st);
         sw.stop();
-        return overlap.resolve(
-          rec.getResult(st),
-          samples,
-          modelType: modelType,
-          strict: init['silenceGateLevel'] == SilenceGateLevel.strict.name,
-          decodeUs: sw.elapsedMicroseconds,
-          hardSplit: hardSplit,
-          start: start,
-        );
+        final raw = rec.getResult(st);
+        if (peel) {
+          final text = PeelTextFormatter.tidy(raw.text, finalOutput: hardSplit == null);
+          final result = hardSplit == null ? text : overlap.commit(text, samples, hardSplit: hardSplit, start: start);
+          return (text: result, lang: 'en', decodeUs: sw.elapsedMicroseconds);
+        }
+        return overlap.resolve(raw, samples, modelType: modelType, decodeUs: sw.elapsedMicroseconds,
+            strict: init['silenceGateLevel'] == SilenceGateLevel.strict.name, hardSplit: hardSplit, start: start);
       } finally {
         st.free();
       }
@@ -1372,10 +1415,7 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
 
     decodeWindow(Float32List(8000));
     final path = init['punctModelPath'] as String?;
-    if ((modelType == 'paraformer' || modelType == 'dolphin') &&
-        path != null &&
-        path.isNotEmpty &&
-        File(path).existsSync()) {
+    if (const {'paraformer', 'dolphin'}.contains(modelType) && path != null && File(path).existsSync()) {
       try {
         punct = sherpa.OfflinePunctuation(
           config: sherpa.OfflinePunctuationConfig(
@@ -1395,6 +1435,10 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
       return vad.processAudio(samples);
     };
     control = (cmd) {
+      if (cmd != 'flush') {
+        router?.reset();
+        detected = null;
+      }
       if (cmd == 'discard') return vad.discard();
       emit(cmd == 'flush' ? vad.flush() : vad.reset());
     };
@@ -1404,9 +1448,7 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
   try {
     if (factory == null) {
       sherpa.initBindings();
-      if (!const {'zipformer', 'zipformer2', 'transducer', 'online_nemo_transducer'}.contains(modelType)) {
-        return await runSlidingWorker();
-      }
+      if (_isSlidingModel(modelType)) return await runSlidingWorker();
     }
     final isOnlineNemo = modelType == 'online_nemo_transducer';
     final isPunctuatedStreaming = _isPunctuatedStreamingModel(modelType, init['modelId'] as String? ?? '');

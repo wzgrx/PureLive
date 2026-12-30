@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:live_translate/live_translate.dart';
+import 'package:pure_live/platform/cloud_pcm_resampler.dart';
 import 'package:pure_live/platform/desktop_ffmpeg_aac_decoder.dart';
 import 'package:pure_live/platform/offline_vad_segmenter.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
@@ -206,6 +207,7 @@ final class CloudVadAudioSource implements AudioSource {
     this._failOpenTimeout = const Duration(milliseconds: 800),
     this._aacDecoderOverride,
     this.emitDecodedPcm16k = false,
+    this.emitDecodedPcm24k = false,
     this._aacChannelOverride,
   });
 
@@ -219,6 +221,13 @@ final class CloudVadAudioSource implements AudioSource {
 
   /// Deliver AAC and PCM as signed 16 kHz mono PCM for PCM-only providers.
   final bool emitDecodedPcm16k;
+
+  /// Deliver AAC and PCM resampled to signed 24 kHz mono PCM (OpenAI Realtime GA).
+  final bool emitDecodedPcm24k;
+
+  bool get _emitDecodedPcm => emitDecodedPcm16k || emitDecodedPcm24k;
+  AudioFormat get _targetPcmFormat => emitDecodedPcm24k ? AudioFormat.pcm24kMono : AudioFormat.pcm16kMono;
+  final Pcm16kTo24kResampler _pcm24kResampler = Pcm16kTo24kResampler();
   final MethodChannel? _aacChannelOverride;
   MethodChannel get _aacChannel => _aacChannelOverride ?? _defaultAacChannel;
   int? _nativeSessionId;
@@ -254,13 +263,13 @@ final class CloudVadAudioSource implements AudioSource {
   @override
   AudioSourceCapabilities get capabilities {
     final caps = upstream.capabilities;
-    if (!emitDecodedPcm16k || caps.supportsFormat(AudioFormat.pcm16kMono)) return caps;
+    if (!_emitDecodedPcm || caps.supportsFormat(_targetPcmFormat)) return caps;
     if (!caps.supportedFormats.any((format) => format.encoding == AudioEncoding.aac || format.bytesPerSample > 0)) {
       return caps;
     }
     return AudioSourceCapabilities(
       kind: caps.kind,
-      supportedFormats: [AudioFormat.pcm16kMono, ...caps.supportedFormats],
+      supportedFormats: [_targetPcmFormat, ...caps.supportedFormats],
       hasReliableMediaPts: caps.hasReliableMediaPts,
       requiresZeroExtraUpstream: caps.requiresZeroExtraUpstream,
       supportsTimeshift: caps.supportsTimeshift,
@@ -298,7 +307,7 @@ final class CloudVadAudioSource implements AudioSource {
               _onEvent,
               onError: output.addError,
               onDone: () async {
-                if (emitDecodedPcm16k) await _drainDecoder();
+                if (_emitDecodedPcm) await _drainDecoder();
                 if (identical(output, _output)) await _finish();
               },
             );
@@ -319,7 +328,7 @@ final class CloudVadAudioSource implements AudioSource {
   }
 
   void _onEvent(AudioEvent event) {
-    if (emitDecodedPcm16k && event is AudioSourceEnded) {
+    if (_emitDecodedPcm && event is AudioSourceEnded) {
       _subscription!.pause(_drainDecoder(event));
       return;
     }
@@ -344,9 +353,25 @@ final class CloudVadAudioSource implements AudioSource {
       if (_decoder != null || _nativeSessionId != null || _pendingAac.isNotEmpty || _preRollHold.isNotEmpty) {
         unawaited(_reset());
       }
-      if (!emitDecodedPcm16k) {
+      if (!_emitDecodedPcm) {
         _output!.add(event);
       } else if (frame.format == AudioFormat.pcm16kMono) {
+        final speech = _gate.evaluatePcm(frame);
+        final outFrame = _consumePcmDiscontinuity() && !frame.discontinuity
+            ? TimedAudioFrame(
+                epoch: frame.epoch,
+                sequence: frame.sequence,
+                mediaStartUs: frame.mediaStartUs,
+                durationUs: frame.durationUs,
+                format: frame.format,
+                data: frame.data,
+                discontinuity: true,
+                sampleIndex: frame.sampleIndex,
+                anchor: frame.anchor,
+              )
+            : frame;
+        _emit(emitDecodedPcm24k ? _pcm24kResampler.resampleFrame(outFrame) : outFrame, speech);
+      } else if (emitDecodedPcm24k && frame.format == AudioFormat.pcm24kMono) {
         final speech = _gate.evaluatePcm(frame);
         final outFrame = _consumePcmDiscontinuity() && !frame.discontinuity
             ? TimedAudioFrame(
@@ -368,7 +393,7 @@ final class CloudVadAudioSource implements AudioSource {
       }
       return;
     }
-    if (emitDecodedPcm16k) {
+    if (_emitDecodedPcm) {
       // Serialize native open/decode and drain the last frame before upstream EOF.
       if (!_decoderFailed) _subscription!.pause(_decode(frame, _generation));
       return;
@@ -402,7 +427,7 @@ final class CloudVadAudioSource implements AudioSource {
 
     Future<void> fail() async {
       if (generation != _generation) return;
-      if (!emitDecodedPcm16k) {
+      if (!_emitDecodedPcm) {
         await _reset(failed: true);
       } else if (_pcmDecoderRetries < _maxPcmDecoderRetries) {
         _pcmDecoderRetries++;
@@ -422,7 +447,7 @@ final class CloudVadAudioSource implements AudioSource {
         });
         return;
       }
-      if (emitDecodedPcm16k && (_aacChannelOverride != null || Platform.isAndroid || Platform.isIOS)) {
+      if (_emitDecodedPcm && (_aacChannelOverride != null || Platform.isAndroid || Platform.isIOS)) {
         var opening = _nativeSessionId == null;
         final tsUs = frame.mediaStartUs.us;
         final expected = _nativeExpectedInputEndUs;
@@ -569,19 +594,17 @@ final class CloudVadAudioSource implements AudioSource {
     if (bytes.length < 4 || _output == null) return;
     final pcmEndUs = tsUs + _pcmDurationUs(bytes);
     final speech = _gate.evaluatePcmBytes(bytes, tsUs);
-    if (emitDecodedPcm16k) {
-      _emit(
-        TimedAudioFrame(
-          epoch: _epoch!,
-          sequence: ++_pcmSeq,
-          mediaStartUs: MediaTimeUs(tsUs),
-          durationUs: _pcmDurationUs(bytes),
-          format: AudioFormat.pcm16kMono,
-          data: _pcm16le(bytes),
-          discontinuity: _consumePcmDiscontinuity(),
-        ),
-        speech,
+    if (_emitDecodedPcm) {
+      final pcm16 = TimedAudioFrame(
+        epoch: _epoch!,
+        sequence: ++_pcmSeq,
+        mediaStartUs: MediaTimeUs(tsUs),
+        durationUs: _pcmDurationUs(bytes),
+        format: AudioFormat.pcm16kMono,
+        data: _pcm16le(bytes),
+        discontinuity: _consumePcmDiscontinuity(),
       );
+      _emit(emitDecodedPcm24k ? _pcm24kResampler.resampleFrame(pcm16) : pcm16, speech);
       _pcmDecoderRetries = 0;
       return;
     }
@@ -646,6 +669,7 @@ final class CloudVadAudioSource implements AudioSource {
     _speechUntilUs = null;
     _pcmResamplePhase[0] = 0.0;
     _pcmResamplePhase[1] = 0.0;
+    _pcm24kResampler.reset();
     _decoderFailed = failed;
     _gate.reset();
     await _resetDecoderOnly();

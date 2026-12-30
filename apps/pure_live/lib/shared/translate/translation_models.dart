@@ -46,7 +46,9 @@ final class CloudProviderSelection {
   const new({
     this.textPreset = OpenAiProviderPreset.deepseek,
     this.useDeepL = false,
-    this.textModel = 'deepseek-chat',
+    this.textModel = 'deepseek-flash',
+    this.deepLModelType = 'prefer_quality_optimized',
+    this.deepLGlossaryId = '',
     this.speechPreset = CloudSpeechPreset.inheritTextProvider,
     String? speechModel,
     this._realtimeWsUrl = '',
@@ -69,7 +71,11 @@ final class CloudProviderSelection {
     return CloudProviderSelection(
       textPreset: preset,
       useDeepL: useDeepL,
-      textModel: textModel,
+      textModel: !useDeepL && preset == OpenAiProviderPreset.deepseek && textModel == 'deepseek-chat'
+          ? preset.defaultModel
+          : textModel,
+      deepLModelType: raw['deepLModelType'] is String ? raw['deepLModelType']! as String : 'prefer_quality_optimized',
+      deepLGlossaryId: raw['deepLGlossaryId'] is String ? raw['deepLGlossaryId']! as String : '',
       speechPreset: speechPreset,
       speechModel: speechModel,
       realtimeWsUrl: wsUrl,
@@ -85,6 +91,12 @@ final class CloudProviderSelection {
   /// Model name for text translation.
   final String textModel;
 
+  /// DeepL translation model preference.
+  final String deepLModelType;
+
+  /// Optional DeepL glossary identifier.
+  final String deepLGlossaryId;
+
   /// Speech service, inherited from the text provider for legacy configurations.
   final CloudSpeechPreset speechPreset;
 
@@ -94,8 +106,12 @@ final class CloudProviderSelection {
   final String _realtimeWsUrl;
 
   /// Optional WebSocket URI for streaming speech recognition.
-  String get realtimeWsUrl =>
-      speechPreset.wireProtocol == SpeechWireProtocol.multipartTranscriptions ? _realtimeWsUrl : '';
+  String get realtimeWsUrl {
+    if (speechPreset.defaultRealtimeWsUrl.isNotEmpty) {
+      return _realtimeWsUrl.isNotEmpty ? _realtimeWsUrl : speechPreset.defaultRealtimeWsUrl;
+    }
+    return speechPreset.wireProtocol == SpeechWireProtocol.multipartTranscriptions ? _realtimeWsUrl : '';
+  }
 
   /// Provider key used in [TranslationSecretStore].
   String get textProviderKey => useDeepL ? 'deepl' : textPreset.name;
@@ -122,6 +138,8 @@ final class CloudProviderSelection {
     OpenAiProviderPreset? textPreset,
     bool? useDeepL,
     String? textModel,
+    String? deepLModelType,
+    String? deepLGlossaryId,
     CloudSpeechPreset? speechPreset,
     String? speechModel,
     String? realtimeWsUrl,
@@ -129,19 +147,22 @@ final class CloudProviderSelection {
   }) {
     final nextTextPreset = textPreset ?? this.textPreset;
     final nextUseDeepL = useDeepL ?? this.useDeepL;
+    final textChanged = nextTextPreset != this.textPreset || nextUseDeepL != this.useDeepL;
     final nextSpeechPreset = speechPreset ?? this.speechPreset;
     final speechPresetChanged = nextSpeechPreset != this.speechPreset;
     final speechIdentityChanged =
         speechPresetChanged ||
-        (nextSpeechPreset == CloudSpeechPreset.inheritTextProvider &&
-            (nextTextPreset != this.textPreset || nextUseDeepL != this.useDeepL));
+        (nextSpeechPreset == CloudSpeechPreset.inheritTextProvider && textChanged);
     return CloudProviderSelection(
       textPreset: nextTextPreset,
       useDeepL: nextUseDeepL,
-      textModel: textModel ?? this.textModel,
+      textModel: textModel ??
+          (textChanged ? (nextUseDeepL ? 'deepl-api' : nextTextPreset.defaultModel) : this.textModel),
+      deepLModelType: deepLModelType ?? this.deepLModelType,
+      deepLGlossaryId: deepLGlossaryId ?? this.deepLGlossaryId,
       speechPreset: nextSpeechPreset,
       speechModel: speechModel ?? (speechPresetChanged ? null : this.speechModel),
-      realtimeWsUrl: clearRealtimeWsUrl ? '' : realtimeWsUrl ?? (speechIdentityChanged ? '' : this.realtimeWsUrl),
+      realtimeWsUrl: clearRealtimeWsUrl ? '' : realtimeWsUrl ?? (speechIdentityChanged ? '' : _realtimeWsUrl),
     );
   }
 
@@ -150,9 +171,11 @@ final class CloudProviderSelection {
     'textPreset': textPreset.name,
     'useDeepL': useDeepL,
     'textModel': textModel,
+    'deepLModelType': deepLModelType,
+    'deepLGlossaryId': deepLGlossaryId,
     'speechPreset': speechPreset.name,
     'speechModel': speechModel,
-    if (realtimeWsUrl.isNotEmpty) 'realtimeWsUrl': realtimeWsUrl,
+    if (_realtimeWsUrl.isNotEmpty) 'realtimeWsUrl': _realtimeWsUrl,
   };
 }
 

@@ -57,11 +57,18 @@ Future<TextTranslator?> buildCloudTextTranslator({
   final customUri = customEndpoint == null || customEndpoint.isEmpty ? null : Uri.tryParse(customEndpoint);
   if (cloud.useDeepL) {
     if (apiKey.isEmpty) return null;
-    return DeepLTextTranslator(apiKey: apiKey, customBaseUri: customUri, httpClient: http);
+    return DeepLTextTranslator(
+      apiKey: apiKey,
+      customBaseUri: customUri,
+      httpClient: http,
+      modelType: cloud.deepLModelType,
+      glossaryId: cloud.deepLGlossaryId,
+    );
   }
   if (cloud.textPreset.requiresApiKey && apiKey.isEmpty) return null;
   return OpenAiCompatibleTextTranslator.fromPreset(
     cloud.textPreset,
+    modeOverride: TranslationMode.cloudByok,
     apiKey: apiKey,
     customBaseUri: customUri,
     model: cloud.textModel,
@@ -91,13 +98,21 @@ Future<SpeechProvider?> buildCloudSpeechProvider({
   final defaultUrl = inherit ? cloud.textPreset.defaultBaseUrl : preset.defaultBaseUrl;
   final baseUri = Uri.tryParse(customEndpoint.isEmpty ? defaultUrl : customEndpoint);
   if (baseUri == null || !baseUri.hasScheme || !baseUri.hasAuthority || baseUri.host.isEmpty) return null;
+  final wsUrl = cloud.realtimeWsUrl.trim();
+  final ws = Uri.tryParse(wsUrl);
+  if (wsUrl.isNotEmpty && (ws == null || ws.host.isEmpty || (ws.scheme != 'ws' && ws.scheme != 'wss'))) return null;
   return OpenAiCompatibleSpeechProvider(
     id: inherit ? 'openai_speech' : 'cloud-speech:${preset.id}',
     displayName: inherit ? 'OpenAI 兼容语音识别' : preset.displayName,
     apiKey: apiKey,
     baseUri: baseUri,
     model: inherit ? cloud.speechModel : cloud.effectiveSpeechModel,
-    realtimeWsUri: cloud.realtimeWsUrl.isEmpty ? null : Uri.tryParse(cloud.realtimeWsUrl),
+    realtimeWsUri: wsUrl.isEmpty ? null : ws,
+    realtimeProtocol: switch (preset) {
+      CloudSpeechPreset.dashscopeQwenRealtime => RealtimeSpeechProtocol.dashscopeQwenRealtime,
+      CloudSpeechPreset.deepgramNova3 => RealtimeSpeechProtocol.deepgramNova3,
+      _ => RealtimeSpeechProtocol.openaiRealtime,
+    },
     requiresApiKey: requiresApiKey,
     wireProtocol: preset.wireProtocol,
     centsPerMinute: preset.centsPerMinute,
@@ -105,6 +120,49 @@ Future<SpeechProvider?> buildCloudSpeechProvider({
     vadAssistedFlush: true,
     httpClient: http,
   );
+}
+
+/// Checks candidate credentials without writing to the device vault.
+Future<ProviderHealthResult> probeCompanionCredentials({
+  required String host,
+  required String token,
+  String tlsFingerprint = '',
+  TranslationHttpClient? Function(String)? resolveHttp,
+}) async {
+  try {
+    return await _candidateClient(host, token, tlsFingerprint, resolveHttp).testConnection();
+  } on TranslationError catch (e) {
+    return ProviderHealthResult(ok: false, authenticated: false, latencyMs: 0, message: e.message, errorKind: e.kind);
+  }
+}
+
+/// Exchanges a single-use code without reading or replacing the current token.
+Future<({String token, String tlsFingerprint})> exchangeCompanionPairingCode({
+  required String host,
+  required String pairingCode,
+  String tlsFingerprint = '',
+  TranslationHttpClient? Function(String)? resolveHttp,
+}) async {
+  final client = _candidateClient(host, '', tlsFingerprint, resolveHttp);
+  return await client.exchangePairingCode(pairingCode: pairingCode);
+}
+
+CompanionTranslationClient _candidateClient(
+  String host, String token, String fingerprint, TranslationHttpClient? Function(String)? resolveHttp,
+) {
+  final uri = Uri.tryParse(host.trim());
+  final fp = normalizeTlsFingerprint(fingerprint);
+  if (uri == null || uri.host.isEmpty || (uri.scheme != 'http' && uri.scheme != 'https')) {
+    throw const TranslationError(TranslationErrorKind.protocol, '请先填写有效的 Companion 地址');
+  }
+  if (fingerprint.trim().isNotEmpty && !RegExp(r'^[0-9a-f]{64}$').hasMatch(fp)) {
+    throw const TranslationError(TranslationErrorKind.protocol, 'TLS 指纹格式无效');
+  }
+  final http = resolveHttp?.call(fp);
+  if (resolveHttp != null && http == null) {
+    throw const TranslationError(TranslationErrorKind.protocol, '翻译宿主已释放');
+  }
+  return CompanionTranslationClient(baseUri: uri, pairingToken: token.trim(), tlsFingerprint: fp, httpClient: http);
 }
 
 /// Builds a [CompanionTranslationClient] from device-local pairing credentials.

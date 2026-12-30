@@ -1,9 +1,20 @@
 part of 'translation_session_controller.dart';
 
+final class _SpeechReconnect {
+  int failures = 0;
+  int startedUs = 0;
+  Timer? timer;
+}
+
+final _speechReconnects = Expando<_SpeechReconnect>();
+
 /// Speech capture startup, serial audio dispatch, event stabilization,
 /// direct speech translation correlation, and synchronous teardown.
 extension _SessionSpeechInternal on TranslationSessionController {
+  _SpeechReconnect get _reconnect => _speechReconnects[this] ??= _SpeechReconnect();
+
   Future<void> _startSpeechPipeline() async {
+    if (_reconnect.timer != null) return;
     if (_disposed || !_prefs.enabled || _speechSession != null || _audioSub != null || _openingSpeech) {
       return;
     }
@@ -237,6 +248,7 @@ extension _SessionSpeechInternal on TranslationSessionController {
       if (identical(_pendingSpeechOpenCancelToken, openCancelToken)) {
         _pendingSpeechOpenCancelToken = null;
       }
+      _reconnect.startedUs = _monotonicClockUs();
       installed = true;
     } on TranslationError catch (e) {
       if (!_disposed && startupGen == _speechStartupGen) {
@@ -496,7 +508,21 @@ extension _SessionSpeechInternal on TranslationSessionController {
       case SpeechEndpoint():
         break;
       case SpeechFailure():
+        final transient = HttpEndpointCooldownRegistry.isReconnectableSpeechError(event.error);
+        final stable = now.us - _reconnect.startedUs >= const Duration(seconds: 30).inMicroseconds;
+        final failures = stable ? 1 : _reconnect.failures + 1;
         await _teardownSpeechPipeline();
+        if (_disposed || _speechStartupGen != startupGen + 1 || !_prefs.enabled || _isSuspended()) return;
+        if (transient) {
+          _reconnect.failures = failures;
+          _reconnect.timer = Timer(HttpEndpointCooldownRegistry.speechReconnectBackoff(failures), () {
+            _reconnect.timer = null;
+            if (!_disposed && _prefs.enabled && !_isSuspended()) {
+              // Recheck authorization and leases before starting speech again.
+              unawaited(_requestReconcile());
+            }
+          });
+        }
         final reason = event.error.kind == TranslationErrorKind.authentication
             ? TranslationStateReason.authFailed
             : event.error.kind == TranslationErrorKind.quotaExceeded
@@ -509,7 +535,7 @@ extension _SessionSpeechInternal on TranslationSessionController {
             : TranslationStateReason.networkError;
         _emitSnapshot(
           _computeSnapshot(
-            overrideState: TranslationRuntimeState.failed,
+            overrideState: transient ? TranslationRuntimeState.degraded : TranslationRuntimeState.failed,
             overrideReason: reason,
             overrideMessage: event.error.message,
           ),
@@ -525,6 +551,7 @@ extension _SessionSpeechInternal on TranslationSessionController {
           fallbackMediaUs: fallbackMediaUs,
         );
       case SpeechFinal():
+        _reconnect.failures = 0;
         await _handleSpeechFinal(
           event,
           epoch: epoch,
@@ -547,6 +574,9 @@ extension _SessionSpeechInternal on TranslationSessionController {
   }
 
   Future<void> _teardownSpeechPipeline() async {
+    _reconnect.timer?.cancel();
+    _reconnect.timer = null;
+    _reconnect.failures = 0;
     _speechStartupGen++;
     final pendingOpenToken = _pendingSpeechOpenCancelToken;
     _pendingSpeechOpenCancelToken = null;

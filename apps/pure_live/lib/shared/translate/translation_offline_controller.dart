@@ -58,22 +58,23 @@ final class TranslationOfflineController {
   /// Whether embedded HY-MT translation is enabled.
   bool get hyMtEnabled => _hyMtEnabled;
 
+  static String _activeModelId(String id) =>
+      OfflineModelPackManager.retiredLegacyModelIds.contains(id.trim()) ? '' : id.trim();
+
   /// Hydrates device-local model preference overrides at startup without extra notifications.
   void hydrateLocalOverrides({
     String preferredAsrModelId = '',
     String preferredHyMtModelId = '',
     bool hyMtEnabled = true,
   }) {
-    final clean = preferredAsrModelId.trim();
-    _preferredAsrModelId = OfflineModelPackManager.retiredLegacyModelIds.contains(clean) ? '' : clean;
-    _preferredHyMtModelId = preferredHyMtModelId.trim();
+    _preferredAsrModelId = _activeModelId(preferredAsrModelId);
+    _preferredHyMtModelId = _activeModelId(preferredHyMtModelId);
     _hyMtEnabled = hyMtEnabled;
   }
 
   /// Sets or clears (`''`) the manually preferred offline ASR model ID.
   void setPreferredAsrModelId(String modelId) {
-    final raw = modelId.trim();
-    final clean = OfflineModelPackManager.retiredLegacyModelIds.contains(raw) ? '' : raw;
+    final clean = _activeModelId(modelId);
     if (_preferredAsrModelId == clean) return;
     _preferredAsrModelId = clean;
     onChanged();
@@ -81,7 +82,7 @@ final class TranslationOfflineController {
 
   /// Pins an embedded model or restores automatic selection with an empty ID.
   void setPreferredHyMtModelId(String modelId) {
-    final clean = modelId.trim();
+    final clean = _activeModelId(modelId);
     if (_preferredHyMtModelId == clean) return;
     _preferredHyMtModelId = clean;
     onChanged();
@@ -468,24 +469,21 @@ final class TranslationOfflineController {
     const senseVoice = OfflineModelCatalog.senseVoiceSmallInt8;
     const parakeetEn = OfflineModelCatalog.parakeetTdt110mEnInt8;
     const dolphinSmall = OfflineModelCatalog.dolphinSmallCtcInt8;
+    const peel46 = OfflineModelCatalog.peelListen1_46mbEnInt8;
+    const peel71 = OfflineModelCatalog.peelListen1_71mbEnInt8;
     final short = resolveEffectiveAsrLanguage(configuredSourceLanguage: effectiveAsrLanguage);
+    final tiny = TinyAsrModelCatalog.packForLanguage(short)?.manifest;
     return switch (short) {
-      'en' =>
-        highMem
-            ? const [nemotronEn, parakeetV3, parakeetEn, senseVoice]
-            : const [parakeetEn, senseVoice, nemotronEn, parakeetV3],
+      'en' => highMem
+          ? [nemotronEn, peel71, peel46, parakeetV3, parakeetEn, senseVoice, ?tiny]
+          : [peel46, peel71, parakeetEn, senseVoice, nemotronEn, parakeetV3, ?tiny],
       'zh' => const [xAsr480ms, paraformerGeneral, senseVoice, dolphinSmall],
-      'yue' || 'ja' || 'ko' => const [senseVoice, dolphinSmall],
-      // Keep language identification first, then prefer native punctuation for Chinese.
-      'auto' => [
-        senseVoice,
-        if (highMem) parakeetV3,
-        dolphinSmall,
-        xAsr480ms,
-        paraformerGeneral,
-        parakeetEn,
-        nemotronEn,
-        if (!highMem) parakeetV3,
+      'ja' || 'ko' || 'yue' => [?tiny, senseVoice, dolphinSmall],
+      'es' || 'it' || 'pt' || 'fr' || 'de' || 'ru' || 'uk' => [?tiny, parakeetV3, dolphinSmall],
+      'th' || 'lo' || 'vi' || 'ar' || 'id' || 'ms' || 'hi' || 'mr' || 'ur' => [?tiny, dolphinSmall],
+      'auto' => const [
+        senseVoice, peel46, xAsr480ms, paraformerGeneral, parakeetEn, parakeetV3, dolphinSmall,
+        ...TinyAsrModelCatalog.tinyAsrManifests,
       ],
       _ => [
         if (parakeetV3.supportedSourceLanguages.contains(short)) parakeetV3,
@@ -553,6 +551,9 @@ final class TranslationOfflineController {
       (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.macOS) &&
       await apple.isSupported();
 
+  /// Installed language detector for automatic TinyASR decoding.
+  String? resolveInstalledTinyLidPath() => packManager.resolveTinyLidModelPath();
+
   /// Path to the committed CT-Transformer model, when installed.
   String? resolveInstalledPunctuationPath() =>
       packManager.resolvePunctuationModelPath(OfflineModelCatalog.punctCtTransformerZhEnInt8.modelId);
@@ -572,6 +573,9 @@ final class TranslationOfflineController {
       isDesktop: isDesktopPlatform,
       totalRamBytes: detectedTotalRamBytes,
     );
+    final lid = resolveEffectiveAsrLanguage(configuredSourceLanguage: sourceLanguage) == 'auto'
+        ? resolveInstalledTinyLidPath()
+        : null;
     final ready = [
       for (final spec in candidates)
         if (packManager.resolveZipformerBundle(spec.modelId) case final bundle?)
@@ -582,6 +586,8 @@ final class TranslationOfflineController {
             joiner: bundle.joiner,
             tokens: bundle.tokens,
             modelType: bundle.modelType,
+            bpeVocab: packManager.resolvePeelBpeVocabPath(spec.modelId) ?? '',
+            tinyLidModelPath: bundle.modelType == 'tinyasr_tzf' ? lid : null,
           ),
     ];
     final pref = _preferredAsrModelId;
@@ -605,6 +611,7 @@ final class TranslationOfflineController {
       ? null
       : '${selected.modelId}:${bundleFingerprint(selected.modelId) ?? ''}:$effectiveAsrLanguage:'
             '${bundleFingerprint(OfflineModelCatalog.punctCtTransformerZhEnInt8.modelId) ?? ''}:'
+            '${effectiveAsrLanguage == 'auto' ? (bundleFingerprint(OfflineModelCatalog.tinylidV10.modelId) ?? '') : ''}:'
             '${sileroVadPath != null ? 'vad1' : 'vad0'}';
 
   /// Committed SHA-256 fingerprint for [modelId], used to detect same-ID bundle updates.

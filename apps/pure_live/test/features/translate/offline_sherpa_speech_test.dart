@@ -263,6 +263,53 @@ void main() {
     expect(threads(platform: TargetPlatform.macOS, asrActive: true, cpuCores: 8), 4);
   });
 
+  test('retired HY-MT1.5 files and preferences are ignored', () async {
+    const retired = 'hy-mt1.5-1.8b-q4km';
+    final offline = TranslationOfflineController(modelRootDir: root, onChanged: () {});
+    final dir = await Directory('${root.path}/$retired').create();
+    await File('${dir.path}/.ready').writeAsString('ready');
+    await File('${dir.path}/$retired.gguf').writeAsString('legacy');
+    offline.hydrateLocalOverrides(preferredHyMtModelId: retired);
+    expect(offline.preferredHyMtModelId, isEmpty);
+    offline.setPreferredHyMtModelId(retired);
+    expect(offline.preferredHyMtModelId, isEmpty);
+    expect(offline.resolveInstalledHyMtModelRaw(), isNull);
+  });
+
+  test('Peel and TinyASR use sliding windows and lead compatible mobile packs', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final offline = TranslationOfflineController(modelRootDir: root, onChanged: () {});
+    Future<void> install(String id, List<String> files) async {
+      final dir = await Directory('${root.path}/$id').create();
+      for (final file in [...files, '.ready']) {
+        await File('${dir.path}/$file').writeAsString('test');
+      }
+    }
+    for (final peel in TinyAsrModelCatalog.peelModels) {
+      await install(peel.modelId, [
+        'encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt', 'bpe.vocab',
+      ]);
+    }
+    for (final pack in TinyAsrModelCatalog.gzipSpecsById.values) {
+      await install(pack.modelId, [pack.localFile]);
+    }
+    await install(OfflineModelCatalog.senseVoiceSmallInt8.modelId, ['model.int8.onnx', 'tokens.txt']);
+    await install(OfflineModelCatalog.dolphinSmallCtcInt8.modelId, ['model.int8.onnx', 'tokens.txt']);
+    final en = offline.resolveReadyAsrCandidates('en');
+    expect(en.take(2).map((b) => b.modelId), TinyAsrModelCatalog.peelModels.map((m) => m.modelId));
+    expect(en.first.isOfflineSliding, isTrue);
+    expect(en.first.bpeVocab, endsWith('bpe.vocab'));
+    for (final lang in ['ja', 'ko', 'yue', 'th', 'vi']) {
+      final first = offline.resolveReadyAsrCandidates(lang).first;
+      expect(first.modelId, 'tinyasr-${lang == 'th' ? 'th-lo' : lang}');
+      expect(first.isOfflineSliding, isTrue);
+    }
+    expect(offline.resolveReadyAsrCandidates('auto').last.tinyLidModelPath, endsWith('tinylid.bin'));
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    expect(offline.resolveReadyAsrCandidates('en').first.modelId, OfflineModelCatalog.peelListen1_71mbEnInt8.modelId);
+  });
+
   test('only committed candidates enter the language-specific priority list', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel('pure_live/offline_translate');
@@ -282,7 +329,8 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
     final offline = TranslationOfflineController(modelRootDir: root, onChanged: () {});
-    const models = OfflineModelCatalog.runnableAsrModels;
+    final models = OfflineModelCatalog.runnableAsrModels
+        .where((m) => !m.modelId.startsWith('tinyasr-') && !m.modelId.startsWith('peel-'));
     for (final spec in models) {
       final dir = await Directory('${root.path}/${spec.modelId}').create();
       final encoder = offline.packManager.downloadUriFor(spec).pathSegments.last;
@@ -312,8 +360,8 @@ void main() {
     }
     expect(ids('th'), [dolphin]);
     expect(ids('vi'), [dolphin]);
-    expect(ids('fr'), [parakeetV3]);
-    expect(ids('auto'), [senseVoice, dolphin, xAsr, paraformerGeneral, parakeet, nemotron, parakeetV3]);
+    expect(ids('fr'), [parakeetV3, dolphin]);
+    expect(ids('auto'), [senseVoice, xAsr, paraformerGeneral, parakeet, parakeetV3, dolphin]);
     expect(
       offline.estimatedRunningRamBytesFor(sourceLanguage: 'en', includeHyMt: true),
       OfflineModelCatalog.parakeetTdt110mEnInt8.estimatedMemoryBytes +
@@ -361,7 +409,7 @@ void main() {
     ramGiB = 12;
     await offline.refresh();
     expect(ids('en'), [nemotron, parakeetV3, parakeet, senseVoice]);
-    expect(ids('auto'), [senseVoice, parakeetV3, dolphin, xAsr, paraformerGeneral, parakeet, nemotron]);
+    expect(ids('auto'), [senseVoice, xAsr, paraformerGeneral, parakeet, parakeetV3, dolphin]);
     // A manual pin is respected only when language-compatible.
     offline.setPreferredAsrModelId(parakeet);
     expect(ids('en').first, parakeet);
