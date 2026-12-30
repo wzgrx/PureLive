@@ -100,6 +100,157 @@ void main() {
     expect(layer.caption!.sourceText, 'We made it just in time.');
   });
 
+  testWidgets('5-Zone full customization and interaction matrix', (t) async {
+    final book = (await t.runAsync(() => Atlas64.load()))!;
+    final image = MemoryImage(File('samples/brand.png').readAsBytesSync());
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetPhysicalSize);
+    final events = <String>[];
+    final room = find.byType(PortraitRoom64);
+    Finder keyed(String key) => find.byKey(ValueKey(key));
+    Future<void> settle() async {
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    }
+    Future<void> tap(Finder target) async {
+      await t.tap(target);
+      await settle();
+    }
+    Future<void> open(String id, {bool bilingual = true}) async {
+      final spec = book.keys[id]!;
+      t.view.physicalSize = Size(spec.width, spec.height);
+      await t.pumpWidget(MaterialApp(home: SurfaceFrame64(
+        key: UniqueKey(), spec: spec, theme: 1, reduce: true,
+        captionLayout: {if (bilingual) 'liveRoomEnabled': true},
+        image: (_) => image, onAction: events.add,
+      )));
+      await settle();
+    }
+    Future<void> configure(Map<String, int> options, {String tool = 'recent'}) async {
+      final state = t.state<PortraitRoom64State>(room);
+      final plan = state.plan.clone();
+      plan.rows[4] = [tool];
+      plan.options.addAll(options);
+      state.apply(plan);
+      await settle();
+    }
+
+    final recent = keyed('live-control-recent');
+    final latency = keyed('live-translate-latency-pill');
+    final toggle = keyed('live-translate-chat-toggle');
+    final tabs = find.byType(TabBar);
+    final sc = find.descendant(of: tabs, matching: find.text('醒目留言'));
+    final ticker = keyed('studio-live-sc-ticker');
+    final strip = keyed('studio-live-filter-strip');
+    await open('route.LivePlay--android', bilingual: false);
+    expect(t.state<PortraitRoom64State>(room).plan.getValue('scTicker'), 1);
+    expect(ticker, findsOneWidget);
+    expect(t.widget<TabBar>(tabs).controller!.index, 0);
+    expect(find.text('¥30'), findsNothing);
+    await tap(find.descendant(of: ticker, matching: find.textContaining('山野来信 · ¥30')));
+    expect(t.widget<TabBar>(tabs).controller!.index, 1);
+    expect(find.text('山野来信'), findsOneWidget);
+    expect(find.text('¥30'), findsOneWidget);
+
+    await open('route.LivePlay--android');
+    await configure({'scTicker': 0, 'filterBar': 0});
+    for (final item in [recent, latency, toggle, find.byTooltip('消息设置')]) {
+      expect(item.hitTestable(), findsOneWidget);
+      expect(t.getCenter(item).dy, closeTo(t.getCenter(tabs).dy, 2));
+    }
+    expect(ticker, findsNothing);
+    expect(strip, findsNothing);
+    await configure({'reverse': 1, 'centerTabs': 1, 'scTicker': 1, 'filterBar': 1,
+      'density': 2, 'stamp': 1, 'badge': 1, 'tint': 1, 'giftMerge': 0});
+    expect(t.widget<TabBar>(tabs).tabAlignment, TabAlignment.center);
+    expect(t.getCenter(sc).dx, lessThan(t.getCenter(find.text('弹幕列表')).dx));
+    expect(ticker, findsOneWidget);
+    expect(strip, findsOneWidget);
+    expect(find.text('09:41'), findsWidgets);
+    expect(find.text('Lv.12'), findsOneWidget);
+    final normal = find.text('[译] 我们来得正好。');
+    final highlight = find.text('[译] 太阳快升起来了吗？');
+    expect(normal, findsOneWidget);
+    await tap(find.descendant(of: strip, matching: find.text('醒目留言')));
+    expect(highlight, findsOneWidget);
+    expect(normal, findsNothing);
+    await tap(find.descendant(of: tabs, matching: find.text('弹幕列表')));
+    expect(normal, findsOneWidget);
+    expect(highlight, findsNothing);
+    await tap(sc);
+    await tap(toggle);
+    expect(find.text('Is the sun coming up?'), findsOneWidget);
+    await configure({'highlights': 0, 'stamp': 0, 'badge': 0});
+    expect(tabs, findsNothing);
+    expect(find.text('[译] 我们来得正好。'), findsOneWidget);
+    expect(find.text('Lv.12'), findsNothing);
+    await tap(find.descendant(of: strip, matching: find.text('礼物')));
+    expect(find.textContaining('送出 星光 × 1', findRichText: true), findsNWidgets(5));
+    await configure({'giftMerge': 1});
+    expect(find.textContaining('送出 星光 × 5', findRichText: true), findsOneWidget);
+
+    void expectLatency(String label) {
+      expect(find.descendant(of: latency, matching: find.text(label)), findsOneWidget);
+    }
+    expectLatency('1.0s');
+    await tap(latency);
+    expect(find.text('翻译引擎'), findsOneWidget);
+    await tap(find.text('云端 BYOK'));
+    await tap(find.byTooltip('关闭'));
+    expectLatency('0.6s');
+    await tap(latency);
+    await t.scrollUntilVisible(
+      find.text('+500ms'),
+      160,
+      scrollable: find.descendant(
+        of: find.byType(SurfacePanel64),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    expect(keyed('room64-sub-offset'), findsOneWidget);
+    await tap(find.text('+500ms'));
+    await tap(find.byTooltip('关闭'));
+    expectLatency('+0.5s');
+    final listen = keyed('live-control-listen');
+    final stage = keyed('live-audio-only-stage');
+    await tap(listen);
+    expect(stage, findsOneWidget);
+    expect(t.widget<PortraitRoom64>(room).audio, isTrue);
+    await tap(listen);
+    expect(stage, findsNothing);
+    await tap(listen);
+    await tap(stage);
+    expect(stage, findsNothing);
+    await tap(keyed('live-control-playPause'));
+    await tap(keyed('live-control-refresh'));
+    expect(t.widget<PortraitRoom64>(room).paused, isFalse);
+    expect(find.text('已刷新直播流 · 1080P60'), findsOneWidget);
+    final toast = keyed('live-room-toast');
+    await tap(toast);
+    expect(toast, findsNothing);
+    final state = t.state<PortraitRoom64State>(room);
+    state.apply(state.plan.clone()..rows[2] = ['listen', 'snap']);
+    await settle();
+    await tap(keyed('live-control-snap'));
+    expect(find.text('已保存高清截图（演示）'), findsOneWidget);
+    expect(events, containsAllInOrder(['listen', 'reload', 'snap']));
+    await tap(toast);
+    await tap(recent);
+    final panel = find.byType(SurfacePanel64);
+    expect(find.descendant(of: panel, matching: find.text('这里是哪里呀？')), findsOneWidget);
+    await tap(find.byTooltip('关闭'));
+    await configure({}, tool: 'stats');
+    await tap(keyed('live-control-stats'));
+    expect(find.descendant(of: panel, matching: find.text('18.6 万人气')), findsOneWidget);
+    await tap(find.byTooltip('关闭'));
+    await open('translation.live--windows');
+    await configure({'filterBar': 1});
+    expect(find.ancestor(of: recent, matching: find.byType(Room64Scope)), findsWidgets);
+    expect(strip, findsOneWidget);
+    expect(keyed('live-control-style'), findsOneWidget);
+  });
+
   testWidgets('VPN drawer parity, 3-tab Subtitle Studio, and 7-state PiP scenarios', (t) async {
     final book = (await t.runAsync(() => Atlas64.load()))!;
     final image = MemoryImage(File('samples/brand.png').readAsBytesSync());
@@ -145,6 +296,19 @@ void main() {
       expect(vpnRect, moreRect, reason: 'VPN and more drawers must match 1:1 on $profile');
       await t.tap(find.byTooltip('关闭'));
       await t.pumpAndSettle();
+      if (profile == 'android') {
+        expect(vpnRect.top, greaterThanOrEqualTo(250));
+      } else {
+        expect(vpnRect.left, greaterThan(t.view.physicalSize.width / 2));
+      }
+      for (final button in [find.byKey(const ValueKey('live-control-cap')), find.byTooltip('消息设置')]) {
+        await t.tap(button);
+        await t.pumpAndSettle();
+        expect(t.getRect(find.byType(SurfacePanel64)), moreRect, reason: profile);
+        await t.tap(find.byTooltip('关闭'));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      }
     }
 
     // 2. Full 3-tab Subtitle Design Studio controls.

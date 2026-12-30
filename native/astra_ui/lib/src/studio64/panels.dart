@@ -56,10 +56,25 @@ const _routes64 = ['线路 1', '线路 2', '线路 3'];
 
 extension _Panels on _Frame {
   bool get splitRoom =>
-      (b.id == 'route.LivePlay' || providerRoom && !b.tv) &&
+      (b.id == 'route.LivePlay' || b.id == 'translation.live' || providerRoom && !b.tv) &&
       (b.wide || b.width >= 680 && b.width > b.height) &&
       !['full', 'vertical', 'lock', 'clean', 'pip'].contains(b.stage);
   Size get canvasSize => Size(b.width, b.height);
+  bool get _inLiveRoom =>
+      exampleRoom || b.id == 'route.ArchivePlayer' || b.id == 'translation.live';
+  double? get _panelSide =>
+      splitRoom || isWall && b.width >= 620 ? chatSize : null;
+
+  double? _liveVideoEnd(BuildContext context) {
+    if (b.tv || b.wide || b.width >= 600 || b.width > b.height) return null;
+    final plan = (widget.roomKey ?? _roomKey).currentState?.plan ?? widget.roomPlan;
+    final headH = LiveRoomHeading.toolbarHeight(context) +
+        (plan?.flag('audience') == true ? 26.0 : 0.0) +
+        (plan?.rows[1].any((t) => t != 'follow') == true ? 48.0 : 0.0);
+    return headH +
+        math.min(math.max(0.0, b.height - headH - 144.0), b.width * 9 / 16);
+  }
+
   Future<T?> surface<T>(
     BuildContext context,
     PanelMode64 mode,
@@ -81,6 +96,7 @@ extension _Panels on _Frame {
         builder: body,
         width: width,
         height: height,
+        videoEnd: mode == PanelMode64.conversation ? _liveVideoEnd(context) : null,
         reduce: widget.reduce || MediaQuery.disableAnimationsOf(context),
         tv: b.tv,
         left: left ?? ((splitRoom || isWall) ? !rightHandPanel : widget.hand),
@@ -99,10 +115,11 @@ extension _Panels on _Frame {
   }) async {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final dense = items.length > 7;
+    final live = _inLiveRoom && !isWall;
     final itemHeight = (b.tv ? 64.0 : 46.0) * math.max(1.0, scale * .83);
     return surface<int>(
       context,
-      PanelMode64.choice,
+      live ? PanelMode64.conversation : PanelMode64.choice,
       title,
       (c) {
         final headerTokens = PureLiveTokens64.of(c);
@@ -256,12 +273,8 @@ extension _Panels on _Frame {
           ],
         );
       },
-      width: b.tv
-          ? 430
-          : dense
-          ? 292
-          : 230,
-      height: math.min(
+      width: live ? _panelSide : (b.tv ? 430 : dense ? 292 : 230),
+      height: live ? null : math.min(
         b.tv ? b.height * .8 : b.height,
         (dense ? (items.length / 2).ceil() : items.length) * itemHeight +
             (b.tv ? 72 : 62) +
@@ -348,25 +361,11 @@ extension _Panels on _Frame {
         return;
     }
     if (!tools64.containsKey(id)) return;
-    // The task determines the container. Only discussion-related tools
-    // borrow portrait chat space. Layout and playback open from the side.
+    // Outside live rooms only discussion tools share the conversation area.
     const discussion = {
-      'chat',
-      'connect',
-      'local',
-      'localStyle',
-      'mark',
-      'marks',
-      'translate',
-      'blocks',
-      'captions',
-      'transcript',
-      'cellRecord',
-      'rooms',
+      'chat', 'connect', 'local', 'localStyle', 'mark', 'marks',
+      'translate', 'blocks', 'captions', 'transcript', 'cellRecord', 'rooms',
     };
-    final side = splitRoom || b.id == 'route.Multiview' && b.width >= 620
-        ? chatSize
-        : null;
     final mode =
         isWall &&
             const {'cell', 'rooms', 'transcript', 'cellRecord'}.contains(id)
@@ -375,7 +374,7 @@ extension _Panels on _Frame {
         ? PanelMode64.input
         : ['message', 'inspect', 'cell', 'gift'].contains(id)
         ? PanelMode64.choice
-        : discussion.contains(id)
+        : (_inLiveRoom && !isWall) || discussion.contains(id)
         ? PanelMode64.conversation
         : PanelMode64.tools;
     final res = await surface<String>(
@@ -383,9 +382,9 @@ extension _Panels on _Frame {
       mode,
       tools64[id]!.$1,
       (c) => _ToolContents(model: this, entry: id),
-      width: mode == PanelMode64.choice ? 292 : side,
+      width: mode == PanelMode64.choice ? 292 : _panelSide,
       height: id == 'composer'
-          ? 205
+          ? 305
           : id == 'gift'
           ? 276
           : mode == PanelMode64.choice
@@ -435,6 +434,12 @@ class _ToolContentsState extends State<_ToolContents> {
     id,
     () => TextEditingController(text: id == 'mark' ? (data['note'] ?? '') : ''),
   );
+  @override
+  void initState() {
+    super.initState();
+    if (data['toolSection'] is int) section = data.remove('toolSection') as int;
+  }
+
   @override
   void dispose() {
     for (final input in inputs.values) input.dispose();
@@ -1113,13 +1118,21 @@ class _ToolContentsState extends State<_ToolContents> {
               ListTile(title: Text(row.$2), subtitle: Text(row.$1)),
         ];
       case 'composer':
+        void send(String text) {
+          if (text.isEmpty) return;
+          sync(() => m.local.add(text));
+          close();
+        }
         return [
           input('仅在本地显示', autofocus: true),
-          done('发送到本地', () {
-            if (field.text.trim().isEmpty) return;
-            sync(() => m.local.add(field.text.trim()));
-            close();
-          }),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final phrase in const ['666', '这风景绝了！', '感谢分享', '来晚了'])
+                ActionChip(label: Text(phrase), onPressed: () => send(phrase)),
+            ],
+          ),
+          done('发送到本地', () => send(field.text.trim())),
         ];
       case 'message':
       case 'inspect':
@@ -1330,13 +1343,7 @@ class _ToolContentsState extends State<_ToolContents> {
             }),
         ];
       case 'vpn':
-        final currentId =
-            (m.readSetting64('proxy.roomNode', m.liveVpnNode) ?? m.liveVpnNode)
-                .toString();
-        final currentOpt = _liveVpnOptions64.firstWhere(
-          (o) => o.$1 == currentId,
-          orElse: () => _liveVpnOptions64.first,
-        );
+        final currentOpt = m._liveVpnOption ?? _liveVpnOptions64.first;
         void selectVpn((String, String, String, String, bool) opt) {
           sync(() {
             data['vpnNode'] = opt.$1;
@@ -1356,8 +1363,14 @@ class _ToolContentsState extends State<_ToolContents> {
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(12),
             decoration: ShapeDecoration(
-              color: tokens.surfaceElevated,
-              shape: SurfaceScale64.squircle(14),
+              color: tokens.surface,
+              shape: SurfaceScale64.squircle(
+                14,
+                side: BorderSide(
+                  color: tokens.cardHairline.withValues(alpha: 0.72),
+                  width: tokens.borderWidth,
+                ),
+              ),
             ),
             child: Row(children: [
               Expanded(child: Column(
@@ -1394,7 +1407,7 @@ class _ToolContentsState extends State<_ToolContents> {
               () => selectVpn(opt),
               key: ValueKey('room64-vpn-opt-${opt.$1}'),
               subtitle: opt.$4,
-              active: currentId == opt.$1,
+              active: currentOpt == opt,
               tabular: true,
             ),
           item(

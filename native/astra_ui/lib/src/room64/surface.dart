@@ -21,6 +21,7 @@ import 'plan.dart';
 import 'sheet.dart';
 import 'panel.dart';
 part 'editor.dart';
+part 'editor_preview.dart';
 part 'lane.dart';
 
 const _tools = <String, (String, IconData)>{
@@ -559,6 +560,17 @@ class PortraitRoom64State extends State<PortraitRoom64> {
     widget.onHold?.call(false);
   }
 
+  double? _portraitVideoEnd(BuildContext context) {
+    if (widget.tv || widget.videoOnly) return null;
+    final size = _roomRenderBox()?.size ?? MediaQuery.maybeSizeOf(context);
+    if (size == null || PanelGeometry64.side(size)) return null;
+    final headH = LiveRoomHeading.toolbarHeight(context) +
+        (plan.flag('audience') && widget.audience != null ? 26.0 : 0.0) +
+        (plan.rows[1].any((t) => t != 'follow') ? 48.0 : 0.0);
+    return headH +
+        math.min(math.max(0.0, size.height - headH - 144.0), size.width * 9 / 16);
+  }
+
   void edit(int z) async {
     if (!mounted || _sheet || drag != null) return;
     if (widget.archiveFullscreen != null && z != 2 && z != 3) z = 3;
@@ -568,7 +580,8 @@ class PortraitRoom64State extends State<PortraitRoom64> {
     try {
       final ok = await PanelHost64.open<bool>(
         context,
-        mode: PanelMode64.tools,
+        mode: PanelMode64.conversation,
+        videoEnd: _portraitVideoEnd(context),
         left: widget.panelLeft || InteractionConfig64.of(context).leftHandArc,
         tv: widget.tv,
         width: widget.panelWidth,
@@ -741,6 +754,7 @@ class PortraitRoom64State extends State<PortraitRoom64> {
     return LongPressDraggable<_Pick>(
       key: ValueKey('room64-drag-$id'),
       data: item,
+      hitTestBehavior: HitTestBehavior.opaque,
       delay: const Duration(milliseconds: 240),
       maxSimultaneousDrags: 1,
       rootOverlay: true,
@@ -1092,7 +1106,24 @@ class PortraitRoom64State extends State<PortraitRoom64> {
         widget.providerVideo && !widget.tv && !immersive && width >= 452;
     final items = immersive || providerSplit ? plan.rows[1] : const <String>[];
     final roomForCompose = width >= 212 + items.length * 48;
-    final tools = <Widget>[for (final id in items) tool(id, 1)];
+    final vpnTag = items.contains('vpn') &&
+            width >= 420 &&
+            widget.vpnLabel != null &&
+            widget.vpnLabel!.trim().isNotEmpty
+        ? widget.vpnLabel!.trim()
+        : null;
+    final vpnWidth = vpnTag == null
+        ? 48.0
+        : (_measureVpnPillWidth(context, vpnTag) ?? 48.0);
+    final tools = <Widget>[
+      for (final id in items)
+        tool(
+          id,
+          1,
+          width: id == 'vpn' && vpnTag != null ? vpnWidth : 48.0,
+          caption: id == 'vpn' ? vpnTag : null,
+        ),
+    ];
     return target(
       1,
       null,
@@ -1247,17 +1278,30 @@ class PortraitRoom64State extends State<PortraitRoom64> {
                       vpnWidth = req;
                     }
                   }
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      for (final t in extras)
-                        tool(
-                          t,
-                          1,
-                          width: t == 'vpn' ? vpnWidth : 48.0,
-                          caption: t == 'vpn' ? vpnTag : null,
+                  return DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        top: BorderSide(
+                          color: PureLiveTokens64.of(context).hairline,
+                          width: PureLiveTokens64.of(context).borderWidth,
                         ),
-                    ],
+                      ),
+                    ),
+                    child: SizedBox(
+                      height: 48,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          for (final t in extras)
+                            tool(
+                              t,
+                              1,
+                              width: t == 'vpn' ? vpnWidth : 48.0,
+                              caption: t == 'vpn' ? vpnTag : null,
+                            ),
+                        ],
+                      ),
+                    ),
                   );
                 },
               ),

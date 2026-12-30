@@ -560,8 +560,8 @@ class LiveRoomHeading extends StatelessWidget {
 
   static double toolbarHeight(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    final rows = (scaler.scale(16) + scaler.scale(12)) * 1.25 + 14;
-    return rows < 56 ? 56 : rows.ceilToDouble();
+    final rows = (scaler.scale(16) + scaler.scale(12)) * 1.35 + 18;
+    return rows < 60 ? 60 : rows.ceilToDouble();
   }
 
   @override
@@ -647,13 +647,13 @@ class LiveRoomHeading extends StatelessWidget {
           children: [
             Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
               style: theme.textTheme.titleMedium?.copyWith(
-                fontSize: 16, height: 1.25, fontWeight: FontWeight.w600, color: tokens.ink)),
+                fontSize: 16, height: 1.3, fontWeight: FontWeight.w600, color: tokens.ink)),
             if (host.isNotEmpty) ...[
-              const SizedBox(height: 2),
+              const SizedBox(height: 1),
               LayoutBuilder(builder: (ctx, constraints) {
                 final style = theme.textTheme.bodySmall!.copyWith(
                   fontSize: 12,
-                  height: 1.25,
+                  height: 1.3,
                   color: tokens.inkMuted,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 );
@@ -1257,9 +1257,18 @@ class LocalMessageBarState extends State<LocalMessageBar> {
     if(!embedded)return content;
     final extra=p!.rows[6].where((t)=>t!='style');
     return scope.target(6,Column(mainAxisSize:MainAxisSize.min,children:[
-       if(extra.isNotEmpty)LayoutBuilder(builder:(ctx,b)=>Align(
-         alignment:p.flag('toolsRight')?Alignment.centerRight:Alignment.centerLeft,
-         child:scope.lane(6,width:math.min(b.maxWidth,p.rows[6].length*48.0)))),
+       if(extra.isNotEmpty)DecoratedBox(
+         decoration: BoxDecoration(
+           color: tokens.surfaceSecondary,
+           border: Border(
+             bottom: BorderSide(color: tokens.hairline, width: tokens.borderWidth),
+           ),
+         ),
+         child: LayoutBuilder(builder:(ctx,b)=>Align(
+           alignment:p.flag('toolsRight')?Alignment.centerRight:Alignment.centerLeft,
+           child:scope.lane(6,width:math.min(b.maxWidth,p.rows[6].length*48.0)),
+         )),
+       ),
        content,
     ]));
   }

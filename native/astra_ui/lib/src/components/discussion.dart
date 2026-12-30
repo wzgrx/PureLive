@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:purelive_astra_ui/discussion_strip_64.dart';
 import '../room64/surface.dart';
 import 'package:material_ui/material_ui.dart';
@@ -69,6 +71,7 @@ class LiveDiscussionPanel extends StatelessWidget {
     this.notice,
     this.retry,
     this.headerSlot,
+    this.trailingSlot,
     this.scTicker,
     this.filterStrip,
     this.jumpToLatest,
@@ -82,16 +85,20 @@ class LiveDiscussionPanel extends StatelessWidget {
   final DiscussionAction settings;
   final List<DiscussionAction> actions;
   final Widget messages, composer;
-  final Widget? audience, notice, retry, headerSlot;
+  final Widget? audience, notice, retry, headerSlot, trailingSlot;
   final Widget? scTicker, filterStrip, jumpToLatest;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final scope=Room64Scope.of(context);
-    final header=headerSlot??_DiscussionHeader(panel:this);
+    final colors = Theme.of(context);
+    final tokens = PureLiveTokens64.of(context);
+    final scope = Room64Scope.of(context);
+    final header = headerSlot ?? _DiscussionHeader(panel: this);
+    final inlineZone4 = headerSlot == null && scope != null && scope.plan.rows[4].isNotEmpty;
     final showScTicker =
-        scTicker != null && (scope?.plan.flag('scTicker') ?? true);
+        scTicker != null &&
+        (scope?.plan.flag('scTicker') ?? true) &&
+        (scope?.plan.flag('highlights') ?? true);
     final showFilterStrip =
         filterStrip != null && (scope?.plan.flag('filterBar') ?? true);
     return CustomMultiChildLayout(
@@ -104,10 +111,34 @@ class LiveDiscussionPanel extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if(scope!=null)scope.target(4,Column(mainAxisSize:MainAxisSize.min,children:[
+                if (scope != null)
+                  scope.target(
+                    4,
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        header,
+                        if (scope.plan.rows[4].isNotEmpty && !inlineZone4)
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: tokens.surfaceSecondary,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: tokens.hairline,
+                                  width: tokens.borderWidth,
+                                ),
+                              ),
+                            ),
+                            child: LayoutBuilder(
+                              builder: (context, b) =>
+                                  scope.lane(4, width: b.maxWidth),
+                            ),
+                          ),
+                      ],
+                    ),
+                  )
+                else
                   header,
-                  if(scope.plan.rows[4].isNotEmpty)LayoutBuilder(builder:(context,b)=>scope.lane(4,width:b.maxWidth)),
-                ]))else header,
                 if (showScTicker) scTicker!,
                 if (showFilterStrip) filterStrip!,
                 if (audience != null)
@@ -155,7 +186,7 @@ class LiveDiscussionPanel extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: Border(
-                  top: BorderSide(color: colors.outlineVariant, width: .75),
+                  top: BorderSide(color: colors.colorScheme.outlineVariant, width: .75),
                 ),
               ),
               child: composer,
@@ -197,10 +228,20 @@ class _DiscussionHeaderState extends State<_DiscussionHeader>
     );
   }
 
+  void _syncTabs() {
+    final scope = Room64Scope.of(context);
+    final allowHighlights =
+        panel.onHighlights != null && (scope == null || scope.plan.flag('highlights'));
+    final swap = allowHighlights && scope?.plan.flag('reverse') == true;
+    if (reverse != swap) reverse = swap;
+    if (_controller.index != selected) _controller.index = selected;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _tabsWidth = null;
+    _syncTabs();
   }
 
   @override
@@ -212,7 +253,7 @@ class _DiscussionHeaderState extends State<_DiscussionHeader>
         old.count != panel.count) {
       _tabsWidth = null;
     }
-    if (_controller.index != selected) _controller.index = selected;
+    _syncTabs();
   }
 
   @override
@@ -222,8 +263,9 @@ class _DiscussionHeaderState extends State<_DiscussionHeader>
   }
 
   static const target = 48.0;
-  Widget action(DiscussionAction a) => IconButton(
+  Widget action(DiscussionAction a, Color iconColor) => IconButton(
     constraints: const BoxConstraints.tightFor(width: target, height: target),
+    color: iconColor,
     icon: a.icon,
     tooltip: a.label,
     onPressed: a.invoke,
@@ -249,13 +291,20 @@ class _DiscussionHeaderState extends State<_DiscussionHeader>
     final height = (scaler.scale(15) * 1.4 + 16)
         .clamp(target, double.infinity)
         .toDouble();
-    final scope=Room64Scope.of(context);
-    final hasSecond = panel.onHighlights != null && (scope==null||scope.plan.flag('highlights')||panel.featured);
-    final swap=hasSecond&&scope?.plan.flag('reverse')==true;
-    if(reverse!=swap){reverse=swap;_controller.index=selected;}
-    final centered=scope?.plan.flag('centerTabs')==true;
+    final scope = Room64Scope.of(context);
+    final allowHighlights =
+        panel.onHighlights != null && (scope == null || scope.plan.flag('highlights'));
+    if (!allowHighlights && panel.featured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) panel.onMessages();
+      });
+    }
+    final hasSecond = allowHighlights;
+    final centered = scope?.plan.flag('centerTabs') == true;
     final hasCount = hasSecond && panel.count > 0;
     const inset = 11.0;
+    const rowLead = 5.0;
+    const rowEnd = 4.0;
     final direction = Directionality.of(context);
     double measure(String label, TextStyle textStyle) {
       final text = TextPainter(
@@ -280,11 +329,19 @@ class _DiscussionHeaderState extends State<_DiscussionHeader>
               inset * 2 +
               (hasSecond ? measure(secondary, style) + inset * 2 : 0) +
               (hasCount ? measure(badge, number) + 16 : 0);
-          final available = box.maxWidth - target;
-          final slots = ((available - tabsWidth) / target).floor().clamp(
-            0,
-            panel.actions.length,
+          final trailingReserve = panel.trailingSlot != null
+              ? (scaler.scale(104)).clamp(104.0, 152.0).toDouble()
+              : 0.0;
+          final zone4Count = scope?.plan.rows[4].length ?? 0;
+          final zone4Width = zone4Count * target;
+          final available = math.max(
+            0.0,
+            box.maxWidth - rowLead - rowEnd - target - trailingReserve,
           );
+          final zone4FitsInline = zone4Count > 0 && available - tabsWidth >= zone4Width;
+          final slots = (((available - tabsWidth - (zone4FitsInline ? zone4Width : 0)) / target))
+              .floor()
+              .clamp(0, panel.actions.length);
           final overflow = slots < panel.actions.length;
           final inline = overflow ? (slots - 1).clamp(0, slots) : slots;
           final Widget tabs = hasSecond
@@ -370,40 +427,80 @@ class _DiscussionHeaderState extends State<_DiscussionHeader>
                   alignment: centered ? Alignment.center : AlignmentDirectional.centerStart,
                   child: tabs,
                 );
-          return SizedBox(
-            height: height,
-            child: Row(
-              children: [
-                Expanded(
-                  child: scope == null ? alignedTabs : scope.field('tabs', alignedTabs),
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: rowLead,
+                  end: rowEnd,
                 ),
-                for (final entry in panel.actions.take(inline)) action(entry),
-                if (overflow)
-                  MenuAnchor(
-                    alignmentOffset: const Offset(0, 4),
-                    menuChildren: [
-                      for (final entry in panel.actions.skip(inline))
-                        MenuItemButton(
-                          leadingIcon: entry.icon,
-                          onPressed: entry.invoke,
-                          child: Text(entry.label),
-                        ),
-                    ],
-                    builder: (context, controller, child) => IconButton(
-                      constraints: const BoxConstraints.tightFor(
-                        width: target,
-                        height: target,
+                child: SizedBox(
+                  height: height,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: scope == null
+                            ? alignedTabs
+                            : scope.field('tabs', alignedTabs),
                       ),
-                      tooltip: ClientWords.of(context, '更多操作'),
-                      icon: const Icon(Icons.more_horiz_rounded),
-                      onPressed: () => controller.isOpen
-                          ? controller.close()
-                          : controller.open(),
+                      if (zone4FitsInline && scope != null)
+                        scope.lane(4, width: zone4Width),
+                      if (panel.trailingSlot != null) ...[
+                        panel.trailingSlot!,
+                        const SizedBox(width: 2),
+                      ],
+                      for (final entry in panel.actions.take(inline))
+                        action(entry, tokens.inkMuted),
+                      if (overflow)
+                        MenuAnchor(
+                          alignmentOffset: const Offset(0, 4),
+                          menuChildren: [
+                            for (final entry in panel.actions.skip(inline))
+                              MenuItemButton(
+                                leadingIcon: entry.icon,
+                                onPressed: entry.invoke,
+                                child: Text(entry.label),
+                              ),
+                          ],
+                          builder: (context, controller, child) => IconButton(
+                            constraints: const BoxConstraints.tightFor(
+                              width: target,
+                              height: target,
+                            ),
+                            color: tokens.inkMuted,
+                            tooltip: ClientWords.of(context, '更多操作'),
+                            icon: const Icon(Icons.more_horiz_rounded),
+                            onPressed: () => controller.isOpen
+                                ? controller.close()
+                                : controller.open(),
+                          ),
+                        ),
+                      action(panel.settings, tokens.inkMuted),
+                    ],
+                  ),
+                ),
+              ),
+              if (zone4Count > 0 && !zone4FitsInline && scope != null)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tokens.surfaceSecondary,
+                    border: Border(
+                      top: BorderSide(
+                        color: tokens.hairline,
+                        width: tokens.borderWidth,
+                      ),
                     ),
                   ),
-                action(panel.settings),
-              ],
-            ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: scope.lane(
+                      4,
+                      width: math.max(0.0, box.maxWidth - 12),
+                    ),
+                  ),
+                ),
+            ],
           );
         },
       ),

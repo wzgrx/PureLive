@@ -76,9 +76,14 @@ class PanelGeometry64 {
         !tv &&
         (mode == PanelMode64.conversation || mode == PanelMode64.choice)) {
       final gap = mode == PanelMode64.conversation
-          ? videoEnd ?? (w * 9 / 16 + 56)
+          ? videoEnd ?? (w * 9 / 16 + 60)
           : h - (preferredHeight ?? h * .55);
-      final top = gap.clamp(0.0, math.max(0.0, h - 228)).toDouble();
+      final minTop = mode == PanelMode64.conversation ? 60.0 : 0.0;
+      final minHeight =
+          mode == PanelMode64.conversation && videoEnd != null ? 144.0 : 228.0;
+      final top = gap
+          .clamp(minTop, math.max(minTop, h - minHeight))
+          .toDouble();
       return Rect.fromLTWH(0, top, w, h - top);
     }
     final isNav = mode == PanelMode64.navigation;

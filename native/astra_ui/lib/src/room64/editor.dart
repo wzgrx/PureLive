@@ -79,11 +79,17 @@ class _EditorState extends State<_Editor> {
     );
   }
 
-  Widget switcher(String k, String text) => SwitchListTile.adaptive(
-    contentPadding: EdgeInsets.zero,
+  Widget switcher(
+    String k,
+    String text, {
+    String? subtitle,
+    bool enabled = true,
+  }) => SwitchListTile.adaptive(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
     title: AstraText(text),
-    value: plan.flag(k),
-    onChanged: (_) => toggle(k),
+    subtitle: subtitle == null ? null : AstraText(subtitle),
+    value: enabled && plan.flag(k),
+    onChanged: enabled ? (_) => toggle(k) : null,
   );
   Widget action(String id) {
     final (label, icon) = _tools[id]!;
@@ -92,10 +98,20 @@ class _EditorState extends State<_Editor> {
     void shift(int d) =>
         update(plan.move(id, z, target: plan.rows[z][i + d], side: d));
     final scheme = Theme.of(context).colorScheme;
+    final tokens = PureLiveTokens64.of(context);
     return Material(
       key: ValueKey('room64-edit-$id'),
       color: scheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(14),
+      shape: SurfaceScale64.squircle(
+        14,
+        side: BorderSide(
+          color: picked == id
+              ? tokens.accent.withValues(alpha: 0.4)
+              : tokens.cardHairline,
+          width: tokens.borderWidth,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           ListTile(
@@ -205,53 +221,87 @@ class _EditorState extends State<_Editor> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final tokens = PureLiveTokens64.of(context);
     final free = (archive ? _archiveTools : RoomPlan.allowed.keys).where(
       (id) => plan.accepts(id, z) && plan.zone(id) != z,
     );
+    final limit = RoomPlan.limits[z];
+    final atLimit = limit > 0 && plan.rows[z].length >= limit;
+    final showHighlights = plan.flag('highlights');
+    final segments = Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
+      child: RoomSegments(
+        archive
+            ? const ['画面上沿', '画面下沿']
+            : const ['主播', '上沿', '下沿', '标签', '消息', '输入'],
+        z - (archive ? 2 : 1),
+        (i) {
+          setState(() {
+            z = i + (archive ? 2 : 1);
+            picked = null;
+            error = '';
+          });
+          if (_scroll.hasClients) _scroll.jumpTo(0);
+        },
+        keyPrefix: archive ? 'player-zone-' : 'room64-zone-',
+      ),
+    );
     return SafeArea(
       top: false,
-      child: SizedBox.expand(
-        child: Column(
-          children: [
-            RoomSheetTitle(
-              '布局与操作',
-              handle: false,
-              leading: TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const AstraText('取消'),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final pinSegments = box.maxHeight >= 260;
+          return Column(
+            children: [
+              PanelTitle64(
+                '布局与操作',
+                closable: false,
+                action: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const AstraText('取消'),
+                    ),
+                    FilledButton.tonal(
+                      key: const ValueKey('room64-save'),
+                      onPressed: save,
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
+                        shape: SurfaceScale64.squircle(10),
+                      ),
+                      child: const AstraText('保存'),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ),
               ),
-              trailing: TextButton(
-                key: const ValueKey('room64-save'),
-                onPressed: save,
-                child: const AstraText('保存'),
+              Divider(
+                height: 1,
+                thickness: tokens.borderWidth,
+                color: tokens.hairline,
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: RoomSegments(
-                archive
-                    ? const ['画面上沿', '画面下沿']
-                    : const ['主播', '上沿', '下沿', '标签', '消息', '输入'],
-                z - (archive ? 2 : 1),
-                (i) {
-                  setState(() {
-                    z = i + (archive ? 2 : 1);
-                    picked = null;
-                    error = '';
-                  });
-                  if (_scroll.hasClients) _scroll.jumpTo(0);
-                },
-                keyPrefix: archive ? 'player-zone-' : 'room64-zone-',
-              ),
-            ),
-            if (error.isNotEmpty)
-              Text(error, style: TextStyle(color: colors.error)),
-            Expanded(
-              child: ListView(
-                key: const ValueKey('room64-options'),
-                controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 32),
-                children: [
+              if (pinSegments) segments,
+              if (error.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: Text(error, style: TextStyle(color: colors.error)),
+                ),
+              Expanded(
+                child: ListView(
+                  key: const ValueKey('room64-options'),
+                  controller: _scroll,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                  children: [
+                    if (!pinSegments)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: segments,
+                      ),
                   Row(
                     children: [
                       Expanded(
@@ -285,44 +335,86 @@ class _EditorState extends State<_Editor> {
                     ),
                     choices(plan.alignKey(z), '工具对齐', RoomPlan.alignments),
                     choices('quality', '画质与线路', ['摘要', '图标', '全称']),
-                    switcher('extra', '空间足够时允许双排'),
+                    const SizedBox(height: 10),
+                    RoomSettingGroup(
+                      children: [switcher('extra', '空间足够时允许双排')],
+                    ),
                   ],
                   if (z == 1) ...[
-                    switcher('avatar', '显示主播头像'),
-                    switcher('audience', '显示热度与已播信息'),
-                    switcher('hostFirst', '主播名优先'),
-                    switcher('followLeft', '关注放在左侧'),
-                    switcher('compactFollow', '关注只显示图标'),
+                    const SizedBox(height: 4),
+                    RoomSettingGroup(
+                      children: [
+                        switcher('avatar', '显示主播头像'),
+                        switcher('audience', '显示热度与已播信息'),
+                        switcher('hostFirst', '主播名优先'),
+                        switcher('followLeft', '关注放在左侧'),
+                        switcher('compactFollow', '关注只显示图标'),
+                      ],
+                    ),
                   ],
                   if (z == 4) ...[
-                    switcher('reverse', '醒目留言在前'),
-                    switcher('centerTabs', '标签居中'),
-                    switcher('highlights', '显示醒目留言入口'),
-                    switcher('scTicker', '置顶醒目留言倒计时条'),
-                    switcher('filterBar', '弹幕快捷筛选条'),
+                    _zone4Preview(context),
+                    RoomSettingGroup(
+                      children: [
+                        switcher('highlights', '显示醒目留言入口'),
+                        switcher(
+                          'reverse',
+                          '醒目留言在前',
+                          enabled: showHighlights,
+                          subtitle: showHighlights ? null : '需先开启醒目留言入口',
+                        ),
+                        switcher('centerTabs', '标签居中'),
+                        switcher(
+                          'scTicker',
+                          '置顶醒目留言倒计时条',
+                          enabled: showHighlights,
+                          subtitle: showHighlights
+                              ? '轻点倒计时胶囊直达醒目留言'
+                              : '需先开启醒目留言入口',
+                        ),
+                        switcher(
+                          'filterBar',
+                          '弹幕快捷筛选条',
+                          subtitle: '按全部 / 醒目留言 / 礼物 / 译文快速筛选',
+                        ),
+                      ],
+                    ),
                   ],
                   if (z == 5) ...[
+                    _zone5Preview(context),
                     choices('density', '消息密度', ['舒展', '均衡', '紧凑']),
                     choices('tint', '昵称颜色', ['主题色', '分色']),
-                    switcher('stamp', '显示消息时间'),
-                    switcher('badge', '显示等级与徽章'),
-                    switcher('nameFirst', '昵称在徽章前'),
-                    switcher('breakLine', '正文另起一行'),
-                    switcher('gifts', '显示礼物消息'),
-                    switcher('giftMerge', '礼物连击合并'),
+                    const SizedBox(height: 10),
+                    RoomSettingGroup(
+                      children: [
+                        switcher('stamp', '显示消息时间'),
+                        switcher('badge', '显示等级与徽章'),
+                        switcher('nameFirst', '昵称在徽章前'),
+                        switcher('breakLine', '正文另起一行'),
+                        switcher('gifts', '显示礼物消息'),
+                        switcher('giftMerge', '礼物连击合并'),
+                      ],
+                    ),
                   ],
                   if (z == 6) ...[
-                    switcher('left', '发送放在左侧'),
-                    switcher('toolsRight', '快捷工具靠右'),
-                    switcher('sendCompact', '简洁发送按钮'),
+                    const SizedBox(height: 4),
+                    RoomSettingGroup(
+                      children: [
+                        switcher('left', '发送放在左侧'),
+                        switcher('toolsRight', '快捷工具靠右'),
+                        switcher('sendCompact', '简洁发送按钮'),
+                      ],
+                    ),
                   ],
                   if (z != 5) ...[
-                    // This small, bounded set is one child. A moved action can
-                    // therefore be revealed even at the end of the new lane.
                     if (plan.rows[z].isNotEmpty) ...[
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: AstraText('当前工具 · 轻点调整位置'),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: AstraText(
+                          '当前工具 (${plan.rows[z].length}/$limit) · 轻点调整位置',
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(color: tokens.inkMuted),
+                        ),
                       ),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -337,13 +429,19 @@ class _EditorState extends State<_Editor> {
                       ),
                     ],
                     if (free.isNotEmpty) ...[
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: AstraText('可用工具'),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12, bottom: 8),
+                        child: AstraText(
+                          atLimit
+                              ? '可用工具 · 已达上限 $limit 个（移除后再添）'
+                              : '可用工具 (${plan.rows[z].length}/$limit)',
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(color: tokens.inkMuted),
+                        ),
                       ),
                       Wrap(
                         spacing: 8,
-                        runSpacing: 4,
+                        runSpacing: 6,
                         children: [
                           for (final id in free)
                             ActionChip(
@@ -354,14 +452,16 @@ class _EditorState extends State<_Editor> {
                                         ? ' · 从${RoomPlan.zones[plan.zone(id)]}移来'
                                         : ' ＋'),
                               ),
-                              onPressed: () {
-                                final next = plan.move(id, z);
-                                update(next);
-                                if (next != null) {
-                                  setState(() => picked = id);
-                                  revealSelection();
-                                }
-                              },
+                              onPressed: atLimit
+                                  ? null
+                                  : () {
+                                      final next = plan.move(id, z);
+                                      update(next);
+                                      if (next != null) {
+                                        setState(() => picked = id);
+                                        revealSelection();
+                                      }
+                                    },
                             ),
                         ],
                       ),
@@ -390,7 +490,8 @@ class _EditorState extends State<_Editor> {
               ),
             ),
           ],
-        ),
+          );
+        },
       ),
     );
   }

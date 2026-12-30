@@ -432,8 +432,12 @@ extension _Watch on _Frame {
     );
   }
 
+  List<String> get visibleLocal =>
+      values['blockRepeats'] == false ? local : local.toSet().toList();
+
   Widget comments(BuildContext ctx) {
     final tokens = PureLiveTokens64.of(ctx);
+    final messages = visibleLocal;
     if (localChatOnly) {
       if (local.isEmpty) {
         return Center(
@@ -473,9 +477,9 @@ extension _Watch on _Frame {
       return ListView.builder(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         reverse: true,
-        itemCount: local.length,
+        itemCount: messages.length,
         itemBuilder: (_, i) {
-          final text = local[local.length - 1 - i];
+          final text = messages[messages.length - 1 - i];
           if (_blocked(text)) return const SizedBox.shrink();
           return GestureDetector(
             onDoubleTap: () => Clipboard.setData(ClipboardData(text: text)),
@@ -574,7 +578,15 @@ extension _Watch on _Frame {
     if (filter == 1 || (exampleRoom || b.watchSample) && featured) {
       final (author, body) = dialogue[1];
       final message = body + '下一站准备去哪里？';
-      return ListView(
+      if (filter == 2 && !(values['gifts'] ?? p.flag('gifts'))) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: txt('当前已隐藏礼物消息', color: tokens.inkMuted, size: 13),
+        ),
+      );
+    }
+    return ListView(
         primary: false,
         padding: const EdgeInsets.all(14),
         children: [
@@ -592,6 +604,14 @@ extension _Watch on _Frame {
         ],
       );
     }
+    if (filter == 2 && !(values['gifts'] ?? p.flag('gifts'))) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: txt('当前已隐藏礼物消息', color: tokens.inkMuted, size: 13),
+        ),
+      );
+    }
     return ListView(
       primary: false,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
@@ -602,10 +622,14 @@ extension _Watch on _Frame {
             ('雪山 12 · 山野路上的每一次日落都值得期待', '这段山路走过两次。风景很美，也请注意脚下的积雪，等你下一次出发。'),
           if (unit == 'giftCombo') ('新月', '送出 星光 ×999'),
           if (unit == 'emote') ('海风', '[喜欢]  这就是我想去的地方  [鼓掌]'),
-          ...dialogue,
+          for (final row in dialogue)
+            if (!p.flag('giftMerge') && row.$2 == '送出 星光 × 5')
+              for (var n = 0; n < 5; n++) (row.$1, '送出 星光 × 1')
+            else
+              row,
           if (filter == 3 || values['cc'] == true && prefs64['chat'] != false)
             ('山野来信', '译文 · 我们来得正好。'),
-          for (final text in local) ('本地', text),
+          for (final text in messages) ('本地', text),
         ].indexed)
           if ((!featured || i == 4) &&
               (filter != 2 || m.$2.startsWith('送出 ')) &&
@@ -871,29 +895,34 @@ extension _Watch on _Frame {
   Widget conversation(BuildContext context) {
     if (channelGuide) return stationGuide();
     final liveRoomOn = values['cc'] == true || prefs64['liveRoomEnabled'] == true;
-    final bilingualChat = b.id == 'translation.live' ||
-        (liveRoomOn && (prefs64['chat'] ?? true));
     // Keep the switch reachable even when the user hides translations.
     final liveControls = !localChatOnly && (liveRoomOn || b.id == 'translation.live');
-    if ((nativeRoom || playerPage) && !liveControls)
+    if (nativeRoom || playerPage || liveControls)
       return LiveDiscussionPanel(
+        trailingSlot: liveControls ? ccLiveHeaderControls(context) : null,
         retry: chatConnection,
         scTicker: liveScTicker(context),
         filterStrip: liveFilterStrip(context),
         messagesLabel: localChatOnly ? '本地弹幕' : '弹幕列表',
         featured: !localChatOnly && featured,
         count: b.stage == 'super' && !localChatOnly ? 1 : 0,
-        onMessages: () => update(() => featured = false),
+        onMessages: () => update(() {
+          featured = false;
+          if (values['chatFilter'] == 1) values['chatFilter'] = 0;
+        }),
         onHighlights: localChatOnly
             ? null
-            : () => update(() => featured = true),
+            : () => update(() {
+                featured = true;
+                if (values['chatFilter'] == 1) values['chatFilter'] = 0;
+              }),
         settings: DiscussionAction(
           '消息设置',
           const Icon(AstraIcons.prefs, size: 21),
           () => chatOptions(context),
         ),
-        messages: Builder(builder: comments),
-        composer: LocalMessageBar(
+        messages: Builder(builder: liveControls ? ccLiveBilingualComments : comments),
+        composer: liveControls ? composerBit() : LocalMessageBar(
           onSend: (text) => update(() => local.add(text)),
         ),
       );
@@ -999,7 +1028,7 @@ extension _Watch on _Frame {
       retry: chatConnection,
       scTicker: liveScTicker(context),
       filterStrip: liveFilterStrip(context),
-      headerSlot: itemEnabled || localChatOnly || liveControls
+      headerSlot: itemEnabled || localChatOnly
           ? Material(
               color: colors.surface,
               child: Row(
@@ -1023,7 +1052,6 @@ extension _Watch on _Frame {
                       ),
                     ),
                   ),
-                  if (liveControls) ccLiveHeaderControls(context),
                   controls,
                 ],
               ),
@@ -1032,8 +1060,16 @@ extension _Watch on _Frame {
       messagesLabel: '弹幕列表',
       featured: featured,
       count: b.stage == 'super' ? 1 : 0,
-      onMessages: () => update(() => featured = false),
-      onHighlights: () => update(() => featured = true),
+      onMessages: () => update(() {
+        featured = false;
+        if (values['chatFilter'] == 1) values['chatFilter'] = 0;
+      }),
+      onHighlights: localChatOnly
+          ? null
+          : () => update(() {
+              featured = true;
+              if (values['chatFilter'] == 1) values['chatFilter'] = 0;
+            }),
       settings: DiscussionAction(
         '消息设置',
         const Icon(AstraIcons.prefs, size: 21),
@@ -1041,8 +1077,6 @@ extension _Watch on _Frame {
       ),
       messages: b.id == 'translation.chat'
           ? ccChatLines()
-          : liveControls && bilingualChat
-          ? ccLiveBilingualComments(context)
           : Builder(builder: comments),
       composer: composerBit(
         compact: providerRoom && b.width > b.height && !b.tv && chatSize < 320,
@@ -1102,6 +1136,7 @@ extension _Watch on _Frame {
       'vpn': 'vpn',
     }[id];
     if (linked != null) {
+      if (linked == 'insights') values['toolSection'] = id == 'recent' ? 1 : 0;
       launchTool(context, linked);
       return;
     }
@@ -1120,6 +1155,13 @@ extension _Watch on _Frame {
     }
     update(() {
       if (id == 'play') paused = !paused;
+      if (id == 'listen' && exampleRoom) {
+        values['audioOnly'] = values['audioOnly'] != true;
+      }
+      if (id == 'reload' || id == 'snap') {
+        if (id == 'reload') paused = false;
+        values['roomToast'] = id == 'reload' ? '已刷新直播流 · 1080P60' : '已保存高清截图（演示）';
+      }
       if (id == 'follow') {
         final room = currentRoom;
         if (room == null) {
@@ -1247,7 +1289,8 @@ extension _Watch on _Frame {
     return Stack(
       fit: StackFit.expand,
       children: [
-        sampleFilm(),
+        if (values['audioOnly'] != true || !exampleRoom || loading || failure)
+          sampleFilm(),
         if (exampleRoom && paused && show && !lock && !loading && !failure)
           Center(
             child: Material(
@@ -1372,6 +1415,7 @@ extension _Watch on _Frame {
             top: 12,
             child: playbackReadout(const ['82%', '09:41']),
           ),
+        if (!loading && !failure) ...ccLiveMediaOverlays(),
         if (lock)
           Align(
             alignment: Alignment(widget.hand ? -.9 : .9, 0),
@@ -1404,7 +1448,8 @@ extension _Watch on _Frame {
               ),
             ),
           ),
-        if (liveCaptionsOn && !lock && !simple && !loading && !failure)
+        if (liveCaptionsOn && !lock && !simple && !loading && !failure &&
+            !(exampleRoom && values['audioOnly'] == true))
           captionLayer(edit: values['adjust'] == true, vertical: b.stage == 'vertical'),
         if (controls && !simple && !lock) ...[
           Align(
@@ -1677,6 +1722,7 @@ extension _Watch on _Frame {
       return PortraitRoom64(
         key: widget.roomKey ?? _roomKey,
         videoOnly: true,
+        audio: values['audioOnly'] == true,
         fullscreen: !split && ['full', 'vertical'].contains(b.stage),
         providerVideo: station,
         title:
@@ -1716,7 +1762,7 @@ extension _Watch on _Frame {
         menuInVideo: true,
         panelLeft: !rightHandPanel,
         tv: b.tv,
-        panelWidth: splitRoom ? chatSize : null,
+        panelWidth: split || splitRoom ? chatSize : null,
         quality: b.id == 'detail.qualityTight'
             ? '原画 1080P60 HDR · 高帧率'
             : _quality64[values['quality'] ?? 0],
@@ -1918,23 +1964,7 @@ extension _Watch on _Frame {
           ? film(controls: true)
           : overlay();
     final title = b.id == 'detail.portraitInfo' ? b.artwork : identity.$2;
-    if (b.wide && b.id == 'translation.live') {
-      final stage = overlay();
-      final panel = SizedBox(
-        width: chatSize,
-        child: Material(
-          color: colors.surfaceContainerLow,
-          child: conversation(ctx),
-        ),
-      );
-      return Row(
-        children: [
-          if (widget.hand) panel,
-          Expanded(child: stage),
-          if (!widget.hand) panel,
-        ],
-      );
-    }
+    if (b.wide && b.id == 'translation.live') return overlay(split: true);
     if (b.wide) {
       final chatW = (b.width * .3).clamp(268.0, 410.0);
       final chat = SizedBox(width: chatW, child: conversation(ctx));
@@ -1958,6 +1988,7 @@ extension _Watch on _Frame {
     if (!waitingRoom) offerRoom(ctx);
     return PortraitRoom64(
       key: rk,
+      audio: values['audioOnly'] == true,
       title: title,
       host: channelGuide
           ? '自然频道 · IPTV'

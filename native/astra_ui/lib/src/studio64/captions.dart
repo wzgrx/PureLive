@@ -265,38 +265,100 @@ extension _CaptionCanvas on _Frame {
 
   Widget ccLiveHeaderControls(BuildContext ctx) {
     final tokens = PureLiveTokens64.of(ctx);
-    final enabled = prefs64['chat'] != false;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          key: const ValueKey('live-translate-latency-pill'),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: ShapeDecoration(
-            color: tokens.accentSoft,
-            shape: SurfaceScale64.squircle(12),
+    final key = featured ? 'sc' : 'chat';
+    final enabled = prefs64[key] != false;
+    final ms = (prefs64['ms'] as int?) ?? 0;
+    final mode = engine64(true);
+    final latency = ms != 0
+        ? '${ms > 0 ? '+' : ''}${(ms / 1000).toStringAsFixed(1)}s'
+        : switch (mode) {
+            TranslationEngineMode.localOffline => '1.0s',
+            TranslationEngineMode.cloudByok => '0.6s',
+            TranslationEngineMode.companion => '0.4s',
+          };
+    Widget pill(
+      String id,
+      String label,
+      String hint,
+      bool active,
+      VoidCallback tap, {
+      bool dot = false,
+    }) => Tooltip(
+      message: hint,
+      child: Material(
+        color: active ? tokens.accentSoft : tokens.surfaceSecondary,
+        shape: SurfaceScale64.squircle(
+          9,
+          side: BorderSide(
+            color: active
+                ? tokens.accent.withValues(alpha: 0.38)
+                : tokens.cardHairline,
+            width: tokens.borderWidth,
           ),
-          child: Text(
-            '1.0s',
-            style: TextStyle(
-              color: tokens.accent,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [ui.FontFeature.tabularFigures()],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: ValueKey(id),
+          onTap: tap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 42, minHeight: 28),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (dot) ...[
+                    Container(
+                      width: 5,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: active ? tokens.accent : tokens.success,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: active ? tokens.onAccentSoft : tokens.inkMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [ui.FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-        IconButton(
-          key: const ValueKey('live-translate-chat-toggle'),
-          tooltip: '切换双语弹幕',
-          isSelected: enabled,
-          onPressed: () => setSub('chat', !enabled),
-          icon: Text(
+      ),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        pill(
+          'live-translate-latency-pill',
+          latency,
+          '字幕引擎与延迟设置',
+          ms != 0,
+          () {
+            values['toolSection'] = 1;
+            launchTool(ctx, 'translate');
+          },
+          dot: true,
+        ),
+        const SizedBox(width: 6),
+        Semantics(
+          toggled: enabled,
+          child: pill(
+            'live-translate-chat-toggle',
             '文A',
-            style: TextStyle(
-              color: enabled ? tokens.accent : tokens.inkMuted,
-              fontWeight: FontWeight.w700,
-            ),
+            '切换双语弹幕',
+            enabled,
+            () => setSub(key, !enabled),
           ),
         ),
       ],
@@ -311,7 +373,18 @@ extension _CaptionCanvas on _Frame {
     }
     final tokens = PureLiveTokens64.of(ctx);
     final paid = featured || filter == 1;
-    final translated = prefs64['chat'] != false && (!paid || prefs64['sc'] != false);
+    final translated = filter == 3 || prefs64[featured ? 'sc' : 'chat'] != false;
+    final p = Room64Scope.of(ctx)?.plan ?? RoomPlan.standard();
+    final margin = EdgeInsets.symmetric(vertical: [9.0, 6.0, 3.0][p.getValue('density')]);
+    final stamp = values['stamp'] ?? p.flag('stamp');
+    Widget badge(String label) => Container(
+      decoration: ShapeDecoration(color: tokens.accentSoft, shape: SurfaceScale64.squircle(6)),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      child: txt(label, size: 11, bold: true, color: tokens.onAccentSoft),
+    );
+    const time = Text('09:41', style: TextStyle(
+      fontSize: 12, fontFeatures: [ui.FontFeature.tabularFigures()],
+    ));
     final names = readSetting64('showName', true) == true;
     final entries = paid
         ? const [
@@ -337,7 +410,7 @@ extension _CaptionCanvas on _Frame {
                 launchTool(ctx, 'message');
               },
               child: Container(
-                margin: const EdgeInsets.symmetric(vertical: 6),
+                margin: margin,
                 padding: const EdgeInsets.only(left: 10),
                 decoration: BoxDecoration(
                   border: Border(left: BorderSide(
@@ -348,11 +421,15 @@ extension _CaptionCanvas on _Frame {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (names || paid)
-                      txt(
-                        [if (names) name, if (paid) i == 0 ? '¥50' : '¥20'].join('  '),
-                        size: 12, color: tokens.inkMuted,
-                      ),
+                    Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      if (stamp) time,
+                      if (names && p.flag('nameFirst'))
+                        txt(name, size: 12, bold: true, color: room64NameColor(colors, p, name)),
+                      if (names && p.flag('badge')) badge('Lv.${12 + i}'),
+                      if (names && !p.flag('nameFirst'))
+                        txt(name, size: 12, bold: true, color: room64NameColor(colors, p, name)),
+                      if (paid) txt(i == 0 ? '¥50' : '¥20', size: 12, color: tokens.warning),
+                    ]),
                     if (translated) ...[
                       txt('[译] $target', bold: true, lines: 3, color: tokens.ink),
                       txt('[原] $source', size: 12.5, lines: 3, color: tokens.inkMuted),
@@ -363,10 +440,72 @@ extension _CaptionCanvas on _Frame {
               ),
             ),
         if (!paid && filter != 3)
-          for (final message in local)
-            if (!_blocked(message)) txt(message, lines: 4, color: tokens.ink),
+          for (final message in visibleLocal)
+            if (!_blocked(message))
+              Padding(padding: margin, child: Row(children: [
+                if (stamp) ...[time, const SizedBox(width: 6)],
+                badge('本地'),
+                const SizedBox(width: 6),
+                Expanded(child: txt(message, lines: 4, color: tokens.ink)),
+              ])),
       ],
     );
+  }
+
+  List<Widget> ccLiveMediaOverlays() {
+    Widget pill(String text) => LiquidGlassSurface64(
+      overVideo: true,
+      tintColor: const Color(0xCC10141D),
+      borderRadius: 16,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        child: txt(text, size: 13, bold: true, color: Colors.white),
+      ),
+    );
+    return [
+      if (exampleRoom && values['audioOnly'] == true)
+        GestureDetector(
+          key: const ValueKey('live-audio-only-stage'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => action(context, 'listen'),
+          child: Stack(fit: StackFit.expand, children: [
+            ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: photo(currentRoom ?? 0),
+            ),
+            const ColoredBox(color: Colors.black54),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 48),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  hostBadge(26),
+                  const SizedBox(height: 6),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    for (final h in const [5, 11, 8, 16, 10, 18, 12, 6, 14, 8, 5])
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        width: 3, height: h.toDouble(),
+                        decoration: ShapeDecoration(color: Colors.white, shape: SurfaceScale64.squircle(2)),
+                      ),
+                  ]),
+                  const SizedBox(height: 6),
+                  pill('仅音频播放中 · 点击恢复画面'),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      if (values['roomToast'] case final String message)
+        Positioned(
+          top: 52, left: 8, right: 8,
+          child: Center(child: GestureDetector(
+            key: const ValueKey('live-room-toast'),
+            onTap: () => update(() => values.remove('roomToast')),
+            child: pill(message),
+          )),
+        ),
+    ];
   }
 
   Widget captionLayer({

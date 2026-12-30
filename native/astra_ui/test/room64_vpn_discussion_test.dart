@@ -130,62 +130,66 @@ void main() {
       },
     );
 
+    Future<void> pumpDiscussion(WidgetTester t, ValueChanged<RoomPlan> onSave) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(393, 852);
+      addTearDown(t.view.resetDevicePixelRatio);
+      addTearDown(t.view.resetPhysicalSize);
+
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AstraTheme.build(brightness: Brightness.light),
+          home: PortraitRoom64(
+            title: '雪山日出',
+            host: '户外',
+            quality: '原画 1080P60',
+            video: const ColoredBox(color: Colors.black),
+            discussion: LiveDiscussionPanel(
+              messagesLabel: '弹幕列表',
+              onMessages: () {},
+              onHighlights: () {},
+              count: 8,
+              scTicker: const SizedBox(
+                key: ValueKey('test-sc-ticker'),
+                height: 32,
+                child: Center(child: Text('SC 倒计时条')),
+              ),
+              filterStrip: const SizedBox(
+                key: ValueKey('test-filter-strip'),
+                height: 32,
+                child: Center(child: Text('弹幕筛选条')),
+              ),
+              jumpToLatest: FilledButton(
+                key: const ValueKey('test-jump-latest'),
+                onPressed: () {},
+                child: const Text('回到底部 + 12 条新弹幕'),
+              ),
+              settings: DiscussionAction(
+                '设置',
+                const Icon(Icons.settings),
+                () {},
+              ),
+              messages: ListView.builder(
+                itemCount: 30,
+                itemBuilder: (_, i) => Text('消息 #$i'),
+              ),
+              composer: LocalMessageBar(onSend: (_) {}),
+            ),
+            onBack: () {},
+            onMore: () {},
+            onSave: onSave,
+            actions: {for (final id in RoomPlan.allowed.keys) id: () {}},
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+    }
+
     testWidgets(
       'Zone 4/5 editor toggles scTicker, filterBar, giftMerge and controls LiveDiscussionPanel slots',
       (t) async {
-        t.view.devicePixelRatio = 1;
-        t.view.physicalSize = const Size(393, 852);
-        addTearDown(t.view.resetDevicePixelRatio);
-        addTearDown(t.view.resetPhysicalSize);
-
         RoomPlan? saved;
-        await t.pumpWidget(
-          MaterialApp(
-            theme: AstraTheme.build(brightness: Brightness.light),
-            home: PortraitRoom64(
-              title: '雪山日出',
-              host: '户外',
-              quality: '原画 1080P60',
-              video: const ColoredBox(color: Colors.black),
-              discussion: LiveDiscussionPanel(
-                messagesLabel: '弹幕列表',
-                onMessages: () {},
-                onHighlights: () {},
-                count: 8,
-                scTicker: const SizedBox(
-                  key: ValueKey('test-sc-ticker'),
-                  height: 32,
-                  child: Center(child: Text('SC 倒计时条')),
-                ),
-                filterStrip: const SizedBox(
-                  key: ValueKey('test-filter-strip'),
-                  height: 32,
-                  child: Center(child: Text('弹幕筛选条')),
-                ),
-                jumpToLatest: FilledButton(
-                  key: const ValueKey('test-jump-latest'),
-                  onPressed: () {},
-                  child: const Text('回到底部 + 12 条新弹幕'),
-                ),
-                settings: DiscussionAction(
-                  '设置',
-                  const Icon(Icons.settings),
-                  () {},
-                ),
-                messages: ListView.builder(
-                  itemCount: 30,
-                  itemBuilder: (_, i) => Text('消息 #$i'),
-                ),
-                composer: LocalMessageBar(onSend: (_) {}),
-              ),
-              onBack: () {},
-              onMore: () {},
-              onSave: (p) => saved = p,
-              actions: {for (final id in RoomPlan.allowed.keys) id: () {}},
-            ),
-          ),
-        );
-        await t.pumpAndSettle();
+        await pumpDiscussion(t, (p) => saved = p);
 
         // Default flags: scTicker=1 (visible), filterBar=0 (hidden), jumpToLatest visible.
         expect(find.byKey(const ValueKey('test-sc-ticker')), findsOneWidget);
@@ -208,17 +212,24 @@ void main() {
         await t.pumpAndSettle();
         await t.tap(find.text('置顶醒目留言倒计时条'));
         await t.pumpAndSettle();
+        await t.ensureVisible(find.text('弹幕快捷筛选条'));
         await t.tap(find.text('弹幕快捷筛选条'));
         await t.pumpAndSettle();
 
         // Switch to Zone 5 (消息列表) -> toggle giftMerge OFF.
         await t.tap(find.byKey(const ValueKey('room64-zone-5')));
         await t.pumpAndSettle();
+        final optScroll = find.descendant(
+          of: find.byKey(const ValueKey('room64-options')),
+          matching: find.byType(Scrollable),
+        ).first;
         await t.scrollUntilVisible(
           find.text('礼物连击合并'),
           200,
-          scrollable: find.byType(Scrollable).last,
+          scrollable: optScroll,
         );
+        await t.ensureVisible(find.text('礼物连击合并'));
+        await t.pumpAndSettle();
         await t.tap(find.text('礼物连击合并'));
         await t.pumpAndSettle();
 
@@ -239,7 +250,65 @@ void main() {
     );
 
     testWidgets(
-      'Quality stays compact while VPN and more share the full drawer',
+      'Zone 4 gates highlight settings and saves at most three tools',
+      (t) async {
+        RoomPlan? saved;
+        await pumpDiscussion(t, (p) => saved = p);
+        final ticker = find.byKey(const ValueKey('test-sc-ticker'));
+        expect(ticker, findsOneWidget);
+        await t.longPress(find.byKey(const ValueKey('room64-drag-tabs')));
+        await t.pumpAndSettle();
+        final options = find.byKey(const ValueKey('room64-options'));
+        final preview = find.byKey(const ValueKey('room64-zone4-preview'));
+        expect(find.descendant(of: options, matching: preview), findsOneWidget);
+        expect(find.descendant(of: preview, matching: find.text('醒目留言')), findsOneWidget);
+        SwitchListTile tile(String label) =>
+            t.widget(find.widgetWithText(SwitchListTile, label));
+        const dependent = ['醒目留言在前', '置顶醒目留言倒计时条'];
+        for (final label in dependent) {
+          expect(tile(label).onChanged, isNotNull);
+        }
+        await t.tap(find.text('显示醒目留言入口'));
+        await t.pumpAndSettle();
+        for (final label in dependent) {
+          expect(tile(label).onChanged, isNull);
+        }
+        expect(find.descendant(of: preview, matching: find.text('醒目留言')), findsNothing);
+
+        final scroll = find.descendant(of: options, matching: find.byType(Scrollable)).first;
+        const tools = ['recent', 'filter', 'stats'];
+        for (final id in tools) {
+          final chip = find.widgetWithText(ActionChip, '${roomToolInfo64(id).$1} ＋');
+          await t.scrollUntilVisible(chip, 180, scrollable: scroll);
+          await t.ensureVisible(chip);
+          await t.pumpAndSettle();
+          await t.tap(chip);
+          await t.pumpAndSettle();
+        }
+        await t.scrollUntilVisible(find.textContaining('当前工具 (3/3)'), -160, scrollable: scroll);
+        expect(find.textContaining('当前工具 (3/3)'), findsOneWidget);
+        final remaining = find.descendant(
+          of: options,
+          matching: find.byWidgetPredicate((w) => w is ActionChip && w.avatar != null),
+        );
+        await t.scrollUntilVisible(remaining.first, 160, scrollable: scroll);
+        expect(remaining, findsNWidgets(4));
+        for (final chip in t.widgetList<ActionChip>(remaining)) {
+          expect(chip.onPressed, isNull);
+        }
+        await t.tap(find.byKey(const ValueKey('room64-save')));
+        await t.pumpAndSettle();
+        expect(options, findsNothing);
+        expect(saved!.rows[4], tools);
+        expect(saved!.flag('highlights'), isFalse);
+        expect(saved!.flag('scTicker'), isTrue);
+        expect(ticker, findsNothing);
+        expect(t.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Quality, more, subtitles, chat and VPN share the sheet below the video',
       (t) async {
         t.view.devicePixelRatio = 1;
         t.view.physicalSize = const Size(393, 852);
@@ -251,61 +320,74 @@ void main() {
           ['route.LivePlay--android', 393, 852, false, 'live', '默认', '0.main', ''],
           {'title': '直播间', 'group': 'room'},
         );
-        final plan = RoomPlan.standard().move('vpn', 2)!;
-
-        await t.pumpWidget(
-          MaterialApp(
+        final plan = RoomPlan.standard().move('vpn', 2)!.move('cap', 2)!;
+        final visit = StudioVisit64();
+        Widget room() => MaterialApp(
             theme: AstraTheme.build(brightness: Brightness.light),
             home: SurfaceFrame64(
+              key: UniqueKey(),
+              visit: visit,
               spec: spec,
               roomPlan: plan,
               reduce: true,
               onAction: actions.add,
               image: (_) => _samplePng,
             ),
-          ),
-        );
+          );
+        await t.pumpWidget(room());
         await t.pumpAndSettle();
 
         // 1. Default Studio VPN pill displays 28ms (aligned 1:1 with tokyo JP-Tokyo-01 · 28ms).
         expect(find.byKey(const ValueKey('live-control-vpn')), findsOneWidget);
         expect(find.text('28ms'), findsOneWidget);
 
-        // 2. Quality shortChoice uses PanelTitle64 + compact SurfacePanel64 (unified header).
+        Rect sheetBounds() {
+          final panel = t.widget<SurfacePanel64>(find.byType(SurfacePanel64));
+          expect(panel.compact, isFalse);
+          expect(panel.grouped, isTrue);
+          expect(find.byType(PanelTitle64), findsOneWidget);
+          expect(find.byType(RoomSheetTitle), findsNothing);
+          return panel.bounds;
+        }
+
         await t.tap(find.byKey(const ValueKey('live-quality')));
         await t.pumpAndSettle();
         await t.tap(find.textContaining('画质 ·'));
         await t.pumpAndSettle();
-        expect(find.byType(PanelTitle64), findsOneWidget);
-        expect(find.byType(RoomSheetTitle), findsNothing);
         expect(find.text('画质'), findsOneWidget);
-        expect(find.byTooltip('关闭'), findsOneWidget);
-        expect(
-          t.widget<SurfacePanel64>(find.byType(SurfacePanel64)).compact,
-          isTrue,
-        );
+        final bounds = sheetBounds();
+        expect(bounds.top, greaterThanOrEqualTo(250));
+        expect(bounds, Rect.fromLTRB(0, 60 + 393 * 9 / 16, 393, 852));
         await t.tap(find.byTooltip('关闭'));
         await t.pumpAndSettle();
 
-        SurfacePanel64 drawer() {
-          final panel = t.widget<SurfacePanel64>(find.byType(SurfacePanel64));
-          expect(panel.compact, isFalse);
-          expect(panel.grouped, isTrue);
-          return panel;
+        for (final (key, title) in const [
+          ('room64-menu', '更多操作'),
+          ('live-control-cap', '实时字幕与翻译'),
+          ('live-control-chatSettings', '弹幕设置'),
+        ]) {
+          await t.tap(find.byKey(ValueKey(key)));
+          await t.pumpAndSettle();
+          expect(find.text(title), findsOneWidget);
+          expect(sheetBounds(), bounds, reason: title);
+          await t.tap(find.byTooltip('关闭'));
+          await t.pumpAndSettle();
         }
 
-        await t.tap(find.byKey(const ValueKey('room64-menu')));
-        await t.pumpAndSettle();
-        final more = drawer();
-        await t.tap(find.byTooltip('关闭'));
-        await t.pumpAndSettle();
+        for (final (key, zone) in [('room64-menu', 1), ('room64-drag-tabs', 4)]) {
+          await t.longPress(find.byKey(ValueKey(key)));
+          await t.pumpAndSettle();
+          expect(find.text('布局与操作'), findsOneWidget);
+          expect(find.byKey(ValueKey('room64-content-$zone')), findsOneWidget);
+          expect(sheetBounds(), bounds, reason: key);
+          await t.tap(find.text('取消'));
+          await t.pumpAndSettle();
+        }
 
         await t.tap(find.byKey(const ValueKey('live-control-vpn')));
         await t.pumpAndSettle();
-        expect(find.byType(PanelTitle64), findsOneWidget);
-        expect(find.byType(RoomSheetTitle), findsNothing);
         expect(find.text('代理节点'), findsOneWidget);
-        expect(drawer().bounds, more.bounds);
+        expect(sheetBounds(), bounds);
         expect(find.byKey(const ValueKey('room64-vpn-failover')), findsOneWidget);
         expect(find.byKey(const ValueKey('room64-vpn-opt-tokyo')), findsOneWidget);
         expect(find.byKey(const ValueKey('room64-vpn-opt-hk')), findsOneWidget);
@@ -334,6 +416,9 @@ void main() {
         await t.tap(find.byKey(const ValueKey('room64-vpn-opt-direct')));
         await t.pumpAndSettle();
         expect(find.text('直连'), findsOneWidget);
+        await t.pumpWidget(room());
+        await t.pumpAndSettle();
+        expect(find.text('直连'), findsOneWidget);
 
         // Reopen and tap footer link -> closes popup and dispatches proxy.hub.
         await t.tap(find.byKey(const ValueKey('live-control-vpn')));
@@ -347,6 +432,53 @@ void main() {
         await t.pumpAndSettle();
         expect(actions, contains('proxy.hub'));
         expect(t.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'Short portrait sheets stay below video with a Zone 1 tool and 2x text',
+      (t) async {
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(400, 500);
+        addTearDown(t.view.resetDevicePixelRatio);
+        addTearDown(t.view.resetPhysicalSize);
+        final plan = RoomPlan.standard().move('listen', 1)!.move('vpn', 2)!;
+        await t.pumpWidget(MaterialApp(
+          home: SurfaceFrame64(
+            spec: SurfaceSpec64(
+              ['route.LivePlay--android', 400, 500, false, 'live', '默认', '0.main', ''],
+              {'title': '直播间', 'group': 'room'},
+            ),
+            fontScale: 2,
+            roomPlan: plan,
+            reduce: true,
+            onAction: (_) {},
+            image: (_) => _samplePng,
+          ),
+        ));
+        await t.pumpAndSettle();
+        final room = find.byType(PortraitRoom64);
+        expect(MediaQuery.textScalerOf(t.element(room)), const TextScaler.linear(2.0));
+        final video = find.byWidget(t.widget<PortraitRoom64>(room).video);
+        final expectedVideoBottom = t.getRect(video).bottom;
+        expect(expectedVideoBottom, 500 - 144);
+        final menu = find.byKey(const ValueKey('room64-menu'));
+        for (final title in ['代理节点', '更多操作', '布局与操作']) {
+          final edit = title == '布局与操作';
+          if (edit) {
+            await t.longPress(menu);
+          } else {
+            await t.tap(title == '更多操作' ? menu : find.byKey(const ValueKey('live-control-vpn')));
+          }
+          await t.pumpAndSettle();
+          expect(t.widget<PanelTitle64>(find.byType(PanelTitle64)).title, title);
+          final panel = t.widget<SurfacePanel64>(find.byType(SurfacePanel64));
+          expect(panel.bounds.top, greaterThanOrEqualTo(expectedVideoBottom), reason: title);
+          expect(t.takeException(), isNull, reason: title);
+          await t.tap(edit ? find.text('取消') : find.byTooltip('关闭'));
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull, reason: title);
+        }
       },
     );
 

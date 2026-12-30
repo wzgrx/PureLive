@@ -25,7 +25,7 @@ double? _measureVpnPillWidth(BuildContext context, String tag) {
     maxLines: 1,
   )..layout();
   final fitsHeight = measure.height <= 28;
-  final width = math.max(48.0, measure.width.ceilToDouble() + 52);
+  final width = math.max(48.0, measure.width.ceilToDouble() + 38);
   measure.dispose();
   return fitsHeight ? width : null;
 }
@@ -99,7 +99,7 @@ extension _RoomTools on PortraitRoom64State {
     };
     final color = overlay
         ? (active ? const Color(0xffaed5ff) : Colors.white)
-        : (id == 'vpn' && !active ? tokens.inkMuted : colors.primary);
+        : (active ? tokens.accent : tokens.inkMuted);
     void invoke() {
       final action = x.actions[id];
       if (action == null) {
@@ -121,6 +121,78 @@ extension _RoomTools on PortraitRoom64State {
       'reload' => 'live-control-refresh',
       _ => 'live-control-$id',
     };
+    ShapeDecoration vpnDecoration() => ShapeDecoration(
+      color: overlay
+          ? (active ? const Color(0xC2132544) : const Color(0x9E0E121B))
+          : (active ? tokens.accentSoft : tokens.surfaceSecondary),
+      shape: SurfaceScale64.squircle(
+        10,
+        side: BorderSide(
+          color: overlay
+              ? (active
+                    ? const Color(0x8A75C4FF)
+                    : Colors.white.withValues(alpha: 0.22))
+              : (active
+                    ? tokens.accent.withValues(alpha: 0.36)
+                    : tokens.cardHairline),
+          width: 0.8,
+        ),
+      ),
+    );
+
+    Widget compactIcon() {
+      final stack = Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(
+            glyph,
+            size: x.tv
+                ? (id == 'play' ? 32 : 27)
+                : id == 'play'
+                ? 27
+                : 22,
+            color: color,
+            shadows: overlay
+                ? const [
+                    Shadow(
+                      color: Colors.black45,
+                      blurRadius: 4,
+                    ),
+                  ]
+                : null,
+          ),
+          if (id == 'vpn' && x.vpnActive)
+            Positioned(
+              right: -2,
+              top: -2,
+              child: Container(
+                key: const ValueKey('live-vpn-active-dot'),
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: tokens.success,
+                  border: Border.all(
+                    color: overlay
+                        ? const Color(0xFF0A0E16)
+                        : tokens.surface,
+                    width: 1,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+      if (id != 'vpn' || !overlay) return stack;
+      return Container(
+        width: 38,
+        height: 32,
+        alignment: Alignment.center,
+        decoration: vpnDecoration(),
+        child: stack,
+      );
+    }
+
     Widget makeButton(VoidCallback tap) => id == 'record' && x.record != null
         ? x.record!
         : Material(
@@ -144,35 +216,10 @@ extension _RoomTools on PortraitRoom64State {
                       child: id == 'vpn' && caption != null
                           ? DecoratedBox(
                               key: const ValueKey('live-vpn-pill'),
-                              decoration: ShapeDecoration(
-                                color: overlay
-                                    ? (active
-                                          ? const Color(0xC2132544)
-                                          : const Color(0x9E0E121B))
-                                    : (active
-                                          ? tokens.accentSoft
-                                          : tokens.surfaceSecondary),
-                                shape: SurfaceScale64.squircle(
-                                  10,
-                                  side: BorderSide(
-                                    color: overlay
-                                        ? (active
-                                              ? const Color(0x8A75C4FF)
-                                              : Colors.white.withValues(
-                                                  alpha: 0.22,
-                                                ))
-                                        : (active
-                                              ? tokens.accent.withValues(
-                                                  alpha: 0.36,
-                                                )
-                                              : tokens.cardHairline),
-                                    width: 0.8,
-                                  ),
-                                ),
-                              ),
+                              decoration: vpnDecoration(),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
+                                  horizontal: 5,
                                   vertical: 5,
                                 ),
                                 child: Row(
@@ -190,7 +237,7 @@ extension _RoomTools on PortraitRoom64State {
                                                   : tokens.inkSubtle),
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
+                                    const SizedBox(width: 3),
                                     Icon(
                                       glyph,
                                       size: 15,
@@ -223,48 +270,7 @@ extension _RoomTools on PortraitRoom64State {
                               ),
                             )
                           : caption == null
-                          ? Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Icon(
-                                  glyph,
-                                  size: x.tv
-                                      ? (id == 'play' ? 32 : 27)
-                                      : id == 'play'
-                                      ? 27
-                                      : 22,
-                                  color: color,
-                                  shadows: overlay
-                                      ? const [
-                                          Shadow(
-                                            color: Colors.black45,
-                                            blurRadius: 4,
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                                if (id == 'vpn' && x.vpnActive)
-                                  Positioned(
-                                    right: -2,
-                                    top: -2,
-                                    child: Container(
-                                      key: const ValueKey('live-vpn-active-dot'),
-                                      width: 7,
-                                      height: 7,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: tokens.success,
-                                        border: Border.all(
-                                          color: overlay
-                                              ? const Color(0xFF0A0E16)
-                                              : tokens.surface,
-                                          width: 1,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            )
+                          ? compactIcon()
                           : StreamPill64(
                               label: caption, active: active,
                               accent: colors.primary, gap: 2, inset: 9, vertical: 5,
@@ -359,11 +365,15 @@ class _Lane extends StatelessWidget {
     final queue = p.rows[z], video = z == 2 || z == 3, top = z == 2;
     final available = math.max(0.0, width - (video ? 16 : 0));
     final sidebar = z == 3 && x.splitDiscussion;
-    final slots = math.max(1, available ~/ 48 - (sidebar ? 1 : 0));
+    final rawSlots = math.max(1, available ~/ 48);
+    final slots = math.max(1, rawSlots - (sidebar ? 1 : 0));
     final dual = video && p.dual(z, width, canExpand);
-    final cap = slots * (dual ? 2 : 1);
+    final cap = rawSlots * (dual ? 2 : 1) - (sidebar ? 1 : 0);
     final more = queue.length > cap;
-    final kept = queue.where(RoomPlan.required.contains).toSet();
+    final kept = {
+      ...queue.where(RoomPlan.required.contains),
+      ...queue.where(p.pins.contains),
+    };
     for (final t in queue) {
       if (kept.length >= cap - (more ? 1 : 0)) break;
       kept.add(t);
@@ -373,7 +383,7 @@ class _Lane extends StatelessWidget {
     if (hidden.isNotEmpty) items.add('+');
     if (items.isEmpty && owner.drag == null) return const SizedBox.shrink();
     final pad = video ? 8.0 : 0.0;
-    final align = video ? p.getValue(p.alignKey(z)) : 0;
+    final align = video ? p.getValue(p.alignKey(z)) : (z == 4 ? 1 : 0);
     var laneSafeGap = 0.0;
     Widget row(List<String> list, int rowIndex) {
       if (sidebar && rowIndex == 0) {
@@ -484,11 +494,15 @@ class _Lane extends StatelessWidget {
             );
       if (z == 3 && align == 3 && width >= 600) {
         const end = {'quality', 'line', 'record', 'sidebar', 'full', '+'};
+        final left = list.where((id) => !end.contains(id));
+        final right = list.where(end.contains);
         return Row(
           children: [
-            ...list.where((id) => !end.contains(id)).map(cell),
+            ...left.map(cell),
             const Spacer(),
-            ...list.where(end.contains).map(cell),
+            if (safeGap && left.last == 'tune' && right.first == 'quality')
+              const SizedBox(width: 5),
+            ...right.map(cell),
           ],
         );
       }

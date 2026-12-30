@@ -48,8 +48,14 @@ extension _DiscussionPreview64 on _Frame {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 50),
         child: Align(
-          alignment: Alignment(-.68,
-            switch (values['flow']) { 1 => -.5, 2 => .48, _ => -.19 }),
+          alignment: Alignment(-.68, switch (values['flow']) {
+            1 => -.5,
+            2 => .48,
+            null || 0 when values['cc'] == true ||
+                prefs64['liveRoomEnabled'] == true ||
+                b.id == 'translation.live' => -.52,
+            _ => -.19,
+          }),
           child: Text(
             text,
             maxLines: 1,
@@ -712,13 +718,29 @@ extension _DiscussionPreview64 on _Frame {
   String get liveVpnNode =>
       (values['vpnNode'] as String?) ?? _liveVpnOptions64.first.$1;
 
-  String get liveVpnLabel =>
-      (values['vpnLabel'] as String?) ?? _liveVpnOptions64.first.$3;
+  (String, String, String, String, bool)? get _liveVpnOption {
+    final node = readSetting64('proxy.roomNode', liveVpnNode);
+    return _liveVpnOptions64.where((opt) => opt.$1 == node).firstOrNull;
+  }
 
-  bool get liveVpnActive => (values['vpnActive'] as bool?) ?? true;
+  String get liveVpnLabel =>
+      _liveVpnOption?.$3 ?? (values['vpnLabel'] as String?) ?? _liveVpnOptions64.first.$3;
+
+  bool get liveVpnActive =>
+      _liveVpnOption?.$5 ?? (values['vpnActive'] as bool?) ?? true;
 
   Widget? liveScTicker(BuildContext ctx) {
-    if (localChatOnly || b.stage != 'super' && values['showScTicker'] != true) return null;
+    if (localChatOnly || pendingLive || waitingRoom || unit == 'superEmpty') {
+      return null;
+    }
+    final scope = Room64Scope.of(ctx);
+    if (scope != null &&
+        (!scope.plan.flag('scTicker') || !scope.plan.flag('highlights'))) {
+      return null;
+    }
+    if (scope == null && b.stage != 'super' && values['showScTicker'] != true) {
+      return null;
+    }
     final tokens = PureLiveTokens64.of(ctx);
     return DecoratedBox(
       key: const ValueKey('studio-live-sc-ticker'),
@@ -735,28 +757,50 @@ extension _DiscussionPreview64 on _Frame {
         height: 36,
         child: ListView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
           children: [
-            DecoratedBox(
-              decoration: ShapeDecoration(
-                color: tokens.accentSoft,
-                shape: SurfaceScale64.squircle(
-                  9,
-                  side: BorderSide(
-                    color: tokens.accent.withValues(alpha: 0.36),
-                    width: tokens.borderWidth,
-                  ),
+            Material(
+              color: tokens.accentSoft,
+              clipBehavior: Clip.antiAlias,
+              shape: SurfaceScale64.squircle(
+                9,
+                side: BorderSide(
+                  color: tokens.accent.withValues(alpha: 0.34),
+                  width: tokens.borderWidth,
                 ),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                child: Text(
-                  '山野来信 · ¥30 · 01:48',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: tokens.onAccentSoft,
-                    fontFeatures: const [ui.FontFeature.tabularFigures()],
+              child: InkWell(
+                onTap: () => update(() {
+                  featured = true;
+                  if (values['chatFilter'] == 1) values['chatFilter'] = 0;
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        margin: const EdgeInsets.only(right: 6),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: tokens.warning,
+                        ),
+                      ),
+                      Text(
+                        '山野来信 · ¥30 · 01:48',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.onAccentSoft,
+                          fontFeatures: const [ui.FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -768,7 +812,9 @@ extension _DiscussionPreview64 on _Frame {
   }
 
   Widget? liveFilterStrip(BuildContext ctx) {
-    if (localChatOnly || Room64Scope.of(ctx) == null) return null;
+    if (localChatOnly || pendingLive || waitingRoom || Room64Scope.of(ctx) == null) {
+      return null;
+    }
     final tokens = PureLiveTokens64.of(ctx);
     final int active = (values['chatFilter'] as int?) ?? 0;
     const labels = ['全部', '醒目留言', '礼物', '译文'];
@@ -785,29 +831,49 @@ extension _DiscussionPreview64 on _Frame {
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         child: Row(
           children: [
             for (final (i, label) in labels.indexed) ...[
               if (i > 0) const SizedBox(width: 6),
-              ChoiceChip(
-                visualDensity: VisualDensity.compact,
-                showCheckmark: false,
-                selected: active == i,
-                label: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: active == i ? FontWeight.w700 : FontWeight.w500,
-                    color: active == i ? tokens.onAccentSoft : tokens.inkMuted,
+              Material(
+                color: active == i
+                    ? tokens.accentSoft
+                    : tokens.surfaceSecondary,
+                shape: SurfaceScale64.squircle(
+                  9,
+                  side: BorderSide(
+                    color: active == i
+                        ? tokens.accent.withValues(alpha: 0.36)
+                        : tokens.cardHairline,
+                    width: tokens.borderWidth,
                   ),
                 ),
-                selectedColor: tokens.accentSoft,
-                backgroundColor: tokens.surfaceSecondary,
-                onSelected: (_) => update(() {
-                  featured = false;
-                  values['chatFilter'] = i;
-                }),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => update(() {
+                    featured = false;
+                    values['chatFilter'] = i;
+                  }),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: active == i
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: active == i
+                            ? tokens.onAccentSoft
+                            : tokens.inkMuted,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ],

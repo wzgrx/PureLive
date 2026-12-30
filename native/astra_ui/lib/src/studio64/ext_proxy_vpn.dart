@@ -2060,27 +2060,45 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
         builder: (context, bounds) {
           final available = bounds.biggest;
           final tv = widget.spec.tv;
-          final wide = available.width >= 700;
+          final wide = PanelGeometry64.side(available);
           final panelRect = PanelGeometry64.bounds(
             available,
-            PanelMode64.tools,
+            PanelMode64.conversation,
             tv: tv,
             left: false,
-            preferredWidth: tv ? 430.0 : (wide ? 360.0 : 330.0),
+            preferredWidth: tv ? 430.0 : (wide ? 360.0 : null),
+            videoEnd: !wide && !tv ? available.width * 9 / 16 + 60.0 : null,
           );
+          final side = panelRect.width < available.width;
           return Stack(
             fit: StackFit.expand,
             children: [
-              _videoBackdrop(context),
+              Positioned.fill(
+                right: side ? available.width - panelRect.left : 0,
+                bottom: side ? 0 : panelRect.height,
+                child: _videoBackdrop(context),
+              ),
+              const IgnorePointer(child: ColoredBox(color: Color(0x14050810))),
               Positioned.fromRect(
                 rect: panelRect,
-                child: SurfacePanel64(
-                  bounds: panelRect,
-                  available: available,
-                  tv: tv,
-                  compact: false,
-                  grouped: true,
-                  child: _switcherSheet(context),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 1.0, end: 0.0),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 215),
+                  curve: Curves.easeOutCubic,
+                  builder: (_, offset, child) => FractionalTranslation(
+                    translation: side ? Offset(offset, 0) : Offset(0, offset),
+                    child: child,
+                  ),
+                  child: SurfacePanel64(
+                    bounds: panelRect,
+                    available: available,
+                    tv: tv,
+                    compact: false,
+                    grouped: true,
+                    child: _switcherSheet(context),
+                  ),
                 ),
               ),
             ],
