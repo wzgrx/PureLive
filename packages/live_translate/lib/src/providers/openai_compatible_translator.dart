@@ -283,8 +283,7 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
       _baseUri.host.toLowerCase().endsWith('.opencode.ai');
 
   /// Whether this translator targets a local `llama-server` / loopback non-Ollama host.
-  bool get isLocalLlamaServer =>
-      id == 'llama_server' || (!requiresApiKey && isLoopbackUri(_baseUri) && id != 'ollama');
+  bool get isLocalLlamaServer => id == 'llama_server' || (!requiresApiKey && isLoopbackUri(_baseUri) && id != 'ollama');
 
   /// Whether this translator targets a local Ollama instance.
   bool get isLocalOllama => id == 'ollama';
@@ -573,7 +572,8 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
       final outTok = safeJsonInt(rawUsage['completion_tokens']);
       if (inTok != null && outTok != null && inTok >= 0 && outTok >= 0) {
         final details = rawUsage['prompt_tokens_details'];
-        final hits = safeJsonInt(rawUsage['prompt_cache_hit_tokens']) ??
+        final hits =
+            safeJsonInt(rawUsage['prompt_cache_hit_tokens']) ??
             (details is TranslationJson ? safeJsonInt(details['cached_tokens']) : null);
         final cached = (hits ?? 0).clamp(0, inTok);
         final promptCost = (inTok - cached) * inputTokenCentsPer1M + cached * _profile.cachedInputTokenCentsPer1M;
@@ -751,7 +751,10 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
       );
     } on FormatException {
       return const ProviderHealthResult(
-        ok: false, authenticated: false, latencyMs: 0, errorKind: TranslationErrorKind.protocol,
+        ok: false,
+        authenticated: false,
+        latencyMs: 0,
+        errorKind: TranslationErrorKind.protocol,
       );
     } on TranslationError catch (e) {
       return ProviderHealthResult(ok: false, authenticated: false, latencyMs: 0, message: e.message, errorKind: e.kind);

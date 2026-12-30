@@ -22,14 +22,16 @@ Future<void> _stream(HttpServer server, CompanionTranslationClient client) async
   });
   final session = await client.open(_speech);
   final audio = Uint8List(640);
-  final sent = session.send(TimedAudioFrame(
-    epoch: _epoch,
-    sequence: 1,
-    mediaStartUs: const MediaTimeUs(0),
-    durationUs: 20000,
-    format: AudioFormat.pcm16kMono,
-    data: audio,
-  ));
+  final sent = session.send(
+    TimedAudioFrame(
+      epoch: _epoch,
+      sequence: 1,
+      mediaStartUs: const MediaTimeUs(0),
+      durationUs: 20000,
+      format: AudioFormat.pcm16kMono,
+      data: audio,
+    ),
+  );
   await session.cancel();
   await sent;
   final received = await frames.future.timeout(const Duration(seconds: 5));
@@ -97,16 +99,30 @@ void main() {
     final key = '${dir.path}/key.pem';
     try {
       final result = await Process.run('openssl', [
-        'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-        '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1',
-        '-keyout', key, '-out', cert,
+        'req',
+        '-x509',
+        '-newkey',
+        'rsa:2048',
+        '-nodes',
+        '-days',
+        '1',
+        '-subj',
+        '/CN=localhost',
+        '-addext',
+        'subjectAltName=IP:127.0.0.1',
+        '-keyout',
+        key,
+        '-out',
+        cert,
       ]);
       expect(result.exitCode, 0, reason: result.stderr.toString());
     } on ProcessException {
       expect(normalizeTlsFingerprint('SHA256:AA:BB'), 'aabb');
       return;
     }
-    final context = SecurityContext()..useCertificateChain(cert)..usePrivateKey(key);
+    final context = SecurityContext()
+      ..useCertificateChain(cert)
+      ..usePrivateKey(key);
     final listener = await SecureServerSocket.bind(host, 0, context);
     final server = HttpServer.listenOn(_TlsListener(listener));
     addTearDown(() => server.close(force: true));
@@ -140,21 +156,38 @@ void main() {
       glossaryId: ' terms ',
       modelType: ' latency_optimized ',
     );
-    Future<List<TranslationEvent>> run(String source) => translator.translate(TranslationRequest(
-      requestId: 'batch',
-      epoch: _epoch,
-      sourceLanguage: source,
-      targetLanguage: 'de',
-      items: const [TranslationItem(id: '1', text: 'a'), TranslationItem(id: '2', text: '😀b')],
-    )).toList();
-    for (final batch in [[first], [first, null], [first, {'text': ' '}]]) {
+    Future<List<TranslationEvent>> run(String source) => translator
+        .translate(
+          TranslationRequest(
+            requestId: 'batch',
+            epoch: _epoch,
+            sourceLanguage: source,
+            targetLanguage: 'de',
+            items: const [
+              TranslationItem(id: '1', text: 'a'),
+              TranslationItem(id: '2', text: '😀b'),
+            ],
+          ),
+        )
+        .toList();
+    for (final batch in [
+      [first],
+      [first, null],
+      [
+        first,
+        {'text': ' '},
+      ],
+    ]) {
       rows = batch;
       final failure = (await run('auto')).single as TranslationFailure;
       expect(failure.error.kind, TranslationErrorKind.protocol);
     }
     expect(body.containsKey('glossary_id'), isFalse);
     expect(body.containsKey('source_lang'), isFalse);
-    rows = [first, {'text': 'two'}];
+    rows = [
+      first,
+      {'text': 'two'},
+    ];
     final usage = (await run('en')).whereType<TranslationUsage>().single;
     expect(body['glossary_id'], 'terms');
     expect(body['source_lang'], 'EN');

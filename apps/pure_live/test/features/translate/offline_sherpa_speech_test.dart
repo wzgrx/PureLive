@@ -286,9 +286,14 @@ void main() {
         await File('${dir.path}/$file').writeAsString('test');
       }
     }
+
     for (final peel in TinyAsrModelCatalog.peelModels) {
       await install(peel.modelId, [
-        'encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt', 'bpe.vocab',
+        'encoder.int8.onnx',
+        'decoder.int8.onnx',
+        'joiner.int8.onnx',
+        'tokens.txt',
+        'bpe.vocab',
       ]);
     }
     for (final pack in TinyAsrModelCatalog.gzipSpecsById.values) {
@@ -329,8 +334,9 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
     final offline = TranslationOfflineController(modelRootDir: root, onChanged: () {});
-    final models = OfflineModelCatalog.runnableAsrModels
-        .where((m) => !m.modelId.startsWith('tinyasr-') && !m.modelId.startsWith('peel-'));
+    final models = OfflineModelCatalog.runnableAsrModels.where(
+      (m) => !m.modelId.startsWith('tinyasr-') && !m.modelId.startsWith('peel-'),
+    );
     for (final spec in models) {
       final dir = await Directory('${root.path}/${spec.modelId}').create();
       final encoder = offline.packManager.downloadUriFor(spec).pathSegments.last;

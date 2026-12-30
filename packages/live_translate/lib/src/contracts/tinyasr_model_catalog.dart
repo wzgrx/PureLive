@@ -7,19 +7,25 @@ final class TinyAsrGzipPackSpec {
 
   /// Installed model metadata.
   final OfflineModelManifest manifest;
+
   /// Flat filename in the installed bundle.
   final String localFile;
+
   /// SHA-256 of the downloaded gzip stream.
   final String gzipSha256;
+
   /// SHA-256 of the decompressed file.
   final String rawSha256;
 
   /// Catalog identifier.
   String get modelId => manifest.modelId;
+
   /// Repository-relative download path.
   String get remoteFile => 'models/$localFile.gz';
+
   /// Exact compressed length.
   int get gzipBytes => manifest.downloadBytes;
+
   /// Exact installed length.
   int get rawBytes => manifest.installedBytes;
 }
@@ -300,13 +306,25 @@ abstract final class TinyAsrModelCatalog {
 
   /// English transducers in increasing size order.
   static const List<OfflineModelManifest> peelModels = [peelListen1_46mbEnInt8, peelListen1_71mbEnInt8];
+
   /// Curated TinyASR v10 manifests.
   static const List<OfflineModelManifest> tinyAsrManifests = [
-    _ja, _ko, _yue, _enEsItPt, _frDe, _enRuUk, _thLo, _vi, _ar, _idMs, _hiMrUr,
+    _ja,
+    _ko,
+    _yue,
+    _enEsItPt,
+    _frDe,
+    _enRuUk,
+    _thLo,
+    _vi,
+    _ar,
+    _idMs,
+    _hiMrUr,
   ];
 
   static const _lid = TinyAsrGzipPackSpec(
-    tinylidV10, 'tinylid.bin',
+    tinylidV10,
+    'tinylid.bin',
     '40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876',
     'fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc',
   );
@@ -314,57 +332,68 @@ abstract final class TinyAsrModelCatalog {
   /// TinyASR downloads in language routing order.
   static const tinyAsrPacks = [
     TinyAsrGzipPackSpec(
-      _ja, 'ja.tzf',
+      _ja,
+      'ja.tzf',
       'a45ae9ceefd835f445129186d305162ee40a2c7603b2c8bd762e4a51cbb303d7',
       'a26b9d0a81371d26fd8bb53feff6488051496d9843da86a74f5838dc560b6da8',
     ),
     TinyAsrGzipPackSpec(
-      _ko, 'ko.tzf',
+      _ko,
+      'ko.tzf',
       '90628502ceb88b0d06f7d47a0d01f2a2c5be7ff5df940050c8a58837396a24f0',
       'e35c44fd5da9f41daed7a7a2f18ef5cf3c00946a828de698258a28dce367dc4b',
     ),
     TinyAsrGzipPackSpec(
-      _yue, 'yue.tzf',
+      _yue,
+      'yue.tzf',
       '8e7cce5aed5c546930259bb7f0eb5073b72194c2a403775b5b30e00c32fec29e',
       'a1976fee77ded43003a17bfd6c77645b264c79b3d09543e2bb07d26fa648132c',
     ),
     TinyAsrGzipPackSpec(
-      _enEsItPt, 'en-es-it-pt.tzf',
+      _enEsItPt,
+      'en-es-it-pt.tzf',
       '7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20',
       '93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3',
     ),
     TinyAsrGzipPackSpec(
-      _frDe, 'fr-de.tzf',
+      _frDe,
+      'fr-de.tzf',
       'bad824503ae2250abab9004e36e863746e540209e01200a2294314e185a6b226',
       '18d414e8063fc51930fde88790432d1072043f8a23962c494371471d3cdbb4dc',
     ),
     TinyAsrGzipPackSpec(
-      _enRuUk, 'en-ru-uk.tzf',
+      _enRuUk,
+      'en-ru-uk.tzf',
       '5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53',
       '78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69',
     ),
     TinyAsrGzipPackSpec(
-      _thLo, 'th-lo.tzf',
+      _thLo,
+      'th-lo.tzf',
       '0293cfe94a3a344c308365e348570427d6436f7bcc737da961d69eedc4c2b7d8',
       '2d80ed75a6ac3e7e7bf7a584f8ec3c879e82f100e5d0a5559147623e1764a42e',
     ),
     TinyAsrGzipPackSpec(
-      _vi, 'vi.tzf',
+      _vi,
+      'vi.tzf',
       '57435cb0ccc03aabd571b15fe550dcb5474f7abc75d4e7f541aaa7d5cf6d25fe',
       '6c4f2ad58ad6444bae8c636c98d0ed6ef8305f266bac5769d948dcb366ade31f',
     ),
     TinyAsrGzipPackSpec(
-      _ar, 'ar.tzf',
+      _ar,
+      'ar.tzf',
       'ab77dcb6a17fd2b4b0d0ecf1534f6b1147ab28dbabcd6e5a4c4340bdd5eeb4e3',
       '9d7104277ee5cb5e6e2b66ad135ea1eea841ea43b1eb4108227e1ad47bcfaf41',
     ),
     TinyAsrGzipPackSpec(
-      _idMs, 'id-ms.tzf',
+      _idMs,
+      'id-ms.tzf',
       '5f4dc3a9a59b4ffbac3dfcef3cbd487c1859cb3967f38c1400e7a85230ae7eac',
       '6cf71c6dff66da4e56b82cba4aa1b2042674cd3da3ba599e84e9fdf9b3533b3b',
     ),
     TinyAsrGzipPackSpec(
-      _hiMrUr, 'hi-mr-ur.tzf',
+      _hiMrUr,
+      'hi-mr-ur.tzf',
       'e3e961db0dfb0fc7508b70015280a1e7aae97d5a458840ca08b7d475e59a94ed',
       '8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133',
     ),

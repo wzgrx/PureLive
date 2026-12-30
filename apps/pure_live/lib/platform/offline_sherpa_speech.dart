@@ -201,8 +201,10 @@ final class SherpaOnnxOfflineSpeechProvider implements DynamicAudioFormatSpeechP
       bundle.encoder,
       if (bundle.modelType != 'tinyasr_tzf') bundle.tokens,
       if (bundle.modelType == 'peel_transducer') bundle.bpeVocab,
-      if (!const {'sense_voice', 'paraformer', 'dolphin', 'tinyasr_tzf'}.contains(bundle.modelType))
-        ...[bundle.decoder, bundle.joiner],
+      if (!const {'sense_voice', 'paraformer', 'dolphin', 'tinyasr_tzf'}.contains(bundle.modelType)) ...[
+        bundle.decoder,
+        bundle.joiner,
+      ],
     ];
     for (final path in paths) {
       final file = File(path);
@@ -483,8 +485,11 @@ final class _SherpaSpeechSession implements ResettableSpeechSession {
     };
   }
 
-  Future<void> start(Duration timeout, sherpa.OnlineRecognizer Function(sherpa.OnlineRecognizerConfig)? factory,
-      String? tinyLidModelPath) async {
+  Future<void> start(
+    Duration timeout,
+    sherpa.OnlineRecognizer Function(sherpa.OnlineRecognizerConfig)? factory,
+    String? tinyLidModelPath,
+  ) async {
     final ready = Completer<void>();
     // A fast worker may fail before Isolate.spawn returns.
     ready.future.ignore();
@@ -1342,8 +1347,10 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
       if (language == 'auto' && languages.length > 1 && path != null) {
         final lid = TinyLidNativeModel.load(api, path, threads: threads);
         releases.add(lid.dispose);
-        router = TinyLidRouter(predictor: (pcm, codes) => lid.predictSpeech(pcm, candidates: codes),
-            candidates: languages);
+        router = TinyLidRouter(
+          predictor: (pcm, codes) => lid.predictSpeech(pcm, candidates: codes),
+          candidates: languages,
+        );
         releases.add(router.close);
       }
     } else {
@@ -1355,7 +1362,9 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
         if (disposed) return;
       }
       final model = sherpa.OfflineModelConfig(
-        tokens: tokens, numThreads: threads, debug: false,
+        tokens: tokens,
+        numThreads: threads,
+        debug: false,
         paraformer: sherpa.OfflineParaformerModelConfig(model: modelType == 'paraformer' ? encoder : ''),
         dolphin: sherpa.OfflineDolphinModelConfig(model: modelType == 'dolphin' ? encoder : ''),
         senseVoice: sherpa.OfflineSenseVoiceModelConfig(
@@ -1365,15 +1374,25 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
         ),
         transducer: sherpa.OfflineTransducerModelConfig(
           encoder: peel || modelType == 'nemo_transducer' ? encoder : '',
-          decoder: init['decoder']! as String, joiner: init['joiner']! as String,
+          decoder: init['decoder']! as String,
+          joiner: init['joiner']! as String,
         ),
-        modelType: peel ? 'transducer' : modelType == 'nemo_transducer' ? modelType : '',
-        modelingUnit: peel ? 'bpe' : '', bpeVocab: init['bpeVocab'] as String? ?? '',
+        modelType: peel
+            ? 'transducer'
+            : modelType == 'nemo_transducer'
+            ? modelType
+            : '',
+        modelingUnit: peel ? 'bpe' : '',
+        bpeVocab: init['bpeVocab'] as String? ?? '',
       );
-      rec = sherpa.OfflineRecognizer(sherpa.OfflineRecognizerConfig(
-        model: model, decodingMethod: peel ? 'modified_beam_search' : 'greedy_search',
-        hotwordsFile: hotwordsPath ?? '', hotwordsScore: 1,
-      ));
+      rec = sherpa.OfflineRecognizer(
+        sherpa.OfflineRecognizerConfig(
+          model: model,
+          decodingMethod: peel ? 'modified_beam_search' : 'greedy_search',
+          hotwordsFile: hotwordsPath ?? '',
+          hotwordsScore: 1,
+        ),
+      );
       releases.add(rec.free);
     }
     await Future<void>.delayed(Duration.zero);
@@ -1385,13 +1404,24 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
       if (tinyModel != null) {
         final sw = Stopwatch()..start();
         if (start != null) {
-          final chunk = TinyLidSpeechChunk(pcm: buf, mediaStartUs: _samplesUs(start), durationUs: _samplesUs(buf.length));
+          final chunk = TinyLidSpeechChunk(
+            pcm: buf,
+            mediaStartUs: _samplesUs(start),
+            durationUs: _samplesUs(buf.length),
+          );
           detected = router?.addSpeech(chunk).lockedLanguage;
         }
-        final targetLang = languages.contains(language) ? language
-            : languages.contains(detected) ? detected! : languages.first;
-        final text = tinyModel.decodeSegment(buf, language: targetLang, hotwords: hotwords,
-            finalPunct: hardSplit == null);
+        final targetLang = languages.contains(language)
+            ? language
+            : languages.contains(detected)
+            ? detected!
+            : languages.first;
+        final text = tinyModel.decodeSegment(
+          buf,
+          language: targetLang,
+          hotwords: hotwords,
+          finalPunct: hardSplit == null,
+        );
         return (text: text, lang: targetLang, decodeUs: sw.elapsedMicroseconds);
       }
       final st = rec.createStream();
@@ -1406,8 +1436,15 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
           final result = hardSplit == null ? text : overlap.commit(text, samples, hardSplit: hardSplit, start: start);
           return (text: result, lang: 'en', decodeUs: sw.elapsedMicroseconds);
         }
-        return overlap.resolve(raw, samples, modelType: modelType, decodeUs: sw.elapsedMicroseconds,
-            strict: init['silenceGateLevel'] == SilenceGateLevel.strict.name, hardSplit: hardSplit, start: start);
+        return overlap.resolve(
+          raw,
+          samples,
+          modelType: modelType,
+          decodeUs: sw.elapsedMicroseconds,
+          strict: init['silenceGateLevel'] == SilenceGateLevel.strict.name,
+          hardSplit: hardSplit,
+          start: start,
+        );
       } finally {
         st.free();
       }

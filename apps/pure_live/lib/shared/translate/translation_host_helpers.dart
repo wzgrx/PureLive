@@ -148,7 +148,10 @@ Future<({String token, String tlsFingerprint})> exchangeCompanionPairingCode({
 }
 
 CompanionTranslationClient _candidateClient(
-  String host, String token, String fingerprint, TranslationHttpClient? Function(String)? resolveHttp,
+  String host,
+  String token,
+  String fingerprint,
+  TranslationHttpClient? Function(String)? resolveHttp,
 ) {
   final uri = Uri.tryParse(host.trim());
   final fp = normalizeTlsFingerprint(fingerprint);

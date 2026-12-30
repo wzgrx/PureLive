@@ -123,6 +123,11 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
       final curatedAsr = activeClient.isDesktop
           ? OfflineModelCatalog.curatedDesktopAsrModels
           : OfflineModelCatalog.curatedMobileAsrModels;
+      final tinyAsrIds = {for (final m in TinyAsrModelCatalog.tinyAsrManifests) m.modelId};
+      final coreAsr = curatedAsr.where((m) => !tinyAsrIds.contains(m.modelId)).toList(growable: false);
+      final tinyAsrInstalledCount = TinyAsrModelCatalog.tinyAsrManifests
+          .where((m) => offline.packStatuses[m.modelId]?.state == OfflinePackInstallState.installed)
+          .length;
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -177,28 +182,40 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
           ),
 
           // ---------------------------------------------------------------
-          // 02B · Category 1 — Speech Recognition & Optional Punctuation Models
+          // 02B · Category 1 — Speech Recognition, TinyLID & Punctuation Models
           // ---------------------------------------------------------------
           SettingsGroup(
             title: activeClient.isDesktop
-                ? '02B · 语音听写与标点模型（听主播说话 → 原文字幕 · 桌面精选 ${curatedAsr.length} 款 · 按语种自动切换）'
-                : '02B · 语音听写与标点模型（听主播说话 → 原文字幕 · 精选 ${curatedAsr.length} 款 · 按语种自动切换）',
+                ? '02B · 语音听写、语种路由与标点（桌面核心 ${coreAsr.length} 款 + 11 款 TinyASR 专项包 · 自动切换）'
+                : '02B · 语音听写、语种路由与标点（核心 ${coreAsr.length} 款 + 11 款 TinyASR 专项包 · 自动切换）',
             children: [
               _categoryRoleHeader(
                 context,
                 icon: AppIcons.audioOnly,
                 title: '负责“听懂主播说的话”并转成原文（非翻译模型 · 已按语言自动路由）',
-                subtitle: '经真实多语种直播实测筛选：中文默认启用 X-ASR 480ms 真流式（自带原生标点，保留 Paraformer 备用）；日/韩/粤自动启用 SenseVoice；欧美 25 语桌面端启用 Parakeet v3；泰/越/印尼/阿/印自动启用 Dolphin，互不串语乱码。',
+                subtitle: '中文默认启用 X-ASR 480ms 真流式（保留 Paraformer 备用）；轻量英文首选 Peel Listen 1 (44/68 MB · 热词增强)；多语种支持 SenseVoice、桌面 Parakeet v3 及下方 31–40 MB TinyASR 专项语种包 + 3.7 MB TinyLID 自动路由。',
               ),
               if (activeClient == OfflineClientFormFactor.androidTv || activeClient == OfflineClientFormFactor.iosPhone)
                 _notice(
                   context,
                   activeClient == OfflineClientFormFactor.androidTv
-                      ? '电视端提示：2–4 GB 普通电视盒请勿下载 631 MB Nemotron 模型；优先使用局域网电脑主机或云端模式，6 GB+ 高配盒子可装轻量 Parakeet 110M / SenseVoice。'
-                      : 'iPhone 提示：受 iOS 系统单进程内存限制，仅建议轻量 Parakeet 110M (130 MB) 或 SenseVoice (228 MB)，请勿在 iPhone 上加载 631 MB 大语音包。',
+                      ? '电视端提示：2–4 GB 普通电视盒请勿下载 631 MB Nemotron 模型；优先使用局域网电脑主机或云端模式，6 GB+ 高配盒子可装 Peel 46MB / Parakeet 110M / TinyASR。'
+                      : 'iPhone 提示：受 iOS 系统单进程内存限制，仅建议轻量 Peel 46MB / Parakeet 110M 或 SenseVoice，请勿在 iPhone 上加载 631 MB 大语音包。',
                 ),
-              for (final model in curatedAsr)
+              for (final model in coreAsr)
                 _curatedModelCard(context, model, recommendedIds: activeTierRec.recommendedModelIds),
+              for (final model in OfflineModelCatalog.runnableLanguageIdModels)
+                _curatedModelCard(context, model, recommendedIds: activeTierRec.recommendedModelIds),
+              ExpansionTile(
+                key: const ValueKey('offline-tinyasr-expansion'),
+                leading: Icon(AppIcons.settingsLanguage, color: Theme.of(context).colorScheme.primary),
+                title: Text('TinyASR v10 轻量化专项语种包（11 包 · 30–38 MB · 已装 $tinyAsrInstalledCount/11）'),
+                subtitle: const Text('日/韩/粤/西/意/葡/法/德/俄/乌/泰/越/阿/印尼/印地 · 原生 Rust 内核 · 55–133× 实时 · Apache-2.0'),
+                children: [
+                  for (final model in TinyAsrModelCatalog.tinyAsrManifests)
+                    _curatedModelCard(context, model, recommendedIds: activeTierRec.recommendedModelIds),
+                ],
+              ),
               for (final model in OfflineModelCatalog.runnablePunctuationModels)
                 _curatedModelCard(context, model, recommendedIds: activeTierRec.recommendedModelIds),
               if (offline.retiredLegacyBytes > 0) _retiredLegacyCleanupBanner(context, offline),
@@ -216,7 +233,7 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
                 context,
                 icon: AppIcons.settingsLanguage,
                 title: '负责“把原文字幕与弹幕翻译成目标语言”',
-                subtitle: '与上方语音听写模型各司其职。Android 手机/平板与 Windows/Linux 电脑可直接内置运行 Hy-MT3 1.8B（保留 HY-MT1.5 一键回滚）；iPhone/iPad/macOS 原生支持 Apple 系统离线翻译；电脑主机可经 llama-server --jinja 跑 Hy-MT3 7B / 30B-A3B 并共享全屋！',
+                subtitle: '与上方语音听写模型各司其职。Android 手机/平板与 Windows/Linux 电脑可直接内置运行 Hy-MT3 1.8B（Apache-2.0 · 102 语种）；iPhone/iPad/macOS 原生支持 Apple 系统离线翻译；电脑主机可经内置 Companion 或 llama-server --jinja 跑 Hy-MT3 7B / 30B-A3B 并共享全屋！',
               ),
               if (activeClient.supportsMlKit)
                 _mlKitTierCard(context, offline, activeClient: activeClient, activeTier: activeTier),
@@ -839,7 +856,9 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
-                model.kind == OfflineModelKind.streamingAsr || model.kind == OfflineModelKind.punctuation
+                model.kind == OfflineModelKind.streamingAsr ||
+                        model.kind == OfflineModelKind.punctuation ||
+                        model.kind == OfflineModelKind.languageIdentification
                     ? AppIcons.audioOnly
                     : AppIcons.settingsLanguage,
                 size: 19,
@@ -1039,7 +1058,7 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
             ],
           ),
           Text(
-            '旧版川渝方言 Paraformer 与早期 Zipformer 模型已淘汰下线，可一键安全释放空间，不影响当前已安装模型。',
+            '旧版受地域许可限制的 HY-MT1.5 模型、川渝方言 Paraformer 与早期 Zipformer 模型已淘汰下线，可一键安全释放空间，不影响当前已安装模型。',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.35),
           ),
           Align(
@@ -1106,11 +1125,7 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
           ),
           Text(
             bundle != null
-                ? '当前首选听写模型（$langLabel）：${bundle.modelId}${offline.preferredAsrModelId == bundle.modelId ? '（手动首选）' : '（自动优选）'}${hasPunct ? ' · 中文标点：已启用' : ''} · 文本精译：${offline.resolveInstalledHyMtModelId() == OfflineModelCatalog.hyMt3_18bQ4Km.modelId
-                      ? 'Hy-MT3 1.8B'
-                      : offline.hasInstalledHyMtModel
-                      ? 'HY-MT1.5 1.8B'
-                      : '轻量引擎'}'
+                ? '当前首选听写模型（$langLabel）：${bundle.modelId}${offline.preferredAsrModelId == bundle.modelId ? '（手动首选）' : '（自动优选）'}${hasPunct ? ' · 中文标点：已启用' : ''}${offline.resolveInstalledTinyLidPath() != null ? ' · TinyLID：已启用' : ''} · 文本精译：${offline.hasInstalledHyMtModel ? 'Hy-MT3 1.8B' : '轻量引擎'}'
                 : '护栏保护：移动端严格 ≤ ${OfflineGuardrailSpec.maxSharedThreads} 线程 · 持续过载自动降级 · 绝不偷偷切换付费云端 API。',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: bundle != null

@@ -151,13 +151,12 @@ final class CloudProviderSelection {
     final nextSpeechPreset = speechPreset ?? this.speechPreset;
     final speechPresetChanged = nextSpeechPreset != this.speechPreset;
     final speechIdentityChanged =
-        speechPresetChanged ||
-        (nextSpeechPreset == CloudSpeechPreset.inheritTextProvider && textChanged);
+        speechPresetChanged || (nextSpeechPreset == CloudSpeechPreset.inheritTextProvider && textChanged);
     return CloudProviderSelection(
       textPreset: nextTextPreset,
       useDeepL: nextUseDeepL,
-      textModel: textModel ??
-          (textChanged ? (nextUseDeepL ? 'deepl-api' : nextTextPreset.defaultModel) : this.textModel),
+      textModel:
+          textModel ?? (textChanged ? (nextUseDeepL ? 'deepl-api' : nextTextPreset.defaultModel) : this.textModel),
       deepLModelType: deepLModelType ?? this.deepLModelType,
       deepLGlossaryId: deepLGlossaryId ?? this.deepLGlossaryId,
       speechPreset: nextSpeechPreset,

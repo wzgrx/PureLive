@@ -87,10 +87,10 @@ void main() {
     converter.reset();
     expect(converter.resample(second), Pcm16kTo24kResampler().resample(second));
     converter.reset();
-    expect([
-      ...converter.resample(pcm.buffer.asUint8List(0, 638)),
-      ...converter.resample(pcm.buffer.asUint8List(638)),
-    ], [...first.data, ...next]);
+    expect(
+      [...converter.resample(pcm.buffer.asUint8List(0, 638)), ...converter.resample(pcm.buffer.asUint8List(638))],
+      [...first.data, ...next],
+    );
   });
 
   late DesktopCompanionServer server;

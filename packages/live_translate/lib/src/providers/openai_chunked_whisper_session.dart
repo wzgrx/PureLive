@@ -136,14 +136,11 @@ final class _ChunkedWhisperSession implements SpeechSession {
     if (_cancelled) return;
 
     late final Future<void> uploadFuture;
-    uploadFuture = _uploadAndEmitOrdered(
-      slot: slot,
-      pcm: pcm,
-      startUs: startUs,
-      durationUs: durationUs,
-    ).whenComplete(() {
-      _inFlightUploads.remove(uploadFuture);
-    });
+    uploadFuture = _uploadAndEmitOrdered(slot: slot, pcm: pcm, startUs: startUs, durationUs: durationUs).whenComplete(
+      () {
+        _inFlightUploads.remove(uploadFuture);
+      },
+    );
     _inFlightUploads.addLast(uploadFuture);
   }
 
@@ -310,7 +307,9 @@ final class _ChunkedWhisperSession implements SpeechSession {
         pendingEvents.add(SpeechFailure(TranslationError(TranslationErrorKind.protocol, '语音识别响应解析失败: ${e.message}')));
       }
     } on Object {
-      pendingEvents.add(const SpeechFailure(TranslationError(TranslationErrorKind.network, '语音分块上传失败', retryable: true)));
+      pendingEvents.add(
+        const SpeechFailure(TranslationError(TranslationErrorKind.network, '语音分块上传失败', retryable: true)),
+      );
     }
 
     if (_cancelled || _events.isClosed) return;

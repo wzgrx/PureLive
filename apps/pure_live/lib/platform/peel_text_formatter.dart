@@ -38,18 +38,33 @@ abstract final class PeelTextFormatter {
   }
 
   static const _small = [
-    'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
-    'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen',
+    'zero',
+    'one',
+    'two',
+    'three',
+    'four',
+    'five',
+    'six',
+    'seven',
+    'eight',
+    'nine',
+    'ten',
+    'eleven',
+    'twelve',
+    'thirteen',
+    'fourteen',
+    'fifteen',
+    'sixteen',
+    'seventeen',
+    'eighteen',
+    'nineteen',
   ];
   static const _tens = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
   static final Map<String, int> _values = {
     for (final (i, word) in _small.indexed) word: i,
     for (final (i, word) in _tens.indexed) word: (i + 2) * 10,
   };
-  static final _number = RegExp(
-    r'\b(?:' + _values.keys.join('|') + r'|hundred|thousand|and)\b',
-    caseSensitive: false,
-  );
+  static final _number = RegExp(r'\b(?:' + _values.keys.join('|') + r'|hundred|thousand|and)\b', caseSensitive: false);
 
   /// Converts English cardinal numbers while preserving punctuation and "one of".
   static String toDigits(String text) {

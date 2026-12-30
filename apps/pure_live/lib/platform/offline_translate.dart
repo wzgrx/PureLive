@@ -367,7 +367,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
   String get id => (hyMtEngine?.isReady ?? false) ? 'offline_hymt_18b_hybrid' : 'offline_mlkit_neural';
 
   @override
-  String get displayName => (hyMtEngine?.isReady ?? false) ? '腾讯混元 HY-MT1.5 1.8B + ML Kit 双层离线翻译' : '本机离线神经网络翻译';
+  String get displayName => (hyMtEngine?.isReady ?? false) ? '腾讯混元 Hy-MT3 1.8B + ML Kit 双层离线翻译' : '本机离线神经网络翻译';
 
   @override
   TranslationMode get mode => TranslationMode.localOffline;
@@ -582,7 +582,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
         ok: true,
         authenticated: true,
         latencyMs: hyMtEngine!.lastTtftMs ?? sw.elapsedMilliseconds,
-        message: '腾讯混元 HY-MT1.5 1.8B 旗舰离线翻译已常驻就绪（断网可用 · 流式输出）',
+        message: '腾讯混元 Hy-MT3 1.8B 旗舰离线翻译已常驻就绪（断网可用 · 流式输出）',
       );
     }
     final supported = await bridge.isSupported();
@@ -897,7 +897,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
           requestId: request.requestId,
           error: const TranslationError(
             TranslationErrorKind.modelUnavailable,
-            '桌面离线翻译请先下载并启用「混元 HY-MT1.5 1.8B」，或切换云端 API / 局域网主机',
+            '桌面离线翻译请先下载并启用「混元 Hy-MT3 1.8B」，或切换云端 API / 局域网主机',
           ),
         );
         return;

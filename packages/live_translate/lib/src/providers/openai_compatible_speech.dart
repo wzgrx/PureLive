@@ -306,10 +306,12 @@ final class OpenAiCompatibleSpeechProvider implements CostEstimatingSpeechProvid
         final query = Map.of(wsUri.queryParametersAll)
           ..remove('intent')
           ..remove('model');
-        wsUri = wsUri.replace(queryParameters: {
-          ...query,
-          if (request.mode == SpeechMode.streamingAsr) 'intent': 'transcription' else 'model': activeModel,
-        });
+        wsUri = wsUri.replace(
+          queryParameters: {
+            ...query,
+            if (request.mode == SpeechMode.streamingAsr) 'intent': 'transcription' else 'model': activeModel,
+          },
+        );
       } else if (realtimeProtocol == RealtimeSpeechProtocol.deepgramNova3 && apiKey.trim().isNotEmpty) {
         headers['Authorization'] = 'Token ${apiKey.trim()}';
       }

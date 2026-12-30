@@ -73,11 +73,13 @@ CloudModelProfile resolveCloudModelProfile({
       options['chat_template_kwargs'] = const {'enable_thinking': false};
     } else if (ollama) {
       options['think'] = false;
-    } else if (deepSeek || name.startsWith('deepseek-reasoner') ||
+    } else if (deepSeek ||
+        name.startsWith('deepseek-reasoner') ||
         (name == 'deepseek-chat' && (go || providerId == 'deepseek' || host.contains('deepseek.com')))) {
       options['thinking'] = const {'type': 'disabled'};
       if (go) options['reasoning_effort'] = 'none';
-    } else if (providerId == 'gemini_openai' || host == 'generativelanguage.googleapis.com' ||
+    } else if (providerId == 'gemini_openai' ||
+        host == 'generativelanguage.googleapis.com' ||
         name.startsWith('gemini-')) {
       options['reasoning_effort'] = switch (name) {
         _ when name.contains('-pro') || name.startsWith('gemini-4') => 'low',

@@ -855,7 +855,11 @@ final class MessageBatcher {
     try {
       await attempt();
       final error = failureError;
-      bool canRetry() => error != null && !settled && !cancelToken.isCancelled && authorized() &&
+      bool canRetry() =>
+          error != null &&
+          !settled &&
+          !cancelToken.isCancelled &&
+          authorized() &&
           HttpEndpointCooldownRegistry.shouldRetryBatchOnce(
             error: error,
             isSuperChat: head.isSuperChat,

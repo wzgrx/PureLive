@@ -286,39 +286,45 @@ final class DesktopCompanionServer {
           if (message.length.isOdd || message.isEmpty) throw const FormatException();
           final start = samples * 1000000 ~/ 16000;
           final end = samples + message.length ~/ 2;
-          await session.send(TimedAudioFrame(
-            epoch: epoch,
-            sequence: sequence++,
-            sampleIndex: samples,
-            mediaStartUs: MediaTimeUs(start),
-            durationUs: end * 1000000 ~/ 16000 - start,
-            format: AudioFormat.pcm16kMono,
-            data: message,
-          ));
+          await session.send(
+            TimedAudioFrame(
+              epoch: epoch,
+              sequence: sequence++,
+              sampleIndex: samples,
+              mediaStartUs: MediaTimeUs(start),
+              durationUs: end * 1000000 ~/ 16000 - start,
+              format: AudioFormat.pcm16kMono,
+              data: message,
+            ),
+          );
           samples = end;
           continue;
         }
         if (message is! String) throw const FormatException();
         final config = _map(jsonDecode(message));
         if (session == null) {
-          if (config['type'] != 'session.start' || config['sample_rate'] != 16000 ||
-              config['channels'] != 1 || config['encoding'] != 'pcmS16le') {
+          if (config['type'] != 'session.start' ||
+              config['sample_rate'] != 16000 ||
+              config['channels'] != 1 ||
+              config['encoding'] != 'pcmS16le') {
             throw const FormatException();
           }
-          session = await provider.open(SpeechRequest(
-            epoch: epoch,
-            mode: switch (config['mode']) {
-              'streamingAsr' => SpeechMode.streamingAsr,
-              'chunkedAsr' => SpeechMode.chunkedAsr,
-              _ => throw const FormatException(),
-            },
-            sourceLanguage: _string(config['source_language'] ?? 'auto'),
-            targetLanguage: _string(config['target_language'] ?? 'zh-CN'),
-            model: config.containsKey('model') ? _string(config['model']) : '',
-            glossary: _glossary(config['glossary']),
-            silenceGateLevel: SilenceGateLevel.values.byName(_string(config['silence_gate'] ?? 'standard')),
-            cancelToken: token,
-          ));
+          session = await provider.open(
+            SpeechRequest(
+              epoch: epoch,
+              mode: switch (config['mode']) {
+                'streamingAsr' => SpeechMode.streamingAsr,
+                'chunkedAsr' => SpeechMode.chunkedAsr,
+                _ => throw const FormatException(),
+              },
+              sourceLanguage: _string(config['source_language'] ?? 'auto'),
+              targetLanguage: _string(config['target_language'] ?? 'zh-CN'),
+              model: config.containsKey('model') ? _string(config['model']) : '',
+              glossary: _glossary(config['glossary']),
+              silenceGateLevel: SilenceGateLevel.values.byName(_string(config['silence_gate'] ?? 'standard')),
+              cancelToken: token,
+            ),
+          );
           events = session.events.listen((event) {
             final data = _event(event);
             if (data != null) send(data);
@@ -343,19 +349,38 @@ final class DesktopCompanionServer {
 
   TranslationJson? _event(SpeechEvent e) => switch (e) {
     SpeechPartial() => {
-      'type': 'partial', 'utterance_id': e.utteranceId, 'text': e.text, 'revision': e.revision,
-      'start_us': e.startUs, 'end_us': e.endUs, 'no_speech_prob': e.noSpeechProb,
-      'avg_logprob': e.avgLogProb, 'compression_ratio': e.compressionRatio,
+      'type': 'partial',
+      'utterance_id': e.utteranceId,
+      'text': e.text,
+      'revision': e.revision,
+      'start_us': e.startUs,
+      'end_us': e.endUs,
+      'no_speech_prob': e.noSpeechProb,
+      'avg_logprob': e.avgLogProb,
+      'compression_ratio': e.compressionRatio,
     },
     SpeechFinal() => {
-      'type': 'final', 'utterance_id': e.utteranceId, 'text': e.text, 'language': e.detectedLanguage,
-      'native_final': e.isNativeFinal, 'start_us': e.startUs, 'end_us': e.endUs,
-      'no_speech_prob': e.noSpeechProb, 'avg_logprob': e.avgLogProb, 'compression_ratio': e.compressionRatio,
+      'type': 'final',
+      'utterance_id': e.utteranceId,
+      'text': e.text,
+      'language': e.detectedLanguage,
+      'native_final': e.isNativeFinal,
+      'start_us': e.startUs,
+      'end_us': e.endUs,
+      'no_speech_prob': e.noSpeechProb,
+      'avg_logprob': e.avgLogProb,
+      'compression_ratio': e.compressionRatio,
     },
     SpeechTranslation() => {
-      'type': 'translation', 'utterance_id': e.utteranceId, 'revision': e.revision,
-      'source_text': e.sourceText, 'target_text': e.targetText, 'is_final': e.isFinal,
-      'start_us': e.startUs, 'end_us': e.endUs, 'no_speech_prob': e.noSpeechProb,
+      'type': 'translation',
+      'utterance_id': e.utteranceId,
+      'revision': e.revision,
+      'source_text': e.sourceText,
+      'target_text': e.targetText,
+      'is_final': e.isFinal,
+      'start_us': e.startUs,
+      'end_us': e.endUs,
+      'no_speech_prob': e.noSpeechProb,
     },
     SpeechEndpoint() => {'type': 'endpoint', 'utterance_id': e.utteranceId, 'start_us': e.mediaTimeUs},
     SpeechFailure() => {'type': 'error', 'message': e.error.kind.name},

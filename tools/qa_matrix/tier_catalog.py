@@ -468,12 +468,12 @@ def build_tier0_tasks() -> list[dict[str, Any]]:
             ),
             _task(
                 "T0-072", "tier0", "P3_AI_VAD_ASR_MT",
-                "Cat3 MT: Embedded hy-mt1.5-1.8b-q4km One-Click Rollback & Model-Keyed Cache Isolation (templateVersion)",
-                "real-android",
-                ["qa_trace_jsonl", "screenshot_png", "logcat_txt"],
-                ["mt_mqm_score", "mt_critical_errors", "mt_offline_ttft_ms", "fatal_log_hits"],
-                "Switch hy-mt3-1.8b-q4km -> hy-mt1.5-1.8b-q4km rollback in UI -> re-translate identical utterance -> verify cache key separation",
-                "Cache does not serve stale hy-mt3-1.8b-q4km output under hy-mt1.5-1.8b-q4km; TTFT <= 450ms; 0 fatal logs.",
+                "Cat1/2/3/4: Native TinyASR/TinyLID FFI + Peel Listen 1 + Built-in Desktop Companion Server & Retired HY-MT1.5 Cleanup",
+                "native-ffi",
+                ["command_log", "metrics_json"],
+                ["exit_code", "asr_rtf", "mt_offline_ttft_ms", "fatal_log_hits"],
+                "Run libpurelive_tinyasr TinyLID+TinyASR (EN/JA/KO/YUE) + Hy-MT3-1.8B E2E + verify retired HY-MT1.5 ignored and built-in Desktop Companion v1 loopback",
+                "TinyLID >= 6/6; TinyASR RTF <= 0.05; Hy-MT3 TTFT <= 500ms; retired HY-MT1.5 ignored; Desktop Companion v1 /v1/pair + /v1/translate + /v1/speech pass.",
             ),
             _task(
                 "T0-073", "tier0", "P3_AI_VAD_ASR_MT",
