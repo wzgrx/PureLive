@@ -1,59 +1,59 @@
 {
-  "version": "6.1.1",
-  "build_number": 6102,
-  "version_num": 601016102,
-  "version_desc": "- 新增全形态小窗翻译弹幕（紧凑单行 `译 · 原`）与底部防遮挡迷你实时语音字幕（应用内悬浮窗 / Android 系统浮窗 / Android 系统画中画 / 桌面小窗），新增独立开关与小窗快捷切换键。\n- Cat 1–4 实时字幕与翻译全面升级：Silero VAD v6.3 + X-ASR 480ms / Paraformer / Peel Listen 1 + TinyLID v10（78 语种）+ TinyASR v10（11 语种）+ Tencent Hy-MT3 1.8B Q4_K_M 本机离线翻译 + OpenCode Go（DeepSeek 1214）云端与局域网 Companion 主机。\n- 内置 sing-box 独立代理引擎与多协议订阅自动选优，直播间内半屏直调节点与延迟。\n- 修复 #361（Android 严格沿用 5.8/5.9/6.0 原正式签名支持无损覆盖安装）、#362（Android TV 设置 4 项交互与国内无代理多镜像检查更新）、#363（多画面实时翻译字幕）、#364（macOS 通用包含 libpurelive_tinyasr.dylib 与 libpurelive_singbox.dylib 及 iOS IPA 恢复发布）、#365（桌面端直播间一级栏切换直播间入口）。\n- 全部依赖升级至当前最新稳定版并完成 16 包全仓门禁、Astra 6.3 xhigh 三轮终审及多端实机实测验收。",
+  "version": "6.1.2",
+  "build_number": 6103,
+  "version_num": 601026103,
+  "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
   "prerelease": false,
-  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.1",
+  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a"
   ],
   "platforms": {
     "android": {
-      "version": "6.1.1",
-      "build_number": 6102,
-      "version_num": 601016102,
-      "version_desc": "- 新增全形态小窗翻译弹幕（紧凑单行 `译 · 原`）与底部防遮挡迷你实时语音字幕（应用内悬浮窗 / Android 系统浮窗 / Android 系统画中画 / 桌面小窗），新增独立开关与小窗快捷切换键。\n- Cat 1–4 实时字幕与翻译全面升级：Silero VAD v6.3 + X-ASR 480ms / Paraformer / Peel Listen 1 + TinyLID v10（78 语种）+ TinyASR v10（11 语种）+ Tencent Hy-MT3 1.8B Q4_K_M 本机离线翻译 + OpenCode Go（DeepSeek 1214）云端与局域网 Companion 主机。\n- 内置 sing-box 独立代理引擎与多协议订阅自动选优，直播间内半屏直调节点与延迟。\n- 修复 #361（Android 严格沿用 5.8/5.9/6.0 原正式签名支持无损覆盖安装）、#362（Android TV 设置 4 项交互与国内无代理多镜像检查更新）、#363（多画面实时翻译字幕）、#364（macOS 通用包含 libpurelive_tinyasr.dylib 与 libpurelive_singbox.dylib 及 iOS IPA 恢复发布）、#365（桌面端直播间一级栏切换直播间入口）。\n- 全部依赖升级至当前最新稳定版并完成 16 包全仓门禁、Astra 6.3 xhigh 三轮终审及多端实机实测验收。",
+      "version": "6.1.2",
+      "build_number": 6103,
+      "version_num": 601026103,
+      "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.1",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a"
       ]
     },
     "windows": {
-      "version": "6.1.1",
-      "build_number": 6102,
-      "version_num": 601016102,
-      "version_desc": "- 新增全形态小窗翻译弹幕（紧凑单行 `译 · 原`）与底部防遮挡迷你实时语音字幕（应用内悬浮窗 / Android 系统浮窗 / Android 系统画中画 / 桌面小窗），新增独立开关与小窗快捷切换键。\n- Cat 1–4 实时字幕与翻译全面升级：Silero VAD v6.3 + X-ASR 480ms / Paraformer / Peel Listen 1 + TinyLID v10（78 语种）+ TinyASR v10（11 语种）+ Tencent Hy-MT3 1.8B Q4_K_M 本机离线翻译 + OpenCode Go（DeepSeek 1214）云端与局域网 Companion 主机。\n- 内置 sing-box 独立代理引擎与多协议订阅自动选优，直播间内半屏直调节点与延迟。\n- 修复 #361（Android 严格沿用 5.8/5.9/6.0 原正式签名支持无损覆盖安装）、#362（Android TV 设置 4 项交互与国内无代理多镜像检查更新）、#363（多画面实时翻译字幕）、#364（macOS 通用包含 libpurelive_tinyasr.dylib 与 libpurelive_singbox.dylib 及 iOS IPA 恢复发布）、#365（桌面端直播间一级栏切换直播间入口）。\n- 全部依赖升级至当前最新稳定版并完成 16 包全仓门禁、Astra 6.3 xhigh 三轮终审及多端实机实测验收。",
+      "version": "6.1.2",
+      "build_number": 6103,
+      "version_num": 601026103,
+      "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.1",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "6.1.1",
-      "build_number": 6102,
-      "version_num": 601016102,
-      "version_desc": "- 新增全形态小窗翻译弹幕（紧凑单行 `译 · 原`）与底部防遮挡迷你实时语音字幕（应用内悬浮窗 / Android 系统浮窗 / Android 系统画中画 / 桌面小窗），新增独立开关与小窗快捷切换键。\n- Cat 1–4 实时字幕与翻译全面升级：Silero VAD v6.3 + X-ASR 480ms / Paraformer / Peel Listen 1 + TinyLID v10（78 语种）+ TinyASR v10（11 语种）+ Tencent Hy-MT3 1.8B Q4_K_M 本机离线翻译 + OpenCode Go（DeepSeek 1214）云端与局域网 Companion 主机。\n- 内置 sing-box 独立代理引擎与多协议订阅自动选优，直播间内半屏直调节点与延迟。\n- 修复 #361（Android 严格沿用 5.8/5.9/6.0 原正式签名支持无损覆盖安装）、#362（Android TV 设置 4 项交互与国内无代理多镜像检查更新）、#363（多画面实时翻译字幕）、#364（macOS 通用包含 libpurelive_tinyasr.dylib 与 libpurelive_singbox.dylib 及 iOS IPA 恢复发布）、#365（桌面端直播间一级栏切换直播间入口）。\n- 全部依赖升级至当前最新稳定版并完成 16 包全仓门禁、Astra 6.3 xhigh 三轮终审及多端实机实测验收。",
+      "version": "6.1.2",
+      "build_number": 6103,
+      "version_num": 601026103,
+      "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.1"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2"
     },
     "macos": {
-      "version": "6.1.1",
-      "build_number": 6102,
-      "version_num": 601016102,
-      "version_desc": "- 新增全形态小窗翻译弹幕（紧凑单行 `译 · 原`）与底部防遮挡迷你实时语音字幕（应用内悬浮窗 / Android 系统浮窗 / Android 系统画中画 / 桌面小窗），新增独立开关与小窗快捷切换键。\n- Cat 1–4 实时字幕与翻译全面升级：Silero VAD v6.3 + X-ASR 480ms / Paraformer / Peel Listen 1 + TinyLID v10（78 语种）+ TinyASR v10（11 语种）+ Tencent Hy-MT3 1.8B Q4_K_M 本机离线翻译 + OpenCode Go（DeepSeek 1214）云端与局域网 Companion 主机。\n- 内置 sing-box 独立代理引擎与多协议订阅自动选优，直播间内半屏直调节点与延迟。\n- 修复 #361（Android 严格沿用 5.8/5.9/6.0 原正式签名支持无损覆盖安装）、#362（Android TV 设置 4 项交互与国内无代理多镜像检查更新）、#363（多画面实时翻译字幕）、#364（macOS 通用包含 libpurelive_tinyasr.dylib 与 libpurelive_singbox.dylib 及 iOS IPA 恢复发布）、#365（桌面端直播间一级栏切换直播间入口）。\n- 全部依赖升级至当前最新稳定版并完成 16 包全仓门禁、Astra 6.3 xhigh 三轮终审及多端实机实测验收。",
+      "version": "6.1.2",
+      "build_number": 6103,
+      "version_num": 601026103,
+      "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.1"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2"
     },
     "ios": {
-      "version": "6.1.1",
-      "build_number": 6102,
-      "version_num": 601016102,
-      "version_desc": "- 新增全形态小窗翻译弹幕（紧凑单行 `译 · 原`）与底部防遮挡迷你实时语音字幕（应用内悬浮窗 / Android 系统浮窗 / Android 系统画中画 / 桌面小窗），新增独立开关与小窗快捷切换键。\n- Cat 1–4 实时字幕与翻译全面升级：Silero VAD v6.3 + X-ASR 480ms / Paraformer / Peel Listen 1 + TinyLID v10（78 语种）+ TinyASR v10（11 语种）+ Tencent Hy-MT3 1.8B Q4_K_M 本机离线翻译 + OpenCode Go（DeepSeek 1214）云端与局域网 Companion 主机。\n- 内置 sing-box 独立代理引擎与多协议订阅自动选优，直播间内半屏直调节点与延迟。\n- 修复 #361（Android 严格沿用 5.8/5.9/6.0 原正式签名支持无损覆盖安装）、#362（Android TV 设置 4 项交互与国内无代理多镜像检查更新）、#363（多画面实时翻译字幕）、#364（macOS 通用包含 libpurelive_tinyasr.dylib 与 libpurelive_singbox.dylib 及 iOS IPA 恢复发布）、#365（桌面端直播间一级栏切换直播间入口）。\n- 全部依赖升级至当前最新稳定版并完成 16 包全仓门禁、Astra 6.3 xhigh 三轮终审及多端实机实测验收。",
+      "version": "6.1.2",
+      "build_number": 6103,
+      "version_num": 601026103,
+      "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.1"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2"
     }
   },
   "windows_msix_available": false
