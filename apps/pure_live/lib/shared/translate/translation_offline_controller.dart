@@ -491,6 +491,7 @@ final class TranslationOfflineController {
         parakeetV3,
         dolphinSmall,
         ...TinyAsrModelCatalog.tinyAsrManifests,
+        nemotronEn,
       ],
       _ => [
         if (parakeetV3.supportedSourceLanguages.contains(short)) parakeetV3,

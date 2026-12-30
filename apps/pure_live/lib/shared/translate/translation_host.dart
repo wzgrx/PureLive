@@ -101,12 +101,15 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     final hy = offline.resolveHyMtConfig(_prefs, 'auto');
     if (hy == null) return null;
     _transientHyMtUses++;
-    final loaded = await _hyMtEngine.ensureLoaded(hy.path, modelId: hy.modelId, threads: hy.threads);
-    if (!loaded) {
-      await _releaseHyMtForCompanion();
-      return null;
+    var delivered = false;
+    try {
+      final loaded = await _hyMtEngine.ensureLoaded(hy.path, modelId: hy.modelId, threads: hy.threads);
+      if (!loaded) return null;
+      delivered = true;
+      return _offlineText;
+    } finally {
+      if (!delivered) await _releaseHyMtForCompanion();
     }
-    return _offlineText;
   }
 
   Future<void> _releaseHyMtForCompanion() async {
@@ -2579,11 +2582,19 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_stateSub?.cancel());
     unawaited(_captionSub?.cancel());
     unawaited(_msgSub?.cancel());
-    // A closing session can return its worker to the pool during disposal.
+    // A closing local controller or Companion server can still use Hy-MT / ASR workers during disposal.
     final closing = _controller?.dispose() ?? Future<void>.value();
-    unawaited(closing.whenComplete(SherpaOnnxOfflineSpeechProvider.warmPool.evictAll));
-    unawaited(companionServer.dispose());
-    unawaited(_hyMtEngine.dispose());
+    final companionClosing = companionServer.dispose();
+    unawaited(
+      Future.wait<void>([closing.catchError((Object _) {}), companionClosing.catchError((Object _) {})])
+          .whenComplete(() async {
+            try {
+              await SherpaOnnxOfflineSpeechProvider.warmPool.evictAll();
+            } finally {
+              await _hyMtEngine.dispose();
+            }
+          }),
+    );
     unawaited(_qaTrace.close());
     if (_injectedHttp == null && _http is IoTranslationHttpClient) {
       (_http! as IoTranslationHttpClient).close();
