@@ -70,6 +70,19 @@ void main() {
   });
 
   group('OfflineGuardrailSpec & ModelManifest', () {
+    test('all hardware tier recommendations resolve to catalog models', () {
+      final catalog = {
+        for (final model in OfflineModelCatalog.allRunnableModels) model.modelId,
+        for (final model in OfflineModelCatalog.desktopCompanionTextModels) model.modelId,
+      };
+      final recommended = {
+        for (final tier in OfflinePerformanceTier.values) ...tier.recommendedAsrIds,
+        for (final client in OfflineClientFormFactor.values)
+          for (final tier in client.tiers) ...tier.recommendedModelIds,
+      };
+      expect(recommended.difference(catalog), isEmpty);
+    });
+
     test('guardrails are read-only, block <6GB RAM, and forbid cloud fallback', () {
       const guard = OfflineGuardrailSpec();
       expect(guard.canDisable, isFalse);

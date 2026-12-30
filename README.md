@@ -39,7 +39,7 @@
 
 - **4.0 – 5.x 架构重塑**：从 4.0 起，网络层、34 平台适配器、弹幕、播放（统一为 `libmpv`）、录制（FFmpeg）、存储（SQLite）和全部界面彻底重写，推出 Android 手机/平板、Android 电视、Windows、Linux、macOS 与 iOS/iPadOS 全端客户端，补齐 8 平台官方登录、15 种界面语言、无级缩放小窗、多画面、公开回放、WebDAV 与局域网同步。
 - **6.0 现代原生媒体中心重塑**：全端完成 Wave 0–3 界面重构，引入 120Hz 帧预算、不压黑半屏透视抽屉、底部悬浮胶囊导航、OLED 纯黑与影院强制深色保护、合并清晰度/线路单胶囊，以及 4 分组 × 12 入口的清爽设置目录。
-- **6.1.0 – 6.1.1 实时翻译与独立代理体系**：Android `arm64-v8a` 端内置独立 `sing-box` 代理核心（导入订阅后不依赖外部 VPN 客户端即可直连海外直播）与端侧零延迟离线翻译栈（`Silero VAD` + `SenseVoice / Parakeet / Nemotron` 语音转写 + `HY-MT1.5 1.8B` / `ML Kit` 离线翻译），支持四分区独立双语排版、高级字幕外观定制与录播 `00:00:00` 对齐双语 `.srt` 导出。6.1.1 在红米真机完成了 35 源实机巡检、16 项缺陷清零与 30 分钟单进程混合长稳压测；详细演进见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.1 更新说明](docs/releases/6.1.1.md)。
+- **6.1.1+ 实时翻译与内置代理**　Android ARM64、Windows x64 和 Linux x64 内置 `sing-box` 与 `purelive_llama`。直播支持四分区双语显示，录播可导出对齐录制起点的双语 `.srt`。详见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.1 更新说明](docs/releases/6.1.1.md)。
 
 > 从 5.0.0 起项目在独立仓库 [wzgrx/PureLive](https://github.com/wzgrx/PureLive) 持续维护；Android 正式版与测试版沿用与 5.8 / 5.9 / 6.0 完全一致的发布签名证书，支持老版本直接无损覆盖安装，所有关注、设置、历史和本地录像均完整保留。
 
@@ -52,12 +52,12 @@
       18 个国内平台、16 个海外平台，另有自己导入的 IPTV 频道和节目单；统一的关注、搜索、分区、回放和直播间。
     </td>
     <td width="33%" valign="top">
-      <b>端侧离线零延迟实时翻译</b><br>
+      <b>本机离线实时翻译</b><br>
       支持主播语音实时转写、原生 CC 字幕与弹幕/醒目留言翻译；本机离线、云端 API（DeepSeek / OpenAI / DeepL）与局域网主机三模式切换，四分区独立控制。
     </td>
     <td width="33%" valign="top">
       <b>内置独立代理与订阅选优</b><br>
-      直接导入 v2ray / Clash / sing-box 订阅链接或剪贴板，Android 内置 sing-box 核心不依赖外部 VPN 即可看海外直播，按地区分流自动选最快节点。
+      直接导入 v2ray / Clash / sing-box 订阅链接或剪贴板，Android ARM64、Windows x64 和 Linux x64 内置 sing-box 核心不依赖外部 VPN 即可看海外直播，按地区分流自动选最快节点。
     </td>
   </tr>
   <tr>
@@ -92,7 +92,7 @@
 
 ## 截图与真机演示
 
-> 以下动图与截图均为 **Android 真机（Redmi）与桌面/TV 实装画面**；直播封面、主播语音、字幕与弹幕来自录制当时的真实在播直播间。
+> 以下动图与截图展示 **Redmi 真机与桌面/TV 界面**，各端实测范围见[路线图](#路线图)；直播封面、主播语音、字幕与弹幕来自录制当时的真实在播直播间。
 
 ### 真机交互动图演示
 
@@ -168,16 +168,19 @@
 
 ### 实时字幕与语音翻译
 
-- **三种推理模式自由切换**：
-  - **本机离线（Android 推荐，零 API Key）**：内置 `Silero VAD` 静音检测 + `sherpa-onnx` 流式识别（`SenseVoice Small` 5 语全能 / `Parakeet TDT 110M EN` 极速英语 / `Nemotron 0.6B EN` 旗舰英语）+ `HY-MT1.5 1.8B` 端侧神经精译 / Google `ML Kit` 毫秒级轻译；支持按低/中/高配机型选档，可手动指定首选语音模型或单独关闭 `HY-MT 1.8B`（内存可压至 1 GB 以内）。
-  - **云端 API（BYOK）**：内置 OpenCode Go（`DeepSeek 1214` / `deepseek-v4.1-flash-fast` 非思考流式翻译）、OpenAI / Whisper、DeepL、本机 `llama-server` / Ollama 等预设，支持一键测速与单场/每日预算熔断。
-  - **局域网主机（LAN Companion）**：电脑端跑更强模型，手机通过自签 HTTPS + TLS SHA-256 指纹锁死与配对密钥局域网直连，算力共享、断线安全回退。
+- **[Cat 1–4 实时翻译](docs/architecture/TRANSLATION_ARCHITECTURE.md)** 支持本机离线、局域网主机和云端 API。
+  - **语音检测与识别**　内置 `Silero VAD v6.3`（MIT）检测语音。`X-ASR 480ms` 支持中英流式识别，普通话可回退至 `Paraformer`。轻量英语模型 `Peel Listen 1`（44/68 MB）支持热词。
+  - **自动选语种**　`TinyLID v10`（3.7 MB）可识别 78 种语言并自动选择识别器。`TinyASR v10`（Apache-2.0）通过 `purelive_tinyasr` Rust FFI 加载 11 个语言包，每个 30–38 MB。
+  - **其他识别模型**　可选 `SenseVoice Small`、`Parakeet TDT 110M / 0.6B v3`、`Nemotron 0.6B EN` 或 `Dolphin Small CTC`，可用 `CT-Transformer` 补标点。
+  - **本机翻译**　Android ARM64、Windows x64 和 Linux x64 内置 `purelive_llama`，可运行 `Tencent Hy-MT3 1.8B Q4_K_M`（Apache-2.0，102 种语言），国内可从 ModelScope 直连下载权重。Android 可用 `ML Kit` 快速预览，iOS、iPadOS 和 macOS 可用 Apple 原生翻译。
+  - **桌面与云端**　桌面端可通过内置 Desktop Companion 主机、本地 `llama-server` 或 Ollama 运行 `Hy-MT3 7B / 30B-A3B`。云端自备密钥（BYOK）支持 OpenCode Go（`DeepSeek 1214`）、OpenAI / Whisper 和 DeepL。
+  - **局域网连接**　手机通过 HTTPS、TLS SHA-256 指纹校验和配对密钥连接主机。云端 API 支持测速及单场和每日预算限制。
 - **四分区完全独立控制**：竖屏主播语音区、竖屏聊天与醒目留言区、横屏飘屏弹幕区、横屏主播语音区，4 个区域各自独立支持 **仅原文 / 仅译文 / 双语（译在上或原在上）**，横竖屏切换与跨房切台互不串扰。
-- **舒适断句、样式定制与黑话词库**：提供 `极速零延迟 / 均衡 / 精准` 三档推理、`-3.0s ~ +3.0s` 时间偏移、原生 CC 字幕优先、歌回纯音乐抗幻觉过滤；设置页顶部常驻**固定实时预览画布**，可实时调节字体、字号、颜色、底衬透明度、描边与发光特效；内置中/日/韩/英直播黑话词库与分房间术语表（支持表情过滤与 JSON 导入导出）。
+- **舒适断句、样式定制与黑话词库**：提供 `极速 / 均衡 / 精准` 三档推理、`-3.0s ~ +3.0s` 时间偏移、原生 CC 字幕优先、歌回纯音乐抗幻觉过滤；设置页顶部常驻**固定实时预览画布**，可实时调节字体、字号、颜色、底衬透明度、描边与发光特效；内置中/日/韩/英直播黑话词库与分房间术语表（支持表情过滤与 JSON 导入导出）。
 
 ### 内置代理与 VPN 订阅选优
 
-- **三种直观代理模式**：**内置订阅独立代理**（Android 端内置 `sing-box` 核心，导入订阅后关闭外部 VPN 也能直接看海外直播）、**跟随系统已开 VPN / 本机代理接管**（自动发现 v2rayNG `:10808/:10809`、Clash/Mihomo `:7897/:7890`、sing-box `:2080`）、**直连**。
+- **三种直观代理模式**：**内置订阅独立代理**（Android ARM64、Windows x64 和 Linux x64 内置 `sing-box` 核心，导入订阅后关闭外部 VPN 也能直接看海外直播）、**跟随系统已开 VPN / 本机代理接管**（自动发现 v2rayNG `:10808/:10809`、Clash/Mihomo `:7897/:7890`、sing-box `:2080`）、**直连**。
 - **高容错订阅解析**：支持 `v2rayNG` / `v2rayN`（Base64 / 明文 URI / `sub://` / Xray JSON）、`Clash` / `Mihomo` YAML、`sing-box` JSON 与 SIP008，从订阅链接或剪贴板直接导入。
 - **智能分流与房内直调**：内置国内直连、全球、日本、韩国、台港澳东南亚分流桶，自动按实测延迟与吞吐选出最佳节点；在直播间弹幕顶栏直接显示代理延迟徽章，点开半屏即可切节点、测速或切换模式，失败界面不再空白无入口。
 
@@ -189,7 +192,7 @@
 ### 录制、回放与双语字幕
 
 - **无损录制与续录**：FFmpeg 9.1 分段录制并自动合成 MP4，断线退避重连不丢已录片段，应用重启后自动恢复任务；支持一键立即录与开播自动录。
-- **同步字幕导出**：录制同时可保存同名弹幕 `.xml`，并可在录制中心一键独立生成双语 `.bilingual.srt` / `.target.srt` / `.original.srt`，时间戳自动归零对齐录制起点（`00:00:00`）。
+- **同步字幕导出**：录制同时可保存同名弹幕 `.xml`，并可在录制中心一键独立生成双语 `.bilingual.srt` / `.<语言标签>.srt` / `.original.srt`，时间戳自动归零对齐录制起点（`00:00:00`）。
 - **直播回放与公开视频**：支持 B站、斗鱼、虎牙、CHZZK、SOOP 公开回放及 6 平台公开视频目录，沿用原直播间横竖屏与小窗，支持 `0.25× – 4×` 倍速、单调进度保护拖动与断点续看。
 
 ### 关注、搜索、分区与多画面
@@ -214,7 +217,7 @@
 
 - **统一交互骨架**：半屏不压黑透视抽屉（`LiveFluidSheet`）、单壳多页子托盘（`LiveSubTrayShell`）、顶部灵动浮岛与 4 秒乐观撤回、全状态清晰说明与宽度自适应布局。
 - **播放与渲染**：基于自维护 `media_kit`（`libmpv 0.42.0` + `FFmpeg 9.1`），切清晰度与线路不重建播放器；飞行弹幕按显示尺寸缓存图片、仅描边不模糊；状态变更局部刷新；`Drift SQLite` 事务按行落盘。
-- **端侧推理与代理**：`libpurelive_singbox.so` 与 `libpurelive_llama.so`、`sherpa-onnx` 均运行在独立后台 Isolate / 原生线程，不阻塞 120Hz UI 主线程，退后台自动触发断路器降温降耗。
+- **端侧推理与代理**：`sing-box`、`purelive_llama`、`purelive_tinyasr` 与 `sherpa-onnx` 均运行在独立后台 Isolate / 原生线程，不阻塞 120Hz UI 主线程，退后台自动触发断路器降温降耗。
 
 ## 支持的平台
 
@@ -245,7 +248,7 @@
 
 ### 海外平台（16 个，支持内置代理智能选优）
 
-在中国大陆访问海外平台一般需要代理，可在「设置 → 代理订阅」导入订阅（Android 可直接由应用内置 `sing-box` 接管，无需常开外部 VPN）。
+在中国大陆访问海外平台一般需要代理，可在「设置 → 代理订阅」导入订阅（Android ARM64、Windows x64 和 Linux x64 可直接由应用内置 `sing-box` 接管，无需常开外部 VPN）。
 
 | 平台 | 播放 | 弹幕 | 搜索 | 分区 | 登录 |
 |---|:---:|:---:|---|:---:|---|
@@ -280,7 +283,7 @@
 
 | 平台 | 系统要求 | 安装包 |
 |---|---|---|
-| **Android 手机和平板** | Android 8.0 及以上 | `…-android-arm64-v8a-release.apk`（**推荐绝大多数设备**，完整内置 `sing-box`、`HY-MT1.5` 引擎与 `Silero VAD`）；老旧 32 位设备选 `armeabi-v7a` |
+| **Android 手机和平板** | Android 8.0 及以上 | 推荐 `…-android-arm64-v8a-release.apk`（含 `sing-box`、TinyASR 与 Hy-MT3 推理引擎），旧款 32 位设备选 `armeabi-v7a` |
 | **Android 电视、电视盒子** | Android 8.0 及以上 | 与手机同一份 APK，电视上自动切换遥控器界面（亦可在 设置 → 外观 → 界面模式 手动切换） |
 | **Windows** | Windows 10 / 11（64 位） | `…-windows-x64-portable.zip`（便携版解压即用，数据保存在程序旁 `UserData`） |
 | **Linux** | x86_64，GTK 3 / OpenGL；glibc ≥ 2.38 | `…-linux-x64.tar.gz`（解压运行 `./pure_live`，内附桌面快捷方式说明） |
@@ -334,7 +337,7 @@ packages/
   live_core/            统一数据契约与 34 平台适配器
   live_net/             HTTP/WebSocket、代理策略与 Brotli 解码
   live_vod/             公开回放、点播与 TV 音乐内核
-native/                 内置 sing-box（Go）与 purelive_llama（C++）原生桥接源码
+native/                 sing-box（Go）、purelive_llama（C++）与 purelive_tinyasr（Rust）原生桥接源码
 third_party/            自维护 media_kit 分支与桌面端兼容层
 scripts/gate.sh         全仓一键门禁入口（--quick / --all / --member）
 docs/                   架构、维护指南、版本说明与实机媒体资产
@@ -344,16 +347,14 @@ docs/                   架构、维护指南、版本说明与实机媒体资�
 
 ## 路线图
 
-下表如实记录当前 6.1.1-beta.1 各端真实测试进度与下一阶段推进重点：
-
-| 客户端 | 6.1.1-beta.1（当前实测状态） | 正在推进（后续 Beta -> 6.1.1 正式版） |
+| 客户端 | 6.1.1+ 构建与功能 | 验证范围 |
 |---|---|---|
-| **Android 手机 (`arm64-v8a`)** | **全量真机实测通过**：35 源巡检 0 崩溃、内置 `sing-box` + `HY-MT1.5` / `SenseVoice` / `Parakeet` + 四分区字幕 + 16 缺陷清零 + 30 分钟长稳压测通过 | 持续跟进各平台接口变化与长尾优化 |
-| **Android 平板 / 折叠屏** | 共用 `arm64-v8a` 满血内核；已通过宽屏 Widget 单测，待实机/模拟器宽屏长测 | 在宽屏模拟器完成分栏、多画面 4 格与四区拖拽实测 |
-| **Android 电视** | 共用 `arm64-v8a` APK；已通过 TV 布局单测，待 TV 遥控器全链路实测 | 在 Android TV 模拟器完成 D-Pad 焦点、TV 翻译弹窗与代理配置实测 |
-| **Windows (`x64`)** | CI 打包可用（播放、弹幕、系统代理、云端 API 与局域网主机翻译）；桌面离线内核待补齐 | 补齐 Windows 原生 `sing-box.dll`、`purelive_llama.dll` 与桌面 AAC 解码，并执行与 Android 同等级的宿主机全量实跑与 30 分钟长稳压测 |
-| **Linux (`x64`)** | CI 打包可用（播放、弹幕、系统代理、云端 API 与局域网主机翻译）；桌面离线内核待打入 bundle | 将 `libpurelive_singbox.so`、`libpurelive_llama.so` 与桌面 AAC 解码合入打包，并在 WSLg / X11 执行同等级全量实跑与长稳压测 |
-| **macOS / iOS / iPadOS** | 由 GitHub Actions `macos-15` 云端构建打包（无本地苹果真机，当前支持系统代理 + 云端/局域网主机翻译） | 验证全套 CI 编译与 iOS 模拟器启动冒烟，并按验证进度跟进苹果端体验 |
+| **Android 手机** | `arm64-v8a` 与 `armeabi-v7a` 沿用 5.8 / 5.9 / 6.0 正式签名（#361），均内置 16 KB ELF 对齐的 `libpurelive_tinyasr.so`。ARM64 另含 `libpurelive_singbox.so`、`libpurelive_llama.so` | Redmi ARM64 实测通过 35 源巡检、30 分钟混合压测、多画面（#363）与 Hy-MT3 ARM64 测试。哔哩哔哩直播语音字幕实测 18 ms，TinyLID 国内无代理直连下载并通过 SHA-256 校验 |
+| **Android 平板 / 折叠屏** | 与手机共用 APK | 宽屏 Widget 测试通过，长时间真机测试待完成 |
+| **Android TV** | 共用 APK，修复 D-Pad 焦点、布局和更新镜像选择（#362） | 自动化回归通过，实体电视 [未实测] |
+| **Windows x64** | 内置 `purelive_singbox.dll`、`purelive_llama.dll`、`purelive_tinyasr.dll` 和 FFmpeg AAC 解码。通过 `WS_CLIPCHILDREN` 与带代次标记的启动帧修复冷启动白窗，新增一级切房入口（#365） | Windows 宿主机实跑，退出码 `0` |
+| **Linux x64** | 内置 `libpurelive_singbox.so`、`libpurelive_llama.so`、`libpurelive_tinyasr.so` 和 FFmpeg AAC 解码 | WSLg 实跑，退出码 `0` |
+| **macOS / iOS / iPadOS** | GitHub Actions `macos-26`（#364）构建 iOS/iPadOS IPA 和 macOS 通用包。后者按发布配置包含 ad-hoc 签名的 `libpurelive_tinyasr.dylib` 与 `libpurelive_singbox.dylib` | 待 CI 核验产物，本地 Apple 真机 [未实测] |
 
 ## 反馈和参与
 

@@ -82,7 +82,7 @@ typedef _PlSetShutdownDart = void Function();
 typedef _PlFreeNative = Void Function(Pointer<Void> handle);
 typedef _PlFreeDart = void Function(Pointer<Void> handle);
 
-/// Resident on-device `Tencent HY-MT1.5-1.8B Q4_K_M` neural translation engine
+/// Resident on-device `Tencent Hy-MT3 1.8B Q4_K_M` neural translation engine
 /// backed by `libpurelive_llama.so` running in a dedicated background [Isolate].
 ///
 /// Guarantees:
@@ -92,7 +92,7 @@ typedef _PlFreeDart = void Function(Pointer<Void> handle);
 ///   the worker reports `done` for that request OR the isolate's OS-confirmed `onExit` fires.
 /// - Strictly honors `OfflineGuardrailSpec.maxSharedThreads` (`<= 2` threads).
 final class OfflineHyMtEngine {
-  /// Creates an idle HY-MT1.5 engine manager. Call [ensureLoaded] to initialize.
+  /// Creates an idle Hy-MT3 1.8B engine manager. Call [ensureLoaded] to initialize.
   new() : _workerEntry = _hyMtWorkerEntry {
     _activeInstances.add(this);
   }
@@ -108,7 +108,7 @@ final class OfflineHyMtEngine {
   static DynamicLibrary? _loadedNativeLib;
 
   /// Cancels any active native generations and cleanly tears down all resident
-  /// HY-MT1.5 worker isolates before desktop window/VM shutdown so no FFI token
+  /// Hy-MT3 1.8B worker isolates before desktop window/VM shutdown so no FFI token
   /// callback can ever fire after Dart VM shutdown (`GetFfiCallbackMetadata`).
   static Future<void> disposeAllActive() async {
     final instances = List<OfflineHyMtEngine>.of(_activeInstances);
@@ -187,7 +187,7 @@ final class OfflineHyMtEngine {
   int? _lastTtftMs;
   int? _lastTotalMs;
 
-  /// Whether the resident HY-MT1.5 model is loaded and ready for inference.
+  /// Whether the resident Hy-MT3 1.8B model is loaded and ready for inference.
   bool get isReady => _ready && !_disposed && _workerPort != null;
 
   /// Whether a model load is currently in progress.
@@ -196,10 +196,10 @@ final class OfflineHyMtEngine {
   /// Absolute path of the currently loaded `.gguf` file, if any.
   String? get loadedModelPath => _loadedModelPath;
 
-  /// Most recent HY-MT1.5 time-to-first-token in milliseconds.
+  /// Most recent Hy-MT3 1.8B time-to-first-token in milliseconds.
   int? get lastTtftMs => _lastTtftMs;
 
-  /// Most recent HY-MT1.5 full-sentence inference time in milliseconds.
+  /// Most recent Hy-MT3 1.8B full-sentence inference time in milliseconds.
   int? get lastTotalMs => _lastTotalMs;
 
   /// Whether another request is currently occupying the worker isolate.
@@ -409,7 +409,7 @@ final class OfflineHyMtEngine {
     _workerPort?.send({'cmd': 'reset_cache'});
   }
 
-  /// Streams a single HY-MT1.5 translation using the resident worker isolate.
+  /// Streams a single Hy-MT3 1.8B translation using the resident worker isolate.
   ///
   /// Explicit [lane] overrides the legacy speech/chat [priority] flag.
   Stream<TranslationEvent> translatePrompt({

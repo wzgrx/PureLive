@@ -45,9 +45,14 @@ jobs:
           jq -e '.draft == true' release.json >/dev/null
           [[ "$(jq -r .head_sha run.json)" == "$(jq -r .target_commitish release.json)" ]]
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern '*-apple' --dir out
-          dir=$(dirname "$(find out -name SHA256SUMS.txt -print -quit)")
-          cd "$dir"
-          sha256sum -c SHA256SUMS.txt
+          checksum_path=$(find out -type f -name SHA256SUMS-apple.txt -print -quit)
+          if [[ -z "$checksum_path" ]]; then
+            checksum_path=$(find out -type f -name SHA256SUMS.txt -print -quit)
+          fi
+          [[ -n "$checksum_path" ]] || { echo "Missing Apple checksum file" >&2; exit 1; }
+          checksum_file=$(basename "$checksum_path")
+          cd "$(dirname "$checksum_path")"
+          sha256sum -c "$checksum_file"
           version="${TAG#v}"
           build=''
           if [[ "$version" == *+* ]]; then

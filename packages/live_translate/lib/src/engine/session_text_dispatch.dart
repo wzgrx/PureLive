@@ -682,7 +682,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     }
 
     // Reuse the on-device dictionary and ML Kit cache before acquiring an inference permit.
-    // Skip ML Kit draft cache on committed finals when a two-tier high-quality engine (e.g. HY-MT1.5) is active.
+    // Skip ML Kit draft cache on committed finals when a two-tier high-quality engine (e.g. Hy-MT3 1.8B) is active.
     if (isPreview || !translator.capabilities.usesDraftPreviewTier) {
       final instant = _messageBatcher.instantResolver?.call(textToSend, _prefs.targetLanguage);
       if (instant != null) {
