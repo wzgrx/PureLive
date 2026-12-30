@@ -359,8 +359,8 @@ class TestIpogCoveringArray(unittest.TestCase):
     def test_cartesian_space_exceeds_50000_and_covers_all_12_factors(self) -> None:
         self.assertEqual(self.ledger["summary"]["num_factors"], 12)
         self.assertGreater(self.proof.cartesian_product_size, 50_000)
-        # Exact 12-factor Cartesian product = 183,639,456,000
-        self.assertEqual(self.proof.cartesian_product_size, 183_639_456_000)
+        # Exact 12-factor Cartesian product = 313,128,816,000
+        self.assertEqual(self.proof.cartesian_product_size, 313_128_816_000)
 
     def test_100_percent_valid_2wise_pair_coverage_and_zero_invalid_rows(self) -> None:
         self.assertEqual(self.proof.invalid_row_count, 0)

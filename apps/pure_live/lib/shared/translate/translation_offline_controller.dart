@@ -474,15 +474,22 @@ final class TranslationOfflineController {
     final short = resolveEffectiveAsrLanguage(configuredSourceLanguage: effectiveAsrLanguage);
     final tiny = TinyAsrModelCatalog.packForLanguage(short)?.manifest;
     return switch (short) {
-      'en' => highMem
-          ? [nemotronEn, peel71, peel46, parakeetV3, parakeetEn, senseVoice, ?tiny]
-          : [peel46, peel71, parakeetEn, senseVoice, nemotronEn, parakeetV3, ?tiny],
+      'en' =>
+        highMem
+            ? [nemotronEn, peel71, peel46, parakeetV3, parakeetEn, senseVoice, ?tiny]
+            : [peel46, peel71, parakeetEn, senseVoice, nemotronEn, parakeetV3, ?tiny],
       'zh' => const [xAsr480ms, paraformerGeneral, senseVoice, dolphinSmall],
       'ja' || 'ko' || 'yue' => [?tiny, senseVoice, dolphinSmall],
       'es' || 'it' || 'pt' || 'fr' || 'de' || 'ru' || 'uk' => [?tiny, parakeetV3, dolphinSmall],
       'th' || 'lo' || 'vi' || 'ar' || 'id' || 'ms' || 'hi' || 'mr' || 'ur' => [?tiny, dolphinSmall],
       'auto' => const [
-        senseVoice, peel46, xAsr480ms, paraformerGeneral, parakeetEn, parakeetV3, dolphinSmall,
+        senseVoice,
+        peel46,
+        xAsr480ms,
+        paraformerGeneral,
+        parakeetEn,
+        parakeetV3,
+        dolphinSmall,
         ...TinyAsrModelCatalog.tinyAsrManifests,
       ],
       _ => [

@@ -90,6 +90,7 @@
       "name": "Category 1 VAD & Silence Hallucination Gate",
       "values": [
         "silero_vad_v6_3",
+        "silero_vad_v6_3_with_tinylid_router",
         "silero_shadow_vad_gate",
         "zero_bloat_vad_standard",
         "zero_bloat_vad_strict",
@@ -103,6 +104,10 @@
       "values": [
         "x-asr-480ms-zh-en-punct-int8",
         "paraformer-zh-2024-03-09",
+        "peel-listen-1-46mb-int8",
+        "peel-listen-1-71mb-int8",
+        "tinyasr-ja",
+        "tinyasr-yue",
         "sensevoice-small-int8-2025",
         "parakeet-tdt-110m-en-int8",
         "nemotron-streaming-en-0.6b-int8",
@@ -110,6 +115,8 @@
         "dolphin-small-ctc-int8-2025",
         "cloud_groq_whisper_turbo",
         "cloud_dashscope_qwen3_asr",
+        "cloud_dashscope_qwen3_realtime",
+        "cloud_deepgram_nova3",
         "cloud_openai_gpt4o_mini_transcribe",
         "cloud_siliconflow_sensevoice",
         "companion_lan_gpu_asr",
@@ -121,14 +128,14 @@
       "name": "Category 3 Text Translation (MT) Mode & Model",
       "values": [
         "hy-mt3-1.8b-q4km",
-        "hy-mt1.5-1.8b-q4km",
+        "companion_builtin_desktop_server",
         "hy-mt3-7b-q4km",
         "hy-mt3-30b-a3b-q4km",
         "android_mlkit_two_tier_hymt",
         "android_mlkit_only",
         "apple_native_text_translator",
         "cloud_opencode_go_deepseek",
-        "cloud_deepseek_chat",
+        "cloud_deepseek_flash",
         "cloud_qwen_mt_dashscope",
         "cloud_gemini_2_5_flash",
         "cloud_deepl_pro",
@@ -290,12 +297,11 @@
     },
     {
       "id": "C05_embedded_hymt_gguf_platforms",
-      "description": "Embedded libpurelive_llama 1.8B GGUF (hy-mt3-1.8b-q4km / hy-mt1.5-1.8b-q4km) runs on Android Phone/Tablet, Windows, and Linux (blocked on iOS Jetsam & 2-4GB TV).",
+      "description": "Embedded libpurelive_llama 1.8B GGUF (hy-mt3-1.8b-q4km) runs on Android Phone/Tablet, Windows, and Linux (blocked on iOS Jetsam & 2-4GB TV).",
       "type": "requires",
       "if": {
         "F05_cat3_mt_engine": [
-          "hy-mt3-1.8b-q4km",
-          "hy-mt1.5-1.8b-q4km"
+          "hy-mt3-1.8b-q4km"
         ]
       },
       "then": {
@@ -438,6 +444,7 @@
       "when": {
         "F03_cat1_vad_mode": [
           "silero_vad_v6_3",
+          "silero_vad_v6_3_with_tinylid_router",
           "silero_shadow_vad_gate",
           "zero_bloat_vad_standard",
           "zero_bloat_vad_strict"

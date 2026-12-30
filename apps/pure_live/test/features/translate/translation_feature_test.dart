@@ -21,6 +21,7 @@ import 'package:pure_live/routes/app_router.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/routes/settings_route_pages.dart';
+import 'package:pure_live/shared/translate/companion_pairing_sheet.dart';
 import 'package:pure_live/shared/translate/live_caption_overlay.dart';
 import 'package:pure_live/shared/translate/translation_control_sheet.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
@@ -435,18 +436,26 @@ void main() {
       expect(find.byKey(const ValueKey('offline-model-sensevoice-small-int8-2025')), findsOneWidget);
       expect(find.byKey(const ValueKey('offline-model-nemotron-streaming-en-0.6b-int8')), findsOneWidget);
       await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('offline-model-peel-listen-1-46mb-int8')),
+        250,
+        scrollable: settingsScroll,
+      );
+      expect(find.byKey(const ValueKey('offline-model-peel-listen-1-46mb-int8')), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('offline-model-tinylid-v10')),
+        250,
+        scrollable: settingsScroll,
+      );
+      expect(find.byKey(const ValueKey('offline-model-tinylid-v10')), findsOneWidget);
+      expect(find.byKey(const ValueKey('offline-tinyasr-expansion')), findsOneWidget);
+      await tester.scrollUntilVisible(
         find.byKey(const ValueKey('offline-model-hy-mt3-1.8b-q4km')),
         250,
         scrollable: settingsScroll,
       );
       expect(find.byKey(const ValueKey('offline-model-hy-mt3-1.8b-q4km')), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('offline-model-hy-mt1.5-1.8b-q4km')),
-        250,
-        scrollable: settingsScroll,
-      );
-      expect(find.byKey(const ValueKey('offline-model-hy-mt1.5-1.8b-q4km')), findsOneWidget);
-      // Legacy uninstalled Zipformer & dead Silero/Marian rows stay completely hidden (zero choice paralysis).
+      // Retired HY-MT1.5 & legacy uninstalled Zipformer / dead Silero / Marian rows stay completely hidden.
+      expect(find.byKey(const ValueKey('offline-model-hy-mt1.5-1.8b-q4km')), findsNothing);
       expect(find.byKey(const ValueKey('offline-model-streaming-zipformer-en-20m')), findsNothing);
       expect(find.byKey(const ValueKey('offline-model-silero-vad-v5')), findsNothing);
       expect(find.byKey(const ValueKey('offline-model-silero-vad-v6')), findsNothing);
@@ -468,7 +477,7 @@ void main() {
 
       // Verify 7-category WebDAV isolation dialog opens cleanly.
       final isolationRow = find.byKey(const ValueKey('settings-translate-isolation'));
-      await tester.drag(settingsScroll.first, const Offset(0, 1200));
+      tester.state<ScrollableState>(settingsScroll.first).position.jumpTo(0);
       await tester.pump();
       await tester.scrollUntilVisible(isolationRow, 300, scrollable: settingsScroll.first);
       await tester.ensureVisible(isolationRow);
@@ -501,7 +510,7 @@ void main() {
         of: find.byKey(const ValueKey('offline-client-formfactor-strip')),
         matching: find.byType(Scrollable),
       );
-      // Windows: no ML Kit, embedded Hy-MT3 + HY-MT1.5 rollback unlocked, 7B/30B-A3B VRAM gates shown.
+      // Windows: no ML Kit, embedded Hy-MT3 unlocked (HY-MT1.5 retired), 7B/30B-A3B VRAM gates shown.
       final winChip = find.byKey(const ValueKey('offline-client-windows'));
       await tester.scrollUntilVisible(winChip, 120, scrollable: clientStrip);
       await tester.ensureVisible(winChip);
@@ -516,7 +525,7 @@ void main() {
         scrollable: rootScroll,
       );
       expect(find.byKey(const ValueKey('offline-model-hy-mt3-1.8b-q4km')), findsOneWidget);
-      expect(find.byKey(const ValueKey('offline-model-hy-mt1.5-1.8b-q4km')), findsOneWidget);
+      expect(find.byKey(const ValueKey('offline-model-hy-mt1.5-1.8b-q4km')), findsNothing);
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('offline-companion-gate-hy-mt3-30b-a3b-q4km')),
         250,
@@ -1925,14 +1934,14 @@ void main() {
     );
 
     test(
-      'Offline ASR selection, Hy-MT3 default and HY-MT1.5 rollback preserve installed models and preferences',
+      'Offline ASR selection, Hy-MT3 default and retired HY-MT1.5 isolation preserve installed models and preferences',
       () async {
         final env = await _makeEnv();
         addTearDown(() async {
           await env.services.close();
           if (env.tempDir.existsSync()) await env.tempDir.delete(recursive: true);
         });
-        // Seed two committed ASR bundles + HY-MT1.5 gguf file on disk with `.ready` markers.
+        // Seed two committed ASR bundles + retired HY-MT1.5 gguf file on disk with `.ready` markers.
         for (final spec in [OfflineModelCatalog.senseVoiceSmallInt8, OfflineModelCatalog.parakeetTdt110mEnInt8]) {
           final dir = Directory('${env.tempDir.path}/${spec.modelId}')..createSync(recursive: true);
           if (spec.modelId == OfflineModelCatalog.senseVoiceSmallInt8.modelId) {
@@ -1945,8 +1954,7 @@ void main() {
           File('${dir.path}/tokens.txt').writeAsStringSync('<blk> 0\n');
           File('${dir.path}/.ready').writeAsStringSync('deadbeef');
         }
-        final hyDir = Directory('${env.tempDir.path}/${OfflineModelCatalog.hyMt15_18bQ4Km.modelId}')
-          ..createSync(recursive: true);
+        final hyDir = Directory('${env.tempDir.path}/hy-mt1.5-1.8b-q4km')..createSync(recursive: true);
         File('${hyDir.path}/HY-MT1.5-1.8B-Q4_K_M.gguf').writeAsBytesSync(const [0x47, 0x47, 0x55, 0x46]);
         File('${hyDir.path}/.ready').writeAsStringSync('cafebabe');
 
@@ -1954,8 +1962,9 @@ void main() {
         addTearDown(host.dispose);
         await host.ready;
         expect(host.offline.resolveInstalledAsrBundle()?.modelId, 'sensevoice-small-int8-2025');
-        expect(host.offline.hasInstalledHyMtModel, isTrue);
-        expect(host.offline.resolveInstalledHyMtModelId(), 'hy-mt1.5-1.8b-q4km');
+        // Retired HY-MT1.5 must NOT be resolved as active MT and is flagged for safe cleanup.
+        expect(host.offline.hasInstalledHyMtModel, isFalse);
+        expect(host.offline.resolveInstalledHyMtModelId(), isNull);
 
         final hy3 = Directory('${env.tempDir.path}/${OfflineModelCatalog.hyMt3_18bQ4Km.modelId}')..createSync();
         File('${hy3.path}/Hy-MT3-1.8B-Q4_K_M.gguf').writeAsStringSync('GGUF');
@@ -1963,13 +1972,9 @@ void main() {
         final asrRam = host.offline.estimatedRunningRamBytesFor(includeHyMt: false);
         expect(host.offline.resolveInstalledHyMtModelId(), 'hy-mt3-1.8b-q4km');
         expect(host.offline.estimatedRunningRamBytes, asrRam + 140 * 1024 * 1024);
+        // Attempting to pin retired HY-MT1.5 is ignored cleanly.
         await host.setPreferredHyMtModelId('hy-mt1.5-1.8b-q4km');
-        expect(host.offline.resolveInstalledHyMtModelId(), 'hy-mt1.5-1.8b-q4km');
-        expect(host.offline.estimatedRunningRamBytes, asrRam + 96 * 1024 * 1024);
-        final restored = TranslationHost(store: env.store, modelRootDir: env.tempDir, observeLifecycle: false);
-        addTearDown(restored.dispose);
-        await restored.ready;
-        expect(restored.offline.resolveInstalledHyMtModelId(), 'hy-mt1.5-1.8b-q4km');
+        expect(host.offline.resolveInstalledHyMtModelId(), 'hy-mt3-1.8b-q4km');
 
         await host.setPreferredAsrModelId('parakeet-tdt-110m-en-int8');
         expect(host.offline.resolveInstalledAsrBundle()?.modelId, 'parakeet-tdt-110m-en-int8');
@@ -2057,6 +2062,44 @@ void main() {
       );
       expect(find.byKey(const ValueKey('offline-model-punct-ct-transformer-zh-en-int8')), findsOneWidget);
     });
+
+    testWidgets(
+      'Phase 7 UI: CompanionPairingSheet defaults to 18765, probes before saving, and desktop server renders',
+      (tester) async {
+        final env = await _makeWidgetEnv(tester);
+        final host = env.host;
+        await tester.runAsync(() async {
+          await host.store.translation.secrets.writeCompanionCredentials(
+            host: 'https://192.168.1.99:18765',
+            token: 'existing-good-token',
+          );
+          await host.updatePreferences(host.preferences.copyWith(enabled: true, mode: TranslationMode.companion));
+        });
+
+        await tester.pumpWidget(
+          _wrapWithHost(env.services, host, Scaffold(body: TranslationEngineSection(host: host))),
+        );
+        await tester.pump();
+        // On desktop test runner (Linux), Desktop Companion Server card is immediately available.
+        if (host.offline.isDesktopPlatform) {
+          expect(find.byKey(const ValueKey('desktop-companion-server-card')), findsOneWidget);
+        }
+
+        // Open CompanionPairingSheet and verify saved credentials pre-fill & bad probe does NOT overwrite them.
+        await tester.pumpWidget(_wrapWithHost(env.services, host, Scaffold(body: CompanionPairingSheet(host: host))));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        final hostField = tester.widget<TextField>(find.byKey(const ValueKey('companion-host-field')));
+        expect(hostField.controller?.text, contains(':18765'));
+        await tester.enterText(find.byKey(const ValueKey('companion-host-field')), 'not-a-valid-uri');
+        await tester.tap(find.byKey(const ValueKey('companion-handshake-btn')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        final after = await tester.runAsync(host.store.translation.secrets.readCompanionCredentials);
+        expect(after?.token, 'existing-good-token');
+        expect(after?.host, 'https://192.168.1.99:18765');
+      },
+    );
   });
 }
 

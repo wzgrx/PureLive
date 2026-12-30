@@ -14,9 +14,13 @@ final class _StreamingSpeechWsSession implements SpeechSession {
       _onFrame,
       onError: (Object e) {
         if (_closed) return;
-        _events.add(SpeechFailure(e is TranslationError
-            ? e
-            : const TranslationError(TranslationErrorKind.network, '流式语音 WebSocket 连接中断', retryable: true)));
+        _events.add(
+          SpeechFailure(
+            e is TranslationError
+                ? e
+                : const TranslationError(TranslationErrorKind.network, '流式语音 WebSocket 连接中断', retryable: true),
+          ),
+        );
         _onExternalCancelled();
       },
       onDone: _onExternalCancelled,
@@ -27,9 +31,9 @@ final class _StreamingSpeechWsSession implements SpeechSession {
       _rotation = Timer(limit, () {
         if (_closed) return;
         _emitEstimatedStreamingUsageIfNeeded(force: true);
-        _events.add(const SpeechFailure(
-          TranslationError(TranslationErrorKind.timeout, '流式语音会话到期，请重新连接', retryable: true),
-        ));
+        _events.add(
+          const SpeechFailure(TranslationError(TranslationErrorKind.timeout, '流式语音会话到期，请重新连接', retryable: true)),
+        );
         _onExternalCancelled();
       });
     }
@@ -133,10 +137,7 @@ final class _StreamingSpeechWsSession implements SpeechSession {
             'audio': {
               'input': {
                 'format': {'type': 'audio/pcm', 'rate': request.format.sampleRate},
-                'transcription': {
-                  'model': 'gpt-4o-mini-transcribe',
-                  if (langHint.isNotEmpty) 'language': langHint,
-                },
+                'transcription': {'model': 'gpt-4o-mini-transcribe', if (langHint.isNotEmpty) 'language': langHint},
                 'turn_detection': {'type': 'server_vad', 'silence_duration_ms': 550},
               },
             },

@@ -24,13 +24,16 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
   final TextEditingController _key = TextEditingController();
   final TextEditingController _endpoint = TextEditingController();
   final TextEditingController _model = TextEditingController();
+  final TextEditingController _deepLGlossary = TextEditingController();
   final TextEditingController _speech = TextEditingController();
   final TextEditingController _speechKey = TextEditingController();
   final TextEditingController _speechEndpoint = TextEditingController();
+  final TextEditingController _speechWsUrl = TextEditingController();
   final Map<String, ({String key, String endpoint, String model})> _drafts = {};
-  final Map<CloudSpeechPreset, ({String key, String endpoint, String model})> _speechDrafts = {};
+  final Map<CloudSpeechPreset, ({String key, String endpoint, String model, String wsUrl})> _speechDrafts = {};
   late OpenAiProviderPreset _preset;
   late bool _deepL;
+  late String _deepLModelType;
   late CloudSpeechPreset _speechPreset;
   bool _loading = true;
   bool _speechLoading = false;
@@ -45,6 +48,9 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
 
   String get _provider => _deepL ? 'deepl' : _preset.name;
   bool get _hasDecoupledSpeech => _speechPreset != CloudSpeechPreset.inheritTextProvider;
+  bool get _supportsRealtimeWs =>
+      _speechPreset.defaultRealtimeWsUrl.isNotEmpty ||
+      _speechPreset.wireProtocol == SpeechWireProtocol.multipartTranscriptions;
 
   @override
   void initState() {
@@ -52,9 +58,13 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
     final initial = widget.host.cloudSelection;
     _preset = initial.textPreset;
     _deepL = initial.useDeepL;
+    _deepLModelType = initial.deepLModelType;
+    _deepLGlossary.text = initial.deepLGlossaryId;
     _speechPreset = initial.speechPreset;
     _model.text = initial.textModel;
     _speech.text = initial.speechModel.isNotEmpty ? initial.speechModel : initial.speechPreset.defaultModel;
+    final rawWs = initial.toJson()['realtimeWsUrl'];
+    _speechWsUrl.text = rawWs is String ? rawWs : '';
     unawaited(_loadProvider());
     if (_hasDecoupledSpeech) {
       _speechLoading = true;
@@ -143,7 +153,12 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
   void _chooseSpeech(CloudSpeechPreset preset) {
     if (_saving || preset == _speechPreset) return;
     if (!_speechLoading && !_speechLoadFailed) {
-      _speechDrafts[_speechPreset] = (key: _speechKey.text, endpoint: _speechEndpoint.text, model: _speech.text);
+      _speechDrafts[_speechPreset] = (
+        key: _speechKey.text,
+        endpoint: _speechEndpoint.text,
+        model: _speech.text,
+        wsUrl: _speechWsUrl.text,
+      );
     }
     ++_speechLoadEpoch;
     final draft = _speechDrafts[preset];
@@ -153,6 +168,7 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
       _speechKey.text = draft?.key ?? '';
       _speechEndpoint.text = draft?.endpoint ?? '';
       _speech.text = draft?.model ?? (decoupled ? preset.defaultModel : 'whisper-1');
+      _speechWsUrl.text = draft?.wsUrl ?? '';
       _speechLoading = decoupled && draft == null;
       _speechLoadFailed = false;
       _visibleSpeechKey = false;
@@ -190,13 +206,18 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
       final resolvedSpeechModel = speechModelText.isEmpty && _hasDecoupledSpeech
           ? _speechPreset.defaultModel
           : speechModelText;
+      final wsUrlText = _supportsRealtimeWs ? _speechWsUrl.text.trim() : '';
       await widget.host.saveCloudConfig(
         selection: widget.host.cloudSelection.copyWith(
           textPreset: _preset,
           useDeepL: _deepL,
           textModel: _model.text.trim().isEmpty ? (_deepL ? 'deepl-api' : _preset.defaultModel) : _model.text.trim(),
+          deepLModelType: _deepLModelType,
+          deepLGlossaryId: _deepLGlossary.text.trim(),
           speechPreset: _speechPreset,
           speechModel: resolvedSpeechModel,
+          realtimeWsUrl: wsUrlText.isNotEmpty ? wsUrlText : null,
+          clearRealtimeWsUrl: wsUrlText.isEmpty,
         ),
         apiKey: _key.text.trim(),
         customEndpoint: _endpoint.text.trim(),
@@ -216,9 +237,11 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
     _key.dispose();
     _endpoint.dispose();
     _model.dispose();
+    _deepLGlossary.dispose();
     _speech.dispose();
     _speechKey.dispose();
     _speechEndpoint.dispose();
+    _speechWsUrl.dispose();
     super.dispose();
   }
 
@@ -319,6 +342,41 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
                   enabled: !disabled && !_deepL,
                   decoration: const InputDecoration(labelText: '文本翻译模型', border: OutlineInputBorder()),
                 ),
+                if (_deepL) ...[
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('cloud-deepl-model-type-$_deepLModelType'),
+                    initialValue: _deepLModelType,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'DeepL 模型策略 (model_type)',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'prefer_quality_optimized',
+                        child: Text('prefer_quality_optimized（质量优先 · 推荐）'),
+                      ),
+                      DropdownMenuItem(value: 'quality_optimized', child: Text('quality_optimized（纯质量优化）')),
+                      DropdownMenuItem(value: 'latency_optimized', child: Text('latency_optimized（极速低延迟）')),
+                    ],
+                    onChanged: disabled
+                        ? null
+                        : (value) {
+                            if (value != null) setState(() => _deepLModelType = value);
+                          },
+                  ),
+                  TextField(
+                    key: const ValueKey('cloud-deepl-glossary-id'),
+                    controller: _deepLGlossary,
+                    enabled: !disabled,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'DeepL 官方术语表 ID（可选）',
+                      helperText: '仅在明确源语种（非自动检测）时自动附带 glossary_id',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
                 if (!_deepL && _preset == OpenAiProviderPreset.llamaServer)
                   Wrap(
                     spacing: 8,
@@ -365,9 +423,11 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
                     enableSuggestions: false,
                     decoration: InputDecoration(
                       labelText: _speechPreset.requiresApiKey ? '语音服务 API Key' : '语音服务 API Key（本机可留空）',
-                      helperText: _speechPreset.wireProtocol == SpeechWireProtocol.chatInputAudio
+                      helperText: _speechPreset.defaultRealtimeWsUrl.isNotEmpty
+                          ? '实时 WebSocket 流式 16 kHz PCM 协议 · 凭据独立加密存储'
+                          : _speechPreset.wireProtocol == SpeechWireProtocol.chatInputAudio
                           ? '使用 Chat Completions input_audio (16 kHz WAV) 协议 · 凭据独立加密存储'
-                          : '使用 OpenAI Multipart Audio 协议 · 凭据独立加密存储',
+                          : '使用 OpenAI Multipart Audio / Realtime 协议 · 凭据独立加密存储',
                       border: const OutlineInputBorder(),
                       suffixIcon: IconButton(
                         tooltip: '粘贴语音 API Key',
@@ -406,7 +466,24 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
                       border: const OutlineInputBorder(),
                     ),
                   ),
-                ] else if (!_deepL)
+                  if (_supportsRealtimeWs)
+                    TextField(
+                      key: const ValueKey('cloud-speech-ws-url'),
+                      controller: _speechWsUrl,
+                      enabled: !speechDisabled,
+                      keyboardType: TextInputType.url,
+                      autocorrect: false,
+                      decoration: InputDecoration(
+                        labelText: _speechPreset.defaultRealtimeWsUrl.isNotEmpty
+                            ? '实时流式 WebSocket 地址（留空用官方默认）'
+                            : '可选 Realtime WebSocket 地址（OpenAI GA 24 kHz）',
+                        hintText: _speechPreset.defaultRealtimeWsUrl.isNotEmpty
+                            ? _speechPreset.defaultRealtimeWsUrl
+                            : 'wss://api.openai.com/v1/realtime',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                ] else if (!_deepL) ...[
                   TextField(
                     key: const ValueKey('cloud-speech-model'),
                     controller: _speech,
@@ -417,6 +494,19 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
                       border: OutlineInputBorder(),
                     ),
                   ),
+                  TextField(
+                    key: const ValueKey('cloud-speech-ws-url'),
+                    controller: _speechWsUrl,
+                    enabled: !disabled,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: '可选 Realtime WebSocket 地址（留空走分片上传）',
+                      hintText: 'wss://api.openai.com/v1/realtime',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
                 if (_error != null)
                   Container(
                     padding: const EdgeInsets.all(12),

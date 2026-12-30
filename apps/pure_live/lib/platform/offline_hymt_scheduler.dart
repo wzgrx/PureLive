@@ -199,7 +199,7 @@ final class PendingHyMtJob {
           controller.add(
             TranslationFailure(
               requestId: requestId,
-              error: TranslationError(TranslationErrorKind.protocol, errorMessage ?? 'HY-MT1.5 返回空译文'),
+              error: TranslationError(TranslationErrorKind.protocol, errorMessage ?? 'Hy-MT3 返回空译文'),
             ),
           );
         }

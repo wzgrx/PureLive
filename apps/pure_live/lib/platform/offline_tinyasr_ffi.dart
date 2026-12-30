@@ -11,10 +11,32 @@ typedef _Handle = Pointer<Void>;
 typedef _Load = _Handle Function(_Text, Uint32, _Text, Size);
 typedef _LoadDart = _Handle Function(_Text, int, _Text, int);
 typedef _Decode = Int32 Function(
-  _Handle, _Text, Pointer<Float>, Size, Uint32, _Text, Float, Uint8, _Text, Size, _Text, Size,
+  _Handle,
+  _Text,
+  Pointer<Float>,
+  Size,
+  Uint32,
+  _Text,
+  Float,
+  Uint8,
+  _Text,
+  Size,
+  _Text,
+  Size,
 );
 typedef _DecodeDart = int Function(
-  _Handle, _Text, Pointer<Float>, int, int, _Text, double, int, _Text, int, _Text, int,
+  _Handle,
+  _Text,
+  Pointer<Float>,
+  int,
+  int,
+  _Text,
+  double,
+  int,
+  _Text,
+  int,
+  _Text,
+  int,
 );
 typedef _Predict = Int32 Function(_Handle, Pointer<Float>, Size, _Text, Uint8, _Text, Size, _Text, Size);
 typedef _PredictDart = int Function(_Handle, Pointer<Float>, int, _Text, int, _Text, int, _Text, int);
@@ -44,8 +66,8 @@ final class PureLiveTinyAsrLibrary {
       final DynamicLibrary lib;
       try {
         lib = DynamicLibrary.open(path);
-      // DynamicLibrary.open reports missing libraries as ArgumentError.
-      // ignore: avoid_catching_errors
+        // DynamicLibrary.open reports missing libraries as ArgumentError.
+        // ignore: avoid_catching_errors
       } on ArgumentError catch (error) {
         errors.add('$path ($error)');
         continue;
@@ -72,23 +94,23 @@ final class PureLiveTinyAsrLibrary {
   /// Model engine version.
   late final int engineVersion = _lib.lookupFunction<Uint32 Function(), int Function()>('pl_tinyasr_engine_version')();
 
-  late final _LoadDart _load =
-      _lib.lookupFunction<_Load, _LoadDart>('pl_tinyasr_model_load');
-  late final void Function(_Handle) _free =
-      _lib.lookupFunction<Void Function(_Handle), void Function(_Handle)>('pl_tinyasr_model_free');
-  late final int Function(_Handle) _count =
-      _lib.lookupFunction<Size Function(_Handle), int Function(_Handle)>('pl_tinyasr_model_lang_count');
-  late final int Function(_Handle, int, _Text, int) _code =
-      _lib.lookupFunction<Int32 Function(_Handle, Size, _Text, Size),
-      int Function(_Handle, int, _Text, int)>('pl_tinyasr_model_lang_code');
-  late final _DecodeDart _decode =
-      _lib.lookupFunction<_Decode, _DecodeDart>('pl_tinyasr_decode_segment');
-  late final _LoadDart _loadLid =
-      _lib.lookupFunction<_Load, _LoadDart>('pl_tinylid_load_file');
-  late final void Function(_Handle) _freeLid =
-      _lib.lookupFunction<Void Function(_Handle), void Function(_Handle)>('pl_tinylid_free');
-  late final _PredictDart _predict =
-      _lib.lookupFunction<_Predict, _PredictDart>('pl_tinylid_predict_speech');
+  late final _LoadDart _load = _lib.lookupFunction<_Load, _LoadDart>('pl_tinyasr_model_load');
+  late final void Function(_Handle) _free = _lib.lookupFunction<Void Function(_Handle), void Function(_Handle)>(
+    'pl_tinyasr_model_free',
+  );
+  late final int Function(_Handle) _count = _lib.lookupFunction<Size Function(_Handle), int Function(_Handle)>(
+    'pl_tinyasr_model_lang_count',
+  );
+  late final int Function(_Handle, int, _Text, int) _code = _lib
+      .lookupFunction<Int32 Function(_Handle, Size, _Text, Size), int Function(_Handle, int, _Text, int)>(
+        'pl_tinyasr_model_lang_code',
+      );
+  late final _DecodeDart _decode = _lib.lookupFunction<_Decode, _DecodeDart>('pl_tinyasr_decode_segment');
+  late final _LoadDart _loadLid = _lib.lookupFunction<_Load, _LoadDart>('pl_tinylid_load_file');
+  late final void Function(_Handle) _freeLid = _lib.lookupFunction<Void Function(_Handle), void Function(_Handle)>(
+    'pl_tinylid_free',
+  );
+  late final _PredictDart _predict = _lib.lookupFunction<_Predict, _PredictDart>('pl_tinylid_predict_speech');
 }
 
 const _errSize = 2048;
@@ -164,8 +186,18 @@ final class TinyAsrNativeModel extends _Model {
   }) => _infer(pcm, (arena, audio, n, out, err) {
     final phrases = hotwords.isEmpty ? nullptr : hotwords.join('\n').toNativeUtf8(allocator: arena);
     return _api._decode(
-      _handle, language.toNativeUtf8(allocator: arena), audio, n, beam, phrases,
-      contextScore, finalPunct ? 1 : 0, out, _outSize, err, _errSize,
+      _handle,
+      language.toNativeUtf8(allocator: arena),
+      audio,
+      n,
+      beam,
+      phrases,
+      contextScore,
+      finalPunct ? 1 : 0,
+      out,
+      _outSize,
+      err,
+      _errSize,
     );
   });
 }
@@ -192,11 +224,7 @@ final class TinyLidNativeModel extends _Model {
     : super(api, api._freeLid, api._loadLid, path, threads);
 
   /// Scores speech against the optional language shortlist.
-  TinyLidPrediction predictSpeech(
-    Float32List speechPcm, {
-    List<String> candidates = const [],
-    bool exactMode = false,
-  }) {
+  TinyLidPrediction predictSpeech(Float32List speechPcm, {List<String> candidates = const [], bool exactMode = false}) {
     final result = _infer(speechPcm, (arena, audio, n, out, err) {
       final csv = candidates.isEmpty ? nullptr : candidates.join(',').toNativeUtf8(allocator: arena);
       return _api._predict(_handle, audio, n, csv, exactMode ? 1 : 0, out, _outSize, err, _errSize);

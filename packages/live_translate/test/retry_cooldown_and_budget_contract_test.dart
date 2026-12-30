@@ -100,34 +100,37 @@ void main() {
       final controller = TranslationSessionController(initialPreferences: const TranslationPreferences(enabled: true));
       addTearDown(controller.dispose);
       final delays = <int>[];
-      await runZoned(() async {
-        await controller.configureEndpoints(
-          speechProvider: speech,
-          audioSource: FakeAudioSource(),
-          textTranslator: FakeTextTranslator(),
-        );
-        await controller.enterRoom(roomKey: 'r');
-        for (final seconds in [1, 2, 4, 8, 16, 30, 30]) {
-          final session = speech.lastSession!;
-          session.controller.add(const SpeechFailure(network));
+      await runZoned(
+        () async {
+          await controller.configureEndpoints(
+            speechProvider: speech,
+            audioSource: FakeAudioSource(),
+            textTranslator: FakeTextTranslator(),
+          );
+          await controller.enterRoom(roomKey: 'r');
+          for (final seconds in [1, 2, 4, 8, 16, 30, 30]) {
+            final session = speech.lastSession!;
+            session.controller.add(const SpeechFailure(network));
+            await Future<void>.delayed(Duration.zero);
+            expect(session.cancelled, isTrue);
+            expect(controller.snapshot.state, TranslationRuntimeState.degraded);
+            expect(delays.last, seconds);
+            await Future<void>.delayed(Duration.zero);
+            expect(speech.openCount, delays.length + 1);
+          }
+          speech.lastSession!.controller.add(SpeechFailure(TranslationError(terminal, 'stop', retryable: true)));
           await Future<void>.delayed(Duration.zero);
-          expect(session.cancelled, isTrue);
-          expect(controller.snapshot.state, TranslationRuntimeState.degraded);
-          expect(delays.last, seconds);
-          await Future<void>.delayed(Duration.zero);
-          expect(speech.openCount, delays.length + 1);
-        }
-        speech.lastSession!.controller.add(SpeechFailure(TranslationError(terminal, 'stop', retryable: true)));
-        await Future<void>.delayed(Duration.zero);
-        expect(controller.snapshot.state, TranslationRuntimeState.failed);
-        expect(delays, hasLength(7));
-        expect(speech.openCount, 8);
-      }, zoneSpecification: ZoneSpecification(
-        createTimer: (self, parent, zone, delay, callback) {
-          if (delay > Duration.zero) delays.add(delay.inSeconds);
-          return parent.createTimer(zone, Duration.zero, callback);
+          expect(controller.snapshot.state, TranslationRuntimeState.failed);
+          expect(delays, hasLength(7));
+          expect(speech.openCount, 8);
         },
-      ));
+        zoneSpecification: ZoneSpecification(
+          createTimer: (self, parent, zone, delay, callback) {
+            if (delay > Duration.zero) delays.add(delay.inSeconds);
+            return parent.createTimer(zone, Duration.zero, callback);
+          },
+        ),
+      );
     });
   }
 }

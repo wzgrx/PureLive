@@ -291,7 +291,7 @@ final class OfflineHyMtEngine {
       ..listen((_) {
         if (!exitedAck.isCompleted) exitedAck.complete();
         if (!disposedAck.isCompleted) disposedAck.complete(false);
-        _handleWorkerExited(gen, 'HY-MT1.5 推理进程已退出');
+        _handleWorkerExited(gen, 'Hy-MT3 推理进程已退出');
         if (!loadCompleter.isCompleted) loadCompleter.complete(false);
       });
     final errPort = _errPort = ReceivePort()
@@ -300,8 +300,8 @@ final class OfflineHyMtEngine {
         if (gen == _workerGen) {
           _ready = _loading = false;
           final active = _activeJob;
-          if (active != null) active.close(errorMessage: 'HY-MT1.5 后台推理异常：$err');
-          _drainQueued('HY-MT1.5 后台推理异常：$err');
+          if (active != null) active.close(errorMessage: 'Hy-MT3 后台推理异常：$err');
+          _drainQueued('Hy-MT3 后台推理异常：$err');
         }
         if (!loadCompleter.isCompleted) loadCompleter.complete(false);
       });
@@ -428,7 +428,7 @@ final class OfflineHyMtEngine {
       controller.add(
         TranslationFailure(
           requestId: requestId,
-          error: const TranslationError(TranslationErrorKind.modelUnavailable, 'HY-MT1.5 离线模型尚未就绪'),
+          error: const TranslationError(TranslationErrorKind.modelUnavailable, 'Hy-MT3 离线模型尚未就绪'),
         ),
       );
       unawaited(controller.close());

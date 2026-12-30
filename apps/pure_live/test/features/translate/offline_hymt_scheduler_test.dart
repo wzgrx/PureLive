@@ -166,7 +166,7 @@ void main() {
       test('desktop reports worker exit for $count items', () async {
         final request = _request(['crash', if (count == 2) 'second']);
         final failure = await tx.translate(request).single as TranslationFailure;
-        expect(failure.error.message, 'HY-MT1.5 推理进程已退出');
+        expect(failure.error.message, 'Hy-MT3 推理进程已退出');
       });
     }
 

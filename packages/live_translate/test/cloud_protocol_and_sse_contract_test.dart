@@ -150,8 +150,11 @@ void main() {
       (OpenAiProviderPreset.deepseek, '"prompt_cache_hit_tokens":50', 50 * 29.7 + 42),
       (OpenAiProviderPreset.openai, '"prompt_tokens_details":{"cached_tokens":50}', 50 * 22.5 + 60),
     ]) {
-      frames(['OK'], 'data: {"choices":[{"finish_reason":"length"}]}\n\n'
-          'data: {"usage":{"prompt_tokens":100,"completion_tokens":1,$cache}}\n\n');
+      frames(
+        ['OK'],
+        'data: {"choices":[{"finish_reason":"length"}]}\n\n'
+        'data: {"usage":{"prompt_tokens":100,"completion_tokens":1,$cache}}\n\n',
+      );
       final events = await translator(preset).translate(_request).toList();
       expect(events.last, isA<TranslationFailure>());
       final usage = events[events.length - 2] as TranslationUsage;

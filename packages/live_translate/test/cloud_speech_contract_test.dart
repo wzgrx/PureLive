@@ -39,9 +39,14 @@ void main() {
       vadAssistedFlush: pair,
       chunkFlushDuration: const Duration(milliseconds: 20),
     );
-    final session = await provider.open(SpeechRequest(
-      epoch: _epoch, mode: SpeechMode.chunkedAsr, sourceLanguage: chat ? 'auto' : 'zh_HK', prompt: 'hint',
-    ));
+    final session = await provider.open(
+      SpeechRequest(
+        epoch: _epoch,
+        mode: SpeechMode.chunkedAsr,
+        sourceLanguage: chat ? 'auto' : 'zh_HK',
+        prompt: 'hint',
+      ),
+    );
     final events = session.events.toList();
     await session.send(_frame());
     if (pair) {
@@ -110,8 +115,9 @@ void main() {
   });
 
   Future<(SpeechSession, WebSocket, StreamIterator<dynamic>)> connect(
-    RealtimeSpeechProtocol protocol, {bool direct = false}
-  ) async {
+    RealtimeSpeechProtocol protocol, {
+    bool direct = false,
+  }) async {
     final peer = Completer<WebSocket>();
     final ga = protocol == RealtimeSpeechProtocol.openaiRealtime;
     server.listen((req) async {
@@ -121,13 +127,19 @@ void main() {
     });
     final provider = OpenAiCompatibleSpeechProvider(
       realtimeWsUri: url.replace(scheme: 'ws', query: ga ? 'intent=transcription&model=old' : null),
-      realtimeProtocol: protocol, apiKey: 'test', model: direct ? 'gpt-realtime' : 'gpt-transcribe',
+      realtimeProtocol: protocol,
+      apiKey: 'test',
+      model: direct ? 'gpt-realtime' : 'gpt-transcribe',
     );
     if (ga) expect(provider.capabilities.maxSessionDuration, const Duration(minutes: 55));
-    final session = await provider.open(SpeechRequest(
-      epoch: _epoch, mode: direct ? SpeechMode.directTranslation : SpeechMode.streamingAsr,
-      format: ga ? AudioFormat.pcm24kMono : AudioFormat.pcm16kMono, effectiveAsrLanguage: 'zh-HK',
-    ));
+    final session = await provider.open(
+      SpeechRequest(
+        epoch: _epoch,
+        mode: direct ? SpeechMode.directTranslation : SpeechMode.streamingAsr,
+        format: ga ? AudioFormat.pcm24kMono : AudioFormat.pcm16kMono,
+        effectiveAsrLanguage: 'zh-HK',
+      ),
+    );
     addTearDown(session.cancel);
     final ws = await peer.future;
     final frames = StreamIterator<dynamic>(ws);
@@ -163,8 +175,10 @@ void main() {
     final events = session.events.toList();
     await frames.moveNext();
     expect((jsonDecode(frames.current as String) as TranslationJson)['session'], {
-      'input_audio_format': 'pcm', 'sample_rate': 16000,
-      'input_audio_transcription': {'language': 'yue'}, 'turn_detection': {'type': 'server_vad'},
+      'input_audio_format': 'pcm',
+      'sample_rate': 16000,
+      'input_audio_transcription': {'language': 'yue'},
+      'turn_detection': {'type': 'server_vad'},
     });
     await session.send(_frame());
     await frames.moveNext();

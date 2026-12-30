@@ -140,7 +140,8 @@ enum CloudSpeechPreset {
     displayName: 'Deepgram (Nova-3 流式 · 16kHz)',
     defaultBaseUrl: 'https://api.deepgram.com/v1',
     defaultModel: 'nova-3',
-    defaultRealtimeWsUrl: 'wss://api.deepgram.com/v1/listen?model=nova-3&encoding=linear16&sample_rate=16000'
+    defaultRealtimeWsUrl:
+        'wss://api.deepgram.com/v1/listen?model=nova-3&encoding=linear16&sample_rate=16000'
         '&channels=1&interim_results=true&punctuate=true',
     requiresApiKey: true,
     wireProtocol: SpeechWireProtocol.multipartTranscriptions,

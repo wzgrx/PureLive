@@ -23,6 +23,7 @@ import 'package:pure_live/platform/offline_hymt_translator.dart';
 import 'package:pure_live/platform/offline_sherpa_speech.dart';
 import 'package:pure_live/platform/offline_translate.dart';
 import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
+import 'package:pure_live/shared/translate/desktop_companion_host_controller.dart';
 import 'package:pure_live/shared/translate/translation_host_helpers.dart';
 import 'package:pure_live/shared/translate/translation_host_helpers.dart' as helpers show exchangeCompanionPairingCode;
 import 'package:pure_live/shared/translate/translation_models.dart';
@@ -68,12 +69,58 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
         notifyListeners();
       },
     );
+    companionServer = DesktopCompanionHostController(
+      offline: offline,
+      onChanged: () {
+        if (!_disposed) notifyListeners();
+      },
+      resolveOfflineText: _acquireHyMtForCompanion,
+      releaseOfflineText: _releaseHyMtForCompanion,
+      resolveCloudText: () => buildCloudTextTranslator(
+        cloud: _cloud,
+        secrets: store.translation.secrets,
+        http: _http ??= _injectedHttp ?? IoTranslationHttpClient(),
+      ),
+      resolveCloudSpeech: () => buildCloudSpeechProvider(
+        cloud: _cloud,
+        secrets: store.translation.secrets,
+        http: _http ??= _injectedHttp ?? IoTranslationHttpClient(),
+      ),
+    );
     ready = _hydrateInitialState();
     unawaited(ready);
   }
 
   /// Coordinator for on-device ML Kit offline language packs and runnable open-source ASR bundles.
   late final TranslationOfflineController offline;
+
+  /// Built-in desktop Companion v1 server controller (lazy; strictly idle until started).
+  late final DesktopCompanionHostController companionServer;
+
+  Future<TextTranslator?> _acquireHyMtForCompanion() async {
+    final hy = offline.resolveHyMtConfig(_prefs, 'auto');
+    if (hy == null) return null;
+    _transientHyMtUses++;
+    final loaded = await _hyMtEngine.ensureLoaded(hy.path, modelId: hy.modelId, threads: hy.threads);
+    if (!loaded) {
+      await _releaseHyMtForCompanion();
+      return null;
+    }
+    return _offlineText;
+  }
+
+  Future<void> _releaseHyMtForCompanion() async {
+    _transientHyMtUses = (_transientHyMtUses - 1).clamp(0, 1 << 20);
+    final runtimeNeedsHyMt =
+        _prefs.enabled &&
+        _controller != null &&
+        _prefs.mode == TranslationMode.localOffline &&
+        !_isBackgrounded &&
+        _boundHyMtPath != null;
+    if (_transientHyMtUses == 0 && !runtimeNeedsHyMt) {
+      await _hyMtEngine.unload();
+    }
+  }
 
   /// Completes once initial persisted preferences and masked secrets have hydrated.
   late final Future<void> ready;
@@ -809,7 +856,10 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     required String token,
     String tlsFingerprint = '',
   }) => probeCompanionCredentials(
-    host: host, token: token, tlsFingerprint: tlsFingerprint, resolveHttp: _httpForCompanion,
+    host: host,
+    token: token,
+    tlsFingerprint: tlsFingerprint,
+    resolveHttp: _httpForCompanion,
   );
 
   /// Returns candidate credentials for probing before saving.
@@ -818,7 +868,10 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     required String pairingCode,
     String tlsFingerprint = '',
   }) => helpers.exchangeCompanionPairingCode(
-    host: host, pairingCode: pairingCode, tlsFingerprint: tlsFingerprint, resolveHttp: _httpForCompanion,
+    host: host,
+    pairingCode: pairingCode,
+    tlsFingerprint: tlsFingerprint,
+    resolveHttp: _httpForCompanion,
   );
 
   /// Saves device-local LAN Companion host, pairing token, and optional TLS fingerprint.
@@ -893,13 +946,17 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
                 message: '请先配置 API Key',
               )
             : await translator.testConnection();
-        if (res.ok && _cloud.hasDecoupledSpeechProvider &&
+        if (res.ok &&
+            _cloud.hasDecoupledSpeechProvider &&
             await buildCloudSpeechProvider(cloud: _cloud, secrets: store.translation.secrets, http: http) == null) {
           const message = '请先配置语音服务的 API Key 和有效地址';
           _connectionSummary = '连接失败：$message';
           return ProviderHealthResult(
-            ok: false, authenticated: false, latencyMs: res.latencyMs,
-            message: message, errorKind: TranslationErrorKind.authentication,
+            ok: false,
+            authenticated: false,
+            latencyMs: res.latencyMs,
+            message: message,
+            errorKind: TranslationErrorKind.authentication,
           );
         }
         if (res.ok && translator is OpenAiCompatibleTextTranslator && http is StreamingTranslationHttpClient) {
@@ -907,8 +964,11 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           if (!probe.ok) {
             _connectionSummary = '连接失败 · 探针未通过：${TranslationSyncIsolation.redactDiagnostic(probe.message)}';
             return ProviderHealthResult(
-              ok: false, authenticated: res.authenticated, latencyMs: res.latencyMs,
-              message: probe.message, errorKind: TranslationErrorKind.protocol,
+              ok: false,
+              authenticated: res.authenticated,
+              latencyMs: res.latencyMs,
+              message: probe.message,
+              errorKind: TranslationErrorKind.protocol,
             );
           }
           final detail = res.message.isEmpty ? '${res.latencyMs} ms' : res.message;
@@ -2522,6 +2582,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     // A closing session can return its worker to the pool during disposal.
     final closing = _controller?.dispose() ?? Future<void>.value();
     unawaited(closing.whenComplete(SherpaOnnxOfflineSpeechProvider.warmPool.evictAll));
+    unawaited(companionServer.dispose());
     unawaited(_hyMtEngine.dispose());
     unawaited(_qaTrace.close());
     if (_injectedHttp == null && _http is IoTranslationHttpClient) {

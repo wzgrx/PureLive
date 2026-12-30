@@ -210,14 +210,17 @@ final class _IoWebSocketDuplex implements BackpressureDuplex {
       final WebSocket ws;
       if (uri.scheme.toLowerCase() == 'wss' && expected.isNotEmpty) {
         final port = uri.hasPort ? uri.port : 443;
-        final socket = await SecureSocket.connect(
-          uri.host,
-          port,
-          onBadCertificate: (cert) => certificateSha256Hex(cert) == expected,
-        ).then((socket) {
-          if (finished) socket.destroy();
-          return socket;
-        }).timeout(timeout);
+        final socket =
+            await SecureSocket.connect(
+                  uri.host,
+                  port,
+                  onBadCertificate: (cert) => certificateSha256Hex(cert) == expected,
+                )
+                .then((socket) {
+                  if (finished) socket.destroy();
+                  return socket;
+                })
+                .timeout(timeout);
         pinned = socket;
         if (finished) throw const TranslationError(TranslationErrorKind.cancelled, 'Companion 连接已取消');
         // Trusted certificates skip onBadCertificate. Check before writing any credentials.

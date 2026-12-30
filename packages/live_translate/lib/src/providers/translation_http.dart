@@ -557,17 +557,25 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
         if (resp.statusCode < 200 || resp.statusCode >= 300) {
           final data = BytesBuilder(copy: false);
           final cap = maxResponseBytes.clamp(0, 65536);
-          void fail() => finish(mapHttpError(TranslationHttpResponse(
-            statusCode: resp.statusCode,
-            headers: _flattenHeaders(resp.headers),
-            body: utf8.decode(data.takeBytes(), allowMalformed: true),
-          )));
-          subscription = resp.listen((chunk) {
-            resetIdle();
-            final left = cap - data.length;
-            data.add(chunk.length > left ? chunk.sublist(0, left) : chunk);
-            if (data.length >= cap) fail();
-          }, onDone: fail, onError: finish);
+          void fail() => finish(
+            mapHttpError(
+              TranslationHttpResponse(
+                statusCode: resp.statusCode,
+                headers: _flattenHeaders(resp.headers),
+                body: utf8.decode(data.takeBytes(), allowMalformed: true),
+              ),
+            ),
+          );
+          subscription = resp.listen(
+            (chunk) {
+              resetIdle();
+              final left = cap - data.length;
+              data.add(chunk.length > left ? chunk.sublist(0, left) : chunk);
+              if (data.length >= cap) fail();
+            },
+            onDone: fail,
+            onError: finish,
+          );
           return;
         }
         var size = 0;
@@ -579,9 +587,10 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
           }
           return chunk;
         });
-        subscription = decodeSse(utf8.decoder.bind(chunks), clock: sw).listen(
-          output.add, onDone: finish, onError: finish,
-        );
+        subscription = decodeSse(
+          utf8.decoder.bind(chunks),
+          clock: sw,
+        ).listen(output.add, onDone: finish, onError: finish);
       } on Object catch (e) {
         finish(e);
       }
@@ -617,21 +626,25 @@ Stream<TranslationSseEvent> decodeSse(Stream<String> text, {Stopwatch? clock}) {
     event = '';
   }
 
-  return text.transform(const LineSplitter()).transform(StreamTransformer.fromHandlers(
-    handleData: (line, sink) {
-      if (line.isEmpty) return dispatch(sink);
-      final colon = line.indexOf(':');
-      if (colon == 0) return;
-      final field = colon < 0 ? line : line.substring(0, colon);
-      final value = colon < 0 ? '' : line.substring(colon + (line.startsWith(' ', colon + 1) ? 2 : 1));
-      if (field == 'data') data.add(value);
-      if (field == 'event') event = value;
-    },
-    handleDone: (sink) {
-      dispatch(sink);
-      sink.close();
-    },
-  ));
+  return text
+      .transform(const LineSplitter())
+      .transform(
+        StreamTransformer.fromHandlers(
+          handleData: (line, sink) {
+            if (line.isEmpty) return dispatch(sink);
+            final colon = line.indexOf(':');
+            if (colon == 0) return;
+            final field = colon < 0 ? line : line.substring(0, colon);
+            final value = colon < 0 ? '' : line.substring(colon + (line.startsWith(' ', colon + 1) ? 2 : 1));
+            if (field == 'data') data.add(value);
+            if (field == 'event') event = value;
+          },
+          handleDone: (sink) {
+            dispatch(sink);
+            sink.close();
+          },
+        ),
+      );
 }
 
 /// Parses Retry-After seconds, HTTP dates and Groq request reset durations.

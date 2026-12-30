@@ -125,8 +125,11 @@ final class TinyLidRouter {
         _votes = probability >= _multi ? (lang == _last ? _votes + 1 : 1) : 0;
         _last = lang;
         final top = prediction.top;
-        final decisive = _samples >= 40000 && probability >= _high &&
-            top.length >= 2 && top.first.probability - top[1].probability >= _margin;
+        final decisive =
+            _samples >= 40000 &&
+            probability >= _high &&
+            top.length >= 2 &&
+            top.first.probability - top[1].probability >= _margin;
         if (decisive || _votes >= _required) {
           _state = TinyLidRouterState.locked;
           _language = lang;

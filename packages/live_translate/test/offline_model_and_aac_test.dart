@@ -159,8 +159,10 @@ void main() {
       final pack = TinyAsrModelCatalog.packForLanguage('ja')!;
       body = gzip.encode(payload);
       await expectLater(mgr.download(pack.manifest, overrideUri: uri), throwsFormatException);
-      await expectLater(mgr.download(pack.manifest, overrideUri: uri, expectedSha256: fingerprint(4)),
-          throwsFormatException);
+      await expectLater(
+        mgr.download(pack.manifest, overrideUri: uri, expectedSha256: fingerprint(4)),
+        throwsFormatException,
+      );
       await mgr.download(pack.manifest, overrideUri: uri, expectedSha256: fingerprint(1));
       expect(paths.last, '/models-root/models/ja.tzf.gz');
       final path = mgr.resolveTinyAsrModelPath(pack.modelId)!;
@@ -734,13 +736,22 @@ void main() {
 
     test('OfflineModelCatalog curates mobile and desktop ASR models and RAM tier mapping', () {
       final shared = [
-        'x-asr-480ms-zh-en-punct-int8', 'paraformer-zh-2024-03-09', 'sensevoice-small-int8-2025',
-        'nemotron-streaming-en-0.6b-int8', 'dolphin-small-ctc-int8-2025',
+        'x-asr-480ms-zh-en-punct-int8',
+        'paraformer-zh-2024-03-09',
+        'sensevoice-small-int8-2025',
+        'nemotron-streaming-en-0.6b-int8',
+        'dolphin-small-ctc-int8-2025',
         ...TinyAsrModelCatalog.peelModels.map((m) => m.modelId),
         ...TinyAsrModelCatalog.tinyAsrPacks.map((p) => p.modelId),
       ];
-      expect(OfflineModelCatalog.curatedMobileAsrModels.map((m) => m.modelId), ['parakeet-tdt-110m-en-int8', ...shared]);
-      expect(OfflineModelCatalog.curatedDesktopAsrModels.map((m) => m.modelId), ['parakeet-tdt-0.6b-v3-int8', ...shared]);
+      expect(OfflineModelCatalog.curatedMobileAsrModels.map((m) => m.modelId), [
+        'parakeet-tdt-110m-en-int8',
+        ...shared,
+      ]);
+      expect(OfflineModelCatalog.curatedDesktopAsrModels.map((m) => m.modelId), [
+        'parakeet-tdt-0.6b-v3-int8',
+        ...shared,
+      ]);
       expect(OfflineModelCatalog.xAsr480msZhEnPunctInt8.downloadBytes, 169227953);
       expect(OfflineModelCatalog.senseVoiceSmallInt8.downloadBytes, 239549735);
       expect(OfflineModelCatalog.parakeetTdt06bV3Int8.downloadBytes, 671607391);

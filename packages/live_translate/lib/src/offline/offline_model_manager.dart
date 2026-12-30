@@ -61,7 +61,11 @@ final class OfflinePackStatus {
 }
 
 final class _BundleSpec {
-  const new(this.repo, this.modelType, this.files, this.hashes, {
+  const new(
+    this.repo,
+    this.modelType,
+    this.files,
+    this.hashes, {
     this.sizes,
     this.chinaBaseUrl,
     this.globalBaseUrl,
@@ -267,7 +271,8 @@ final class OfflineModelPackManager {
 
   /// Pinned component digests in encoder, decoder, joiner and vocabulary order.
   @visibleForTesting
-  static List<String> bundleChecksums(String modelId) => _bundles[modelId]?.rawHashes ?? _bundles[modelId]?.hashes ?? const [];
+  static List<String> bundleChecksums(String modelId) =>
+      _bundles[modelId]?.rawHashes ?? _bundles[modelId]?.hashes ?? const [];
 
   final _active = <String, _Transfer>{};
   final _writing = <String>{};

@@ -44,7 +44,7 @@ String? translationConfigurationIssue(TranslationHost host) {
   final hasHyMt = host.offline.hasInstalledHyMtModel;
   if (!host.offline.nativeSupported && !hasHyMt) {
     if (host.offline.isDesktopPlatform) {
-      return '尚未下载本机离线翻译模型（HY-MT1.5-1.8B），请前往离线模型管理下载，或改用局域网主机 / 云端 API。';
+      return '尚未下载本机离线翻译模型（Hy-MT3-1.8B），请前往离线模型管理下载，或改用局域网主机 / 云端 API。';
     }
     return '当前平台未启用本机离线神经翻译，请前往离线模型管理或配置局域网主机 / 云端 API。';
   }
@@ -68,15 +68,15 @@ String? translationConfigurationIssue(TranslationHost host) {
     final bundle = host.offline.resolveInstalledAsrBundle(sourceLanguage: prefs.sourceLanguage);
     if (bundle == null) {
       if (source == 'zh') {
-        return '尚未下载中文离线语音模型：请前往离线模型管理下载「Paraformer 中文专精」以识别中文主播说话。';
+        return '尚未下载中文离线语音模型：请前往离线模型管理下载「X-ASR 480ms」或「Paraformer 中文专精」以识别中文主播说话。';
       }
       if (source == 'ja' || source == 'ko' || source == 'yue') {
-        return '尚未下载多语种离线语音模型：请前往离线模型管理下载「SenseVoice-Small 多语种」以识别日/韩/粤语主播说话。';
+        return '尚未下载多语种离线语音模型：请前往离线模型管理下载对应「TinyASR 专项包」或「SenseVoice-Small」以识别日/韩/粤语主播说话。';
       }
       if (const {'th', 'vi', 'id', 'ms', 'tl', 'my', 'km', 'lo', 'hi', 'ar', 'fa', 'ur', 'ta', 'bn'}.contains(source)) {
-        return '尚未下载东南亚/东方多语语音模型：请前往离线模型管理下载「Dolphin-Small 多语种（泰/越/印尼/阿/印）」以识别该语种直播。';
+        return '尚未下载东南亚/东方多语语音模型：请前往离线模型管理下载对应「TinyASR 专项包」或「Dolphin-Small」以识别该语种直播。';
       }
-      return '尚未下载离线语音识别模型：请前往离线模型管理下载对应语言包（中文 Paraformer / 英语 Parakeet / 多语 SenseVoice / 东南亚 Dolphin）。';
+      return '尚未下载离线语音识别模型：请前往离线模型管理下载对应语言包（英文 Peel Listen 1 / 中文 X-ASR / 多语 SenseVoice / TinyASR 专项包）。';
     }
   }
   if (prefs.enabled && host.activeRoomKey.isNotEmpty) {

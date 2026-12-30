@@ -36,11 +36,12 @@ except ImportError:
 GENERATOR_VERSION = "1.0.0"
 
 EMBEDDED_GGUF_MODELS = frozenset(
-    {"hy-mt3-1.8b-q4km", "hy-mt1.5-1.8b-q4km"}
+    {"hy-mt3-1.8b-q4km"}
 )
 ACTIVE_VAD_MODES = frozenset(
     {
         "silero_vad_v6_3",
+        "silero_vad_v6_3_with_tinylid_router",
         "silero_shadow_vad_gate",
         "zero_bloat_vad_standard",
         "zero_bloat_vad_strict",
