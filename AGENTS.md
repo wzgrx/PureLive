@@ -2,7 +2,8 @@
 
 PureLive is a cross-platform live stream aggregator (Android Phone/Tablet/TV, Windows, Linux, macOS, iOS/iPadOS) organized as a single Dart/Flutter `pub` workspace.
 
-**All AI models (DeepSeek, Qwen, Gemini, Codex, Claude, etc.) and human developers are welcome here.** Quality is judged solely by tests, architecture compliance, and gate results — never by model tier.
+- **Maintainers**: `wzgrx` (Repository Owner), **Google Neon** (Architecture, Cross-Platform UI/UX & Real-Device QA), **GPT 6.3 Astra** (Core Engineering, Concurrent Audit & Final Gate).
+- **All AI models (Google Neon, GPT 6.3 Astra, DeepSeek, Qwen, Gemini, Codex, etc.) and human developers are welcome here.** Quality is judged solely by tests, architecture compliance, and gate results — never by model tier.
 
 ## 1. Mandatory 3-Step Start
 

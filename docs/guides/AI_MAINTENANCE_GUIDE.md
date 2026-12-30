@@ -1,6 +1,6 @@
 # AI Maintenance Guide (Optimized for DeepSeek & Compact-Context Models)
 
-This manual is specifically engineered so **any AI model** — including fast or smaller-context models like DeepSeek, Qwen, Flash, or human newcomers — can safely modify PureLive with zero guesswork and zero accidental regressions.
+Maintained by `wzgrx`, **Google Neon**, and **GPT 6.3 Astra**. This manual is specifically engineered so **any AI model** — including fast or smaller-context models like DeepSeek, Qwen, Flash, or human newcomers — can safely modify PureLive with zero guesswork and zero accidental regressions.
 
 ---
 

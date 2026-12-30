@@ -33,6 +33,8 @@
 
 ## Maintenance Direction
 
+- **Maintainers**: `wzgrx` (Repository Owner) · **Google Neon** (Architecture, Cross-Platform UI/UX & Real-Device QA) · **GPT 6.3 Astra** (Core Engineering, Concurrent Audit & Release Gate)
+
 Bug reports, feature requests, and pull requests are welcome from both human contributors and any AI assistant with zero model-tier barriers. Playback reliability, multi-platform parity, and real-device soak testing remain top priorities; see [MAINTENANCE.md](MAINTENANCE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Pure Live is a third-party cross-platform live-stream aggregator that brings Chinese platforms (Bilibili, Douyu, Huya, Douyin, Kuaishou, Xiaohongshu) together with international platforms (Twitch, YouTube, CHZZK, SOOP, Kick) and custom IPTV playlists in a single client.

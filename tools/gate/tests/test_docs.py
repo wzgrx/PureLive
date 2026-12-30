@@ -60,9 +60,13 @@ class DocsTest(unittest.TestCase):
     def test_legacy_tasks_toml_and_chinese_dir_rejected(self):
         self.write('docs/tasks.toml', '[[task]]\n')
         (self.root / 'docs/A-legacy').mkdir(parents=True)
+        self.write('.claude/settings.json', '{}\n')
+        self.write('CLAUDE.md', '# retired\n')
         errors = self.hygiene.check_legacy_cleanup(self.root)
         self.assertTrue(any('docs/tasks.toml' in e for e in errors))
         self.assertTrue(any('docs/A-legacy' in e for e in errors))
+        self.assertTrue(any('.claude' in e for e in errors))
+        self.assertTrue(any('CLAUDE.md' in e for e in errors))
 
     def test_orphaned_legacy_ref_and_deprecated_policy_rejected(self):
         self.write('docs/README.md', 'See docs/tasks.toml for details.\n')

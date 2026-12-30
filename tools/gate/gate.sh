@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# Quality gate (docs/specs/ENGINEERING.md §3): format, dependency direction, docs, owners, analyze, tests.
+# Quality gate (docs/architecture/ARCHITECTURE.md): format, dependency direction, docs, owners, analyze, tests.
 #
 #   tools/gate/gate.sh           workspace members changed against origin/master, plus uncommitted work;
 #                                the repository checks (dependency direction, fixture privacy, ui
 #                                structure, docs, owners) also when only docs/, fixtures/, tools/ or the root
 #                                notes changed, and the gate's own tests when tools/gate/ or tools/docs/ did
 #   tools/gate/gate.sh --all     every member and the gate's own tests; required before every push
-#   tools/gate/gate.sh --hook    Claude Code Stop hook: the default selection, silent when nothing to check,
-#                                exit 2 on failure
 #
 # One heavy task at a time: a second caller waits for the lock.
 set -uo pipefail
@@ -15,28 +13,18 @@ set -uo pipefail
 mode=changed
 case "${1:-}" in
   --all) mode=all ;;
-  --hook) mode=hook ;;
   '') ;;
-  *) echo "usage: tools/gate/gate.sh [--all|--hook]" >&2; exit 64 ;;
+  *) echo "usage: tools/gate/gate.sh [--all]" >&2; exit 64 ;;
 esac
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root" || exit 1
-
-if [[ $mode == hook ]]; then
-  input="$(cat || true)"
-  # A second Stop after a blocked one: report, but do not loop forever.
-  if grep -q '"stop_hook_active"[[:space:]]*:[[:space:]]*true' <<<"$input"; then
-    hook_retry=1
-  fi
-fi
 
 if ! command -v dart >/dev/null 2>&1 && [[ -f "$HOME/tools/dev-env.sh" ]]; then
   # shellcheck disable=SC1091
   source "$HOME/tools/dev-env.sh" >/dev/null 2>&1
 fi
 if ! command -v dart >/dev/null 2>&1; then
-  [[ $mode == hook ]] && exit 0
   echo "gate: dart is not on PATH" >&2
   exit 1
 fi
@@ -62,11 +50,11 @@ else
       grep -q "^$member/" <<<"$changed" && selected+=("$member")
     done
   fi
-  # Documents, samples and scripts: the repository checks below (Z02.3).
-  grep -qE '^(docs|fixtures|tools)/|^(README|AGENTS|CLAUDE)\.md$' <<<"$changed" || repo_changed=0
+  # Documents, samples and scripts: the repository checks below.
+  grep -qE '^(docs|fixtures|tools)/|^(README|AGENTS|MAINTENANCE|CONTRIBUTING)\.md$' <<<"$changed" || repo_changed=0
   grep -qE '^tools/(gate|docs)/' <<<"$changed" || gate_tools_changed=0
   if [[ ${#selected[@]} -eq 0 && $repo_changed == 0 ]]; then
-    [[ $mode == hook ]] || echo "gate: nothing to check (no workspace member, document or script changed)"
+    echo "gate: nothing to check (no workspace member, document or script changed)"
     exit 0
   fi
 fi
@@ -143,10 +131,6 @@ fi
 
 if [[ ${#failures[@]} -gt 0 ]]; then
   echo "gate: ${#failures[@]} failed: ${failures[*]}" >&2
-  if [[ $mode == hook ]]; then
-    [[ -n ${hook_retry:-} ]] && exit 0
-    exit 2
-  fi
   exit 1
 fi
-[[ $mode == hook ]] || echo "gate: passed ($mode, ${#selected[@]} members)"
+echo "gate: passed ($mode, ${#selected[@]} members)"

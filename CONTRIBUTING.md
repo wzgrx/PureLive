@@ -1,6 +1,6 @@
 # 参与贡献 / Contributing to PureLive
 
-欢迎参与纯粹直播（PureLive）的共建！无论是提建议、报 Bug、修平台接口、改界面、补翻译，还是借助 DeepSeek / 其他 AI 协助提交代码，这里都为你准备了清晰的路径。
+欢迎参与纯粹直播（PureLive）的共建！本项目由 `wzgrx`、**Google Neon** 与 **GPT 6.3 Astra** 联合维护；无论是提建议、报 Bug、修平台接口、改界面、补翻译，还是借助 DeepSeek / Qwen / Gemini / Codex 等任意 AI 协助提交代码，这里都为你准备了清晰的路径。
 
 先浏览 [维护方针](MAINTENANCE.md) 与 [文档总索引](docs/README.md)。
 

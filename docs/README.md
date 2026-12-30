@@ -1,6 +1,6 @@
 # PureLive Documentation Index
 
-> Single entry point for human contributors and AI assistants (DeepSeek, Qwen, Gemini, Codex, Claude, etc.).
+> Single entry point for human contributors and AI assistants. Maintained by `wzgrx`, **Google Neon**, and **GPT 6.3 Astra** (welcoming DeepSeek, Qwen, Gemini, Codex, etc.).
 
 ## Architecture
 
@@ -34,6 +34,6 @@ Read the target package's `README.md` before editing any code inside it:
 
 ## Governance, Media & Releases
 
-- Repository rules & policies: [AGENTS.md](../AGENTS.md), [CLAUDE.md](../CLAUDE.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [MAINTENANCE.md](../MAINTENANCE.md), [SECURITY.md](../SECURITY.md)
+- Repository rules & policies: [AGENTS.md](../AGENTS.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [MAINTENANCE.md](../MAINTENANCE.md), [SECURITY.md](../SECURITY.md)
 - Demos, screenshots & banners: `docs/media/demos/` (animated GIF & MP4 demos), `docs/media/screenshots/` (11 verified multi-client screenshots), and `docs/media/`
 - Release notes & history: [docs/releases/CHANGELOG.md](releases/CHANGELOG.md), [docs/releases/6.1.0.md](releases/6.1.0.md), [docs/releases/6.0.0.md](releases/6.0.0.md)

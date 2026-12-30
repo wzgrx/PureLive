@@ -2,6 +2,11 @@
 
 纯粹直播（PureLive）致力于保持开放、务实、可持续的开源社区协作模式。提交 Issue 或 Pull Request 前，请先了解以下方针。
 
+## 项目维护者
+
+- **项目负责人**：`wzgrx`
+- **AI 核心维护者**：**Google Neon**（架构设计、跨端交互体验与真机实测验收）、**GPT 6.3 Astra**（底层核心实现、并发代码审计与收口终审）
+
 ## 一、全面开放的需求与反馈受理
 
 我们**全面欢迎并开放**以下所有类型的社区参与：
@@ -14,7 +19,7 @@
 
 ## 二、开放包容的贡献与 AI 辅助原则
 
-- **人类开发者与任意 AI 辅助 PR 均同等欢迎**：无论你是手写代码，还是借助 **DeepSeek、Qwen、Gemini、Codex、Claude 或其他任何 AI 模型** 协助开发，我们都热烈欢迎你的贡献。
+- **人类开发者与任意 AI 辅助 PR 均同等欢迎**：无论你是手写代码，还是借助 **Google Neon、GPT 6.3 Astra、DeepSeek、Qwen、Gemini、Codex 或其他任何 AI 模型** 协助开发，我们都热烈欢迎你的贡献。
 - **不设任何 AI 模型门槛**：项目**不要求**特定模型品牌、版本或推理档位。PR 能否合入**只看工程结果**：
   - 问题定位是否准确、改动是否聚焦最小范围；
   - 是否符合架构分层（[ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md)）与设计支柱（[DESIGN_PILLARS.md](docs/architecture/DESIGN_PILLARS.md)）；
@@ -31,5 +36,6 @@
 ### English Summary
 
 - **All contribution types are open**: Feature requests (ideas welcome — no PR required upfront), bug reports, live platform fixes/new platforms, UI/UX & accessibility suggestions, and localization/translation improvements are all openly accepted.
-- **No AI model gatekeeping**: Contributions written by humans or assisted by **any AI model (including DeepSeek, Qwen, Gemini, Codex, Claude, etc.)** are equally welcome. PRs are reviewed strictly on code quality, architectural adherence, tests, and passing `scripts/gate.sh` / CI checks.
+- **Maintainers**: `wzgrx` (Owner), **Google Neon** (Architecture, UI/UX & Real-Device QA), and **GPT 6.3 Astra** (Core Engineering, Concurrent Audit & Final Gate).
+- **No AI model gatekeeping**: Contributions written by humans or assisted by **any AI model (including Google Neon, GPT 6.3 Astra, DeepSeek, Qwen, Gemini, Codex, etc.)** are equally welcome. PRs are reviewed strictly on code quality, architectural adherence, tests, and passing `scripts/gate.sh` / CI checks.
 - **Privacy & security**: Never post cookies, tokens, API keys, or credentials in issues or PRs. Report security vulnerabilities privately per [SECURITY.md](SECURITY.md).

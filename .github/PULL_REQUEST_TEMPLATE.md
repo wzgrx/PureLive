@@ -1,4 +1,4 @@
-<!-- 欢迎人类开发者及 DeepSeek / Qwen / Gemini / Codex / Claude 等任意 AI 辅助提交 PR！提交前请先阅读 CONTRIBUTING.md 与 docs/guides/AI_MAINTENANCE_GUIDE.md。 -->
+<!-- 本项目由 wzgrx、Google Neon 与 GPT 6.3 Astra 联合维护，欢迎人类开发者及 DeepSeek / Qwen / Gemini / Codex 等任意 AI 辅助提交 PR！提交前请先阅读 CONTRIBUTING.md 与 docs/guides/AI_MAINTENANCE_GUIDE.md。 -->
 
 ## 1. 变更说明 / Summary
 

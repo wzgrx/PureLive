@@ -32,7 +32,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 REQUIRED_FILES = [
     'AGENTS.md',
-    'CLAUDE.md',
     'CONTRIBUTING.md',
     'MAINTENANCE.md',
     'SECURITY.md',
@@ -75,6 +74,11 @@ REQUIRED_SCREENSHOTS = [
 ]
 
 LEGACY_DOCS_PATHS = [
+    '.claude',
+    'CLAUDE.md',
+    'tools/gate/hooks',
+    'tools/ui/mock',
+    'tools/ui/export_compare.py',
     'docs/tasks.toml',
     'docs/TASKS.md',
     'docs/STATUS.md',
@@ -179,7 +183,7 @@ def check_legacy_cleanup(root: Path) -> list[str]:
 
 def governed_markdown_files(root: Path) -> list[Path]:
     files: list[Path] = []
-    for rel in ['AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'MAINTENANCE.md', 'SECURITY.md', '.github/PULL_REQUEST_TEMPLATE.md']:
+    for rel in ['AGENTS.md', 'CONTRIBUTING.md', 'MAINTENANCE.md', 'SECURITY.md', '.github/PULL_REQUEST_TEMPLATE.md']:
         p = root / rel
         if p.is_file():
             files.append(p)
@@ -236,7 +240,7 @@ def check_orphaned_refs_and_policy(root: Path) -> list[str]:
         text = p.read_text(encoding='utf-8', errors='replace')
         for m in LEGACY_REF_RX.finditer(text):
             errors.append(f'orphaned legacy docs reference in {rel}: {m.group(0)}')
-        if rel in {'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'MAINTENANCE.md'} or rel.startswith('.github/'):
+        if rel in {'AGENTS.md', 'CONTRIBUTING.md', 'MAINTENANCE.md'} or rel.startswith('.github/'):
             for term in DEPRECATED_POLICY_TERMS:
                 if term in text:
                     errors.append(f'deprecated gatekeeping phrase "{term}" found in {rel}')
