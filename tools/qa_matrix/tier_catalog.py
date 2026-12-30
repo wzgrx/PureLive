@@ -1,4 +1,4 @@
-"""Canonical Tier-0 (124 Mandatory Real Gate) and Tier-2 (16 Endurance/Chaos) Catalog.
+"""Canonical Tier-0 (126 Mandatory Real Gate) and Tier-2 (16 Endurance/Chaos) Catalog.
 
 Single deterministic source of truth for PureLive's mandatory real-device,
 desktop, native-ABI, signing, 35-platform, Cat1/2/3 AI, sing-box v1.14, 4-zone UI,
@@ -90,7 +90,7 @@ def _task(
 
 
 def build_tier0_tasks() -> list[dict[str, Any]]:
-    """Return all 124 mandatory Tier-0 real-gate verification tasks (T0-001..T0-124)."""
+    """Return all 126 mandatory Tier-0 real-gate verification tasks (T0-001..T0-126)."""
     tasks: list[dict[str, Any]] = []
 
     # ── P0_PREFLIGHT (T0-001 .. T0-008) ──
@@ -834,7 +834,7 @@ def build_tier0_tasks() -> list[dict[str, Any]]:
         ]
     )
 
-    # ── P6_INTERACTIVE_FAULTS (T0-111 .. T0-124: 14 cases) ──
+    # ── P6_INTERACTIVE_FAULTS (T0-111 .. T0-126: 16 cases) ──
     tasks.extend(
         [
             _task(
@@ -963,10 +963,40 @@ def build_tier0_tasks() -> list[dict[str, Any]]:
                 "cd apps/pure_live && flutter test --name 'qa_trace|TraceRecorder'",
                 "0 file writes without qa_trace.flag; structured JSONL written when armed; auto-closes cleanly.",
             ),
+            _task(
+                "T0-125", "tier0", "P6_INTERACTIVE_FAULTS",
+                "Cold-Install Offline Translation (#368) with SenseVoice + Hy-MT3 and zero ML Kit language packs",
+                "real-android",
+                ["qa_trace_jsonl", "logcat_txt", "screenshot_png"],
+                ["fatal_log_hits", "dropped_frame_delta_pct"],
+                "Cold install on a 6 GB Android phone or tablet (5.4 GiB after kernel reservations). "
+                "Install only SenseVoice and Hy-MT3. Start offline captions with unknown hwdec, then confirm hardware. "
+                "Repeat with stale videoHardwareDecoder=no and a telemetry timeout. Switch rooms during quickTranslate. "
+                "Force software decode on video with existing CC.",
+                "The fast hwdec probe retries at 1.5 s. Verified hardware restores translated captions after timeout "
+                "without an ML Kit download or restart. A stale setting must not permanently block recovery. "
+                "quickTranslate timing stays isolated from the next room. Software decode preserves existing CC "
+                "without live ASR or playback freezes.",
+                factors={"F04_cat2_asr_model": "sensevoice-small-int8-2025",
+                         "F05_cat3_mt_engine": "android_hymt_only_no_mlkit",
+                         "F12_network_fault_lifecycle": "cold_install_6gb_ram_hwdec_probe"},
+            ),
+            _task(
+                "T0-126", "tier0", "P6_INTERACTIVE_FAULTS",
+                "Desktop Player UX (#366 danmaku lanes, #367 centered numeric volume HUD, PR #370 cursor autohide)",
+                "real-windows",
+                ["screenshot_png", "runtime_log"],
+                ["ui_renderflex_overflows", "fatal_log_hits"],
+                "In fullscreen, compare the same danmaku lanes before and after toggling controls. "
+                "Adjust volume, leave the pointer idle until controls hide, then move it.",
+                "Danmaku lane Y positions stay unchanged. A centered numeric volume HUD reflects the new volume. "
+                "The fullscreen cursor hides with idle controls and returns on pointer movement.",
+                factors={"F11_interactive_flow": "desktop_controls_danmaku_volume_hud_cursor"},
+            ),
         ]
     )
 
-    assert len(tasks) == 124, f"Expected 124 Tier-0 tasks, got {len(tasks)}"
+    assert len(tasks) == 126, f"Expected 126 Tier-0 tasks, got {len(tasks)}"
     return tasks
 
 

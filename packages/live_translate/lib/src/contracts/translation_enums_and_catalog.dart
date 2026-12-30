@@ -1473,8 +1473,8 @@ final class OfflineGuardrailSpec {
   /// Creates the immutable guardrail specification.
   const new();
 
-  /// Minimum device RAM required to run PureLive AI offline models (6 GiB).
-  static const int minRamBytes = 6 * 1024 * 1024 * 1024;
+  /// Minimum system-visible RAM for 6 GB phones after kernel and GPU reservations.
+  static const int minRamBytes = 5 * 1024 * 1024 * 1024;
 
   /// Recommended device RAM for concurrent offline ASR + MT (8 GiB).
   static const int recommendedRamBytes = 8 * 1024 * 1024 * 1024;
@@ -1519,10 +1519,13 @@ final class OfflineGuardrailSpec {
   /// Severe thermal throttling triggers immediate protection (0s wait).
   bool get immediateThermalProtection => true;
 
+  /// Checks system-visible RAM independently of video decoding.
+  bool hasSufficientRam(int totalRamBytes) => totalRamBytes >= minRamBytes;
+
   /// Checks whether the current device meets PureLive AI admission criteria.
   bool isHardwareEligible({
     required int totalRamBytes,
     required bool isArm64,
     required bool hardwareVideoDecodeVerified,
-  }) => totalRamBytes >= minRamBytes && isArm64 && hardwareVideoDecodeVerified;
+  }) => hasSufficientRam(totalRamBytes) && isArm64 && hardwareVideoDecodeVerified;
 }

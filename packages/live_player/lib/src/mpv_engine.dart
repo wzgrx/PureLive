@@ -11,7 +11,8 @@ import 'package:live_player/src/hardware_capabilities.dart';
 import 'package:live_player/src/mpv_input.dart';
 import 'package:live_player/src/mpv_options.dart';
 import 'package:live_player/src/mpv_subtitle_bridge.dart';
-import 'package:live_player/src/playback_stats.dart';
+import 'package:live_player/src/playback_stats.dart' hide readHardwareDecodeStatus;
+import 'package:live_player/src/playback_stats.dart' as stats show readHardwareDecodeStatus;
 import 'package:live_player/src/rewind_budget.dart';
 import 'package:live_translate/live_translate.dart';
 import 'package:media_kit/media_kit.dart';
@@ -57,6 +58,7 @@ final class MpvEngine
         PlayerEngine,
         PlaybackRate,
         PlaybackStatsSource,
+        HardwareDecodeStatusSource,
         PlaybackClockOriginSource,
         VolumeGainControl,
         LiveRewindCache,
@@ -448,6 +450,14 @@ final class MpvEngine
     } on Object {
       return null;
     }
+  }
+
+  @override
+  Future<HardwareDecodeStatus> readHardwareDecodeStatus() async {
+    if (_disposed || !_hasSource) return HardwareDecodeStatus.unknown;
+    final current = _diagnosticOpens;
+    final status = await stats.readHardwareDecodeStatus(_readProperty);
+    return !_disposed && _hasSource && current == _diagnosticOpens ? status : HardwareDecodeStatus.unknown;
   }
 
   @override

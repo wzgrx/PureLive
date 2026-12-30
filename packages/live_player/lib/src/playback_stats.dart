@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:meta/meta.dart';
 
-/// How long one native property may take in [readPlaybackStats].
+/// How long one native playback property may take to read.
 const Duration playbackStatsTimeout = Duration(milliseconds: 500);
 
 /// An engine capable of reporting the active demuxer's container PTS origin
@@ -29,6 +29,34 @@ enum HardwareDecodeStatus {
 
   /// Hardware decoding was requested (`hwdec != no`) but mpv fell back to software (`hwdec-current=no`).
   fallbackToSoftware,
+}
+
+/// An engine that can report decoding mode without a full stats snapshot.
+abstract interface class HardwareDecodeStatusSource {
+  /// Returns the current stream's decoding mode, or unknown when unavailable.
+  Future<HardwareDecodeStatus> readHardwareDecodeStatus();
+}
+
+/// Reads the requested decoder only when mpv reports software decoding.
+Future<HardwareDecodeStatus> readHardwareDecodeStatus(
+  Future<String> Function(String property) read, {
+  Duration timeout = playbackStatsTimeout,
+}) async {
+  final actual = _decoderName(await _readValue(read, 'hwdec-current', timeout));
+  final requested = _isSoftware(actual) ? _interopNames(await _readValue(read, 'hwdec', timeout)) : null;
+  return _decodeStatus(actual, requested);
+}
+
+bool _isSoftware(String? actual) => actual == 'no' || actual == 'none';
+
+HardwareDecodeStatus _decodeStatus(String? actual, String? requested) {
+  if (actual == null) return HardwareDecodeStatus.unknown;
+  if (_isSoftware(actual)) {
+    return requested != null && requested != 'no'
+        ? HardwareDecodeStatus.fallbackToSoftware
+        : HardwareDecodeStatus.software;
+  }
+  return actual.endsWith('-copy') ? HardwareDecodeStatus.copy : HardwareDecodeStatus.zeroCopy;
 }
 
 /// One read-only snapshot of what mpv plays, for the live room's playback
@@ -128,17 +156,7 @@ final class PlaybackStats {
   /// Compares [hardwareDecoder] against [requestedHardwareDecoder] so callers
   /// can distinguish zero-copy hardware, copy-back hardware, deliberate software,
   /// and an unexpected fallback from requested hardware to software.
-  HardwareDecodeStatus get hardwareDecodeStatus {
-    final actual = hardwareDecoder;
-    if (actual == null) return HardwareDecodeStatus.unknown;
-    if (actual == 'no') {
-      final requested = requestedHardwareDecoder;
-      return requested != null && requested != 'no'
-          ? HardwareDecodeStatus.fallbackToSoftware
-          : HardwareDecodeStatus.software;
-    }
-    return actual.endsWith('-copy') ? HardwareDecodeStatus.copy : HardwareDecodeStatus.zeroCopy;
-  }
+  HardwareDecodeStatus get hardwareDecodeStatus => _decodeStatus(hardwareDecoder, requestedHardwareDecoder);
 
   /// Sanitized single-line diagnostic summary of active VO/hwdec/interop, or
   /// null when none of those properties are populated. Contains no URLs, paths,
@@ -163,6 +181,15 @@ abstract interface class PlaybackStatsSource {
   Future<PlaybackStats> readStats();
 }
 
+Future<String?> _readValue(Future<String> Function(String) read, String property, Duration timeout) async {
+  try {
+    final text = (await read(property).timeout(timeout)).trim();
+    return text.isEmpty ? null : text;
+  } on Object {
+    return null;
+  }
+}
+
 /// Reads one [PlaybackStats] through [read] (a native property reader).
 ///
 /// Each property is read with [timeout]; a missing, blank, malformed or
@@ -172,14 +199,7 @@ Future<PlaybackStats> readPlaybackStats(
   Future<String> Function(String property) read, {
   Duration timeout = playbackStatsTimeout,
 }) async {
-  Future<String?> value(String property) async {
-    try {
-      final text = (await read(property).timeout(timeout)).trim();
-      return text.isEmpty ? null : text;
-    } on Object {
-      return null;
-    }
-  }
+  Future<String?> value(String property) => _readValue(read, property, timeout);
 
   final values = await Future.wait<String?>([
     value('video-params/w'),

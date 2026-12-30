@@ -1,6 +1,8 @@
 import 'package:live_translate/live_translate.dart';
 import 'package:test/test.dart';
 
+import 'test_fakes.dart';
+
 void main() {
   group('TranslationPreferences & Defaults', () {
     test('defaults to strictly OFF with clamped offsets and 6-item AI catalog', () {
@@ -83,7 +85,7 @@ void main() {
       expect(recommended.difference(catalog), isEmpty);
     });
 
-    test('guardrails are read-only, block <6GB RAM, and forbid cloud fallback', () {
+    test('guardrails are read-only, require 5 GiB visible RAM, and forbid cloud fallback', () {
       const guard = OfflineGuardrailSpec();
       expect(guard.canDisable, isFalse);
       expect(guard.allowAutoSwitchToPaidCloud, isFalse);
@@ -107,6 +109,86 @@ void main() {
         guard.isHardwareEligible(totalRamBytes: 6 * gib, isArm64: true, hardwareVideoDecodeVerified: true),
         isTrue,
       );
+    });
+
+    test('offline admission distinguishes reserved RAM, missing telemetry and decoder state', () {
+      const ai = TranslationBuildFlavor.pureLiveAi;
+      const gib = 1024 * 1024 * 1024;
+      final eligible = evaluateOfflineHardwareAdmission(
+        DeviceTranslationProfile(buildFlavor: ai, totalRamBytes: (5.4 * gib).round()),
+      );
+      expect(eligible.status, OfflineHardwareAdmissionStatus.eligible);
+      expect(eligible.allowsLocalSpeech, isTrue);
+      final low = evaluateOfflineHardwareAdmission(
+        DeviceTranslationProfile(buildFlavor: ai, totalRamBytes: (4.5 * gib).round()),
+      );
+      expect(low.status, OfflineHardwareAdmissionStatus.ramInsufficient);
+      expect(low.message, contains('4.5 GB'));
+      expect(low.allowsLocalText, isFalse);
+      const cases = {
+        DeviceTranslationProfile(): OfflineHardwareAdmissionStatus.buildFlavorStandard,
+        DeviceTranslationProfile(buildFlavor: ai, isArm64: false): OfflineHardwareAdmissionStatus.abiUnsupported,
+        DeviceTranslationProfile(buildFlavor: ai, totalRamBytes: 0):
+            OfflineHardwareAdmissionStatus.telemetryUnavailable,
+        DeviceTranslationProfile(buildFlavor: ai, telemetryTimedOut: true):
+            OfflineHardwareAdmissionStatus.telemetryUnavailable,
+        DeviceTranslationProfile(buildFlavor: ai, hardwareVideoDecodeState: .probing):
+            OfflineHardwareAdmissionStatus.hwDecodeProbing,
+        DeviceTranslationProfile(buildFlavor: ai, hardwareVideoDecodeVerified: false):
+            OfflineHardwareAdmissionStatus.hwDecodeUnavailable,
+      };
+      for (final entry in cases.entries) {
+        final admission = evaluateOfflineHardwareAdmission(entry.key);
+        expect(admission.status, entry.value);
+        expect(admission.allowsLocalSpeech, isFalse);
+      }
+    });
+
+    test('offline decoder changes preserve CC and gate speech only when requested', () async {
+      const mode = TranslationMode.localOffline;
+      const ai = TranslationBuildFlavor.pureLiveAi;
+      const prefs = TranslationPreferences(enabled: true, mode: mode, inputSource: .existingSubtitleOnly);
+      const software = DeviceTranslationProfile(buildFlavor: ai, hardwareVideoDecodeState: .software);
+      final session = TranslationSessionController(initialPreferences: prefs, deviceProfile: software);
+      final subtitles = FakeSubtitleSource();
+      final speech = FakeSpeechProvider(mode: mode);
+      addTearDown(session.dispose);
+      await session.configureEndpoints(
+        subtitleSource: subtitles,
+        textTranslator: FakeTextTranslator(mode: mode),
+        speechProvider: speech,
+        audioSource: FakeAudioSource(),
+      );
+      await session.enterRoom(roomKey: 'cc');
+      expect(session.snapshot.state, TranslationRuntimeState.active);
+      expect(session.snapshot.reason, TranslationStateReason.none);
+      expect(subtitles.cues.hasListener, isTrue);
+      final auto = prefs.copyWith(inputSource: .autoPreferExisting);
+      await session.updatePreferences(auto);
+      expect(session.snapshot.state, TranslationRuntimeState.active);
+
+      final wantsSpeech = auto.copyWith(preferExistingSubtitles: false);
+      await session.updatePreferences(wantsSpeech);
+      expect(session.snapshot.reason, TranslationStateReason.softwareVideoDecode);
+      expect(session.snapshot.state, TranslationRuntimeState.degraded);
+      expect(session.snapshot.capabilities.supportsTextTranslation, isTrue);
+      expect(session.snapshot.capabilities.supportsExistingSubtitles, isTrue);
+      expect(session.snapshot.authorization.effectiveSuperChat, isTrue);
+      session.updateDeviceProfile(const DeviceTranslationProfile(buildFlavor: ai, hardwareVideoDecodeState: .probing));
+      await session.updatePreferences(wantsSpeech);
+      expect(session.snapshot.state, TranslationRuntimeState.preparing);
+      expect(session.snapshot.reason, TranslationStateReason.hwDecodeProbing);
+      expect(session.snapshot.capabilities.supportsSpeech, isFalse);
+      expect(session.snapshot.capabilities.supportsTextTranslation, isTrue);
+      expect(speech.openCount, 0);
+
+      session.updateDeviceProfile(const DeviceTranslationProfile(buildFlavor: ai, isArm64: false));
+      await session.updatePreferences(prefs);
+      expect(session.snapshot.state, TranslationRuntimeState.active);
+      expect(session.snapshot.capabilities.supportsTextTranslation, isFalse);
+      expect(session.snapshot.capabilities.supportsSourceText, isTrue);
+      expect(session.snapshot.authorization.effectiveCaption, isTrue);
+      expect(subtitles.cues.hasListener, isTrue);
     });
 
     test('peak disk calculation includes remaining download, install, workspace, margin', () {

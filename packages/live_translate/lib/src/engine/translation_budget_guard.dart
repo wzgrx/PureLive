@@ -1,4 +1,5 @@
 import 'package:live_translate/src/contracts/translation_enums_and_catalog.dart';
+import 'package:meta/meta.dart';
 
 /// Tracks session & daily translation cost with atomic pre-dispatch reservations
 /// and local calendar day rollover.
@@ -102,6 +103,75 @@ final class TranslationBudgetGuard {
   }
 }
 
+/// Video decoder state reported by the player.
+enum HardwareVideoDecodeState {
+  /// Hardware decoding is active.
+  verified,
+
+  /// The decoder has yet to be identified.
+  probing,
+
+  /// Software decoding is active.
+  software,
+}
+
+/// Outcome of checking the build, device and current decoder for offline use.
+enum OfflineHardwareAdmissionStatus {
+  /// Local speech and text are permitted.
+  eligible,
+
+  /// The build lacks the offline runtime.
+  buildFlavorStandard,
+
+  /// Device telemetry is missing or timed out.
+  telemetryUnavailable,
+
+  /// System-visible memory is below the minimum.
+  ramInsufficient,
+
+  /// The offline runtime requires ARM64.
+  abiUnsupported,
+
+  /// Video decoder detection is pending.
+  hwDecodeProbing,
+
+  /// Software decoding leaves insufficient headroom for local speech.
+  hwDecodeUnavailable,
+}
+
+/// Offline permissions for one hardware snapshot.
+@immutable
+final class OfflineHardwareAdmission {
+  /// Creates a decision with a diagnostic and the reported RAM.
+  const new({required this.status, required this.message, this.detectedRamBytes = 0});
+
+  /// Result of the admission check.
+  final OfflineHardwareAdmissionStatus status;
+
+  /// Diagnostic explaining the result.
+  final String message;
+
+  /// System-visible memory in bytes, or zero when unknown.
+  final int detectedRamBytes;
+
+  /// Whether offline speech recognition can run.
+  bool get allowsLocalSpeech => status == OfflineHardwareAdmissionStatus.eligible;
+
+  /// Whether lightweight text translation can run.
+  bool get allowsLocalText => !isHardDeviceRejection;
+
+  /// Whether speech is waiting for telemetry or decoder confirmation.
+  bool get isProbing =>
+      status == OfflineHardwareAdmissionStatus.telemetryUnavailable ||
+      status == OfflineHardwareAdmissionStatus.hwDecodeProbing;
+
+  /// Whether both local engines must be disabled.
+  bool get isHardDeviceRejection =>
+      status == OfflineHardwareAdmissionStatus.buildFlavorStandard ||
+      status == OfflineHardwareAdmissionStatus.ramInsufficient ||
+      status == OfflineHardwareAdmissionStatus.abiUnsupported;
+}
+
 /// Hardware telemetry snapshot used to enforce non-disableable PureLive AI guardrails.
 final class DeviceTranslationProfile {
   /// Creates a device translation capability profile.
@@ -110,6 +180,8 @@ final class DeviceTranslationProfile {
     this.totalRamBytes = 8 * 1024 * 1024 * 1024,
     this.isArm64 = true,
     this.hardwareVideoDecodeVerified = true,
+    this.hardwareVideoDecodeState,
+    this.telemetryTimedOut = false,
   });
 
   /// Distribution build flavor (`standard` ships 0 ONNX; `pureLiveAi` allows local offline).
@@ -123,4 +195,44 @@ final class DeviceTranslationProfile {
 
   /// Whether hardware video decode has been verified active.
   final bool hardwareVideoDecodeVerified;
+
+  /// Explicit player state, when the player distinguishes probing from software decoding.
+  final HardwareVideoDecodeState? hardwareVideoDecodeState;
+
+  /// Whether device telemetry failed to arrive in time.
+  final bool telemetryTimedOut;
+
+  /// Preserves the original boolean contract for older players.
+  HardwareVideoDecodeState get effectiveHardwareVideoDecodeState =>
+      hardwareVideoDecodeState ??
+      (hardwareVideoDecodeVerified ? HardwareVideoDecodeState.verified : HardwareVideoDecodeState.software);
+}
+
+/// Grades offline speech and text separately so decoder changes preserve text translation.
+OfflineHardwareAdmission evaluateOfflineHardwareAdmission(
+  DeviceTranslationProfile profile, {
+  OfflineGuardrailSpec guardrails = const OfflineGuardrailSpec(),
+}) {
+  final ram = profile.totalRamBytes;
+  OfflineHardwareAdmission result(OfflineHardwareAdmissionStatus status, String message) =>
+      OfflineHardwareAdmission(status: status, message: message, detectedRamBytes: ram);
+
+  if (profile.buildFlavor == TranslationBuildFlavor.standard) {
+    return result(.buildFlavorStandard, 'PureLive Standard 不包含离线运行时，可使用原始字幕');
+  }
+  if (profile.telemetryTimedOut || ram <= 0) {
+    return result(.telemetryUnavailable, '暂未获取到设备信息，离线语音等待检测，原始字幕和文字翻译仍可用');
+  }
+  if (!guardrails.hasSufficientRam(ram)) {
+    final gb = (ram / (1024 * 1024 * 1024)).toStringAsFixed(1);
+    return result(.ramInsufficient, '设备可用内存 $gb GB，低于离线语音与翻译所需的 6 GB 机型门槛（约 5.0 GB 系统可见内存）');
+  }
+  if (!profile.isArm64) {
+    return result(.abiUnsupported, '离线语音与翻译需要 ARM64 架构，当前设备仍可显示原始字幕');
+  }
+  return switch (profile.effectiveHardwareVideoDecodeState) {
+    .verified => result(.eligible, '设备满足离线语音与翻译要求'),
+    .probing => result(.hwDecodeProbing, '正在检测视频硬件解码，离线语音等待检测，原始字幕和文字翻译仍可用'),
+    .software => result(.hwDecodeUnavailable, '当前视频使用软件解码，已暂停离线语音识别，原始字幕和文字翻译仍可用'),
+  };
 }

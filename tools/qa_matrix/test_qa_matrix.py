@@ -359,8 +359,7 @@ class TestIpogCoveringArray(unittest.TestCase):
     def test_cartesian_space_exceeds_50000_and_covers_all_12_factors(self) -> None:
         self.assertEqual(self.ledger["summary"]["num_factors"], 12)
         self.assertGreater(self.proof.cartesian_product_size, 50_000)
-        # Exact 12-factor Cartesian product = 313,128,816,000
-        self.assertEqual(self.proof.cartesian_product_size, 313_128_816_000)
+        self.assertEqual(self.proof.cartesian_product_size, 487_758_348_000)
 
     def test_100_percent_valid_2wise_pair_coverage_and_zero_invalid_rows(self) -> None:
         self.assertEqual(self.proof.invalid_row_count, 0)
@@ -399,7 +398,7 @@ class TestIpogCoveringArray(unittest.TestCase):
     def test_tier0_has_all_35_platforms_and_honest_apple_tags(self) -> None:
         spec = json.loads(FACTORS_PATH.read_text(encoding="utf-8"))
         tier0_tasks = [t for t in self.ledger["tasks"] if t["tier"] == "tier0"]
-        self.assertEqual(len(tier0_tasks), 124)
+        self.assertEqual(len(tier0_tasks), 126)
         p2_platforms = {
             t["factors"]["F02_live_platform"]
             for t in tier0_tasks
@@ -410,6 +409,29 @@ class TestIpogCoveringArray(unittest.TestCase):
         self.assertEqual(p2_platforms, expected_35)
         apple_t0 = [t for t in tier0_tasks if t["env_tag"] == "macos-runner-required"]
         self.assertEqual(len(apple_t0), 4)
+
+    def test_cold_install_and_desktop_regressions_are_mandatory(self) -> None:
+        required = [t for t in self.ledger["tasks"] if t["required"]]
+        tier0 = {t["step_id"]: t for t in required if t["tier"] == "tier0"}
+        rows = [t["factors"] for t in required if t["tier"] == "tier1"]
+        android = tier0["T0-125"]
+        self.assertIn("#368", android["title"])
+        self.assertIn("quickTranslate", android["pass_criteria"])
+        offline = [r for r in rows if r["F05_cat3_mt_engine"] == "android_hymt_only_no_mlkit"]
+        self.assertEqual({r["F01_client_form_factor"] for r in offline}, {"android_phone", "android_tablet"})
+        self.assertEqual({r["F04_cat2_asr_model"] for r in offline}, {"sensevoice-small-int8-2025"})
+        self.assertIn("cold_install_6gb_ram_hwdec_probe", {r["F12_network_fault_lifecycle"] for r in offline})
+        swdec = [r for r in rows if r["F12_network_fault_lifecycle"] == "swdec_existing_cc_only"]
+        self.assertEqual({r["F03_cat1_vad_mode"] for r in swdec}, {"vad_bypass_existing_cc"})
+        self.assertNotIn("subtitle_off", {r["F07_subtitle_display_mode"] for r in swdec})
+
+        desktop = tier0["T0-126"]
+        for issue in ("#366", "#367", "#370"):
+            self.assertIn(issue, desktop["title"])
+        flow = "desktop_controls_danmaku_volume_hud_cursor"
+        self.assertEqual(desktop["factors"]["F11_interactive_flow"], flow)
+        clients = {r["F01_client_form_factor"] for r in rows if r["F11_interactive_flow"] == flow}
+        self.assertEqual(clients, {"windows_x64", "linux_x64", "macos_universal"})
 
     def test_generator_is_deterministic_and_writes_files(self) -> None:
         ledger2, _ = build_canonical_plan(FACTORS_PATH)

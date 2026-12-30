@@ -530,32 +530,26 @@ extension TranslationSessionLifecycle on TranslationSessionController {
   }
 
   /// Computes current negotiated capabilities from preferences, hardware profile, and endpoints.
-  TranslationCapabilities computeCapabilities() {
+  TranslationCapabilities computeCapabilities() => _computeCapabilities(_offlineAdmission);
+
+  OfflineHardwareAdmission? get _offlineAdmission => _prefs.mode == TranslationMode.localOffline
+      ? evaluateOfflineHardwareAdmission(_deviceProfile, guardrails: _prefs.guardrails)
+      : null;
+
+  TranslationCapabilities _computeCapabilities(OfflineHardwareAdmission? admission) {
     if (!_prefs.enabled) return TranslationCapabilities.disabled;
 
-    final isOffline = _prefs.mode == TranslationMode.localOffline;
-    if (isOffline) {
-      if (_deviceProfile.buildFlavor != TranslationBuildFlavor.pureLiveAi) {
-        return const TranslationCapabilities(
-          supportsExistingSubtitles: false,
-          unavailableReason: 'PureLive Standard 不包含离线运行时，请使用云端或局域网翻译主机',
-        );
-      }
-      final eligible = _prefs.guardrails.isHardwareEligible(
-        totalRamBytes: _deviceProfile.totalRamBytes,
-        isArm64: _deviceProfile.isArm64,
-        hardwareVideoDecodeVerified: _deviceProfile.hardwareVideoDecodeVerified,
+    if (admission != null && !admission.allowsLocalText) {
+      return TranslationCapabilities(
+        supportsExistingSubtitles: _subtitleSource != null,
+        supportsSourceText: _subtitleSource != null,
+        unavailableReason: admission.message,
       );
-      if (!eligible) {
-        return const TranslationCapabilities(
-          supportsExistingSubtitles: false,
-          unavailableReason: '设备内存低于 6GB 或未满足本机离线准入条件',
-        );
-      }
     }
 
+    final isOffline = admission != null;
     final text = _compatibleTextTranslator;
-    final speech = _compatibleSpeechProvider;
+    final speech = admission?.allowsLocalSpeech == false ? null : _compatibleSpeechProvider;
     final audio = _audioSource;
 
     final textCaps = text?.capabilities;
@@ -685,26 +679,6 @@ extension _SessionReconcileInternal on TranslationSessionController {
       return;
     }
 
-    if (_prefs.mode == TranslationMode.localOffline) {
-      final eligible =
-          _deviceProfile.buildFlavor == TranslationBuildFlavor.pureLiveAi &&
-          _prefs.guardrails.isHardwareEligible(
-            totalRamBytes: _deviceProfile.totalRamBytes,
-            isArm64: _deviceProfile.isArm64,
-            hardwareVideoDecodeVerified: _deviceProfile.hardwareVideoDecodeVerified,
-          );
-      if (!eligible) {
-        await _teardownActivePipelines(releaseRenderOwnership: true);
-        _emitSnapshot(
-          _computeSnapshot(
-            overrideState: TranslationRuntimeState.unavailable,
-            overrideReason: TranslationStateReason.hardwareUnsupported,
-          ),
-        );
-        return;
-      }
-    }
-
     final wantExistingSubtitles =
         _roomKey.isNotEmpty &&
         _subtitleSource != null &&
@@ -796,7 +770,8 @@ extension _SessionReconcileInternal on TranslationSessionController {
     TranslationStateReason? overrideReason,
     String? overrideMessage,
   }) {
-    final caps = computeCapabilities();
+    final admission = _offlineAdmission;
+    final caps = _computeCapabilities(admission);
     final budgetGranted = _isBudgetGranted();
     final resourceGranted = !resourceArbiter.hasActiveRecording;
     final leaseGranted =
@@ -827,19 +802,11 @@ extension _SessionReconcileInternal on TranslationSessionController {
 
     TranslationRuntimeState state;
     TranslationStateReason reason;
+    String? admissionMessage;
 
     if (!_prefs.enabled) {
       state = TranslationRuntimeState.off;
       reason = TranslationStateReason.userDisabled;
-    } else if (_prefs.mode == TranslationMode.localOffline &&
-        (_deviceProfile.buildFlavor != TranslationBuildFlavor.pureLiveAi ||
-            !_prefs.guardrails.isHardwareEligible(
-              totalRamBytes: _deviceProfile.totalRamBytes,
-              isArm64: _deviceProfile.isArm64,
-              hardwareVideoDecodeVerified: _deviceProfile.hardwareVideoDecodeVerified,
-            ))) {
-      state = TranslationRuntimeState.unavailable;
-      reason = TranslationStateReason.hardwareUnsupported;
     } else if (_backgrounded) {
       state = TranslationRuntimeState.suspended;
       reason = TranslationStateReason.backgrounded;
@@ -852,6 +819,21 @@ extension _SessionReconcileInternal on TranslationSessionController {
     } else if (_standaloneOrCastWithoutSyncAudio) {
       state = TranslationRuntimeState.suspended;
       reason = TranslationStateReason.standaloneOrCastNoAudio;
+    } else if (admission != null && admission.isHardDeviceRejection) {
+      final sourceOnly = !speechWanted && caps.supportsExistingSubtitles;
+      state = sourceOnly ? TranslationRuntimeState.active : TranslationRuntimeState.unavailable;
+      reason = sourceOnly ? TranslationStateReason.none : TranslationStateReason.hardwareUnsupported;
+      admissionMessage = admission.message;
+    } else if (speechWanted && admission != null && !admission.allowsLocalSpeech) {
+      admissionMessage = admission.message;
+      if (admission.isProbing) {
+        state = TranslationRuntimeState.preparing;
+        reason = TranslationStateReason.hwDecodeProbing;
+      } else {
+        final translating = auth.effectiveVisibleChat || (_hasUsableTextSubtitleTrack && caps.supportsTextTranslation);
+        state = translating ? TranslationRuntimeState.degraded : TranslationRuntimeState.unavailable;
+        reason = TranslationStateReason.softwareVideoDecode;
+      }
     } else if (!budgetGranted) {
       state = TranslationRuntimeState.degraded;
       reason = TranslationStateReason.budgetExhausted;
@@ -898,6 +880,7 @@ extension _SessionReconcileInternal on TranslationSessionController {
 
     final resolvedMessage =
         overrideMessage ??
+        admissionMessage ??
         (_consecutiveUnsupportedAudioGaps >= 3 && _unsupportedAudioReason.isNotEmpty
             ? '当前流音频封装暂不支持离线提取（$_unsupportedAudioReason）'
             : caps.unavailableReason);

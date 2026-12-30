@@ -85,6 +85,12 @@ enum TranslationStateReason {
 
   /// All MultiView cells are muted without an explicit speech cell.
   allMuted,
+
+  /// Device telemetry or hardware video decoding is still being probed.
+  hwDecodeProbing,
+
+  /// Software video decoding pauses local speech while subtitles and text remain available.
+  softwareVideoDecode,
 }
 
 /// Device thermal state reported by the host platform.

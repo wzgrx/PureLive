@@ -6,6 +6,32 @@ import 'package:live_player/live_player.dart';
 
 void main() {
   group('G01.5: playback stats', () {
+    test('decode probe reads hwdec only for software decoding', () async {
+      for (final (actual, requested, expected) in [
+        ('mediacodec', null, HardwareDecodeStatus.zeroCopy),
+        ('mediacodec-copy', null, HardwareDecodeStatus.copy),
+        ('no', 'auto', HardwareDecodeStatus.fallbackToSoftware),
+        ('no', 'no', HardwareDecodeStatus.software),
+        ('none', 'auto', HardwareDecodeStatus.fallbackToSoftware),
+        ('  ', null, HardwareDecodeStatus.unknown),
+      ]) {
+        final reads = <String>[];
+        final status = await readHardwareDecodeStatus((name) async {
+          reads.add(name);
+          return name == 'hwdec-current' ? actual : requested!;
+        });
+        expect(status, expected);
+        expect(reads, ['hwdec-current', if (requested != null) 'hwdec']);
+      }
+    });
+
+    test('decode probe reports unknown on error or timeout', () async {
+      final error = await readHardwareDecodeStatus((_) => throw StateError('disposed'));
+      expect(error, HardwareDecodeStatus.unknown);
+      final timeout = await readHardwareDecodeStatus((_) => Completer<String>().future, timeout: Duration.zero);
+      expect(timeout, HardwareDecodeStatus.unknown);
+    });
+
     test('small native builds keep codec names when long descriptions are absent', () async {
       final stats = await readPlaybackStats(
         (name) async => switch (name) {

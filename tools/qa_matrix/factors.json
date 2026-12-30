@@ -133,6 +133,7 @@
         "hy-mt3-30b-a3b-q4km",
         "android_mlkit_two_tier_hymt",
         "android_mlkit_only",
+        "android_hymt_only_no_mlkit",
         "apple_native_text_translator",
         "cloud_opencode_go_deepseek",
         "cloud_deepseek_flash",
@@ -216,6 +217,7 @@
         "live_rewind_seek_speed_1_5x",
         "record_atomic_bilingual_srt",
         "danmaku_sc_high_burst_priority",
+        "desktop_controls_danmaku_volume_hud_cursor",
         "webdav_7cat_backup_restore",
         "clean_exit_and_warm_resume"
       ]
@@ -230,6 +232,8 @@
         "upstream_403_geo_or_stall_6s",
         "bgm_singing_silence_hallucination",
         "thermal_or_low_ram_degrade",
+        "cold_install_6gb_ram_hwdec_probe",
+        "swdec_existing_cc_only",
         "forced_cancel_and_shutdown_race"
       ]
     }
@@ -537,6 +541,57 @@
       "when": {
         "F05_cat3_mt_engine": ["mt_off_source_only"],
         "F10_latency_and_glossary_profile": ["injection_adversarial_hy_tokens"]
+      }
+    },
+    {
+      "id": "C24_android_hymt_only_no_mlkit",
+      "description": "#368 cold install uses SenseVoice + Hy-MT3 with zero ML Kit packs on Android phones and tablets.",
+      "type": "requires",
+      "if": {
+        "F05_cat3_mt_engine": ["android_hymt_only_no_mlkit"]
+      },
+      "then": {
+        "F01_client_form_factor": ["android_phone", "android_tablet"],
+        "F04_cat2_asr_model": ["sensevoice-small-int8-2025"]
+      }
+    },
+    {
+      "id": "C25_android_cold_install_probe",
+      "description": "#368 probes hwdec on a 6 GB Android device with 5.4 GiB after kernel reservations.",
+      "type": "requires",
+      "if": {
+        "F12_network_fault_lifecycle": ["cold_install_6gb_ram_hwdec_probe"]
+      },
+      "then": {
+        "F01_client_form_factor": ["android_phone", "android_tablet"]
+      }
+    },
+    {
+      "id": "C26_swdec_existing_cc",
+      "description": "#368 software video decode keeps existing CC visible without starting live ASR.",
+      "type": "requires",
+      "if": {
+        "F12_network_fault_lifecycle": ["swdec_existing_cc_only"]
+      },
+      "then": {
+        "F03_cat1_vad_mode": ["vad_bypass_existing_cc"],
+        "F07_subtitle_display_mode": [
+          "source_only",
+          "bilingual_target_on_top",
+          "bilingual_source_on_top",
+          "four_zone_mixed_split"
+        ]
+      }
+    },
+    {
+      "id": "C27_desktop_player_controls",
+      "description": "#366, #367 and #370 exercise desktop controls, danmaku lanes, volume HUD and fullscreen cursor.",
+      "type": "requires",
+      "if": {
+        "F11_interactive_flow": ["desktop_controls_danmaku_volume_hud_cursor"]
+      },
+      "then": {
+        "F01_client_form_factor": ["windows_x64", "linux_x64", "macos_universal"]
       }
     }
   ],
