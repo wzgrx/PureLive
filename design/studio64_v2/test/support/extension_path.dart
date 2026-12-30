@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:purelive_astra_ui/studio64.dart';
 
-/// Real interactive walkthrough coverage for all 20 PureLive 6.4+ Feature Pack
+/// Real interactive walkthrough coverage for all 46 PureLive 6.4+ Feature Pack
 /// extension identities (`batch.py --extensions-only --paths-only` / `--review`).
 Future<void> visitExtension(
   WidgetTester t,
@@ -252,6 +252,53 @@ Future<void> visitExtension(
       await check('priority-swap', key('schedule-conflict-0'));
       await tapKey('schedule-sleep-plus');
       await check('sleep-plus', key('schedule-sleep-minutes'));
+
+    case 'compliance.hymt_territory_notice':
+    case 'compliance.source_sbom':
+    case 'compliance.distribution_flavors':
+    case 'verification.certification_dashboard':
+    case 'system.trusted_update_preflight':
+    case 'record.crash_remux_recovery':
+    case 'proxy.bootstrap_transport_health':
+    case 'translation.model_governance':
+    case 'translation.multiview_lease':
+    case 'tv.surfaceview_lifecycle':
+    case 'client.desktop_host_lifecycle':
+    case 'replay.anchor_locked_seek':
+    case 'room.read_anchor_moderation':
+    case 'iptv.epg_continuity':
+      const bpTabSwitch = <String, (String mainTab, String altId, String altTab)>{
+        'compliance.hymt_territory_notice': ('准入总览', 'blocked_eu_uk_kr', 'EU/UK/KR 阻断'),
+        'compliance.source_sbom': ('许可总览', 'mpv_ffmpeg_sbom', '媒体 SBOM'),
+        'compliance.distribution_flavors': ('三轨矩阵', 'google_play', 'Google Play'),
+        'verification.certification_dashboard': ('信任域总览', 'certified_ci', 'CERTIFIED_CI'),
+        'system.trusted_update_preflight': ('预检总览', 'manifest_verified', '清单验签'),
+        'record.crash_remux_recovery': ('恢复队列', 'remux_progress', '重封装进度'),
+        'proxy.bootstrap_transport_health': ('双平面总览', 'elf16k_wx_guard', '16KiB W^X'),
+        'translation.model_governance': ('治理总览', 'single_ort_silence_gate', '单 ORT 与静音门'),
+        'translation.multiview_lease': ('租约总览', 'lease_transfer', '租约移交'),
+        'tv.surfaceview_lifecycle': ('Underlay 稳态', 'surface_recreated', '表面重建'),
+        'client.desktop_host_lifecycle': ('三桌面总览', 'windows_jobobject', 'Win JobObject'),
+        'replay.anchor_locked_seek': ('PTS 锚定', 'forward10_pts', '+10s 前跳'),
+        'room.read_anchor_moderation': ('讨论流总览', 'history_locked', '上翻锁锚点'),
+        'iptv.epg_continuity': ('EPG 总览', 'midnight_boundary', '跨午夜与缺档'),
+      };
+      final pair = bpTabSwitch[id]!;
+      await check('hero-init', key('bp-hero-$id-$stage'));
+      final act = key('bp-act-$id');
+      if (act.evaluate().isNotEmpty) {
+        await show(act);
+        await press(act);
+      }
+      final targetStage = stage == pair.$2 ? 'main' : pair.$2;
+      final targetLabel = stage == pair.$2 ? pair.$1 : pair.$3;
+      final tabFinder = find.descendant(
+        of: key('bp-tabs-$id'),
+        matching: find.text(targetLabel, findRichText: true),
+      );
+      await show(tabFinder);
+      await press(tabFinder);
+      await check('tab-switch', key('bp-hero-$id-$targetStage'));
 
     default:
       throw StateError('Unhandled Studio 6.4 extension identity: $id');

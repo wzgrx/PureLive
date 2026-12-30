@@ -1271,57 +1271,68 @@ extension _DeviceWorkspaces64 on _Frame {
         final showState = values['显示连接状态+'] != false;
         Widget picture() => Image(image: img('fly_2.jpg'), fit: mode);
         Future<void> expand() async {
-          final stop = await showDialog<bool>(
-            context: context,
-            useRootNavigator: false,
-            useSafeArea: false,
-            builder: (page) => Dialog.fullscreen(
-              backgroundColor: Colors.black,
-              child: Stack(
-                fit: StackFit.expand,
+          final stop = await surface<bool>(
+            context,
+            PanelMode64.confirm,
+            '屏幕镜像预览',
+            (page) {
+              final tokens = PureLiveTokens64.of(page);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  picture(),
-                  Align(
-                    alignment: Alignment.topCenter,
-                    child: SafeArea(
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: _ru64VideoGlass(
-                          t64,
-                          radius: SurfaceScale64.control,
-                          child: Row(
-                            children: [
-                              IconButton(
-                                tooltip: '退出全屏',
-                                color: Colors.white,
-                                onPressed: () => Navigator.pop(page, false),
-                                icon: const Icon(Icons.fullscreen_exit_rounded),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  showState ? '客厅电视 · 演示' : '屏幕镜像',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(page, true),
-                                child: const Text(
-                                  '停止镜像',
-                                  style: TextStyle(color: Color(0xFFFF8A90)),
-                                ),
-                              ),
-                            ],
-                          ),
+                  PanelTitle64(
+                    showState ? '客厅电视 · 演示' : '屏幕镜像',
+                    close: () => Navigator.pop(page, false),
+                    action: IconButton(
+                      tooltip: '退出全屏',
+                      onPressed: () => Navigator.pop(page, false),
+                      icon: const Icon(Icons.fullscreen_exit_rounded, size: 20),
+                    ),
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: tokens.borderWidth,
+                    color: tokens.hairline,
+                  ),
+                  Expanded(
+                    child: ColoredBox(
+                      color: Colors.black,
+                      child: ClipRect(child: picture()),
+                    ),
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: tokens.borderWidth,
+                    color: tokens.hairline,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(page, false),
+                          child: const Text('返回'),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonal(
+                          style: FilledButton.styleFrom(
+                            foregroundColor: tokens.danger,
+                          ),
+                          onPressed: () => Navigator.pop(page, true),
+                          child: const Text('停止镜像'),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-              ),
-            ),
+              );
+            },
+            width: math.min(b.width - 24, 640),
+            height: math.min(b.height - 24, 460),
           );
           if (mounted && stop == true) await connection();
         }

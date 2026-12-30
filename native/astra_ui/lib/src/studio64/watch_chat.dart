@@ -1,5 +1,12 @@
 part of 'framework.dart';
 
+const _liveVpnOptions64 = <(String, String, String, String, bool)>[
+  ('tokyo', 'JP-Tokyo-01 · 28ms', '28ms', 'VLESS-Reality · 148 Mbps', true),
+  ('hk', 'HK-BGP-02 · 36ms', '36ms', 'Hysteria2 · 182 Mbps', true),
+  ('sg', 'SG-Edge-01 · 44ms', '44ms', 'TUIC v5 · 162 Mbps', true),
+  ('direct', '直连', '直连', '国内平台零代理开销', false),
+];
+
 extension _DiscussionPreview64 on _Frame {
   Widget chatInspector(BuildContext ctx) {
     final tokens = PureLiveTokens64.of(ctx);
@@ -620,134 +627,13 @@ extension _DiscussionPreview64 on _Frame {
     return [for (final x in b.items) watchLink(x)];
   }
 
-  static const _liveVpnOptions = [
-    ('tokyo', 'JP-Tokyo-02 · 38ms', '38ms', 'VLESS-Reality · 148 Mbps', true),
-    ('sg', 'SG-Edge-01 · 44ms', '44ms', 'TUIC v5 · 162 Mbps', true),
-    ('direct', '直连', '直连', '国内平台零代理开销', false),
-  ];
-
   String get liveVpnNode =>
-      (values['vpnNode'] as String?) ?? _liveVpnOptions.first.$1;
+      (values['vpnNode'] as String?) ?? _liveVpnOptions64.first.$1;
 
   String get liveVpnLabel =>
-      (values['vpnLabel'] as String?) ?? _liveVpnOptions.first.$3;
+      (values['vpnLabel'] as String?) ?? _liveVpnOptions64.first.$3;
 
   bool get liveVpnActive => (values['vpnActive'] as bool?) ?? true;
-
-  Future<void> openLiveVpnTray(BuildContext ctx) async {
-    await surface<void>(
-      ctx,
-      PanelMode64.tools,
-      '代理节点',
-      (sheetCtx) => StatefulBuilder(
-        builder: (c, setSheet) {
-          final tokens = PureLiveTokens64.of(c);
-          final currentId = liveVpnNode;
-          void select((String, String, String, String, bool) opt) {
-            update(() {
-              values['vpnNode'] = opt.$1;
-              values['vpnLabel'] = opt.$3;
-              values['vpnActive'] = opt.$5;
-            });
-            setSheet(() {});
-            Navigator.pop(c);
-          }
-
-          return SafeArea(
-            top: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                RoomSheetTitle(
-                  '代理节点与快捷切换',
-                  handle: false,
-                  trailing: IconButton(
-                    tooltip: '关闭',
-                    onPressed: () => Navigator.pop(c),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    primary: false,
-                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
-                    children: [
-                      FilledButton.icon(
-                        key: const ValueKey('room64-vpn-failover'),
-                        onPressed: () {
-                          final next = currentId == 'tokyo'
-                              ? _liveVpnOptions[1]
-                              : _liveVpnOptions[0];
-                          select(next);
-                        },
-                        icon: const Icon(Icons.flash_on_rounded, size: 18),
-                        label: const Text('断流秒切最优节点'),
-                      ),
-                      const SizedBox(height: 10),
-                      for (final opt in _liveVpnOptions)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: ListTile(
-                            key: ValueKey('room64-vpn-opt-${opt.$1}'),
-                            selected: currentId == opt.$1,
-                            selectedTileColor: tokens.accentSoft,
-                            shape: SurfaceScale64.squircle(
-                              12,
-                              side: BorderSide(
-                                color: currentId == opt.$1
-                                    ? tokens.accent
-                                    : tokens.cardHairline,
-                                width: tokens.borderWidth,
-                              ),
-                            ),
-                            leading: Icon(
-                              opt.$5
-                                  ? Icons.vpn_lock_rounded
-                                  : Icons.bolt_rounded,
-                              color: currentId == opt.$1
-                                  ? tokens.accent
-                                  : tokens.inkMuted,
-                            ),
-                            title: Text(
-                              opt.$2,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: currentId == opt.$1
-                                    ? tokens.onAccentSoft
-                                    : tokens.ink,
-                                fontFeatures: const [
-                                  ui.FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                            subtitle: Text(
-                              opt.$4,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: tokens.inkMuted,
-                              ),
-                            ),
-                            trailing: currentId == opt.$1
-                                ? Icon(
-                                    Icons.check_circle_rounded,
-                                    color: tokens.accent,
-                                    size: 20,
-                                  )
-                                : null,
-                            onTap: () => select(opt),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
 
   Widget? liveScTicker(BuildContext ctx) {
     if (b.stage != 'super' && values['showScTicker'] != true) return null;

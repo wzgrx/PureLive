@@ -496,7 +496,8 @@ class _MotionWorkbenchViewState extends State<MotionWorkbenchView>
                               key: const ValueKey('motion-client-config-json'),
                               style: TextStyle(
                                 fontSize: 11.5,
-                                fontFamily: 'monospace',
+                                letterSpacing: 0.2,
+                                fontFeatures: const [FontFeature.tabularFigures()],
                                 height: 1.4,
                                 color: tokens.ink,
                               ),

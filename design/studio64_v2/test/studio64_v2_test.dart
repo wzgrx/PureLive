@@ -16,20 +16,22 @@ void main() {
     atlas = await Atlas64.load();
   });
 
-  test('loads complete 1,120 base + 32 extension identities (10,420 boards), 8 packs, and parity manifest', () {
+  test('loads complete 1,120 base + 46 extension identities (10,590 boards), 10 packs, and parity manifest', () {
     expect(atlas.baseEntryCount, 1120);
-    expect(atlas.extensionEntryCount, 32);
-    expect(atlas.byEntry.length, 1152);
+    expect(atlas.extensionEntryCount, 46);
+    expect(atlas.byEntry.length, 1166);
     expect(atlas.baseBoardCount, 10139);
-    expect(atlas.extensionBoardCount, 281);
-    expect(atlas.boards.length, 10420);
-    expect(atlas.extensionBoards.length, 281);
-    expect(atlas.packs.length, 8);
-    expect(atlas.groups.length, 28);
+    expect(atlas.extensionBoardCount, 451);
+    expect(atlas.boards.length, 10590);
+    expect(atlas.extensionBoards.length, 451);
+    expect(atlas.packs.length, 10);
+    expect(atlas.groups.length, 30);
     expect(atlas.isExtensionKey('proxy.hub--android'), isTrue);
     expect(atlas.isExtensionKey('room.zone4_tabs--android'), isTrue);
     expect(atlas.isExtensionKey('platforms.badges_ranks--android'), isTrue);
     expect(atlas.isExtensionKey('system.resilience_matrix--android'), isTrue);
+    expect(atlas.isExtensionKey('compliance.hymt_territory_notice--android'), isTrue);
+    expect(atlas.isExtensionKey('iptv.epg_continuity--tv'), isTrue);
     expect(atlas.isExtensionKey('route.Favorite--android'), isFalse);
     expect(atlas.review.observations.length, 10139);
     expect(atlas.review.nativeNotes.length, greaterThan(2000));
@@ -40,7 +42,7 @@ void main() {
     expect(atlas.parityManifest.mainlineFeatures.length, 2);
   });
 
-  testWidgets('real in-canvas navigation, back trail, ZONES editor, and 35 overlays work', (tester) async {
+  testWidgets('real in-canvas navigation, back trail, ZONES editor, and 36 overlays work', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -51,7 +53,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('1152/1152 · 10420图'), findsOneWidget);
+    expect(find.textContaining('1166/1166 · 10590图'), findsOneWidget);
     expect(find.byKey(const ValueKey('ribbon-zones')), findsOneWidget);
 
     // 1. Trigger real ZONES 区域布局 editor
@@ -73,10 +75,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ribbon-back')), findsNothing);
 
-    // 3. Open 35 overlays picker
+    // 3. Open 36 overlays picker (including unified LivePlay vpn choice panel)
     await tester.tap(find.byKey(const ValueKey('ribbon-overlays')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('35 个交互入口'), findsOneWidget);
+    expect(find.textContaining('36 个交互入口'), findsOneWidget);
   });
 
   testWidgets('all 5 modes (Live, Matrix, Gallery 10139, Compare, Lab & Map) render cleanly', (tester) async {
@@ -98,10 +100,10 @@ void main() {
     expect(find.byKey(const ValueKey('matrix-narrow-320')), findsOneWidget);
     expect(find.byKey(const ValueKey('matrix-wide-tablet')), findsOneWidget);
 
-    // Switch to Gallery (10,420 boards = 10,139 + 281)
+    // Switch to Gallery (10,590 boards = 10,139 + 451)
     await tester.tap(find.byKey(const ValueKey('stage-mode-gallery')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('10420 / 10420 张'), findsOneWidget);
+    expect(find.textContaining('10590 / 10590 张'), findsOneWidget);
 
     // Switch to Compare (10,139 review records)
     await tester.tap(find.byKey(const ValueKey('stage-mode-compare')));
@@ -131,6 +133,19 @@ void main() {
     final exported = state.exportLayoutJson();
     expect(exported, contains('studio64/1'));
     expect(state.importLayoutJson(exported), isTrue);
+
+    // Wave 7B regression: clicking "全部" clears active group filter too; Wayland jump opens --wayland
+    state.setGroupFilter('proxy');
+    expect(state.groupFilter, 'proxy');
+    state.setPackFilter('');
+    expect(state.groupFilter, isEmpty);
+    expect(state.packFilter, isEmpty);
+    state.selectBoardById(
+      'client.desktop_tray',
+      preferredProfile: 'linux',
+      preferredStage: 'wayland',
+    );
+    expect(state.board.key, 'client.desktop_tray--linux--wayland');
   });
 
   testWidgets('Walkthrough progress, 1:1 native zoom modal, and keyboard shortcuts work cleanly', (tester) async {
@@ -391,22 +406,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Pack filter switches sidebar to 32 extension identities, then 4 proxy, then 4 portrait discussion
+    // 1. Pack filter switches sidebar to 46 extension identities, then 4 proxy, then 7 blueprint compliance
     await tester.tap(find.byKey(const ValueKey('pack-filter-ext-side')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('32/1152 · 10420图'), findsOneWidget);
+    expect(find.textContaining('46/1166 · 10590图'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('pack-filter-proxy_vpn-side')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('4/1152 · 10420图'), findsOneWidget);
+    expect(find.textContaining('4/1166 · 10590图'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('pack-filter-portrait_discussion-side')));
+    await tester.tap(find.byKey(const ValueKey('pack-filter-blueprint_compliance-side')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('4/1152 · 10420图'), findsOneWidget);
+    expect(find.textContaining('7/1166 · 10590图'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('pack-filter-all-side')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('1152/1152 · 10420图'), findsOneWidget);
+    expect(find.textContaining('1166/1166 · 10590图'), findsOneWidget);
 
     // 2. Quick pins jump directly to mainline 6.1+ & Phase 5 surfaces
     for (final pinId in const ['proxy.hub', 'translation.zones4', 'room.zone4_tabs', 'platforms.badges_ranks']) {
@@ -448,10 +463,12 @@ void main() {
     expect(embeddedJson['board'], atlas.byEntry['proxy.hub']!.first.key);
     expect((embeddedJson['extensions'] as Map)['activePack']['id'], 'proxy_vpn');
 
-    // 4. Multi-Client & #1-#365 + Phase 5 Parity Matrix + clickable jump to live board
+    // 4. Multi-Client & #1-#365 + Phase 5/7 Parity Matrix + clickable jump to live board
     await tester.tap(find.byKey(const ValueKey('lab-tab-parity')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('parity-matrix-view')), findsOneWidget);
+    expect(find.textContaining('SDK 37.2'), findsOneWidget);
+    expect(find.textContaining('SDK null'), findsNothing);
     expect(find.textContaining('263 / 358'), findsOneWidget);
 
     final parityScroll = find.descendant(
@@ -464,7 +481,12 @@ void main() {
     expect(ecoSection, findsOneWidget);
     expect(find.byKey(const ValueKey('parity-section-room64')), findsOneWidget);
 
-    final blindJump = find.byKey(const ValueKey('parity-blindspot-system.resilience_matrix'));
+    final bpSection = find.byKey(const ValueKey('parity-section-blueprint64'));
+    await tester.scrollUntilVisible(bpSection, 400, scrollable: parityScroll);
+    await tester.pumpAndSettle();
+    expect(bpSection, findsOneWidget);
+
+    final blindJump = find.byKey(const ValueKey('parity-bp64-compliance.hymt_territory_notice'));
     await tester.scrollUntilVisible(blindJump, 400, scrollable: parityScroll);
     await tester.pumpAndSettle();
     await tester.tap(blindJump);

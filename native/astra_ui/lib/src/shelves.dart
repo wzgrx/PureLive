@@ -396,7 +396,14 @@ class _View {
                   ColoredBox(
                     color: s.soft,
                     child: Center(
-                      child: s.text('↻  重新加载', size: 12, color: s.brand),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.refresh_rounded, size: 14, color: s.brand),
+                          const SizedBox(width: 4),
+                          s.text('重新加载', size: 12, color: s.brand),
+                        ],
+                      ),
                     ),
                   )
                 else
@@ -1242,7 +1249,7 @@ class _View {
                   Padding(
                     padding: const EdgeInsets.all(5),
                     child: s.button(
-                      '${s.fields[unit] ?? v[j]} $unit ▾',
+                      '${s.fields[unit] ?? v[j]} $unit ▼',
                       () async {
                         final at = await showTimePicker(
                           context: s.context,

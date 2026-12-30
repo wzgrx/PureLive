@@ -828,9 +828,9 @@ class _TelevisionHubState extends State<TelevisionHub> {
 
   Widget _sampleEmotes(double size)=>Semantics(label:_sampleText,child:ExcludeSemantics(
     child:Row(mainAxisSize:MainAxisSize.min,children:[
-      for (var i=0;i<3;i++) StudioReaction(widget.reaction,'thumb','👍',size:size),
+      for (var i=0;i<3;i++) StudioReaction(widget.reaction,'thumb','[赞]',size:size),
       SizedBox(width:size*.5),
-      for (var i=0;i<2;i++) StudioReaction(widget.reaction,'applause','👏',size:size),
+      for (var i=0;i<2;i++) StudioReaction(widget.reaction,'applause','[掌声]',size:size),
     ])));
 
   void _holdSample(bool hold) {

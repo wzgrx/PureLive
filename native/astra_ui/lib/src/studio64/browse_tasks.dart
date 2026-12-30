@@ -514,13 +514,23 @@ extension _BrowseTasks on _Frame {
                   ListTile(
                     leading: const Icon(Icons.calendar_today_rounded),
                     title: const Text('刷新日期'),
-                    trailing: const Text('12 月 15 日'),
+                    trailing: const Text(
+                      '12 月 15 日',
+                      style: TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
                     onTap: () => fire('ui.home.refresh-date'),
                   ),
                   ListTile(
                     leading: const Icon(Icons.schedule_rounded),
                     title: const Text('刷新时间'),
-                    trailing: const Text('19:30'),
+                    trailing: const Text(
+                      '19:30',
+                      style: TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
                     onTap: () => fire('ui.home.refresh-time'),
                   ),
                 ] else
@@ -555,7 +565,11 @@ extension _BrowseTasks on _Frame {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PanelTitle64(b.artwork, close: close),
-        Divider(height: 1, color: colors.outlineVariant.withValues(alpha: .6)),
+        Divider(
+          height: 1,
+          thickness: PureLiveTokens64.of(ctx).borderWidth,
+          color: PureLiveTokens64.of(ctx).hairline,
+        ),
         Expanded(
           child: ListView(
             primary: false,
@@ -602,42 +616,69 @@ extension _BrowseTasks on _Frame {
       ctx,
       PanelMode64.confirm,
       '取消关注分区',
-      (c) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      (c) {
+        final t64 = PureLiveTokens64.of(c);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            txt('取消关注当前分区？', bold: true, size: 17),
-            const SizedBox(height: 12),
+            const PanelTitle64('取消关注当前分区？', closable: false),
+            Divider(
+              height: 1,
+              thickness: t64.borderWidth,
+              color: t64.hairline,
+            ),
             Expanded(
-              child: txt(
-                '关注的主播不受影响。',
-                color: colors.onSurfaceVariant,
-                lines: 2,
+              child: SingleChildScrollView(
+                primary: false,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
+                child: Text(
+                  '关注的主播不受影响。',
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.5,
+                    color: t64.inkMuted,
+                  ),
+                ),
               ),
             ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  autofocus: true,
-                  onPressed: () => Navigator.pop(c, false),
-                  child: const Text('保留'),
-                ),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.error,
-                    foregroundColor: colors.onError,
+            Divider(
+              height: 1,
+              thickness: t64.borderWidth,
+              color: t64.hairline,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 14, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    autofocus: true,
+                    onPressed: () => Navigator.pop(c, false),
+                    child: const Text('保留'),
                   ),
-                  onPressed: () => Navigator.pop(c, true),
-                  child: const Text('取消关注'),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: t64.danger,
+                      foregroundColor:
+                          contrastRatio64(Colors.white, t64.danger) >= 4.5
+                          ? Colors.white
+                          : const Color(0xFF0A0D14),
+                      shape: SurfaceScale64.squircle(SurfaceScale64.control),
+                    ),
+                    onPressed: () => Navigator.pop(c, true),
+                    child: const Text('取消关注'),
+                  ),
+                ],
+              ),
             ),
           ],
-        ),
-      ),
-      height: 199,
+        );
+      },
+      height: 214,
     );
     if (choice == true && mounted) finishTask('已更新分区');
   }

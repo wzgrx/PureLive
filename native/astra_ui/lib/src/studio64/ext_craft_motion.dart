@@ -2507,25 +2507,39 @@ class _ThemeMatrixAudit64State extends State<_ThemeMatrixAudit64> {
                     child: Text(_hcDark ? '切高对比浅色' : '切高对比深色'),
                   ),
                 ),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(
-                    height: 16,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          flex: 90,
-                          child: ColoredBox(color: tokens.surfaceSecondary),
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: SurfaceScale64.squircle(
+                      8,
+                      side: BorderSide(
+                        color: tokens.cardHairline,
+                        width: tokens.borderWidth,
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(1),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(7),
+                      child: SizedBox(
+                        height: 16,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 90,
+                              child: ColoredBox(color: tokens.surfaceSecondary),
+                            ),
+                            Expanded(
+                              flex: 8,
+                              child: ColoredBox(color: tokens.hairline),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: ColoredBox(color: seed),
+                            ),
+                          ],
                         ),
-                        Expanded(
-                          flex: 8,
-                          child: ColoredBox(color: tokens.hairline),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: ColoredBox(color: seed),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -2611,11 +2625,11 @@ class _ThemeMatrixAudit64State extends State<_ThemeMatrixAudit64> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const _CraftSectionHeader(
-                      title: 'CJK / Latin / Hangul 多语字阶标尺',
+                      title: 'CJK / Kana / Latin 多语字阶标尺',
                     ),
                     for (final (size, label, sample) in const [
                       (21.0, '21sp', '风起雪山 PureLive 6.4'),
-                      (16.0, '16sp', '실시간 이중 언어 자막 · 18.6万'),
+                      (16.0, '16sp', 'ライブ同時通訳 · 双语实时字幕 · 18.6万'),
                       (14.0, '14sp', 'Twitch · YouTube · 哔哩哔哩 · CHZZK'),
                       (12.0, '12sp', '01:36:52 · 1080P60 · 38ms · WCAG AA'),
                     ])

@@ -1059,13 +1059,10 @@ extension _Watch on _Frame {
       'phrases': 'composer',
       'translation': 'transcript',
       'flip': 'rooms',
+      'vpn': 'vpn',
     }[id];
     if (linked != null) {
       launchTool(context, linked);
-      return;
-    }
-    if (id == 'vpn') {
-      openLiveVpnTray(context);
       return;
     }
     if (id == 'tune') {

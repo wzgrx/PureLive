@@ -24,6 +24,65 @@ void main() {
     'system.hardware_schedule': ['storage', 'schedule'],
   };
 
+  const phase7 = {
+    'compliance.hymt_territory_notice': (
+      ['android', 'androidDark', 'windows'],
+      ['provider_notice', 'blocked_eu_uk_kr', 'opus_fallback'],
+    ),
+    'compliance.source_sbom': (
+      ['android', 'mac', 'linux'],
+      ['corresponding_source', 'mpv_ffmpeg_sbom', 'nonfree_blocked'],
+    ),
+    'compliance.distribution_flavors': (
+      ['android', 'ios', 'mac'],
+      ['sideload', 'google_play', 'apple_store'],
+    ),
+    'verification.certification_dashboard': (
+      ['windows', 'androidDark', 'linux'],
+      ['milestone_locked', 'certified_ci', 'receipt_failed', 'frozen_escalation'],
+    ),
+    'system.trusted_update_preflight': (
+      ['android', 'androidDark', 'fire'],
+      ['manifest_verified', 'api26_27_signing', 'rotation_invalid', 'downgrade_blocked'],
+    ),
+    'record.crash_remux_recovery': (
+      ['android', 'ios', 'windows'],
+      ['interrupted_part', 'remux_progress', 'low_disk_paused'],
+    ),
+    'proxy.bootstrap_transport_health': (
+      ['android', 'androidDark', 'windows'],
+      ['bootstrap_direct', 'rhttp_h3', 'elf16k_wx_guard'],
+    ),
+    'translation.model_governance': (
+      ['android', 'windows', 'androidDark'],
+      ['sherpa_moonshine', 'license_rejected', 'single_ort_silence_gate'],
+    ),
+    'translation.multiview_lease': (
+      ['fold', 'ipad', 'windows'],
+      ['focus_audio_split', 'lease_transfer', 'captions_withdrawn'],
+    ),
+    'tv.surfaceview_lifecycle': (
+      ['tv', 'fire'],
+      ['underlay_focus', 'surface_recreated', 'stale_generation'],
+    ),
+    'client.desktop_host_lifecycle': (
+      ['windows', 'mac', 'linux'],
+      ['windows_jobobject', 'macos_occluded', 'wayland_vaapi_mpris'],
+    ),
+    'replay.anchor_locked_seek': (
+      ['android', 'ipad', 'tv'],
+      ['chapters', 'forward10_pts', 'boundary_clamped'],
+    ),
+    'room.read_anchor_moderation': (
+      ['android', 'androidDark', 'windows'],
+      ['history_locked', 'deletion_strike', 'timestamp_seek'],
+    ),
+    'iptv.epg_continuity': (
+      ['android', 'tv', 'ipad'],
+      ['midnight_boundary', 'rtp_channel', 'cached_offline_retry'],
+    ),
+  };
+
   test('base inventory remains locked to the original catalog', () {
     expect(base['boards'], hasLength(10139));
     expect(baseKeys, hasLength(10139));
@@ -38,6 +97,7 @@ void main() {
     expect(packs.map((p) => p['id']), unorderedEquals([
       'proxy_vpn', 'translation_v2', 'craft_64_motion', 'multi_client_chrome', 'tv_issues_362',
       'portrait_discussion', 'platform_ecosystem', 'blindspots_64',
+      'blueprint_compliance', 'blueprint_runtime',
     ]));
     expect(ext['groups'].keys, unorderedEquals(packs.map((p) => p['group'])));
     expect(entries.keys, unorderedEquals([
@@ -47,10 +107,11 @@ void main() {
       'client.macos_window', 'client.desktop_tray', 'client.fold_ios_safe', 'client.room_quick_switch',
       'tv.issue362_align', 'tv.issue362_dpad_guard', 'tv.issue362_caption_focus', 'system.issue361_362_update',
       ...phase5.keys,
+      ...phase7.keys,
     ]));
     expect(entries.keys.where((base['entries'] as Map).containsKey), isEmpty);
-    expect(boards, hasLength(281));
-    expect(base['entries'].length + entries.length, 1152);
+    expect(boards, hasLength(451));
+    expect(base['entries'].length + entries.length, 1166);
     final seen = {...baseKeys}, profiles = <String>{};
     for (final row in boards) {
       if (row case [String key, num w, num h, bool _, String _, String _, String _, String _]) {
@@ -66,9 +127,24 @@ void main() {
         fail('Invalid surface row: $row');
       }
     }
-    expect(seen, hasLength(10420));
+    expect(seen, hasLength(10590));
     expect(profiles, unorderedEquals(['android', 'androidDark', 'narrow', 'ios', 'ipad', 'fold',
       'windows', 'mac', 'linux', 'tv', 'fire', 'large']));
+  });
+
+  test('each Phase 7 blueprint Pack 9+10 identity covers every profile x stage', () {
+    final allExtKeys = boards.map((row) => row[0] as String).toSet();
+    phase7.forEach((id, cfg) {
+      final (profs, alts) = cfg;
+      final Map modes = entries[id]['modes'];
+      expect(modes.keys, unorderedEquals(['main', ...alts]), reason: id);
+      for (final prof in profs) {
+        expect(allExtKeys, contains('$id--$prof'), reason: '$id--$prof');
+        for (final stage in alts) {
+          expect(allExtKeys, contains('$id--$prof--$stage'), reason: '$id--$prof--$stage');
+        }
+      }
+    });
   });
 
   test('each Phase 5 identity covers its main and both alternate stages', () {
@@ -99,7 +175,13 @@ void main() {
     expect(m['E']['packs'], packs.length);
     expect(m['E']['boards'], boards.length);
     expect(m['E']['identities'], entries.length);
-    expect(m['E']['pack_summary'], hasLength(8));
+    expect(m['E']['pack_summary'], hasLength(10));
+    final Map bp = manifest['blueprint_coverage'];
+    expect(bp['identities'], hasLength(14));
+    expect(bp['board_count'], 170);
+    expect(bp['stage_count'], 58);
+    expect(manifest['android_toolchain']['compileSdk'], '37.2');
+    expect(manifest['android_toolchain']['media3'], '1.11.2');
     final Map ecosystem = manifest['ecosystem_35'], blindspots = manifest['blindspot_coverage'];
     expect(ecosystem['total_platforms'], 35);
     expect(ecosystem['buckets'], {'domestic': 18, 'overseas': 16, 'iptv': 1});

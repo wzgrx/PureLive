@@ -196,7 +196,9 @@ extension _RemoteSettings on _Frame {
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 12),
+              _tv64Divider(t),
+              const SizedBox(height: 14),
               TextFormField(
                 initialValue: initial,
                 autofocus: true,

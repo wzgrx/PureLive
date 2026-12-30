@@ -1,14 +1,76 @@
 {
   "version": 1,
   "packs": [
-    {"id": "proxy_vpn", "label": "代理与VPN", "group": "proxy", "source": "origin/master live_proxy", "summary": "管理本地代理、探测节点，在直播间和电视端切换线路。"},
-    {"id": "translation_v2", "label": "四区翻译6.1+", "group": "translation_v2", "source": "origin/master live_translate", "summary": "按区域选择原文、译文或双语显示，独立设置引擎与多画面字幕。"},
-    {"id": "craft_64_motion", "label": "6.4动效与质感", "group": "craft64", "source": "PureLive 6.4 Design OS", "summary": "对照视频上的材质、手势各阶段、分区移动与不同主题。"},
-    {"id": "multi_client_chrome", "label": "多端适配", "group": "multiclient", "source": "Issues #364/#365/#359/#349/#283", "summary": "检查桌面窗口与托盘、移动设备安全区及直播间快捷操作。"},
-    {"id": "tv_issues_362", "label": "Issue与TV修复", "group": "issues64", "source": "Issues #360/#361/#362", "summary": "检查电视控件对齐、遥控器焦点、字幕操作与更新异常。"},
-    {"id": "portrait_discussion", "label": "竖屏弹幕与SC", "group": "discussion64", "source": "RoomPlan VPN + Portrait Zone 4/5/6", "summary": "竖屏讨论分区标签、醒目留言倒计时条、弹幕筛选屏蔽与直播间代理槽位。"},
-    {"id": "platform_ecosystem", "label": "35平台生态与排版", "group": "ecosystem35", "source": "35 Live Sources Chat/Gift/Badge/Format Matrix", "summary": "对照 35 个直播源的勋章等级、礼物连击、富文本双语双向排版与能力矩阵。"},
-    {"id": "blindspots_64", "label": "边界与韧性设计", "group": "resilience64", "source": "Weak-Net, 120Hz Perf, A11y/Privacy/i18n, Hardware/Schedule", "summary": "覆盖弱网风控降级、高负载帧预算、无障碍隐私长文本与多屏存储定时调度。"}
+    {
+      "id": "proxy_vpn",
+      "label": "代理与VPN",
+      "group": "proxy",
+      "source": "origin/master live_proxy",
+      "summary": "管理本地代理、探测节点，在直播间和电视端切换线路。"
+    },
+    {
+      "id": "translation_v2",
+      "label": "四区翻译6.1+",
+      "group": "translation_v2",
+      "source": "origin/master live_translate",
+      "summary": "按区域选择原文、译文或双语显示，独立设置引擎与多画面字幕。"
+    },
+    {
+      "id": "craft_64_motion",
+      "label": "6.4动效与质感",
+      "group": "craft64",
+      "source": "PureLive 6.4 Design OS",
+      "summary": "对照视频上的材质、手势各阶段、分区移动与不同主题。"
+    },
+    {
+      "id": "multi_client_chrome",
+      "label": "多端适配",
+      "group": "multiclient",
+      "source": "Issues #364/#365/#359/#349/#283",
+      "summary": "检查桌面窗口与托盘、移动设备安全区及直播间快捷操作。"
+    },
+    {
+      "id": "tv_issues_362",
+      "label": "Issue与TV修复",
+      "group": "issues64",
+      "source": "Issues #360/#361/#362",
+      "summary": "检查电视控件对齐、遥控器焦点、字幕操作与更新异常。"
+    },
+    {
+      "id": "portrait_discussion",
+      "label": "竖屏弹幕与SC",
+      "group": "discussion64",
+      "source": "RoomPlan VPN + Portrait Zone 4/5/6",
+      "summary": "竖屏讨论分区标签、醒目留言倒计时条、弹幕筛选屏蔽与直播间代理槽位。"
+    },
+    {
+      "id": "platform_ecosystem",
+      "label": "35平台生态与排版",
+      "group": "ecosystem35",
+      "source": "35 Live Sources Chat/Gift/Badge/Format Matrix",
+      "summary": "对照 35 个直播源的勋章等级、礼物连击、富文本双语双向排版与能力矩阵。"
+    },
+    {
+      "id": "blindspots_64",
+      "label": "边界与韧性设计",
+      "group": "resilience64",
+      "source": "Weak-Net, 120Hz Perf, A11y/Privacy/i18n, Hardware/Schedule",
+      "summary": "覆盖弱网风控降级、高负载帧预算、无障碍隐私长文本与多屏存储定时调度。"
+    },
+    {
+      "id": "blueprint_compliance",
+      "label": "蓝图合规与门禁",
+      "group": "blueprint_compliance",
+      "source": "MASTER_BLUEPRINT_64 / ARCHITECTURE_64 / VERIFICATION_PROTOCOL_64",
+      "summary": "覆盖 HY-MT 地域声明、AGPL/SBOM、三渠道风味、32K 认证审计台、可信更新预检、崩溃重封装与代理无环引导。"
+    },
+    {
+      "id": "blueprint_runtime",
+      "label": "蓝图运行时韧性",
+      "group": "blueprint_runtime",
+      "source": "MASTER_BLUEPRINT_64 / FEATURE_DESIGN_64 / ARCHITECTURE_64",
+      "summary": "覆盖离线模型治理、多画面转写租约、TV SurfaceView 底层、三桌面宿主管控、PTS 锚定跳转、阅读锚点与跨午夜 EPG。"
+    }
   ],
   "groups": {
     "proxy": "代理与VPN",
@@ -18,7 +80,9 @@
     "issues64": "Issue与TV修复",
     "discussion64": "竖屏弹幕与SC",
     "ecosystem35": "35平台生态与排版",
-    "resilience64": "边界与韧性设计"
+    "resilience64": "边界与韧性设计",
+    "blueprint_compliance": "蓝图合规与门禁",
+    "blueprint_runtime": "蓝图运行时韧性"
   },
   "entries": {
     "proxy.hub": {
@@ -28,13 +92,46 @@
       "type": "page",
       "summary": "查看当前节点、代理范围与连接状态。",
       "issues": [],
-      "fields": ["启用代理", "当前节点", "分流规则", "连接状态"],
+      "fields": [
+        "启用代理",
+        "当前节点",
+        "分流规则",
+        "连接状态"
+      ],
       "config": {},
       "workspace": "proxy",
       "modes": {
-        "main": {"title": "默认", "summary": "查看当前节点、代理范围与连接状态。", "options": ["启用代理", "当前节点", "分流规则", "连接状态"]},
-        "singbox": {"title": "内置 sing-box", "summary": "在 127.0.0.1 启动本地代理，不占用 Android VpnService。", "options": ["本地监听", "端口", "启动服务", "停止服务"]},
-        "bridge": {"title": "Clash API 桥接", "summary": "通过本地 Clash API 读取策略组与节点。", "options": ["代理类型", "主机", "端口", "测试连接", "应用"]}
+        "main": {
+          "title": "默认",
+          "summary": "查看当前节点、代理范围与连接状态。",
+          "options": [
+            "启用代理",
+            "当前节点",
+            "分流规则",
+            "连接状态"
+          ]
+        },
+        "singbox": {
+          "title": "内置 sing-box",
+          "summary": "在 127.0.0.1 启动本地代理，不占用 Android VpnService。",
+          "options": [
+            "本地监听",
+            "端口",
+            "启动服务",
+            "停止服务"
+          ]
+        },
+        "bridge": {
+          "title": "Clash API 桥接",
+          "summary": "通过本地 Clash API 读取策略组与节点。",
+          "options": [
+            "代理类型",
+            "主机",
+            "端口",
+            "测试连接",
+            "应用"
+          ]
+        }
       }
     },
     "proxy.nodes": {
@@ -44,12 +141,35 @@
       "type": "page",
       "summary": "按延迟或可用性挑选节点，保留当前选择。",
       "issues": [],
-      "fields": ["当前节点", "订阅", "按延迟排序", "全部测速"],
+      "fields": [
+        "当前节点",
+        "订阅",
+        "按延迟排序",
+        "全部测速"
+      ],
       "config": {},
       "workspace": "proxy",
       "modes": {
-        "main": {"title": "默认", "summary": "按延迟或可用性挑选节点，保留当前选择。", "options": ["当前节点", "订阅", "按延迟排序", "全部测速"]},
-        "probing": {"title": "三阶段探测", "summary": "先筛选可连接的节点，再探测平台可用性，最后按流媒体吞吐量评分。", "options": ["连通初筛", "平台解锁探测", "流媒体吞吐评分", "停止探测"]}
+        "main": {
+          "title": "默认",
+          "summary": "按延迟或可用性挑选节点，保留当前选择。",
+          "options": [
+            "当前节点",
+            "订阅",
+            "按延迟排序",
+            "全部测速"
+          ]
+        },
+        "probing": {
+          "title": "三阶段探测",
+          "summary": "先筛选可连接的节点，再探测平台可用性，最后按流媒体吞吐量评分。",
+          "options": [
+            "连通初筛",
+            "平台解锁探测",
+            "流媒体吞吐评分",
+            "停止探测"
+          ]
+        }
       }
     },
     "proxy.room_sheet": {
@@ -59,13 +179,41 @@
       "type": "page",
       "summary": "为当前直播间选择代理策略。",
       "issues": [],
-      "fields": ["跟随全局", "直连", "指定节点"],
+      "fields": [
+        "跟随全局",
+        "直连",
+        "指定节点"
+      ],
       "config": {},
       "workspace": "proxy",
       "modes": {
-        "main": {"title": "默认", "summary": "为当前直播间选择代理策略。", "options": ["跟随全局", "直连", "指定节点"]},
-        "overvideo": {"title": "播放中切换", "summary": "保留画面与播放控件，确认后切换当前线路。", "options": ["当前线路", "可用节点", "应用到本房间"]},
-        "failover": {"title": "线路故障", "summary": "显示失效节点并提供重试和备用线路。", "options": ["重试", "切到备用节点", "恢复直连"]}
+        "main": {
+          "title": "默认",
+          "summary": "为当前直播间选择代理策略。",
+          "options": [
+            "跟随全局",
+            "直连",
+            "指定节点"
+          ]
+        },
+        "overvideo": {
+          "title": "播放中切换",
+          "summary": "保留画面与播放控件，确认后切换当前线路。",
+          "options": [
+            "当前线路",
+            "可用节点",
+            "应用到本房间"
+          ]
+        },
+        "failover": {
+          "title": "线路故障",
+          "summary": "显示失效节点并提供重试和备用线路。",
+          "options": [
+            "重试",
+            "切到备用节点",
+            "恢复直连"
+          ]
+        }
       }
     },
     "proxy.tv": {
@@ -75,13 +223,43 @@
       "type": "page",
       "summary": "使用方向键查看连接状态并进入节点或分流设置。",
       "issues": [],
-      "fields": ["代理开关", "节点列表", "分流设置"],
+      "fields": [
+        "代理开关",
+        "节点列表",
+        "分流设置"
+      ],
       "config": {},
       "workspace": "proxy",
       "modes": {
-        "main": {"title": "默认", "summary": "使用方向键查看连接状态并进入节点或分流设置。", "options": ["代理开关", "节点列表", "分流设置"]},
-        "nodes": {"title": "遥控选点", "summary": "焦点与已连接节点分别标识，按确认键切换。", "options": ["当前节点", "测试延迟", "连接", "返回"]},
-        "routing": {"title": "分流规则", "summary": "选择需要走代理的直播请求。", "options": ["直播流", "弹幕", "平台接口", "保存"]}
+        "main": {
+          "title": "默认",
+          "summary": "使用方向键查看连接状态并进入节点或分流设置。",
+          "options": [
+            "代理开关",
+            "节点列表",
+            "分流设置"
+          ]
+        },
+        "nodes": {
+          "title": "遥控选点",
+          "summary": "焦点与已连接节点分别标识，按确认键切换。",
+          "options": [
+            "当前节点",
+            "测试延迟",
+            "连接",
+            "返回"
+          ]
+        },
+        "routing": {
+          "title": "分流规则",
+          "summary": "选择需要走代理的直播请求。",
+          "options": [
+            "直播流",
+            "弹幕",
+            "平台接口",
+            "保存"
+          ]
+        }
       }
     },
     "translation.zones4": {
@@ -91,12 +269,35 @@
       "type": "page",
       "summary": "分别设置四个显示区的原文、译文与双语模式。",
       "issues": [],
-      "fields": ["竖屏语音字幕", "竖屏聊天与醒目留言", "横屏飞行弹幕", "横屏语音字幕"],
+      "fields": [
+        "竖屏语音字幕",
+        "竖屏聊天与醒目留言",
+        "横屏飞行弹幕",
+        "横屏语音字幕"
+      ],
       "config": {},
       "workspace": "translation_v2",
       "modes": {
-        "main": {"title": "默认", "summary": "分别设置四个显示区的原文、译文与双语模式。", "options": ["竖屏语音字幕", "竖屏聊天与醒目留言", "横屏飞行弹幕", "横屏语音字幕"]},
-        "flip": {"title": "双语翻转", "summary": "仅对所选区域交换双语顺序。", "options": ["选择区域", "原文在上", "译文在上", "恢复默认"]}
+        "main": {
+          "title": "默认",
+          "summary": "分别设置四个显示区的原文、译文与双语模式。",
+          "options": [
+            "竖屏语音字幕",
+            "竖屏聊天与醒目留言",
+            "横屏飞行弹幕",
+            "横屏语音字幕"
+          ]
+        },
+        "flip": {
+          "title": "双语翻转",
+          "summary": "仅对所选区域交换双语顺序。",
+          "options": [
+            "选择区域",
+            "原文在上",
+            "译文在上",
+            "恢复默认"
+          ]
+        }
       }
     },
     "translation.engines_v2": {
@@ -106,12 +307,35 @@
       "type": "page",
       "summary": "按语种和网络条件选择翻译服务。",
       "issues": [],
-      "fields": ["HY-MT", "ML Kit", "Sherpa", "OpenCode Go"],
+      "fields": [
+        "HY-MT",
+        "ML Kit",
+        "Sherpa",
+        "OpenCode Go"
+      ],
       "config": {},
       "workspace": "translation_v2",
       "modes": {
-        "main": {"title": "默认", "summary": "按语种和网络条件选择翻译服务。", "options": ["HY-MT", "ML Kit", "Sherpa", "OpenCode Go"]},
-        "offline": {"title": "离线翻译", "summary": "检查本地模型和语言包的可用状态。", "options": ["本地模型", "语言包", "下载进度", "重试"]}
+        "main": {
+          "title": "默认",
+          "summary": "按语种和网络条件选择翻译服务。",
+          "options": [
+            "HY-MT",
+            "ML Kit",
+            "Sherpa",
+            "OpenCode Go"
+          ]
+        },
+        "offline": {
+          "title": "离线翻译",
+          "summary": "检查本地模型和语言包的可用状态。",
+          "options": [
+            "本地模型",
+            "语言包",
+            "下载进度",
+            "重试"
+          ]
+        }
       }
     },
     "translation.hud_dual": {
@@ -121,13 +345,43 @@
       "type": "page",
       "summary": "预览两行字幕的语言、字体与间距。",
       "issues": [],
-      "fields": ["原文", "译文", "字号", "行距"],
+      "fields": [
+        "原文",
+        "译文",
+        "字号",
+        "行距"
+      ],
       "config": {},
       "workspace": "translation_v2",
       "modes": {
-        "main": {"title": "默认", "summary": "预览两行字幕的语言、字体与间距。", "options": ["原文", "译文", "字号", "行距"]},
-        "overvideo": {"title": "画面叠加", "summary": "在视频上调整字幕底色与位置，避开播放控制栏。", "options": ["字幕位置", "底色", "透明度"]},
-        "flip": {"title": "交换顺序", "summary": "切换原文和译文的上下位置，保留当前时间。", "options": ["原文在上", "译文在上", "仅译文"]}
+        "main": {
+          "title": "默认",
+          "summary": "预览两行字幕的语言、字体与间距。",
+          "options": [
+            "原文",
+            "译文",
+            "字号",
+            "行距"
+          ]
+        },
+        "overvideo": {
+          "title": "画面叠加",
+          "summary": "在视频上调整字幕底色与位置，避开播放控制栏。",
+          "options": [
+            "字幕位置",
+            "底色",
+            "透明度"
+          ]
+        },
+        "flip": {
+          "title": "交换顺序",
+          "summary": "切换原文和译文的上下位置，保留当前时间。",
+          "options": [
+            "原文在上",
+            "译文在上",
+            "仅译文"
+          ]
+        }
       }
     },
     "translation.multiview_cc": {
@@ -136,13 +390,35 @@
       "pack": "translation_v2",
       "type": "page",
       "summary": "分别管理各直播画面的字幕开关和来源。",
-      "issues": ["#363"],
-      "fields": ["选择画面", "字幕来源", "字幕开关"],
+      "issues": [
+        "#363"
+      ],
+      "fields": [
+        "选择画面",
+        "字幕来源",
+        "字幕开关"
+      ],
       "config": {},
       "workspace": "translation_v2",
       "modes": {
-        "main": {"title": "默认", "summary": "分别管理各直播画面的字幕开关和来源。", "options": ["选择画面", "字幕来源", "字幕开关"]},
-        "solo": {"title": "独听跟随字幕", "summary": "仅为当前独听声源显示字幕，退出独听后恢复各路字幕。", "options": ["选择声源", "独听跟随字幕", "全画面同步字幕"]}
+        "main": {
+          "title": "默认",
+          "summary": "分别管理各直播画面的字幕开关和来源。",
+          "options": [
+            "选择画面",
+            "字幕来源",
+            "字幕开关"
+          ]
+        },
+        "solo": {
+          "title": "独听跟随字幕",
+          "summary": "仅为当前独听声源显示字幕，退出独听后恢复各路字幕。",
+          "options": [
+            "选择声源",
+            "独听跟随字幕",
+            "全画面同步字幕"
+          ]
+        }
       }
     },
     "craft64.liquid_glass": {
@@ -152,14 +428,52 @@
       "type": "page",
       "summary": "检查浅色和深色背景下的边缘与文字对比度。",
       "issues": [],
-      "fields": ["背景", "高光", "边缘", "对比度"],
+      "fields": [
+        "背景",
+        "高光",
+        "边缘",
+        "对比度"
+      ],
       "config": {},
       "workspace": "craft64",
       "modes": {
-        "main": {"title": "默认", "summary": "检查浅色和深色背景下的边缘与文字对比度。", "options": ["背景", "高光", "边缘", "对比度"]},
-        "overvideo": {"title": "视频背景", "summary": "在变化的视频画面上对照控件可读性。", "options": ["播放", "暂停", "背景明暗"]},
-        "frosted": {"title": "磨砂", "summary": "降低背景细节对文字的干扰。", "options": ["模糊半径", "色调", "不透明度"]},
-        "ink": {"title": "墨色", "summary": "降低透明度效果后使用实色底板。", "options": ["深色底板", "减少透明度", "高对比度"]}
+        "main": {
+          "title": "默认",
+          "summary": "检查浅色和深色背景下的边缘与文字对比度。",
+          "options": [
+            "背景",
+            "高光",
+            "边缘",
+            "对比度"
+          ]
+        },
+        "overvideo": {
+          "title": "视频背景",
+          "summary": "在变化的视频画面上对照控件可读性。",
+          "options": [
+            "播放",
+            "暂停",
+            "背景明暗"
+          ]
+        },
+        "frosted": {
+          "title": "磨砂",
+          "summary": "降低背景细节对文字的干扰。",
+          "options": [
+            "模糊半径",
+            "色调",
+            "不透明度"
+          ]
+        },
+        "ink": {
+          "title": "墨色",
+          "summary": "降低透明度效果后使用实色底板。",
+          "options": [
+            "深色底板",
+            "减少透明度",
+            "高对比度"
+          ]
+        }
       }
     },
     "craft64.motion_physics": {
@@ -169,15 +483,58 @@
       "type": "page",
       "summary": "按阶段预览拖动、松手与取消的反馈。",
       "issues": [],
-      "fields": ["开始拖动", "慢放", "减少动态效果"],
+      "fields": [
+        "开始拖动",
+        "慢放",
+        "减少动态效果"
+      ],
       "config": {},
       "workspace": "craft64",
       "modes": {
-        "main": {"title": "默认", "summary": "按阶段预览拖动、松手与取消的反馈。", "options": ["开始拖动", "慢放", "减少动态效果"]},
-        "start": {"title": "起手", "summary": "按下控件并记录手势起点。", "options": ["按下", "起点", "取消"]},
-        "mid": {"title": "拖动中", "summary": "控件跟随手指，接近边界时增加阻尼。", "options": ["位移", "速度", "阻尼"]},
-        "settled": {"title": "回弹完成", "summary": "松手后控件停在选定位置。", "options": ["落点", "重播", "还原"]},
-        "cancel": {"title": "取消手势", "summary": "中断手势后返回起点，保留原选择。", "options": ["原位置", "重新拖动"]}
+        "main": {
+          "title": "默认",
+          "summary": "按阶段预览拖动、松手与取消的反馈。",
+          "options": [
+            "开始拖动",
+            "慢放",
+            "减少动态效果"
+          ]
+        },
+        "start": {
+          "title": "起手",
+          "summary": "按下控件并记录手势起点。",
+          "options": [
+            "按下",
+            "起点",
+            "取消"
+          ]
+        },
+        "mid": {
+          "title": "拖动中",
+          "summary": "控件跟随手指，接近边界时增加阻尼。",
+          "options": [
+            "位移",
+            "速度",
+            "阻尼"
+          ]
+        },
+        "settled": {
+          "title": "回弹完成",
+          "summary": "松手后控件停在选定位置。",
+          "options": [
+            "落点",
+            "重播",
+            "还原"
+          ]
+        },
+        "cancel": {
+          "title": "取消手势",
+          "summary": "中断手势后返回起点，保留原选择。",
+          "options": [
+            "原位置",
+            "重新拖动"
+          ]
+        }
       }
     },
     "craft64.dnd_zones": {
@@ -187,13 +544,44 @@
       "type": "page",
       "summary": "在画面上下沿的已有工具栏中调整操作顺序。",
       "issues": [],
-      "fields": ["切换直播间", "弹幕", "画质", "线路"],
+      "fields": [
+        "切换直播间",
+        "弹幕",
+        "画质",
+        "线路"
+      ],
       "config": {},
       "workspace": "craft64",
       "modes": {
-        "main": {"title": "默认", "summary": "在画面上下沿的已有工具栏中调整操作顺序。", "options": ["切换直播间", "弹幕", "画质", "线路"]},
-        "edit": {"title": "移动单项", "summary": "长按画质，在兼容栏内提示插入位置，空白释放取消。", "options": ["画面上沿", "画面下沿", "撤销", "恢复默认"]},
-        "pinned": {"title": "锁定位置", "summary": "防误触锁保持固定，保留播放与全屏操作。", "options": ["防误触锁", "播放/暂停", "全屏"]}
+        "main": {
+          "title": "默认",
+          "summary": "在画面上下沿的已有工具栏中调整操作顺序。",
+          "options": [
+            "切换直播间",
+            "弹幕",
+            "画质",
+            "线路"
+          ]
+        },
+        "edit": {
+          "title": "移动单项",
+          "summary": "长按画质，在兼容栏内提示插入位置，空白释放取消。",
+          "options": [
+            "画面上沿",
+            "画面下沿",
+            "撤销",
+            "恢复默认"
+          ]
+        },
+        "pinned": {
+          "title": "锁定位置",
+          "summary": "防误触锁保持固定，保留播放与全屏操作。",
+          "options": [
+            "防误触锁",
+            "播放/暂停",
+            "全屏"
+          ]
+        }
       }
     },
     "craft64.theme_matrix": {
@@ -203,11 +591,25 @@
       "type": "page",
       "summary": "在相同内容上对照主题、字号和焦点状态。",
       "issues": [],
-      "fields": ["浅色", "深色", "OLED 纯黑", "高对比度"],
+      "fields": [
+        "浅色",
+        "深色",
+        "OLED 纯黑",
+        "高对比度"
+      ],
       "config": {},
       "workspace": "craft64",
       "modes": {
-        "main": {"title": "默认", "summary": "在相同内容上对照主题、字号和焦点状态。", "options": ["浅色", "深色", "OLED 纯黑", "高对比度"]}
+        "main": {
+          "title": "默认",
+          "summary": "在相同内容上对照主题、字号和焦点状态。",
+          "options": [
+            "浅色",
+            "深色",
+            "OLED 纯黑",
+            "高对比度"
+          ]
+        }
       }
     },
     "client.macos_window": {
@@ -216,15 +618,56 @@
       "pack": "multi_client_chrome",
       "type": "page",
       "summary": "检查窗口控制按钮、标题与工具栏间距。",
-      "issues": ["#364", "#328"],
-      "fields": ["关闭", "最小化", "全屏", "工具栏"],
+      "issues": [
+        "#364",
+        "#328"
+      ],
+      "fields": [
+        "关闭",
+        "最小化",
+        "全屏",
+        "工具栏"
+      ],
       "config": {},
       "workspace": "multiclient",
       "modes": {
-        "main": {"title": "默认", "summary": "检查窗口控制按钮、标题与工具栏间距。", "options": ["关闭", "最小化", "全屏", "工具栏"]},
-        "search": {"title": "窗口搜索", "summary": "聚焦搜索框，退出搜索后恢复列表焦点。", "options": ["搜索", "清空", "取消"]},
-        "shortcuts": {"title": "键盘快捷键", "summary": "查看当前窗口可用的键盘命令。", "options": ["搜索", "切换栏目", "退出全屏"]},
-        "sidebar": {"title": "侧栏", "summary": "收起或展开已有导航侧栏并保留选中栏目。", "options": ["显示侧栏", "隐藏侧栏", "当前栏目"]}
+        "main": {
+          "title": "默认",
+          "summary": "检查窗口控制按钮、标题与工具栏间距。",
+          "options": [
+            "关闭",
+            "最小化",
+            "全屏",
+            "工具栏"
+          ]
+        },
+        "search": {
+          "title": "窗口搜索",
+          "summary": "聚焦搜索框，退出搜索后恢复列表焦点。",
+          "options": [
+            "搜索",
+            "清空",
+            "取消"
+          ]
+        },
+        "shortcuts": {
+          "title": "键盘快捷键",
+          "summary": "查看当前窗口可用的键盘命令。",
+          "options": [
+            "搜索",
+            "切换栏目",
+            "退出全屏"
+          ]
+        },
+        "sidebar": {
+          "title": "侧栏",
+          "summary": "收起或展开已有导航侧栏并保留选中栏目。",
+          "options": [
+            "显示侧栏",
+            "隐藏侧栏",
+            "当前栏目"
+          ]
+        }
       }
     },
     "client.desktop_tray": {
@@ -233,16 +676,65 @@
       "pack": "multi_client_chrome",
       "type": "page",
       "summary": "从托盘恢复主窗口或退出应用。",
-      "issues": ["#359", "#283", "#347"],
-      "fields": ["显示主窗口", "播放控制", "退出"],
+      "issues": [
+        "#359",
+        "#283",
+        "#347"
+      ],
+      "fields": [
+        "显示主窗口",
+        "播放控制",
+        "退出"
+      ],
       "config": {},
       "workspace": "multiclient",
       "modes": {
-        "main": {"title": "默认", "summary": "从托盘恢复主窗口或退出应用。", "options": ["显示主窗口", "播放控制", "退出"]},
-        "recording": {"title": "正在录制", "summary": "从托盘检查录制任务，退出前确认未完成的录制。", "options": ["正在录制", "录制中心", "停止录制"]},
-        "muted": {"title": "静音", "summary": "同步托盘图标与播放器的静音状态。", "options": ["解除静音", "音量", "暂停"]},
-        "wayland": {"title": "Wayland 窗口装饰", "summary": "检查 Wayland 下客户端窗口装饰与拖动区域。", "options": ["标题栏", "最小化", "最大化", "关闭"]},
-        "autohide": {"title": "自动隐藏", "summary": "隐藏主窗口后保留托盘恢复入口。", "options": ["最小化到托盘", "关闭时隐藏", "恢复窗口"]}
+        "main": {
+          "title": "默认",
+          "summary": "从托盘恢复主窗口或退出应用。",
+          "options": [
+            "显示主窗口",
+            "播放控制",
+            "退出"
+          ]
+        },
+        "recording": {
+          "title": "正在录制",
+          "summary": "从托盘检查录制任务，退出前确认未完成的录制。",
+          "options": [
+            "正在录制",
+            "录制中心",
+            "停止录制"
+          ]
+        },
+        "muted": {
+          "title": "静音",
+          "summary": "同步托盘图标与播放器的静音状态。",
+          "options": [
+            "解除静音",
+            "音量",
+            "暂停"
+          ]
+        },
+        "wayland": {
+          "title": "Wayland 窗口装饰",
+          "summary": "检查 Wayland 下客户端窗口装饰与拖动区域。",
+          "options": [
+            "标题栏",
+            "最小化",
+            "最大化",
+            "关闭"
+          ]
+        },
+        "autohide": {
+          "title": "光标自动隐藏",
+          "summary": "全屏 3 秒无操作自动隐藏鼠标光标，移动光标即时唤醒（#347）。",
+          "options": [
+            "3 秒倒计时",
+            "即时唤醒",
+            "保持显示"
+          ]
+        }
       }
     },
     "client.fold_ios_safe": {
@@ -252,13 +744,41 @@
       "type": "page",
       "summary": "保留系统边距并核对返回与播放操作。",
       "issues": [],
-      "fields": ["安全区", "返回", "播放控制"],
+      "fields": [
+        "安全区",
+        "返回",
+        "播放控制"
+      ],
       "config": {},
       "workspace": "multiclient",
       "modes": {
-        "main": {"title": "默认", "summary": "保留系统边距并核对返回与播放操作。", "options": ["安全区", "返回", "播放控制"]},
-        "hinge": {"title": "铰链避让", "summary": "将画面和讨论区分置于铰链两侧。", "options": ["画面区域", "铰链位置", "讨论区"]},
-        "island": {"title": "灵动岛避让", "summary": "顶部操作避开系统遮挡，底部保留手势空间。", "options": ["顶部边距", "标题", "底部手势区"]}
+        "main": {
+          "title": "默认",
+          "summary": "保留系统边距并核对返回与播放操作。",
+          "options": [
+            "安全区",
+            "返回",
+            "播放控制"
+          ]
+        },
+        "hinge": {
+          "title": "铰链避让",
+          "summary": "将画面和讨论区分置于铰链两侧。",
+          "options": [
+            "画面区域",
+            "铰链位置",
+            "讨论区"
+          ]
+        },
+        "island": {
+          "title": "灵动岛避让",
+          "summary": "顶部操作避开系统遮挡，底部保留手势空间。",
+          "options": [
+            "顶部边距",
+            "标题",
+            "底部手势区"
+          ]
+        }
       }
     },
     "client.room_quick_switch": {
@@ -267,14 +787,46 @@
       "pack": "multi_client_chrome",
       "type": "page",
       "summary": "从一级菜单直接打开直播间切换列表。",
-      "issues": ["#365", "#349", "#352"],
-      "fields": ["上一间", "最近观看", "下一间"],
+      "issues": [
+        "#365",
+        "#349",
+        "#352"
+      ],
+      "fields": [
+        "上一间",
+        "最近观看",
+        "下一间"
+      ],
       "config": {},
       "workspace": "multiclient",
       "modes": {
-        "main": {"title": "默认", "summary": "从一级菜单直接打开直播间切换列表。", "options": ["上一间", "最近观看", "下一间"]},
-        "boost150": {"title": "150% 音量增益", "summary": "将音量提升至 150%，在画面上显示增益。", "options": ["音量", "150% 增益", "恢复 100%"]},
-        "carousel": {"title": "房间轮播", "summary": "设置多画面自动轮播间隔并查看倒计时。", "options": ["开始轮播", "轮播间隔", "暂停轮播"]}
+        "main": {
+          "title": "默认",
+          "summary": "从一级菜单直接打开直播间切换列表。",
+          "options": [
+            "上一间",
+            "最近观看",
+            "下一间"
+          ]
+        },
+        "boost150": {
+          "title": "150% 音量增益",
+          "summary": "将音量提升至 150%，在画面上显示增益。",
+          "options": [
+            "音量",
+            "150% 增益",
+            "恢复 100%"
+          ]
+        },
+        "carousel": {
+          "title": "房间轮播",
+          "summary": "设置多画面自动轮播间隔并查看倒计时。",
+          "options": [
+            "开始轮播",
+            "轮播间隔",
+            "暂停轮播"
+          ]
+        }
       }
     },
     "tv.issue362_align": {
@@ -283,14 +835,45 @@
       "pack": "tv_issues_362",
       "type": "page",
       "summary": "检查电视导航与平台控件的居中对齐和统一字号。",
-      "issues": ["#362", "#358"],
-      "fields": ["页头栏目", "平台筛选", "房间卡片"],
+      "issues": [
+        "#362",
+        "#358"
+      ],
+      "fields": [
+        "页头栏目",
+        "平台筛选",
+        "房间卡片"
+      ],
       "config": {},
       "workspace": "issues64",
       "modes": {
-        "main": {"title": "默认", "summary": "检查电视导航与平台控件的居中对齐和统一字号。", "options": ["页头栏目", "平台筛选", "房间卡片"]},
-        "ruler": {"title": "对齐标尺", "summary": "对照安全边距与选中项边界。", "options": ["安全边距", "基线", "焦点框"]},
-        "platforms": {"title": "平台切换", "summary": "切换平台时保持焦点可见及栏目居中。", "options": ["全部平台", "上一平台", "下一平台"]}
+        "main": {
+          "title": "默认",
+          "summary": "检查电视导航与平台控件的居中对齐和统一字号。",
+          "options": [
+            "页头栏目",
+            "平台筛选",
+            "房间卡片"
+          ]
+        },
+        "ruler": {
+          "title": "对齐标尺",
+          "summary": "对照安全边距与选中项边界。",
+          "options": [
+            "安全边距",
+            "基线",
+            "焦点框"
+          ]
+        },
+        "platforms": {
+          "title": "平台切换",
+          "summary": "切换平台时保持焦点可见及栏目居中。",
+          "options": [
+            "全部平台",
+            "上一平台",
+            "下一平台"
+          ]
+        }
       }
     },
     "tv.issue362_dpad_guard": {
@@ -299,14 +882,46 @@
       "pack": "tv_issues_362",
       "type": "page",
       "summary": "区分普通导航和编辑模式。",
-      "issues": ["#362", "#357"],
-      "fields": ["当前焦点", "进入编辑", "返回"],
+      "issues": [
+        "#362",
+        "#357"
+      ],
+      "fields": [
+        "当前焦点",
+        "进入编辑",
+        "返回"
+      ],
       "config": {},
       "workspace": "issues64",
       "modes": {
-        "main": {"title": "默认", "summary": "区分普通导航和编辑模式。", "options": ["当前焦点", "进入编辑", "返回"]},
-        "browsing": {"title": "正常浏览", "summary": "方向键只移动焦点，保留滑块与选项值。", "options": ["移动焦点", "确定进入编辑", "返回栏目"]},
-        "edit": {"title": "确定后编辑", "summary": "按确定后允许左右调节，返回键一步退出编辑。", "options": ["确定", "向左调节", "向右调节", "返回"]}
+        "main": {
+          "title": "默认",
+          "summary": "区分普通导航和编辑模式。",
+          "options": [
+            "当前焦点",
+            "进入编辑",
+            "返回"
+          ]
+        },
+        "browsing": {
+          "title": "正常浏览",
+          "summary": "方向键只移动焦点，保留滑块与选项值。",
+          "options": [
+            "移动焦点",
+            "确定进入编辑",
+            "返回栏目"
+          ]
+        },
+        "edit": {
+          "title": "确定后编辑",
+          "summary": "按确定后允许左右调节，返回键一步退出编辑。",
+          "options": [
+            "确定",
+            "向左调节",
+            "向右调节",
+            "返回"
+          ]
+        }
       }
     },
     "tv.issue362_caption_focus": {
@@ -315,13 +930,35 @@
       "pack": "tv_issues_362",
       "type": "page",
       "summary": "从播放与解码设置进入实时字幕与翻译。",
-      "issues": ["#362"],
-      "fields": ["字幕开关", "显示语言", "字号"],
+      "issues": [
+        "#362"
+      ],
+      "fields": [
+        "字幕开关",
+        "显示语言",
+        "字号"
+      ],
       "config": {},
       "workspace": "issues64",
       "modes": {
-        "main": {"title": "默认", "summary": "从播放与解码设置进入实时字幕与翻译。", "options": ["字幕开关", "显示语言", "字号"]},
-        "focus": {"title": "焦点顺序", "summary": "逐项上下移动，检查六个焦点依次到达且不跳项。", "options": ["上一项", "下一项", "返回"]}
+        "main": {
+          "title": "默认",
+          "summary": "从播放与解码设置进入实时字幕与翻译。",
+          "options": [
+            "字幕开关",
+            "显示语言",
+            "字号"
+          ]
+        },
+        "focus": {
+          "title": "焦点顺序",
+          "summary": "逐项上下移动，检查六个焦点依次到达且不跳项。",
+          "options": [
+            "上一项",
+            "下一项",
+            "返回"
+          ]
+        }
       }
     },
     "system.issue361_362_update": {
@@ -330,15 +967,55 @@
       "pack": "tv_issues_362",
       "type": "page",
       "summary": "核对当前版本、可用版本和对应平台。",
-      "issues": ["#362", "#361", "#360"],
-      "fields": ["当前版本", "检查更新", "版本记录"],
+      "issues": [
+        "#362",
+        "#361",
+        "#360"
+      ],
+      "fields": [
+        "当前版本",
+        "检查更新",
+        "版本记录"
+      ],
       "config": {},
       "workspace": "issues64",
       "modes": {
-        "main": {"title": "默认", "summary": "核对当前版本、可用版本和对应平台。", "options": ["当前版本", "检查更新", "版本记录"]},
-        "mirror": {"title": "下载镜像", "summary": "下载失败时为同一版本选择备用来源。", "options": ["当前来源", "备用镜像", "重试"]},
-        "signature": {"title": "签名校验", "summary": "校验失败时停止安装并显示原因。", "options": ["校验结果", "重新下载", "取消"]},
-        "replay": {"title": "录播快进", "summary": "从当前播放位置快进 10 秒，检查进度未跳回开头。", "options": ["当前进度", "快进 10 秒", "目标进度"]}
+        "main": {
+          "title": "默认",
+          "summary": "核对当前版本、可用版本和对应平台。",
+          "options": [
+            "当前版本",
+            "检查更新",
+            "版本记录"
+          ]
+        },
+        "mirror": {
+          "title": "下载镜像",
+          "summary": "下载失败时为同一版本选择备用来源。",
+          "options": [
+            "当前来源",
+            "备用镜像",
+            "重试"
+          ]
+        },
+        "signature": {
+          "title": "签名校验",
+          "summary": "校验失败时停止安装并显示原因。",
+          "options": [
+            "校验结果",
+            "重新下载",
+            "取消"
+          ]
+        },
+        "replay": {
+          "title": "录播快进",
+          "summary": "从当前播放位置快进 10 秒，检查进度未跳回开头。",
+          "options": [
+            "当前进度",
+            "快进 10 秒",
+            "目标进度"
+          ]
+        }
       }
     },
     "room.zone4_tabs": {
@@ -347,14 +1024,46 @@
       "pack": "portrait_discussion",
       "type": "page",
       "summary": "在第 4 区切换弹幕与醒目留言，保留各自的阅读位置。",
-      "issues": ["#16"],
-      "fields": ["弹幕列表", "醒目留言", "未读数", "消息工具"],
+      "issues": [
+        "#16"
+      ],
+      "fields": [
+        "弹幕列表",
+        "醒目留言",
+        "未读数",
+        "消息工具"
+      ],
       "config": {},
       "workspace": "discussion64",
       "modes": {
-        "main": {"title": "默认", "summary": "在第 4 区切换弹幕与醒目留言，保留各自的阅读位置。", "options": ["弹幕列表", "醒目留言", "未读数", "消息工具"]},
-        "highlights": {"title": "醒目留言", "summary": "按时间查看本次观看的留言，区分展示中与已到期的消息。", "options": ["展示中", "已到期", "返回弹幕"]},
-        "compact": {"title": "紧凑标签", "summary": "窄屏或大字号下先收起计数，标签在栏内滚动。", "options": ["当前标签", "隐藏计数", "更多"]}
+        "main": {
+          "title": "默认",
+          "summary": "在第 4 区切换弹幕与醒目留言，保留各自的阅读位置。",
+          "options": [
+            "弹幕列表",
+            "醒目留言",
+            "未读数",
+            "消息工具"
+          ]
+        },
+        "highlights": {
+          "title": "醒目留言",
+          "summary": "按时间查看本次观看的留言，区分展示中与已到期的消息。",
+          "options": [
+            "展示中",
+            "已到期",
+            "返回弹幕"
+          ]
+        },
+        "compact": {
+          "title": "紧凑标签",
+          "summary": "窄屏或大字号下先收起计数，标签在栏内滚动。",
+          "options": [
+            "当前标签",
+            "隐藏计数",
+            "更多"
+          ]
+        }
       }
     },
     "room.sc_ticker_rail": {
@@ -363,14 +1072,47 @@
       "pack": "portrait_discussion",
       "type": "page",
       "summary": "在消息列表上方显示留言剩余时间，到期后移入历史。",
-      "issues": ["#16", "#23"],
-      "fields": ["发送者", "金额", "剩余时间", "历史留言"],
+      "issues": [
+        "#16",
+        "#23"
+      ],
+      "fields": [
+        "发送者",
+        "金额",
+        "剩余时间",
+        "历史留言"
+      ],
       "config": {},
       "workspace": "discussion64",
       "modes": {
-        "main": {"title": "默认", "summary": "在消息列表上方显示留言剩余时间，到期后移入历史。", "options": ["发送者", "金额", "剩余时间", "历史留言"]},
-        "expanded": {"title": "展开留言", "summary": "展开查看完整留言，收起后回到原来的消息位置。", "options": ["留言全文", "发送时间", "收起"]},
-        "multicurrency": {"title": "多币种金额", "summary": "按原币种显示金额和小数位，分别更新每条留言的倒计时。", "options": ["币种", "原始金额", "剩余时间"]}
+        "main": {
+          "title": "默认",
+          "summary": "在消息列表上方显示留言剩余时间，到期后移入历史。",
+          "options": [
+            "发送者",
+            "金额",
+            "剩余时间",
+            "历史留言"
+          ]
+        },
+        "expanded": {
+          "title": "展开留言",
+          "summary": "展开查看完整留言，收起后回到原来的消息位置。",
+          "options": [
+            "留言全文",
+            "发送时间",
+            "收起"
+          ]
+        },
+        "multicurrency": {
+          "title": "多币种金额",
+          "summary": "按原币种显示金额和小数位，分别更新每条留言的倒计时。",
+          "options": [
+            "币种",
+            "原始金额",
+            "剩余时间"
+          ]
+        }
       }
     },
     "room.discussion_filters": {
@@ -379,14 +1121,48 @@
       "pack": "portrait_discussion",
       "type": "page",
       "summary": "从聊天标签栏或输入区筛选消息，保留当前输入草稿。",
-      "issues": ["#158", "#181"],
-      "fields": ["全部", "彩色弹幕", "用户等级", "屏蔽管理"],
+      "issues": [
+        "#158",
+        "#181"
+      ],
+      "fields": [
+        "全部",
+        "彩色弹幕",
+        "用户等级",
+        "屏蔽管理"
+      ],
       "config": {},
       "workspace": "discussion64",
       "modes": {
-        "main": {"title": "默认", "summary": "从聊天标签栏或输入区筛选消息，保留当前输入草稿。", "options": ["全部", "彩色弹幕", "用户等级", "屏蔽管理"]},
-        "marked": {"title": "标记消息", "summary": "只看已标记的消息，取消筛选后回到原处。", "options": ["仅看标记", "取消标记", "清除筛选"]},
-        "blocks": {"title": "屏蔽规则", "summary": "按用户或关键词屏蔽弹幕，查看命中数并撤销规则。", "options": ["屏蔽用户", "关键词", "命中数", "撤销"]}
+        "main": {
+          "title": "默认",
+          "summary": "从聊天标签栏或输入区筛选消息，保留当前输入草稿。",
+          "options": [
+            "全部",
+            "彩色弹幕",
+            "用户等级",
+            "屏蔽管理"
+          ]
+        },
+        "marked": {
+          "title": "标记用户",
+          "summary": "仅显示已标记用户（房管/榜一/同传）发言，保留当前输入草稿（#244）。",
+          "options": [
+            "标记大哥",
+            "取消标记",
+            "清除筛选"
+          ]
+        },
+        "blocks": {
+          "title": "屏蔽规则",
+          "summary": "按用户或关键词屏蔽弹幕，查看命中数并撤销规则。",
+          "options": [
+            "屏蔽用户",
+            "关键词",
+            "命中数",
+            "撤销"
+          ]
+        }
       }
     },
     "room.vpn_live_slot": {
@@ -396,13 +1172,41 @@
       "type": "page",
       "summary": "在房间信息栏或画面上、下沿放置代理入口，显示当前连接方式。",
       "issues": [],
-      "fields": ["入口位置", "当前节点", "连接状态"],
+      "fields": [
+        "入口位置",
+        "当前节点",
+        "连接状态"
+      ],
       "config": {},
       "workspace": "discussion64",
       "modes": {
-        "main": {"title": "默认", "summary": "在房间信息栏或画面上、下沿放置代理入口，显示当前连接方式。", "options": ["入口位置", "当前节点", "连接状态"]},
-        "tray": {"title": "切换节点", "summary": "从直播间打开节点列表，确认后仅对当前房间生效。", "options": ["跟随全局", "节点延迟", "应用到本房间"]},
-        "direct": {"title": "房间直连", "summary": "切换为直连并保留全局代理设置，允许恢复原线路。", "options": ["直连", "当前线路", "恢复原线路"]}
+        "main": {
+          "title": "默认",
+          "summary": "在房间信息栏或画面上、下沿放置代理入口，显示当前连接方式。",
+          "options": [
+            "入口位置",
+            "当前节点",
+            "连接状态"
+          ]
+        },
+        "tray": {
+          "title": "切换节点",
+          "summary": "从直播间打开节点列表，确认后仅对当前房间生效。",
+          "options": [
+            "跟随全局",
+            "节点延迟",
+            "应用到本房间"
+          ]
+        },
+        "direct": {
+          "title": "房间直连",
+          "summary": "切换为直连并保留全局代理设置，允许恢复原线路。",
+          "options": [
+            "直连",
+            "当前线路",
+            "恢复原线路"
+          ]
+        }
       }
     },
     "platforms.badges_ranks": {
@@ -412,13 +1216,44 @@
       "type": "page",
       "summary": "对照粉丝牌、用户等级与房管标识，缺失字段不占位。",
       "issues": [],
-      "fields": ["粉丝牌", "用户等级", "房管标识", "昵称"],
+      "fields": [
+        "粉丝牌",
+        "用户等级",
+        "房管标识",
+        "昵称"
+      ],
       "config": {},
       "workspace": "ecosystem35",
       "modes": {
-        "main": {"title": "默认", "summary": "对照粉丝牌、用户等级与房管标识，缺失字段不占位。", "options": ["粉丝牌", "用户等级", "房管标识", "昵称"]},
-        "western": {"title": "订阅与会员徽章", "summary": "对照 Twitch 订阅徽章与 YouTube 会员标识，保留原始称号。", "options": ["平台", "订阅时长", "会员称号"]},
-        "krjp": {"title": "日韩频道标识", "summary": "并排查看韩文和日文昵称，检查等级与徽章的基线对齐。", "options": ["频道", "徽章", "昵称", "等级"]}
+        "main": {
+          "title": "默认",
+          "summary": "对照粉丝牌、用户等级与房管标识，缺失字段不占位。",
+          "options": [
+            "粉丝牌",
+            "用户等级",
+            "房管标识",
+            "昵称"
+          ]
+        },
+        "western": {
+          "title": "订阅与会员徽章",
+          "summary": "对照 Twitch 订阅徽章与 YouTube 会员标识，保留原始称号。",
+          "options": [
+            "平台",
+            "订阅时长",
+            "会员称号"
+          ]
+        },
+        "krjp": {
+          "title": "日韩频道标识",
+          "summary": "并排查看韩文和日文昵称，检查等级与徽章的基线对齐。",
+          "options": [
+            "频道",
+            "徽章",
+            "昵称",
+            "等级"
+          ]
+        }
       }
     },
     "platforms.gifts_combos": {
@@ -427,14 +1262,46 @@
       "pack": "platform_ecosystem",
       "type": "page",
       "summary": "按发送者、礼物和连击编号合并通知，显示累计数量。",
-      "issues": ["#192"],
-      "fields": ["发送者", "礼物", "连击数", "合并同组"],
+      "issues": [
+        "#192"
+      ],
+      "fields": [
+        "发送者",
+        "礼物",
+        "连击数",
+        "合并同组"
+      ],
       "config": {},
       "workspace": "ecosystem35",
       "modes": {
-        "main": {"title": "默认", "summary": "按发送者、礼物和连击编号合并通知，显示累计数量。", "options": ["发送者", "礼物", "连击数", "合并同组"]},
-        "burst": {"title": "密集连击", "summary": "多组连击同时到达时分别更新计数，保留普通弹幕的阅读位置。", "options": ["连击编号", "累计数量", "最新消息"]},
-        "unmerged": {"title": "逐条显示", "summary": "关闭合并后按到达顺序显示每条礼物通知。", "options": ["原始通知", "时间", "数量"]}
+        "main": {
+          "title": "默认",
+          "summary": "按发送者、礼物和连击编号合并通知，显示累计数量。",
+          "options": [
+            "发送者",
+            "礼物",
+            "连击数",
+            "合并同组"
+          ]
+        },
+        "burst": {
+          "title": "密集连击",
+          "summary": "多组连击同时到达时分别更新计数，保留普通弹幕的阅读位置。",
+          "options": [
+            "连击编号",
+            "累计数量",
+            "最新消息"
+          ]
+        },
+        "unmerged": {
+          "title": "逐条显示",
+          "summary": "关闭合并后按到达顺序显示每条礼物通知。",
+          "options": [
+            "原始通知",
+            "时间",
+            "数量"
+          ]
+        }
       }
     },
     "platforms.rich_formats": {
@@ -444,13 +1311,44 @@
       "type": "page",
       "summary": "对照原文与译文中的表情、链接和提及，保留段落换行。",
       "issues": [],
-      "fields": ["原文", "译文", "表情", "链接"],
+      "fields": [
+        "原文",
+        "译文",
+        "表情",
+        "链接"
+      ],
       "config": {},
       "workspace": "ecosystem35",
       "modes": {
-        "main": {"title": "默认", "summary": "对照原文与译文中的表情、链接和提及，保留段落换行。", "options": ["原文", "译文", "表情", "链接"]},
-        "bidi": {"title": "双向混排", "summary": "阿拉伯语与英文混排时，分别检查昵称、数字与标点的阅读顺序。", "options": ["段落方向", "昵称", "金额", "标点"]},
-        "overflow": {"title": "长文本换行", "summary": "窄屏和大字号下折行长链接，展开译文时保留原文。", "options": ["长链接", "展开译文", "收起"]}
+        "main": {
+          "title": "默认",
+          "summary": "对照原文与译文中的表情、链接和提及，保留段落换行。",
+          "options": [
+            "原文",
+            "译文",
+            "表情",
+            "链接"
+          ]
+        },
+        "bidi": {
+          "title": "双向混排",
+          "summary": "阿拉伯语与英文混排时，分别检查昵称、数字与标点的阅读顺序。",
+          "options": [
+            "段落方向",
+            "昵称",
+            "金额",
+            "标点"
+          ]
+        },
+        "overflow": {
+          "title": "长文本换行",
+          "summary": "窄屏和大字号下折行长链接，展开译文时保留原文。",
+          "options": [
+            "长链接",
+            "展开译文",
+            "收起"
+          ]
+        }
       }
     },
     "platforms.all35_matrix": {
@@ -460,13 +1358,46 @@
       "type": "page",
       "summary": "对照境内、海外与 IPTV 的聊天、礼物、勋章和富文本支持情况。",
       "issues": [],
-      "fields": ["直播源", "聊天", "礼物", "勋章", "富文本"],
+      "fields": [
+        "直播源",
+        "聊天",
+        "礼物",
+        "勋章",
+        "富文本"
+      ],
       "config": {},
       "workspace": "ecosystem35",
       "modes": {
-        "main": {"title": "默认", "summary": "对照境内、海外与 IPTV 的聊天、礼物、勋章和富文本支持情况。", "options": ["直播源", "聊天", "礼物", "勋章", "富文本"]},
-        "overseas": {"title": "海外平台", "summary": "筛选 16 个海外直播源，区分订阅徽章、付费留言和自定义表情。", "options": ["订阅徽章", "付费留言", "自定义表情"]},
-        "domestic": {"title": "境内平台", "summary": "对照 18 个境内直播源的粉丝牌、礼物连击与醒目留言。", "options": ["粉丝牌", "礼物连击", "醒目留言"]}
+        "main": {
+          "title": "默认",
+          "summary": "对照境内、海外与 IPTV 的聊天、礼物、勋章和富文本支持情况。",
+          "options": [
+            "直播源",
+            "聊天",
+            "礼物",
+            "勋章",
+            "富文本"
+          ]
+        },
+        "overseas": {
+          "title": "海外平台",
+          "summary": "筛选 16 个海外直播源，区分订阅徽章、付费留言和自定义表情。",
+          "options": [
+            "订阅徽章",
+            "付费留言",
+            "自定义表情"
+          ]
+        },
+        "domestic": {
+          "title": "境内与 IPTV",
+          "summary": "对照 18 个境内直播源与 IPTV（共 19 源）的粉丝牌、礼物连击与醒目留言。",
+          "options": [
+            "粉丝牌",
+            "礼物连击",
+            "醒目留言",
+            "IPTV"
+          ]
+        }
       }
     },
     "system.resilience_matrix": {
@@ -476,13 +1407,43 @@
       "type": "page",
       "summary": "区分弱网、平台风控和年龄限制，网络不稳时可切换为仅听音频。",
       "issues": [],
-      "fields": ["连接状态", "失败原因", "降低画质", "重试"],
+      "fields": [
+        "连接状态",
+        "失败原因",
+        "降低画质",
+        "重试"
+      ],
       "config": {},
       "workspace": "resilience64",
       "modes": {
-        "main": {"title": "默认", "summary": "区分网络中断与平台风控提示，按连接状态提供重试或降低画质。", "options": ["连接状态", "失败原因", "降低画质", "重试"]},
-        "agegate": {"title": "年龄限制", "summary": "遇到年龄限制时停止自动重试，提示前往平台确认或返回。", "options": ["限制说明", "前往平台", "返回"]},
-        "audioonly": {"title": "仅听音频", "summary": "网络不稳时保留音频，连接恢复后按需恢复画面。", "options": ["仅听音频", "连接质量", "恢复画面"]}
+        "main": {
+          "title": "默认",
+          "summary": "区分网络中断与平台风控提示，按连接状态提供重试或降低画质。",
+          "options": [
+            "连接状态",
+            "失败原因",
+            "降低画质",
+            "重试"
+          ]
+        },
+        "agegate": {
+          "title": "年龄限制",
+          "summary": "遇到年龄限制时停止自动重试，提示前往平台确认或返回。",
+          "options": [
+            "限制说明",
+            "前往平台",
+            "返回"
+          ]
+        },
+        "audioonly": {
+          "title": "仅听音频",
+          "summary": "网络不稳时保留音频，连接恢复后按需恢复画面。",
+          "options": [
+            "仅听音频",
+            "连接质量",
+            "恢复画面"
+          ]
+        }
       }
     },
     "system.perf_frame_budget": {
@@ -491,14 +1452,48 @@
       "pack": "blindspots_64",
       "type": "page",
       "summary": "检查弹幕高峰和窗口失焦时的帧耗时，对照 60 Hz 与 120 Hz 的帧预算。",
-      "issues": ["#345", "#356", "#355"],
-      "fields": ["刷新率", "帧预算", "帧耗时", "掉帧数"],
+      "issues": [
+        "#345",
+        "#356",
+        "#355"
+      ],
+      "fields": [
+        "刷新率",
+        "帧预算",
+        "帧耗时",
+        "掉帧数"
+      ],
       "config": {},
       "workspace": "resilience64",
       "modes": {
-        "main": {"title": "默认", "summary": "对照 60 Hz 与 120 Hz 下的帧耗时、掉帧数和弹幕密度。", "options": ["刷新率", "帧预算", "帧耗时", "掉帧数"]},
-        "storm": {"title": "弹幕高峰", "summary": "密集弹幕和礼物同时到达时，检查降帧后的轨道间距。", "options": ["弹幕密度", "轨道间距", "简化动效"]},
-        "unfocused": {"title": "窗口失焦", "summary": "窗口失焦时降低非必要动画频率，重新聚焦后恢复。", "options": ["焦点状态", "后台帧率", "恢复刷新"]}
+        "main": {
+          "title": "默认",
+          "summary": "对照 60 Hz 与 120 Hz 下的帧耗时、掉帧数和弹幕密度。",
+          "options": [
+            "刷新率",
+            "帧预算",
+            "帧耗时",
+            "掉帧数"
+          ]
+        },
+        "storm": {
+          "title": "弹幕高峰",
+          "summary": "密集弹幕和礼物同时到达时，检查降帧后的轨道间距。",
+          "options": [
+            "弹幕密度",
+            "轨道间距",
+            "简化动效"
+          ]
+        },
+        "unfocused": {
+          "title": "窗口失焦",
+          "summary": "窗口失焦时降低非必要动画频率，重新聚焦后恢复。",
+          "options": [
+            "焦点状态",
+            "后台帧率",
+            "恢复刷新"
+          ]
+        }
       }
     },
     "system.a11y_privacy_i18n": {
@@ -508,13 +1503,44 @@
       "type": "page",
       "summary": "检查读屏顺序、共享画面时的隐私遮罩和大字号下的德语长文本。",
       "issues": [],
-      "fields": ["文字大小", "读屏顺序", "对比度", "减少动效"],
+      "fields": [
+        "文字大小",
+        "读屏顺序",
+        "对比度",
+        "减少动效"
+      ],
       "config": {},
       "workspace": "resilience64",
       "modes": {
-        "main": {"title": "默认", "summary": "放大文字并开启读屏，核对焦点顺序、操作名称和状态提示。", "options": ["文字大小", "读屏顺序", "对比度", "减少动效"]},
-        "privacy": {"title": "隐私遮罩", "summary": "共享画面时隐藏账号、私信预览与通知内容。", "options": ["账号遮罩", "消息预览", "隐藏通知"]},
-        "i18n_de": {"title": "德语长文本", "summary": "检查德语长词换行，保留选项值和确认按钮的完整标签。", "options": ["语言", "自动换行", "选项值", "确认"]}
+        "main": {
+          "title": "默认",
+          "summary": "放大文字并开启读屏，核对焦点顺序、操作名称和状态提示。",
+          "options": [
+            "文字大小",
+            "读屏顺序",
+            "对比度",
+            "减少动效"
+          ]
+        },
+        "privacy": {
+          "title": "隐私遮罩",
+          "summary": "共享画面时隐藏账号、私信预览与通知内容。",
+          "options": [
+            "账号遮罩",
+            "消息预览",
+            "隐藏通知"
+          ]
+        },
+        "i18n_de": {
+          "title": "德语长文本",
+          "summary": "检查德语长词换行，保留选项值和确认按钮的完整标签。",
+          "options": [
+            "语言",
+            "自动换行",
+            "选项值",
+            "确认"
+          ]
+        }
       }
     },
     "system.hardware_schedule": {
@@ -523,298 +1549,5366 @@
       "pack": "blindspots_64",
       "type": "page",
       "summary": "切换显示器时核对输出设备、录制目录和下次任务时间。",
-      "issues": ["#102", "#214"],
-      "fields": ["显示器", "音频输出", "录制目录", "下次任务"],
+      "issues": [
+        "#102",
+        "#214"
+      ],
+      "fields": [
+        "显示器",
+        "音频输出",
+        "录制目录",
+        "下次任务"
+      ],
       "config": {},
       "workspace": "resilience64",
       "modes": {
-        "main": {"title": "默认", "summary": "切换显示器时核对输出设备、录制目录和下次任务时间。", "options": ["显示器", "音频输出", "录制目录", "下次任务"]},
-        "storage": {"title": "存储空间不足", "summary": "录制磁盘空间不足时提示更换目录，保留已写入的片段。", "options": ["剩余空间", "更换目录", "暂停录制"]},
-        "schedule": {"title": "定时录制", "summary": "核对录制起止时间和时区，标记与已有任务重叠的时段。", "options": ["开始时间", "结束时间", "时区", "任务冲突"]}
+        "main": {
+          "title": "默认",
+          "summary": "切换显示器时核对输出设备、录制目录和下次任务时间。",
+          "options": [
+            "显示器",
+            "音频输出",
+            "录制目录",
+            "下次任务"
+          ]
+        },
+        "storage": {
+          "title": "存储空间不足",
+          "summary": "录制磁盘空间不足时提示更换目录，保留已写入的片段。",
+          "options": [
+            "剩余空间",
+            "更换目录",
+            "暂停录制"
+          ]
+        },
+        "schedule": {
+          "title": "开播提醒与睡眠",
+          "summary": "仲裁同时开播的优先级冲突并设置睡眠倒计时或播完关闭（#225/#293/#351）。",
+          "options": [
+            "对调优先级",
+            "倒计时停止",
+            "播完本场关闭"
+          ]
+        }
+      }
+    },
+    "compliance.hymt_territory_notice": {
+      "title": "HY-MT 地域准入与提供方声明",
+      "group": "blueprint_compliance",
+      "pack": "blueprint_compliance",
+      "type": "page",
+      "summary": "基础包零内置 HY-MT 权重，按需外置下载前核验 EU/UK/KR 排除地域并展示 §3(e) 归属与非背书声明。",
+      "issues": [],
+      "fields": [
+        "地域准入",
+        "§3(e) 声明",
+        "EU/UK/KR 拦截",
+        "Opus-MT 兜底"
+      ],
+      "config": {},
+      "workspace": "blueprint_compliance",
+      "modes": {
+        "main": {
+          "title": "准入总览",
+          "summary": "基础安装包绝不内置 HY-MT 权重，运行期外置按需下载并随包附带 License 与 Notice。",
+          "options": [
+            "基础包权重",
+            "排除地域",
+            "全球兜底",
+            "CC-BY-NC"
+          ]
+        },
+        "provider_notice": {
+          "title": "§3(e) 声明",
+          "summary": "端内显著位置常驻展示社区提供方合法身份、Q4 量化变更记录与非腾讯官方背书声明。",
+          "options": [
+            "License.txt",
+            "Modified-File",
+            "非背书声明"
+          ]
+        },
+        "blocked_eu_uk_kr": {
+          "title": "EU/UK/KR 阻断",
+          "summary": "命中受限地域自动禁用 HY-MT 下载与推理句柄，零残留无缝切换至 Opus-MT。",
+          "options": [
+            "EU/UK/KR 拦截",
+            "本地零残留",
+            "自动接管"
+          ]
+        },
+        "opus_fallback": {
+          "title": "Opus-MT 兜底",
+          "summary": "使用逐包审计的 Apache-2.0 Opus-MT/Marian 全球无地域限制离线翻译兜底。",
+          "options": [
+            "Opus-MT EN->ZH",
+            "Marian JA/KO->ZH",
+            "Apache-2.0"
+          ]
+        }
+      }
+    },
+    "compliance.source_sbom": {
+      "title": "AGPL-3.0 对应源码与媒体 SBOM",
+      "group": "blueprint_compliance",
+      "pack": "blueprint_compliance",
+      "type": "page",
+      "summary": "随发版交付 AGPL-3.0/GPLv3 §13 对应源码、sing-box 商标声明与 libmpv/FFmpeg 逐产物 SBOM。",
+      "issues": [],
+      "fields": [
+        "AGPL-3.0 §13",
+        "sing-box 商标",
+        "媒体 SBOM",
+        "Nonfree 阻断"
+      ],
+      "config": {},
+      "workspace": "blueprint_compliance",
+      "modes": {
+        "main": {
+          "title": "许可总览",
+          "summary": "仓库根 AGPL-3.0 与 GPL-3.0-or-later §13 合法组合，逐产物附带媒体构建参数与动态链接清单。",
+          "options": [
+            "主协议",
+            "媒体 SBOM",
+            "nonfree 禁止",
+            "16 节点"
+          ]
+        },
+        "corresponding_source": {
+          "title": "对应源码",
+          "summary": "归档完整源码包、pub/go/cargo 锁文件与复现脚本，明示 sing-box 非官方背书条款。",
+          "options": [
+            "源码归档",
+            "锁文件",
+            "商标声明"
+          ]
+        },
+        "mpv_ffmpeg_sbom": {
+          "title": "媒体 SBOM",
+          "summary": "记录 libmpv 0.42.0 与 FFmpeg 9.1 精确 configure flags、上游 commit 与动态库 SHA-256。",
+          "options": [
+            "FFmpeg 9.1",
+            "libmpv 0.42.0",
+            "Media3 1.11.2"
+          ]
+        },
+        "nonfree_blocked": {
+          "title": "Nonfree 阻断",
+          "summary": "CI 扫描命中 --enable-nonfree 或闭源编码器符号时立即中止打包并阻断发版。",
+          "options": [
+            "违规标志",
+            "阻断发版",
+            "切换开源编码器"
+          ]
+        }
+      }
+    },
+    "compliance.distribution_flavors": {
+      "title": "三渠道分发风味与能力隔离矩阵",
+      "group": "blueprint_compliance",
+      "pack": "blueprint_compliance",
+      "type": "page",
+      "summary": "Sideload/GitHub、Google Play 与 Apple App Store 三轨独立编译期裁剪，零运行期伪装隐藏。",
+      "issues": [],
+      "fields": [
+        "Sideload",
+        "Google Play",
+        "App Store",
+        "依赖图隔离"
+      ],
+      "config": {},
+      "workspace": "blueprint_compliance",
+      "modes": {
+        "main": {
+          "title": "三轨矩阵",
+          "summary": "维护独立 pubspec 与原生能力声明，商店版编译期彻底移除自更新与未申报能力。",
+          "options": [
+            "3 轨道",
+            "Play 移除自更新",
+            "零可执行下发",
+            "Standard 零 AI"
+          ]
+        },
+        "sideload": {
+          "title": "Sideload",
+          "summary": "面向 Android 侧载与桌面端开放多镜像 Ed25519 自更新、环回代理与全功能录制。",
+          "options": [
+            "多镜像自更新",
+            "Ed25519 验签",
+            "环回代理"
+          ]
+        },
+        "google_play": {
+          "title": "Google Play",
+          "summary": "移除 REQUEST_INSTALL_PACKAGES，更新走 Play In-App Updates，Asset Delivery 仅载只读数据权重。",
+          "options": [
+            "移除安装权限",
+            "Play 更新",
+            "纯数据权重"
+          ]
+        },
+        "apple_store": {
+          "title": "App Store",
+          "summary": "遵循 §2.5.2/§2.5.4/§5.2.3/§5.4 审核裁剪，禁下载可执行代码且仅声明后台音频。",
+          "options": [
+            "§2.5.2 禁下发",
+            "§2.5.4 后台音频",
+            "XCFramework"
+          ]
+        }
+      }
+    },
+    "verification.certification_dashboard": {
+      "title": "32,000 票据认证与防偷懒审计台",
+      "group": "blueprint_compliance",
+      "pack": "blueprint_compliance",
+      "type": "page",
+      "summary": "实时对账 DEV_LOCAL 与 CERTIFIED_CI 双信任域、M0–M8 里程碑硬锁、T0–T5 金字塔与 3 轮止损账本。",
+      "issues": [],
+      "fields": [
+        "双信任域",
+        "M0–M8 硬锁",
+        "7,096 Pairwise",
+        "62/62 锚点"
+      ],
+      "config": {},
+      "workspace": "blueprint_compliance",
+      "modes": {
+        "main": {
+          "title": "信任域总览",
+          "summary": "DEV_LOCAL 本地自检绝不解封里程碑；缺硬件项保留在分母 E 标示 [未实测]，R 与 W 互斥。",
+          "options": [
+            "32,000 票据",
+            "7,096 二元组",
+            "62/62 锚点",
+            "真机 [未实测]"
+          ]
+        },
+        "milestone_locked": {
+          "title": "M0-M8 硬锁",
+          "summary": "按独立目标分区校验 M0–M8 预期集与必选模块门禁，清零前禁止越级解锁下一里程碑。",
+          "options": [
+            "M0 底座",
+            "M1–M4 核心",
+            "M5–M8 终验",
+            "P0 零豁免"
+          ]
+        },
+        "certified_ci": {
+          "title": "CERTIFIED_CI",
+          "summary": "隔离 CI 单次编译产出摘要并完成 Round 1 与冷重置 Round 2 独立签收，校验 Ed25519 与 run_nonce。",
+          "options": [
+            "POLICY_LOCK",
+            "双轮闭合",
+            "run_nonce",
+            "零孤儿"
+          ]
+        },
+        "receipt_failed": {
+          "title": "作弊拦截",
+          "summary": "拦截未签名自填凭证（AB-01）、T4 冒牌驱动（AB-04）与模拟器冒充真机（AB-06）并拒绝批次。",
+          "options": [
+            "AB-01 验签",
+            "AB-04 零 Mock",
+            "AB-06 真机"
+          ]
+        },
+        "frozen_escalation": {
+          "title": "3 轮止损冻结",
+          "summary": "同一故障指纹连续失败 3 次触发只增账本冻结，强制升级架构师简化根因。",
+          "options": [
+            "失败 3/3",
+            "只增账本",
+            "测试比 1.0x",
+            "架构师审签"
+          ]
+        }
+      }
+    },
+    "system.trusted_update_preflight": {
+      "title": "可信更新清单与 Android 签名预检",
+      "group": "blueprint_compliance",
+      "pack": "blueprint_compliance",
+      "type": "page",
+      "summary": "安装前执行 Ed25519 离线清单验签、SHA-256 核对、API 26–37 签名谱系检查与单调防降级门禁。",
+      "issues": [
+        "#361",
+        "#362"
+      ],
+      "fields": [
+        "Ed25519 验签",
+        "双包名隔离",
+        "SigningInfo 谱系",
+        "防降级"
+      ],
+      "config": {},
+      "workspace": "blueprint_compliance",
+      "modes": {
+        "main": {
+          "title": "预检总览",
+          "summary": "双包名隔离并存安装，逐项校验发布公钥签名、APK 摘要、不降级版本号与签名证书谱系。",
+          "options": [
+            "Ed25519",
+            "双通道包名",
+            "API 26–37",
+            "单调递增"
+          ]
+        },
+        "manifest_verified": {
+          "title": "清单验签",
+          "summary": "通过内置发布公钥离线验证镜像站清单签名并逐字节比对 APK SHA-256，抵御劫持镜像。",
+          "options": [
+            "镜像来源",
+            "清单签名",
+            "APK 摘要"
+          ]
+        },
+        "api26_27_signing": {
+          "title": "API 26-27",
+          "summary": "在 Android 8.0/8.1 降级使用 GET_SIGNATURES 与 PackageInfoCompat 读取 64 位版本号校验签名集合。",
+          "options": [
+            "API 26–27",
+            "GET_SIGNATURES",
+            "Compat 64位"
+          ]
+        },
+        "rotation_invalid": {
+          "title": "轮换失败",
+          "summary": "候选 APK 证书不在合法前向轮换谱系中时直接阻断安装，引导改用沙箱包避免数据损毁。",
+          "options": [
+            "谱系断链",
+            "阻断覆盖",
+            "沙箱替代"
+          ]
+        },
+        "downgrade_blocked": {
+          "title": "降级拦截",
+          "summary": "检测到候选 longVersionCode 低于当前版本时拦截降级，保护本地 SQLite WAL 迁移完整。",
+          "options": [
+            "当前版本",
+            "候选版本",
+            "先导出备份"
+          ]
+        }
+      }
+    },
+    "record.crash_remux_recovery": {
+      "title": "异常录制恢复队列与尾损披露",
+      "group": "blueprint_compliance",
+      "pack": "blueprint_compliance",
+      "type": "page",
+      "summary": "纯 Dart 进程内 .part -> .ts 原子分段录制，诚实披露 <= 1 GOP / <= 2s 尾损并端内无损重封装 MP4。",
+      "issues": [],
+      "fields": [
+        "原子分段",
+        "尾损 <= 2s",
+        "Media3/AVAssetWriter",
+        "低盘护栏"
+      ],
+      "config": {},
+      "workspace": "blueprint_compliance",
+      "modes": {
+        "main": {
+          "title": "恢复队列",
+          "summary": "移动端零外部 ffmpeg execve，按端采用 Media3 Transformer、AVAssetWriter 与受管桌面 ffmpeg 重封装。",
+          "options": [
+            "最大尾损 <= 2s",
+            "待恢复分段",
+            "移动端 W^X",
+            "Media3"
+          ]
+        },
+        "interrupted_part": {
+          "title": "强退识别",
+          "summary": "SIGKILL 后自动识别并隔离未提交 .part 残片，保留全部 GOP 对齐的已提交 .ts 主流。",
+          "options": [
+            "可恢复时长",
+            "已提交大小",
+            "隔离残片"
+          ]
+        },
+        "remux_progress": {
+          "title": "重封装进度",
+          "summary": "纯容器无损封装 MP4（零视频重编码），实时显示吞吐与进度并支持单条失败原位重试。",
+          "options": [
+            "封装进度",
+            "吞吐速度",
+            "无损封装"
+          ]
+        },
+        "low_disk_paused": {
+          "title": "低盘暂停",
+          "summary": "可用空间低于 5 GB 时触发低盘熔断器暂停新录制，保护现存分段安全封尾与 WAL 检查点。",
+          "options": [
+            "剩余空间",
+            "5 GB 红线",
+            "回收源分段"
+          ]
+        }
+      }
+    },
+    "proxy.bootstrap_transport_health": {
+      "title": "代理无环引导与 16KiB W^X 诊断台",
+      "group": "blueprint_compliance",
+      "pack": "blueprint_compliance",
+      "type": "page",
+      "summary": "拆分控制面直连与业务面无锁路由快照隔断引导死锁，核验 rhttp HTTP/3 与 Android 16KiB ELF/W^X。",
+      "issues": [],
+      "fields": [
+        "BootstrapDirect",
+        "ProxyRoutingSnapshot",
+        "rhttp 0.19.0",
+        "16KiB ELF"
+      ],
+      "config": {},
+      "workspace": "blueprint_compliance",
+      "modes": {
+        "main": {
+          "title": "双平面总览",
+          "summary": "BootstrapDirectHttpClient 与只读 ProxyRoutingSnapshot 彻底隔断递归死锁，单一 Go 运行时零 VpnService 冲突。",
+          "options": [
+            "快照代数",
+            "环回端口",
+            "首包恢复",
+            "16KiB ELF"
+          ]
+        },
+        "bootstrap_direct": {
+          "title": "无环引导",
+          "summary": "订阅刷新与 127.0.0.1 控制面直连绝不回调 ProxyPolicy，断流秒切首包恢复 340ms。",
+          "options": [
+            "零反向回调",
+            "pl_proxy -> pl_net DAG",
+            "340ms 秒切"
+          ]
+        },
+        "rhttp_h3": {
+          "title": "rhttp HTTP/3",
+          "summary": "宿主层可选注入 rhttp 0.19.0 承载 HTTP/2·3，保持 pl_net 零 Rust 依赖并支持纯 Dart 自动回退。",
+          "options": [
+            "HTTP/3 QUIC",
+            "rhttp 0.19.0",
+            "纯 Dart 回退"
+          ]
+        },
+        "elf16k_wx_guard": {
+          "title": "16KiB W^X",
+          "summary": "通过 llvm-readobj 与 zipalign -c -P 16 4 核验全部 9 份 .so 16KiB 页对齐且零可写 execve。",
+          "options": [
+            "16384 B 对齐",
+            "9/9 .so PASS",
+            "zipalign -P 16"
+          ]
+        }
+      }
+    },
+    "translation.model_governance": {
+      "title": "离线模型准入与 AI 构建隔离诊断",
+      "group": "blueprint_runtime",
+      "pack": "blueprint_runtime",
+      "type": "page",
+      "summary": "核验 Sherpa 主力 ASR、Moonshine 预留槽、逐包许可审计、单一 ORT 1.32.0 所有者与 4 层静音防幻觉。",
+      "issues": [],
+      "fields": [
+        "Sherpa 2.0.4",
+        "Moonshine 预留",
+        "单 ORT 所有者",
+        "4 层静音门控"
+      ],
+      "config": {},
+      "workspace": "blueprint_runtime",
+      "modes": {
+        "main": {
+          "title": "治理总览",
+          "summary": "Standard 零 .onnx 残留、AI 风味单一 libonnxruntime 1.32.0 所有者，逐包通过许可与 SHA-256 核验。",
+          "options": [
+            "主力 ASR",
+            "Moonshine 预留",
+            "唯一 ORT",
+            "Standard 零 AI"
+          ]
+        },
+        "sherpa_moonshine": {
+          "title": "Sherpa/Moonshine",
+          "summary": "Sherpa-ONNX 2.0.4 驱动实时主力流式转写，清晰标示 Moonshine v0.1.6 为预留端口尚未接入。",
+          "options": [
+            "Sherpa 68ms",
+            "ASR WER",
+            "Moonshine 预留"
+          ]
+        },
+        "license_rejected": {
+          "title": "许可拒绝",
+          "summary": "逐包门禁拒绝 CC-BY-NC-4.0 非商用权重（NLLB-200）与 SHA-256 摘要不匹配候选模型包。",
+          "options": [
+            "拒绝 CC-BY-NC",
+            "摘要校验拦截",
+            "Opus-MT 兜底"
+          ]
+        },
+        "single_ort_silence_gate": {
+          "title": "单 ORT 与静音门",
+          "summary": "单一 ORT 防双份符号冲突，L1–L4 静音门控实现 60s 纯静音 0 幻觉并遵循 Quiesced 退场防 UAF。",
+          "options": [
+            "单 ORT 实例",
+            "60s 零幻觉",
+            "Quiesced 退场"
+          ]
+        }
+      }
+    },
+    "translation.multiview_lease": {
+      "title": "多画面转写声源租约与字幕撤下",
+      "group": "blueprint_runtime",
+      "pack": "blueprint_runtime",
+      "type": "page",
+      "summary": "2×2 多画面严格解耦控制焦点与唯一出声转写租约，切换租约瞬清旧草稿，全静音自动撤下字幕（#363）。",
+      "issues": [
+        "#363"
+      ],
+      "fields": [
+        "控制焦点",
+        "唯一声源租约",
+        "租约移交",
+        "静音撤下"
+      ],
+      "config": {},
+      "workspace": "blueprint_runtime",
+      "modes": {
+        "main": {
+          "title": "租约总览",
+          "summary": "同一时刻仅授予唯一出声格 ASR 租约，其余静音监控格零 ONNX 算力消耗。",
+          "options": [
+            "控制焦点",
+            "出声租约",
+            "活跃 ASR 1/4",
+            "字幕跟随"
+          ]
+        },
+        "focus_audio_split": {
+          "title": "焦点/出声分离",
+          "summary": "蓝框控制焦点切至格 2 调画质时，绿标出声与实时双语字幕租约仍稳定锁定格 1。",
+          "options": [
+            "蓝框格 2",
+            "声源格 1",
+            "零抢占"
+          ]
+        },
+        "lease_transfer": {
+          "title": "租约移交",
+          "summary": "移交独听至格 2 后递增 Epoch #19 并 0ms 瞬清旧草稿，过期回调绝不串台污染。",
+          "options": [
+            "Epoch #19",
+            "瞬清草稿",
+            "零串台"
+          ]
+        },
+        "captions_withdrawn": {
+          "title": "字幕撤下",
+          "summary": "全部画面静音或混音无明确单一声源时主动撤下悬浮字幕并休眠 ASR，选定独听即恢复。",
+          "options": [
+            "0 路出声",
+            "字幕已撤下",
+            "ASR 休眠"
+          ]
+        }
+      }
+    },
+    "tv.surfaceview_lifecycle": {
+      "title": "TV Media3 SurfaceView 底层与表面重建",
+      "group": "blueprint_runtime",
+      "pack": "blueprint_runtime",
+      "type": "page",
+      "summary": "PR #339 原生 SurfaceView Underlay、冷启零双启 libmpv、同步 surfaceDestroyed 解绑与 surfaceGeneration 围栏。",
+      "issues": [
+        "#362"
+      ],
+      "fields": [
+        "SurfaceView Underlay",
+        "单 Looper",
+        "同步解绑",
+        "surfaceGeneration"
+      ],
+      "config": {},
+      "workspace": "blueprint_runtime",
+      "modes": {
+        "main": {
+          "title": "Underlay 稳态",
+          "summary": "Android TV 主用 Media3 1.11.2 硬件 Underlay 平面，冷启绝不双初始化 libmpv。",
+          "options": [
+            "Media3 1.11.2",
+            "surfaceGen #4",
+            "零双启 libmpv",
+            "单 Looper"
+          ]
+        },
+        "underlay_focus": {
+          "title": "焦点叠层",
+          "summary": "遥控在透明 Flutter OSD 面板移动焦点时底层视频零闪烁、零表面重建。",
+          "options": [
+            "OSD 焦点",
+            "0 丢帧",
+            "单步返回"
+          ]
+        },
+        "surface_recreated": {
+          "title": "表面重建",
+          "summary": "surfaceDestroyed 返回前同步 clearVideoSurface 防崩溃，重建后递增 Gen #5 秒续播。",
+          "options": [
+            "同步解绑",
+            "Gen #5",
+            "零 ANR"
+          ]
+        },
+        "stale_generation": {
+          "title": "过期围栏",
+          "summary": "单调 surfaceGeneration 围栏直接丢弃过期表面回调（#3 < #5），保护活跃渲染平面。",
+          "options": [
+            "当前 Gen #5",
+            "丢弃 Gen #3",
+            "围栏保护"
+          ]
+        }
+      }
+    },
+    "client.desktop_host_lifecycle": {
+      "title": "桌面宿主生命周期与音视频回退",
+      "group": "blueprint_runtime",
+      "pack": "blueprint_runtime",
+      "type": "page",
+      "summary": "覆盖 Windows JobObject/ENDSESSION/IME、macOS 78px 遮挡保活与 Linux Wayland CSD/VAAPI/MPRIS 退出闭环。",
+      "issues": [
+        "#283",
+        "#364",
+        "#359"
+      ],
+      "fields": [
+        "Windows JobObject",
+        "macOS 遮挡保活",
+        "Linux Wayland",
+        "100x Exit=0"
+      ],
+      "config": {},
+      "workspace": "blueprint_runtime",
+      "modes": {
+        "main": {
+          "title": "三桌面总览",
+          "summary": "五阶段优雅退出 100% ExitCode=0，系统强关/崩溃由 OS 托管机制保证零孤儿进程。",
+          "options": [
+            "ExitCode 0",
+            "0 孤儿",
+            "6 步纹理注销",
+            "Win/Mac/Lin"
+          ]
+        },
+        "windows_jobobject": {
+          "title": "Win JobObject",
+          "summary": "创建瞬间原子绑定 JobObject，WM_ENDSESSION 同步收尾并启用播放态 IME 隔离与双 GPU 回退。",
+          "options": [
+            "100/100 退出",
+            "零孤儿",
+            "IME 隔离",
+            "双 GPU 回退"
+          ]
+        },
+        "macos_occluded": {
+          "title": "macOS 遮挡",
+          "summary": "窗口被遮挡时音视频与录制持续保活，保持 78px 交通灯净空与退出全屏焦点恢复。",
+          "options": [
+            "78px 净空",
+            "遮挡保活",
+            "Metal 串行销毁"
+          ]
+        },
+        "wayland_vaapi_mpris": {
+          "title": "Linux Wayland",
+          "summary": "消除 Wayland 双标题栏，Subreaper 防孤儿，VAAPI 异常自动回退软解并联动 PipeWire/MPRIS。",
+          "options": [
+            "单 CSD",
+            "VAAPI 软解回退",
+            "PipeWire",
+            "MPRIS"
+          ]
+        }
+      }
+    },
+    "replay.anchor_locked_seek": {
+      "title": "回放章节与 PTS 锚定 ±10s 跳转",
+      "group": "blueprint_runtime",
+      "pack": "blueprint_runtime",
+      "type": "page",
+      "summary": "Issue #360 Anchor-Locked ±10s 严格基于当前媒体 PTS 计算目标位置，支持章节目录与首尾边界安全钳位。",
+      "issues": [
+        "#360"
+      ],
+      "fields": [
+        "PTS 锚点",
+        "章节目录",
+        "+10s 单调递增",
+        "边界钳位"
+      ],
+      "config": {},
+      "workspace": "blueprint_runtime",
+      "modes": {
+        "main": {
+          "title": "PTS 锚定",
+          "summary": "以真实媒体 PTS 为锚点计算 ±10s 跳转并与异步回读解耦，根治前跳归零缺陷。",
+          "options": [
+            "当前 PTS",
+            "锚点基准",
+            "零归零异常",
+            "总时长"
+          ]
+        },
+        "chapters": {
+          "title": "章节面板",
+          "summary": "按章节精确起始 PTS 跳转并同步刷新 Anchor-Locked 基准，防止切章首跳偏移。",
+          "options": [
+            "4 个章节",
+            "已看进度",
+            "同步刷新锚点"
+          ]
+        },
+        "forward10_pts": {
+          "title": "+10s 前跳",
+          "summary": "实证 23:45 执行 +10s 精准推进至 23:55，连点从同一锚点单调累加绝不回跳 00:00。",
+          "options": [
+            "23:45 -> 23:55",
+            "连点累加",
+            "防回弹"
+          ]
+        },
+        "boundary_clamped": {
+          "title": "边界钳位",
+          "summary": "在 00:04 减 10s 钳位至 00:00，在 59:55 加 10s 钳位至 60:00，杜绝越界异常。",
+          "options": [
+            "00:00 钳位",
+            "60:00 钳位",
+            "零越界异常"
+          ]
+        }
+      }
+    },
+    "room.read_anchor_moderation": {
+      "title": "历史阅读锚点与撤回消息审计",
+      "group": "blueprint_runtime",
+      "pack": "blueprint_runtime",
+      "type": "page",
+      "summary": "上翻历史弹幕锁定阅读位置、底角浮现回到最新未读胶囊、支持撤回删除线审计与可点击时间戳跳转。",
+      "issues": [],
+      "fields": [
+        "上翻锁锚点",
+        "回到最新胶囊",
+        "deletion 删除线",
+        "时间戳跳转"
+      ],
+      "config": {},
+      "workspace": "blueprint_runtime",
+      "modes": {
+        "main": {
+          "title": "讨论流总览",
+          "summary": "整合历史回放标识、防打断阅读锚点、房管撤回审计与可点击回放/时移时间胶囊。",
+          "options": [
+            "阅读锚点",
+            "未读缓冲",
+            "撤回审计",
+            "时间锚点"
+          ]
+        },
+        "history_locked": {
+          "title": "上翻锁锚点",
+          "summary": "上翻阅读历史时锁定视野纹丝不动，底角浮现磨砂胶囊一键回底并清零 18 条未读。",
+          "options": [
+            "滚动锁定",
+            "+18 未读",
+            "视野 0px 跳动"
+          ]
+        },
+        "deletion_strike": {
+          "title": "撤回审计",
+          "summary": "ChatKind.deletion 以柔和删除线原位占位不塌陷时间轴，支持房管视图展开操作审计。",
+          "options": [
+            "deletion 删除线",
+            "0px 跳行",
+            "审计展开"
+          ]
+        },
+        "timestamp_seek": {
+          "title": "时间戳跳转",
+          "summary": "点击 01:24:35 直连 VOD 锚点跳转，点击 -00:30 触发直播 30 秒时移回看。",
+          "options": [
+            "01:24:35 回放",
+            "-00:30 时移",
+            "< 120ms"
+          ]
+        }
+      }
+    },
+    "iptv.epg_continuity": {
+      "title": "跨午夜节目单与组播缓存恢复",
+      "group": "blueprint_runtime",
+      "pack": "blueprint_runtime",
+      "type": "page",
+      "summary": "支持多 M3U 播放列表、跨 00:00 连续 EPG、缺档诚实留空、RTP 组播标识与断网保留缓存原位重试。",
+      "issues": [],
+      "fields": [
+        "跨午夜 EPG",
+        "诚实缺档",
+        "RTP 组播",
+        "断网保缓存"
+      ],
+      "config": {},
+      "workspace": "blueprint_runtime",
+      "modes": {
+        "main": {
+          "title": "EPG 总览",
+          "summary": "频道列表与同步解耦，完整支持跨午夜节目衔接、RTP 组播标识与多播放列表切换。",
+          "options": [
+            "128 缓存频道",
+            "24 RTP 组播",
+            "零假时刻",
+            "多列表"
+          ]
+        },
+        "midnight_boundary": {
+          "title": "跨午夜与缺档",
+          "summary": "23:30–00:45 跨 00:00 连续渲染；缺失档期明确显示暂无节目单信息，严禁伪造时刻。",
+          "options": [
+            "23:30–00:45",
+            "诚实缺档",
+            "零假时刻"
+          ]
+        },
+        "rtp_channel": {
+          "title": "RTP 组播",
+          "summary": "清晰标识 rtp://239.x 局域网组播源与码率状态，支持多播放列表无缝切换不丢收藏。",
+          "options": [
+            "RTP/UDP",
+            "24.8 Mbps",
+            "多列表切换"
+          ]
+        },
+        "cached_offline_retry": {
+          "title": "断网缓存重试",
+          "summary": "远程 M3U/EPG 超时或 502 时完整保留上次 128 台可用缓存，提供顶部原位重试。",
+          "options": [
+            "保留 128 台",
+            "禁白屏清空",
+            "原位重试"
+          ]
+        }
       }
     }
   },
   "boards": [
-    ["proxy.hub--android", 393, 852, false, "proxy", "默认", "", "场景"],
-    ["proxy.hub--android--singbox", 393, 852, false, "proxy", "内置 sing-box", "在 127.0.0.1 启动本地代理，不占用 Android VpnService。", "场景"],
-    ["proxy.hub--android--bridge", 393, 852, false, "proxy", "Clash API 桥接", "通过本地 Clash API 读取策略组与节点。", "场景"],
-    ["proxy.hub--androidDark", 393, 852, true, "proxy", "默认", "", "场景"],
-    ["proxy.hub--androidDark--singbox", 393, 852, true, "proxy", "内置 sing-box", "在 127.0.0.1 启动本地代理，不占用 Android VpnService。", "场景"],
-    ["proxy.hub--androidDark--bridge", 393, 852, true, "proxy", "Clash API 桥接", "通过本地 Clash API 读取策略组与节点。", "场景"],
-    ["proxy.hub--narrow", 320, 640, false, "proxy", "默认", "", "场景"],
-    ["proxy.hub--narrow--singbox", 320, 640, false, "proxy", "内置 sing-box", "在 127.0.0.1 启动本地代理，不占用 Android VpnService。", "场景"],
-    ["proxy.hub--narrow--bridge", 320, 640, false, "proxy", "Clash API 桥接", "通过本地 Clash API 读取策略组与节点。", "场景"],
-    ["proxy.hub--windows", 1280, 800, false, "proxy", "默认", "", "场景"],
-    ["proxy.hub--windows--singbox", 1280, 800, false, "proxy", "内置 sing-box", "在 127.0.0.1 启动本地代理，不占用 Android VpnService。", "场景"],
-    ["proxy.hub--windows--bridge", 1280, 800, false, "proxy", "Clash API 桥接", "通过本地 Clash API 读取策略组与节点。", "场景"],
-    ["proxy.nodes--android", 393, 852, false, "proxy", "默认", "", "场景"],
-    ["proxy.nodes--android--probing", 393, 852, false, "proxy", "三阶段探测", "先筛选可连接的节点，再探测平台可用性，最后按流媒体吞吐量评分。", "场景"],
-    ["proxy.nodes--large", 393, 852, false, "proxy", "默认", "", "场景"],
-    ["proxy.nodes--large--probing", 393, 852, false, "proxy", "三阶段探测", "先筛选可连接的节点，再探测平台可用性，最后按流媒体吞吐量评分。", "场景"],
-    ["proxy.nodes--mac", 1280, 800, false, "proxy", "默认", "", "场景"],
-    ["proxy.nodes--mac--probing", 1280, 800, false, "proxy", "三阶段探测", "先筛选可连接的节点，再探测平台可用性，最后按流媒体吞吐量评分。", "场景"],
-    ["proxy.room_sheet--android", 393, 852, false, "proxy", "默认", "", "场景"],
-    ["proxy.room_sheet--android--overvideo", 393, 852, false, "proxy", "播放中切换", "保留画面与播放控件，确认后切换当前线路。", "场景"],
-    ["proxy.room_sheet--android--failover", 393, 852, false, "proxy", "线路故障", "显示失效节点并提供重试和备用线路。", "场景"],
-    ["proxy.room_sheet--ios", 393, 852, false, "proxy", "默认", "", "场景"],
-    ["proxy.room_sheet--ios--overvideo", 393, 852, false, "proxy", "播放中切换", "保留画面与播放控件，确认后切换当前线路。", "场景"],
-    ["proxy.room_sheet--ios--failover", 393, 852, false, "proxy", "线路故障", "显示失效节点并提供重试和备用线路。", "场景"],
-    ["proxy.room_sheet--narrow", 320, 640, false, "proxy", "默认", "", "场景"],
-    ["proxy.room_sheet--narrow--overvideo", 320, 640, false, "proxy", "播放中切换", "保留画面与播放控件，确认后切换当前线路。", "场景"],
-    ["proxy.room_sheet--narrow--failover", 320, 640, false, "proxy", "线路故障", "显示失效节点并提供重试和备用线路。", "场景"],
-    ["proxy.room_sheet--fold", 712, 840, false, "proxy", "默认", "", "场景"],
-    ["proxy.room_sheet--fold--overvideo", 712, 840, false, "proxy", "播放中切换", "保留画面与播放控件，确认后切换当前线路。", "场景"],
-    ["proxy.room_sheet--fold--failover", 712, 840, false, "proxy", "线路故障", "显示失效节点并提供重试和备用线路。", "场景"],
-    ["proxy.tv--tv", 1280, 720, true, "proxy", "默认", "", "场景"],
-    ["proxy.tv--tv--nodes", 1280, 720, true, "proxy", "遥控选点", "焦点与已连接节点分别标识，按确认键切换。", "场景"],
-    ["proxy.tv--tv--routing", 1280, 720, true, "proxy", "分流规则", "选择需要走代理的直播请求。", "场景"],
-    ["proxy.tv--fire", 1280, 720, true, "proxy", "默认", "", "场景"],
-    ["proxy.tv--fire--nodes", 1280, 720, true, "proxy", "遥控选点", "焦点与已连接节点分别标识，按确认键切换。", "场景"],
-    ["proxy.tv--fire--routing", 1280, 720, true, "proxy", "分流规则", "选择需要走代理的直播请求。", "场景"],
-    ["translation.zones4--android", 393, 852, false, "translation", "默认", "", "场景"],
-    ["translation.zones4--android--flip", 393, 852, false, "translation", "双语翻转", "仅对所选区域交换双语顺序。", "场景"],
-    ["translation.zones4--ios", 393, 852, false, "translation", "默认", "", "场景"],
-    ["translation.zones4--ios--flip", 393, 852, false, "translation", "双语翻转", "仅对所选区域交换双语顺序。", "场景"],
-    ["translation.zones4--ipad", 1024, 768, false, "translation", "默认", "", "场景"],
-    ["translation.zones4--ipad--flip", 1024, 768, false, "translation", "双语翻转", "仅对所选区域交换双语顺序。", "场景"],
-    ["translation.zones4--large", 393, 852, false, "translation", "默认", "", "场景"],
-    ["translation.zones4--large--flip", 393, 852, false, "translation", "双语翻转", "仅对所选区域交换双语顺序。", "场景"],
-    ["translation.engines_v2--android", 393, 852, false, "translation", "默认", "", "场景"],
-    ["translation.engines_v2--android--offline", 393, 852, false, "translation", "离线翻译", "检查本地模型和语言包的可用状态。", "场景"],
-    ["translation.engines_v2--ios", 393, 852, false, "translation", "默认", "", "场景"],
-    ["translation.engines_v2--ios--offline", 393, 852, false, "translation", "离线翻译", "检查本地模型和语言包的可用状态。", "场景"],
-    ["translation.engines_v2--windows", 1280, 800, false, "translation", "默认", "", "场景"],
-    ["translation.engines_v2--windows--offline", 1280, 800, false, "translation", "离线翻译", "检查本地模型和语言包的可用状态。", "场景"],
-    ["translation.hud_dual--androidDark", 393, 852, true, "translation", "默认", "", "场景"],
-    ["translation.hud_dual--androidDark--overvideo", 393, 852, true, "translation", "画面叠加", "在视频上调整字幕底色与位置，避开播放控制栏。", "场景"],
-    ["translation.hud_dual--androidDark--flip", 393, 852, true, "translation", "交换顺序", "切换原文和译文的上下位置，保留当前时间。", "场景"],
-    ["translation.hud_dual--narrow", 320, 640, false, "translation", "默认", "", "场景"],
-    ["translation.hud_dual--narrow--overvideo", 320, 640, false, "translation", "画面叠加", "在视频上调整字幕底色与位置，避开播放控制栏。", "场景"],
-    ["translation.hud_dual--narrow--flip", 320, 640, false, "translation", "交换顺序", "切换原文和译文的上下位置，保留当前时间。", "场景"],
-    ["translation.hud_dual--ios", 393, 852, false, "translation", "默认", "", "场景"],
-    ["translation.hud_dual--ios--overvideo", 393, 852, false, "translation", "画面叠加", "在视频上调整字幕底色与位置，避开播放控制栏。", "场景"],
-    ["translation.hud_dual--ios--flip", 393, 852, false, "translation", "交换顺序", "切换原文和译文的上下位置，保留当前时间。", "场景"],
-    ["translation.hud_dual--tv", 1280, 720, true, "translation", "默认", "", "场景"],
-    ["translation.hud_dual--tv--overvideo", 1280, 720, true, "translation", "画面叠加", "在视频上调整字幕底色与位置，避开播放控制栏。", "场景"],
-    ["translation.hud_dual--tv--flip", 1280, 720, true, "translation", "交换顺序", "切换原文和译文的上下位置，保留当前时间。", "场景"],
-    ["translation.multiview_cc--fold", 712, 840, false, "translation", "默认", "", "场景"],
-    ["translation.multiview_cc--fold--solo", 712, 840, false, "translation", "独听跟随字幕", "仅为当前独听声源显示字幕，退出独听后恢复各路字幕。", "场景"],
-    ["translation.multiview_cc--ipad", 1024, 768, false, "translation", "默认", "", "场景"],
-    ["translation.multiview_cc--ipad--solo", 1024, 768, false, "translation", "独听跟随字幕", "仅为当前独听声源显示字幕，退出独听后恢复各路字幕。", "场景"],
-    ["translation.multiview_cc--windows", 1280, 800, false, "translation", "默认", "", "场景"],
-    ["translation.multiview_cc--windows--solo", 1280, 800, false, "translation", "独听跟随字幕", "仅为当前独听声源显示字幕，退出独听后恢复各路字幕。", "场景"],
-    ["translation.multiview_cc--tv", 1280, 720, true, "translation", "默认", "", "场景"],
-    ["translation.multiview_cc--tv--solo", 1280, 720, true, "translation", "独听跟随字幕", "仅为当前独听声源显示字幕，退出独听后恢复各路字幕。", "场景"],
-    ["craft64.liquid_glass--android", 393, 852, false, "craft64", "默认", "", "场景"],
-    ["craft64.liquid_glass--android--overvideo", 393, 852, false, "craft64", "视频背景", "在变化的视频画面上对照控件可读性。", "场景"],
-    ["craft64.liquid_glass--android--frosted", 393, 852, false, "craft64", "磨砂", "降低背景细节对文字的干扰。", "场景"],
-    ["craft64.liquid_glass--android--ink", 393, 852, false, "craft64", "墨色", "降低透明度效果后使用实色底板。", "场景"],
-    ["craft64.liquid_glass--androidDark", 393, 852, true, "craft64", "默认", "", "场景"],
-    ["craft64.liquid_glass--androidDark--overvideo", 393, 852, true, "craft64", "视频背景", "在变化的视频画面上对照控件可读性。", "场景"],
-    ["craft64.liquid_glass--androidDark--frosted", 393, 852, true, "craft64", "磨砂", "降低背景细节对文字的干扰。", "场景"],
-    ["craft64.liquid_glass--androidDark--ink", 393, 852, true, "craft64", "墨色", "降低透明度效果后使用实色底板。", "场景"],
-    ["craft64.liquid_glass--mac", 1280, 800, false, "craft64", "默认", "", "场景"],
-    ["craft64.liquid_glass--mac--overvideo", 1280, 800, false, "craft64", "视频背景", "在变化的视频画面上对照控件可读性。", "场景"],
-    ["craft64.liquid_glass--mac--frosted", 1280, 800, false, "craft64", "磨砂", "降低背景细节对文字的干扰。", "场景"],
-    ["craft64.liquid_glass--mac--ink", 1280, 800, false, "craft64", "墨色", "降低透明度效果后使用实色底板。", "场景"],
-    ["craft64.motion_physics--android", 393, 852, false, "craft64", "默认", "", "场景"],
-    ["craft64.motion_physics--android--start", 393, 852, false, "craft64", "起手", "按下控件并记录手势起点。", "场景"],
-    ["craft64.motion_physics--android--mid", 393, 852, false, "craft64", "拖动中", "控件跟随手指，接近边界时增加阻尼。", "场景"],
-    ["craft64.motion_physics--android--settled", 393, 852, false, "craft64", "回弹完成", "松手后控件停在选定位置。", "场景"],
-    ["craft64.motion_physics--android--cancel", 393, 852, false, "craft64", "取消手势", "中断手势后返回起点，保留原选择。", "场景"],
-    ["craft64.motion_physics--ios", 393, 852, false, "craft64", "默认", "", "场景"],
-    ["craft64.motion_physics--ios--start", 393, 852, false, "craft64", "起手", "按下控件并记录手势起点。", "场景"],
-    ["craft64.motion_physics--ios--mid", 393, 852, false, "craft64", "拖动中", "控件跟随手指，接近边界时增加阻尼。", "场景"],
-    ["craft64.motion_physics--ios--settled", 393, 852, false, "craft64", "回弹完成", "松手后控件停在选定位置。", "场景"],
-    ["craft64.motion_physics--ios--cancel", 393, 852, false, "craft64", "取消手势", "中断手势后返回起点，保留原选择。", "场景"],
-    ["craft64.dnd_zones--android", 393, 852, false, "craft64", "默认", "", "场景"],
-    ["craft64.dnd_zones--android--edit", 393, 852, false, "craft64", "移动单项", "长按画质，在兼容栏内提示插入位置，空白释放取消。", "场景"],
-    ["craft64.dnd_zones--android--pinned", 393, 852, false, "craft64", "锁定位置", "防误触锁保持固定，保留播放与全屏操作。", "场景"],
-    ["craft64.dnd_zones--narrow", 320, 640, false, "craft64", "默认", "", "场景"],
-    ["craft64.dnd_zones--narrow--edit", 320, 640, false, "craft64", "移动单项", "长按画质，在兼容栏内提示插入位置，空白释放取消。", "场景"],
-    ["craft64.dnd_zones--narrow--pinned", 320, 640, false, "craft64", "锁定位置", "防误触锁保持固定，保留播放与全屏操作。", "场景"],
-    ["craft64.dnd_zones--large", 393, 852, false, "craft64", "默认", "", "场景"],
-    ["craft64.dnd_zones--large--edit", 393, 852, false, "craft64", "移动单项", "长按画质，在兼容栏内提示插入位置，空白释放取消。", "场景"],
-    ["craft64.dnd_zones--large--pinned", 393, 852, false, "craft64", "锁定位置", "防误触锁保持固定，保留播放与全屏操作。", "场景"],
-    ["craft64.theme_matrix--android", 393, 852, false, "craft64", "默认", "", "场景"],
-    ["craft64.theme_matrix--androidDark", 393, 852, true, "craft64", "默认", "", "场景"],
-    ["craft64.theme_matrix--narrow", 320, 640, false, "craft64", "默认", "", "场景"],
-    ["craft64.theme_matrix--ios", 393, 852, false, "craft64", "默认", "", "场景"],
-    ["craft64.theme_matrix--ipad", 1024, 768, false, "craft64", "默认", "", "场景"],
-    ["craft64.theme_matrix--fold", 712, 840, false, "craft64", "默认", "", "场景"],
-    ["craft64.theme_matrix--windows", 1280, 800, false, "craft64", "默认", "", "场景"],
-    ["craft64.theme_matrix--mac", 1280, 800, false, "craft64", "默认", "", "场景"],
-    ["craft64.theme_matrix--linux", 1280, 800, false, "craft64", "默认", "", "场景"],
-    ["craft64.theme_matrix--tv", 1280, 720, true, "craft64", "默认", "", "场景"],
-    ["craft64.theme_matrix--fire", 1280, 720, true, "craft64", "默认", "", "场景"],
-    ["craft64.theme_matrix--large", 393, 852, false, "craft64", "默认", "", "场景"],
-    ["client.macos_window--mac", 1280, 800, false, "multiclient", "默认", "", "场景"],
-    ["client.macos_window--mac--search", 1280, 800, false, "multiclient", "窗口搜索", "聚焦搜索框，退出搜索后恢复列表焦点。", "场景"],
-    ["client.macos_window--mac--shortcuts", 1280, 800, false, "multiclient", "键盘快捷键", "查看当前窗口可用的键盘命令。", "场景"],
-    ["client.macos_window--mac--sidebar", 1280, 800, false, "multiclient", "侧栏", "收起或展开已有导航侧栏并保留选中栏目。", "场景"],
-    ["client.desktop_tray--windows", 1280, 800, false, "multiclient", "默认", "", "场景"],
-    ["client.desktop_tray--windows--recording", 1280, 800, false, "multiclient", "正在录制", "从托盘检查录制任务，退出前确认未完成的录制。", "场景"],
-    ["client.desktop_tray--windows--muted", 1280, 800, false, "multiclient", "静音", "同步托盘图标与播放器的静音状态。", "场景"],
-    ["client.desktop_tray--windows--autohide", 1280, 800, false, "multiclient", "自动隐藏", "隐藏主窗口后保留托盘恢复入口。", "场景"],
-    ["client.desktop_tray--mac", 1280, 800, false, "multiclient", "默认", "", "场景"],
-    ["client.desktop_tray--mac--recording", 1280, 800, false, "multiclient", "正在录制", "从托盘检查录制任务，退出前确认未完成的录制。", "场景"],
-    ["client.desktop_tray--mac--muted", 1280, 800, false, "multiclient", "静音", "同步托盘图标与播放器的静音状态。", "场景"],
-    ["client.desktop_tray--mac--autohide", 1280, 800, false, "multiclient", "自动隐藏", "隐藏主窗口后保留托盘恢复入口。", "场景"],
-    ["client.desktop_tray--linux", 1280, 800, false, "multiclient", "默认", "", "场景"],
-    ["client.desktop_tray--linux--recording", 1280, 800, false, "multiclient", "正在录制", "从托盘检查录制任务，退出前确认未完成的录制。", "场景"],
-    ["client.desktop_tray--linux--muted", 1280, 800, false, "multiclient", "静音", "同步托盘图标与播放器的静音状态。", "场景"],
-    ["client.desktop_tray--linux--wayland", 1280, 800, false, "multiclient", "Wayland 窗口装饰", "检查 Wayland 下客户端窗口装饰与拖动区域。", "场景"],
-    ["client.desktop_tray--linux--autohide", 1280, 800, false, "multiclient", "自动隐藏", "隐藏主窗口后保留托盘恢复入口。", "场景"],
-    ["client.fold_ios_safe--fold", 712, 840, false, "multiclient", "默认", "", "场景"],
-    ["client.fold_ios_safe--fold--hinge", 712, 840, false, "multiclient", "铰链避让", "将画面和讨论区分置于铰链两侧。", "场景"],
-    ["client.fold_ios_safe--ios", 393, 852, false, "multiclient", "默认", "", "场景"],
-    ["client.fold_ios_safe--ios--island", 393, 852, false, "multiclient", "灵动岛避让", "顶部操作避开系统遮挡，底部保留手势空间。", "场景"],
-    ["client.room_quick_switch--android", 393, 852, false, "multiclient", "默认", "", "场景"],
-    ["client.room_quick_switch--android--boost150", 393, 852, false, "multiclient", "150% 音量增益", "将音量提升至 150%，在画面上显示增益。", "场景"],
-    ["client.room_quick_switch--android--carousel", 393, 852, false, "multiclient", "房间轮播", "设置多画面自动轮播间隔并查看倒计时。", "场景"],
-    ["client.room_quick_switch--ios", 393, 852, false, "multiclient", "默认", "", "场景"],
-    ["client.room_quick_switch--ios--boost150", 393, 852, false, "multiclient", "150% 音量增益", "将音量提升至 150%，在画面上显示增益。", "场景"],
-    ["client.room_quick_switch--ios--carousel", 393, 852, false, "multiclient", "房间轮播", "设置多画面自动轮播间隔并查看倒计时。", "场景"],
-    ["client.room_quick_switch--narrow", 320, 640, false, "multiclient", "默认", "", "场景"],
-    ["client.room_quick_switch--narrow--boost150", 320, 640, false, "multiclient", "150% 音量增益", "将音量提升至 150%，在画面上显示增益。", "场景"],
-    ["client.room_quick_switch--narrow--carousel", 320, 640, false, "multiclient", "房间轮播", "设置多画面自动轮播间隔并查看倒计时。", "场景"],
-    ["tv.issue362_align--tv", 1280, 720, true, "tv_issue", "默认", "", "场景"],
-    ["tv.issue362_align--tv--ruler", 1280, 720, true, "tv_issue", "对齐标尺", "对照安全边距与选中项边界。", "场景"],
-    ["tv.issue362_align--tv--platforms", 1280, 720, true, "tv_issue", "平台切换", "切换平台时保持焦点可见及栏目居中。", "场景"],
-    ["tv.issue362_align--fire", 1280, 720, true, "tv_issue", "默认", "", "场景"],
-    ["tv.issue362_align--fire--ruler", 1280, 720, true, "tv_issue", "对齐标尺", "对照安全边距与选中项边界。", "场景"],
-    ["tv.issue362_align--fire--platforms", 1280, 720, true, "tv_issue", "平台切换", "切换平台时保持焦点可见及栏目居中。", "场景"],
-    ["tv.issue362_dpad_guard--tv", 1280, 720, true, "tv_issue", "默认", "", "场景"],
-    ["tv.issue362_dpad_guard--tv--browsing", 1280, 720, true, "tv_issue", "正常浏览", "方向键只移动焦点，保留滑块与选项值。", "场景"],
-    ["tv.issue362_dpad_guard--tv--edit", 1280, 720, true, "tv_issue", "确定后编辑", "按确定后允许左右调节，返回键一步退出编辑。", "场景"],
-    ["tv.issue362_dpad_guard--fire", 1280, 720, true, "tv_issue", "默认", "", "场景"],
-    ["tv.issue362_dpad_guard--fire--browsing", 1280, 720, true, "tv_issue", "正常浏览", "方向键只移动焦点，保留滑块与选项值。", "场景"],
-    ["tv.issue362_dpad_guard--fire--edit", 1280, 720, true, "tv_issue", "确定后编辑", "按确定后允许左右调节，返回键一步退出编辑。", "场景"],
-    ["tv.issue362_caption_focus--tv", 1280, 720, true, "tv_issue", "默认", "", "场景"],
-    ["tv.issue362_caption_focus--tv--focus", 1280, 720, true, "tv_issue", "焦点顺序", "逐项上下移动，检查六个焦点依次到达且不跳项。", "场景"],
-    ["tv.issue362_caption_focus--fire", 1280, 720, true, "tv_issue", "默认", "", "场景"],
-    ["tv.issue362_caption_focus--fire--focus", 1280, 720, true, "tv_issue", "焦点顺序", "逐项上下移动，检查六个焦点依次到达且不跳项。", "场景"],
-    ["system.issue361_362_update--android", 393, 852, false, "system", "默认", "", "场景"],
-    ["system.issue361_362_update--android--mirror", 393, 852, false, "system", "下载镜像", "下载失败时为同一版本选择备用来源。", "场景"],
-    ["system.issue361_362_update--android--signature", 393, 852, false, "system", "签名校验", "校验失败时停止安装并显示原因。", "场景"],
-    ["system.issue361_362_update--android--replay", 393, 852, false, "system", "录播快进", "从当前播放位置快进 10 秒，检查进度未跳回开头。", "场景"],
-    ["system.issue361_362_update--tv", 1280, 720, true, "system", "默认", "", "场景"],
-    ["system.issue361_362_update--tv--mirror", 1280, 720, true, "system", "下载镜像", "下载失败时为同一版本选择备用来源。", "场景"],
-    ["system.issue361_362_update--tv--signature", 1280, 720, true, "system", "签名校验", "校验失败时停止安装并显示原因。", "场景"],
-    ["system.issue361_362_update--tv--replay", 1280, 720, true, "system", "录播快进", "从当前播放位置快进 10 秒，检查进度未跳回开头。", "场景"],
-    ["system.issue361_362_update--windows", 1280, 800, false, "system", "默认", "", "场景"],
-    ["system.issue361_362_update--windows--mirror", 1280, 800, false, "system", "下载镜像", "下载失败时为同一版本选择备用来源。", "场景"],
-    ["system.issue361_362_update--windows--signature", 1280, 800, false, "system", "签名校验", "校验失败时停止安装并显示原因。", "场景"],
-    ["system.issue361_362_update--windows--replay", 1280, 800, false, "system", "录播快进", "从当前播放位置快进 10 秒，检查进度未跳回开头。", "场景"],
-    ["room.zone4_tabs--android", 393, 852, false, "discussion64", "默认", "", "场景"],
-    ["room.zone4_tabs--android--highlights", 393, 852, false, "discussion64", "醒目留言", "按时间查看本次观看的留言，区分展示中与已到期的消息。", "场景"],
-    ["room.zone4_tabs--androidDark", 393, 852, true, "discussion64", "默认", "", "场景"],
-    ["room.zone4_tabs--androidDark--highlights", 393, 852, true, "discussion64", "醒目留言", "按时间查看本次观看的留言，区分展示中与已到期的消息。", "场景"],
-    ["room.zone4_tabs--narrow", 320, 640, false, "discussion64", "默认", "", "场景"],
-    ["room.zone4_tabs--narrow--compact", 320, 640, false, "discussion64", "紧凑标签", "窄屏或大字号下先收起计数，标签在栏内滚动。", "场景"],
-    ["room.zone4_tabs--ios", 393, 852, false, "discussion64", "默认", "", "场景"],
-    ["room.zone4_tabs--large", 393, 852, false, "discussion64", "默认", "", "场景"],
-    ["room.zone4_tabs--large--compact", 393, 852, false, "discussion64", "紧凑标签", "窄屏或大字号下先收起计数，标签在栏内滚动。", "场景"],
-    ["room.zone4_tabs--fold", 712, 840, false, "discussion64", "默认", "", "场景"],
-    ["room.sc_ticker_rail--android", 393, 852, false, "discussion64", "默认", "", "场景"],
-    ["room.sc_ticker_rail--android--expanded", 393, 852, false, "discussion64", "展开留言", "展开查看完整留言，收起后回到原来的消息位置。", "场景"],
-    ["room.sc_ticker_rail--androidDark", 393, 852, true, "discussion64", "默认", "", "场景"],
-    ["room.sc_ticker_rail--androidDark--multicurrency", 393, 852, true, "discussion64", "多币种金额", "按原币种显示金额和小数位，分别更新每条留言的倒计时。", "场景"],
-    ["room.sc_ticker_rail--ios", 393, 852, false, "discussion64", "默认", "", "场景"],
-    ["room.sc_ticker_rail--ios--multicurrency", 393, 852, false, "discussion64", "多币种金额", "按原币种显示金额和小数位，分别更新每条留言的倒计时。", "场景"],
-    ["room.sc_ticker_rail--ipad", 1024, 768, false, "discussion64", "默认", "", "场景"],
-    ["room.sc_ticker_rail--windows", 1280, 800, false, "discussion64", "默认", "", "场景"],
-    ["room.sc_ticker_rail--windows--expanded", 1280, 800, false, "discussion64", "展开留言", "展开查看完整留言，收起后回到原来的消息位置。", "场景"],
-    ["room.discussion_filters--android", 393, 852, false, "discussion64", "默认", "", "场景"],
-    ["room.discussion_filters--android--marked", 393, 852, false, "discussion64", "标记消息", "只看已标记的消息，取消筛选后回到原处。", "场景"],
-    ["room.discussion_filters--androidDark", 393, 852, true, "discussion64", "默认", "", "场景"],
-    ["room.discussion_filters--androidDark--blocks", 393, 852, true, "discussion64", "屏蔽规则", "按用户或关键词屏蔽弹幕，查看命中数并撤销规则。", "场景"],
-    ["room.discussion_filters--narrow", 320, 640, false, "discussion64", "默认", "", "场景"],
-    ["room.discussion_filters--narrow--blocks", 320, 640, false, "discussion64", "屏蔽规则", "按用户或关键词屏蔽弹幕，查看命中数并撤销规则。", "场景"],
-    ["room.discussion_filters--ios", 393, 852, false, "discussion64", "默认", "", "场景"],
-    ["room.discussion_filters--windows", 1280, 800, false, "discussion64", "默认", "", "场景"],
-    ["room.discussion_filters--windows--marked", 1280, 800, false, "discussion64", "标记消息", "只看已标记的消息，取消筛选后回到原处。", "场景"],
-    ["room.vpn_live_slot--android", 393, 852, false, "discussion64", "默认", "", "场景"],
-    ["room.vpn_live_slot--android--tray", 393, 852, false, "discussion64", "切换节点", "从直播间打开节点列表，确认后仅对当前房间生效。", "场景"],
-    ["room.vpn_live_slot--androidDark", 393, 852, true, "discussion64", "默认", "", "场景"],
-    ["room.vpn_live_slot--ios", 393, 852, false, "discussion64", "默认", "", "场景"],
-    ["room.vpn_live_slot--ios--direct", 393, 852, false, "discussion64", "房间直连", "切换为直连并保留全局代理设置，允许恢复原线路。", "场景"],
-    ["room.vpn_live_slot--ipad", 1024, 768, false, "discussion64", "默认", "", "场景"],
-    ["room.vpn_live_slot--windows", 1280, 800, false, "discussion64", "默认", "", "场景"],
-    ["room.vpn_live_slot--windows--tray", 1280, 800, false, "discussion64", "切换节点", "从直播间打开节点列表，确认后仅对当前房间生效。", "场景"],
-    ["room.vpn_live_slot--mac", 1280, 800, false, "discussion64", "默认", "", "场景"],
-    ["room.vpn_live_slot--mac--direct", 1280, 800, false, "discussion64", "房间直连", "切换为直连并保留全局代理设置，允许恢复原线路。", "场景"],
-    ["platforms.badges_ranks--android", 393, 852, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.badges_ranks--android--western", 393, 852, false, "ecosystem35", "订阅与会员徽章", "对照 Twitch 订阅徽章与 YouTube 会员标识，保留原始称号。", "场景"],
-    ["platforms.badges_ranks--androidDark", 393, 852, true, "ecosystem35", "默认", "", "场景"],
-    ["platforms.badges_ranks--androidDark--krjp", 393, 852, true, "ecosystem35", "日韩频道标识", "并排查看韩文和日文昵称，检查等级与徽章的基线对齐。", "场景"],
-    ["platforms.badges_ranks--ipad", 1024, 768, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.badges_ranks--ipad--krjp", 1024, 768, false, "ecosystem35", "日韩频道标识", "并排查看韩文和日文昵称，检查等级与徽章的基线对齐。", "场景"],
-    ["platforms.badges_ranks--windows", 1280, 800, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.badges_ranks--windows--western", 1280, 800, false, "ecosystem35", "订阅与会员徽章", "对照 Twitch 订阅徽章与 YouTube 会员标识，保留原始称号。", "场景"],
-    ["platforms.badges_ranks--tv", 1280, 720, true, "ecosystem35", "默认", "", "场景"],
-    ["platforms.gifts_combos--android", 393, 852, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.gifts_combos--android--unmerged", 393, 852, false, "ecosystem35", "逐条显示", "关闭合并后按到达顺序显示每条礼物通知。", "场景"],
-    ["platforms.gifts_combos--androidDark", 393, 852, true, "ecosystem35", "默认", "", "场景"],
-    ["platforms.gifts_combos--androidDark--burst", 393, 852, true, "ecosystem35", "密集连击", "多组连击同时到达时分别更新计数，保留普通弹幕的阅读位置。", "场景"],
-    ["platforms.gifts_combos--ios", 393, 852, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.gifts_combos--ios--burst", 393, 852, false, "ecosystem35", "密集连击", "多组连击同时到达时分别更新计数，保留普通弹幕的阅读位置。", "场景"],
-    ["platforms.gifts_combos--windows", 1280, 800, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.gifts_combos--windows--unmerged", 1280, 800, false, "ecosystem35", "逐条显示", "关闭合并后按到达顺序显示每条礼物通知。", "场景"],
-    ["platforms.gifts_combos--mac", 1280, 800, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.rich_formats--android", 393, 852, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.rich_formats--android--bidi", 393, 852, false, "ecosystem35", "双向混排", "阿拉伯语与英文混排时，分别检查昵称、数字与标点的阅读顺序。", "场景"],
-    ["platforms.rich_formats--narrow", 320, 640, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.rich_formats--narrow--overflow", 320, 640, false, "ecosystem35", "长文本换行", "窄屏和大字号下折行长链接，展开译文时保留原文。", "场景"],
-    ["platforms.rich_formats--large", 393, 852, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.rich_formats--large--overflow", 393, 852, false, "ecosystem35", "长文本换行", "窄屏和大字号下折行长链接，展开译文时保留原文。", "场景"],
-    ["platforms.rich_formats--windows", 1280, 800, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.rich_formats--windows--bidi", 1280, 800, false, "ecosystem35", "双向混排", "阿拉伯语与英文混排时，分别检查昵称、数字与标点的阅读顺序。", "场景"],
-    ["platforms.rich_formats--linux", 1280, 800, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.all35_matrix--android", 393, 852, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.all35_matrix--android--overseas", 393, 852, false, "ecosystem35", "海外平台", "筛选 16 个海外直播源，区分订阅徽章、付费留言和自定义表情。", "场景"],
-    ["platforms.all35_matrix--ipad", 1024, 768, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.all35_matrix--ipad--domestic", 1024, 768, false, "ecosystem35", "境内平台", "对照 18 个境内直播源的粉丝牌、礼物连击与醒目留言。", "场景"],
-    ["platforms.all35_matrix--fold", 712, 840, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.all35_matrix--windows", 1280, 800, false, "ecosystem35", "默认", "", "场景"],
-    ["platforms.all35_matrix--windows--overseas", 1280, 800, false, "ecosystem35", "海外平台", "筛选 16 个海外直播源，区分订阅徽章、付费留言和自定义表情。", "场景"],
-    ["platforms.all35_matrix--tv", 1280, 720, true, "ecosystem35", "默认", "", "场景"],
-    ["platforms.all35_matrix--tv--domestic", 1280, 720, true, "ecosystem35", "境内平台", "对照 18 个境内直播源的粉丝牌、礼物连击与醒目留言。", "场景"],
-    ["system.resilience_matrix--android", 393, 852, false, "resilience64", "默认", "", "场景"],
-    ["system.resilience_matrix--android--agegate", 393, 852, false, "resilience64", "年龄限制", "遇到年龄限制时停止自动重试，提示前往平台确认或返回。", "场景"],
-    ["system.resilience_matrix--androidDark", 393, 852, true, "resilience64", "默认", "", "场景"],
-    ["system.resilience_matrix--androidDark--audioonly", 393, 852, true, "resilience64", "仅听音频", "网络不稳时保留音频，连接恢复后按需恢复画面。", "场景"],
-    ["system.resilience_matrix--ios", 393, 852, false, "resilience64", "默认", "", "场景"],
-    ["system.resilience_matrix--ios--audioonly", 393, 852, false, "resilience64", "仅听音频", "网络不稳时保留音频，连接恢复后按需恢复画面。", "场景"],
-    ["system.resilience_matrix--windows", 1280, 800, false, "resilience64", "默认", "", "场景"],
-    ["system.resilience_matrix--windows--agegate", 1280, 800, false, "resilience64", "年龄限制", "遇到年龄限制时停止自动重试，提示前往平台确认或返回。", "场景"],
-    ["system.resilience_matrix--tv", 1280, 720, true, "resilience64", "默认", "", "场景"],
-    ["system.perf_frame_budget--android", 393, 852, false, "resilience64", "默认", "", "场景"],
-    ["system.perf_frame_budget--android--storm", 393, 852, false, "resilience64", "弹幕高峰", "密集弹幕和礼物同时到达时，检查降帧后的轨道间距。", "场景"],
-    ["system.perf_frame_budget--windows", 1280, 800, false, "resilience64", "默认", "", "场景"],
-    ["system.perf_frame_budget--windows--unfocused", 1280, 800, false, "resilience64", "窗口失焦", "窗口失焦时降低非必要动画频率，重新聚焦后恢复。", "场景"],
-    ["system.perf_frame_budget--mac", 1280, 800, false, "resilience64", "默认", "", "场景"],
-    ["system.perf_frame_budget--mac--unfocused", 1280, 800, false, "resilience64", "窗口失焦", "窗口失焦时降低非必要动画频率，重新聚焦后恢复。", "场景"],
-    ["system.perf_frame_budget--linux", 1280, 800, false, "resilience64", "默认", "", "场景"],
-    ["system.perf_frame_budget--tv", 1280, 720, true, "resilience64", "默认", "", "场景"],
-    ["system.perf_frame_budget--tv--storm", 1280, 720, true, "resilience64", "弹幕高峰", "密集弹幕和礼物同时到达时，检查降帧后的轨道间距。", "场景"],
-    ["system.a11y_privacy_i18n--android", 393, 852, false, "resilience64", "默认", "", "场景"],
-    ["system.a11y_privacy_i18n--android--privacy", 393, 852, false, "resilience64", "隐私遮罩", "共享画面时隐藏账号、私信预览与通知内容。", "场景"],
-    ["system.a11y_privacy_i18n--narrow", 320, 640, false, "resilience64", "默认", "", "场景"],
-    ["system.a11y_privacy_i18n--narrow--i18n_de", 320, 640, false, "resilience64", "德语长文本", "检查德语长词换行，保留选项值和确认按钮的完整标签。", "场景"],
-    ["system.a11y_privacy_i18n--large", 393, 852, false, "resilience64", "默认", "", "场景"],
-    ["system.a11y_privacy_i18n--large--i18n_de", 393, 852, false, "resilience64", "德语长文本", "检查德语长词换行，保留选项值和确认按钮的完整标签。", "场景"],
-    ["system.a11y_privacy_i18n--windows", 1280, 800, false, "resilience64", "默认", "", "场景"],
-    ["system.a11y_privacy_i18n--windows--privacy", 1280, 800, false, "resilience64", "隐私遮罩", "共享画面时隐藏账号、私信预览与通知内容。", "场景"],
-    ["system.a11y_privacy_i18n--mac", 1280, 800, false, "resilience64", "默认", "", "场景"],
-    ["system.hardware_schedule--android", 393, 852, false, "resilience64", "默认", "", "场景"],
-    ["system.hardware_schedule--android--schedule", 393, 852, false, "resilience64", "定时录制", "核对录制起止时间和时区，标记与已有任务重叠的时段。", "场景"],
-    ["system.hardware_schedule--ipad", 1024, 768, false, "resilience64", "默认", "", "场景"],
-    ["system.hardware_schedule--ipad--schedule", 1024, 768, false, "resilience64", "定时录制", "核对录制起止时间和时区，标记与已有任务重叠的时段。", "场景"],
-    ["system.hardware_schedule--windows", 1280, 800, false, "resilience64", "默认", "", "场景"],
-    ["system.hardware_schedule--windows--storage", 1280, 800, false, "resilience64", "存储空间不足", "录制磁盘空间不足时提示更换目录，保留已写入的片段。", "场景"],
-    ["system.hardware_schedule--mac", 1280, 800, false, "resilience64", "默认", "", "场景"],
-    ["system.hardware_schedule--linux", 1280, 800, false, "resilience64", "默认", "", "场景"],
-    ["system.hardware_schedule--linux--storage", 1280, 800, false, "resilience64", "存储空间不足", "录制磁盘空间不足时提示更换目录，保留已写入的片段。", "场景"]
+    [
+      "proxy.hub--android",
+      393,
+      852,
+      false,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.hub--android--singbox",
+      393,
+      852,
+      false,
+      "proxy",
+      "内置 sing-box",
+      "在 127.0.0.1 启动本地代理，不占用 Android VpnService。",
+      "场景"
+    ],
+    [
+      "proxy.hub--android--bridge",
+      393,
+      852,
+      false,
+      "proxy",
+      "Clash API 桥接",
+      "通过本地 Clash API 读取策略组与节点。",
+      "场景"
+    ],
+    [
+      "proxy.hub--androidDark",
+      393,
+      852,
+      true,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.hub--androidDark--singbox",
+      393,
+      852,
+      true,
+      "proxy",
+      "内置 sing-box",
+      "在 127.0.0.1 启动本地代理，不占用 Android VpnService。",
+      "场景"
+    ],
+    [
+      "proxy.hub--androidDark--bridge",
+      393,
+      852,
+      true,
+      "proxy",
+      "Clash API 桥接",
+      "通过本地 Clash API 读取策略组与节点。",
+      "场景"
+    ],
+    [
+      "proxy.hub--narrow",
+      320,
+      640,
+      false,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.hub--narrow--singbox",
+      320,
+      640,
+      false,
+      "proxy",
+      "内置 sing-box",
+      "在 127.0.0.1 启动本地代理，不占用 Android VpnService。",
+      "场景"
+    ],
+    [
+      "proxy.hub--narrow--bridge",
+      320,
+      640,
+      false,
+      "proxy",
+      "Clash API 桥接",
+      "通过本地 Clash API 读取策略组与节点。",
+      "场景"
+    ],
+    [
+      "proxy.hub--windows",
+      1280,
+      800,
+      false,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.hub--windows--singbox",
+      1280,
+      800,
+      false,
+      "proxy",
+      "内置 sing-box",
+      "在 127.0.0.1 启动本地代理，不占用 Android VpnService。",
+      "场景"
+    ],
+    [
+      "proxy.hub--windows--bridge",
+      1280,
+      800,
+      false,
+      "proxy",
+      "Clash API 桥接",
+      "通过本地 Clash API 读取策略组与节点。",
+      "场景"
+    ],
+    [
+      "proxy.nodes--android",
+      393,
+      852,
+      false,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.nodes--android--probing",
+      393,
+      852,
+      false,
+      "proxy",
+      "三阶段探测",
+      "先筛选可连接的节点，再探测平台可用性，最后按流媒体吞吐量评分。",
+      "场景"
+    ],
+    [
+      "proxy.nodes--large",
+      393,
+      852,
+      false,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.nodes--large--probing",
+      393,
+      852,
+      false,
+      "proxy",
+      "三阶段探测",
+      "先筛选可连接的节点，再探测平台可用性，最后按流媒体吞吐量评分。",
+      "场景"
+    ],
+    [
+      "proxy.nodes--mac",
+      1280,
+      800,
+      false,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.nodes--mac--probing",
+      1280,
+      800,
+      false,
+      "proxy",
+      "三阶段探测",
+      "先筛选可连接的节点，再探测平台可用性，最后按流媒体吞吐量评分。",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--android",
+      393,
+      852,
+      false,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--android--overvideo",
+      393,
+      852,
+      false,
+      "proxy",
+      "播放中切换",
+      "保留画面与播放控件，确认后切换当前线路。",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--android--failover",
+      393,
+      852,
+      false,
+      "proxy",
+      "线路故障",
+      "显示失效节点并提供重试和备用线路。",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--ios",
+      393,
+      852,
+      false,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--ios--overvideo",
+      393,
+      852,
+      false,
+      "proxy",
+      "播放中切换",
+      "保留画面与播放控件，确认后切换当前线路。",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--ios--failover",
+      393,
+      852,
+      false,
+      "proxy",
+      "线路故障",
+      "显示失效节点并提供重试和备用线路。",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--narrow",
+      320,
+      640,
+      false,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--narrow--overvideo",
+      320,
+      640,
+      false,
+      "proxy",
+      "播放中切换",
+      "保留画面与播放控件，确认后切换当前线路。",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--narrow--failover",
+      320,
+      640,
+      false,
+      "proxy",
+      "线路故障",
+      "显示失效节点并提供重试和备用线路。",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--fold",
+      712,
+      840,
+      false,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--fold--overvideo",
+      712,
+      840,
+      false,
+      "proxy",
+      "播放中切换",
+      "保留画面与播放控件，确认后切换当前线路。",
+      "场景"
+    ],
+    [
+      "proxy.room_sheet--fold--failover",
+      712,
+      840,
+      false,
+      "proxy",
+      "线路故障",
+      "显示失效节点并提供重试和备用线路。",
+      "场景"
+    ],
+    [
+      "proxy.tv--tv",
+      1280,
+      720,
+      true,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.tv--tv--nodes",
+      1280,
+      720,
+      true,
+      "proxy",
+      "遥控选点",
+      "焦点与已连接节点分别标识，按确认键切换。",
+      "场景"
+    ],
+    [
+      "proxy.tv--tv--routing",
+      1280,
+      720,
+      true,
+      "proxy",
+      "分流规则",
+      "选择需要走代理的直播请求。",
+      "场景"
+    ],
+    [
+      "proxy.tv--fire",
+      1280,
+      720,
+      true,
+      "proxy",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.tv--fire--nodes",
+      1280,
+      720,
+      true,
+      "proxy",
+      "遥控选点",
+      "焦点与已连接节点分别标识，按确认键切换。",
+      "场景"
+    ],
+    [
+      "proxy.tv--fire--routing",
+      1280,
+      720,
+      true,
+      "proxy",
+      "分流规则",
+      "选择需要走代理的直播请求。",
+      "场景"
+    ],
+    [
+      "translation.zones4--android",
+      393,
+      852,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.zones4--android--flip",
+      393,
+      852,
+      false,
+      "translation",
+      "双语翻转",
+      "仅对所选区域交换双语顺序。",
+      "场景"
+    ],
+    [
+      "translation.zones4--ios",
+      393,
+      852,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.zones4--ios--flip",
+      393,
+      852,
+      false,
+      "translation",
+      "双语翻转",
+      "仅对所选区域交换双语顺序。",
+      "场景"
+    ],
+    [
+      "translation.zones4--ipad",
+      1024,
+      768,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.zones4--ipad--flip",
+      1024,
+      768,
+      false,
+      "translation",
+      "双语翻转",
+      "仅对所选区域交换双语顺序。",
+      "场景"
+    ],
+    [
+      "translation.zones4--large",
+      393,
+      852,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.zones4--large--flip",
+      393,
+      852,
+      false,
+      "translation",
+      "双语翻转",
+      "仅对所选区域交换双语顺序。",
+      "场景"
+    ],
+    [
+      "translation.engines_v2--android",
+      393,
+      852,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.engines_v2--android--offline",
+      393,
+      852,
+      false,
+      "translation",
+      "离线翻译",
+      "检查本地模型和语言包的可用状态。",
+      "场景"
+    ],
+    [
+      "translation.engines_v2--ios",
+      393,
+      852,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.engines_v2--ios--offline",
+      393,
+      852,
+      false,
+      "translation",
+      "离线翻译",
+      "检查本地模型和语言包的可用状态。",
+      "场景"
+    ],
+    [
+      "translation.engines_v2--windows",
+      1280,
+      800,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.engines_v2--windows--offline",
+      1280,
+      800,
+      false,
+      "translation",
+      "离线翻译",
+      "检查本地模型和语言包的可用状态。",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--androidDark",
+      393,
+      852,
+      true,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--androidDark--overvideo",
+      393,
+      852,
+      true,
+      "translation",
+      "画面叠加",
+      "在视频上调整字幕底色与位置，避开播放控制栏。",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--androidDark--flip",
+      393,
+      852,
+      true,
+      "translation",
+      "交换顺序",
+      "切换原文和译文的上下位置，保留当前时间。",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--narrow",
+      320,
+      640,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--narrow--overvideo",
+      320,
+      640,
+      false,
+      "translation",
+      "画面叠加",
+      "在视频上调整字幕底色与位置，避开播放控制栏。",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--narrow--flip",
+      320,
+      640,
+      false,
+      "translation",
+      "交换顺序",
+      "切换原文和译文的上下位置，保留当前时间。",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--ios",
+      393,
+      852,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--ios--overvideo",
+      393,
+      852,
+      false,
+      "translation",
+      "画面叠加",
+      "在视频上调整字幕底色与位置，避开播放控制栏。",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--ios--flip",
+      393,
+      852,
+      false,
+      "translation",
+      "交换顺序",
+      "切换原文和译文的上下位置，保留当前时间。",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--tv",
+      1280,
+      720,
+      true,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--tv--overvideo",
+      1280,
+      720,
+      true,
+      "translation",
+      "画面叠加",
+      "在视频上调整字幕底色与位置，避开播放控制栏。",
+      "场景"
+    ],
+    [
+      "translation.hud_dual--tv--flip",
+      1280,
+      720,
+      true,
+      "translation",
+      "交换顺序",
+      "切换原文和译文的上下位置，保留当前时间。",
+      "场景"
+    ],
+    [
+      "translation.multiview_cc--fold",
+      712,
+      840,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.multiview_cc--fold--solo",
+      712,
+      840,
+      false,
+      "translation",
+      "独听跟随字幕",
+      "仅为当前独听声源显示字幕，退出独听后恢复各路字幕。",
+      "场景"
+    ],
+    [
+      "translation.multiview_cc--ipad",
+      1024,
+      768,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.multiview_cc--ipad--solo",
+      1024,
+      768,
+      false,
+      "translation",
+      "独听跟随字幕",
+      "仅为当前独听声源显示字幕，退出独听后恢复各路字幕。",
+      "场景"
+    ],
+    [
+      "translation.multiview_cc--windows",
+      1280,
+      800,
+      false,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.multiview_cc--windows--solo",
+      1280,
+      800,
+      false,
+      "translation",
+      "独听跟随字幕",
+      "仅为当前独听声源显示字幕，退出独听后恢复各路字幕。",
+      "场景"
+    ],
+    [
+      "translation.multiview_cc--tv",
+      1280,
+      720,
+      true,
+      "translation",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "translation.multiview_cc--tv--solo",
+      1280,
+      720,
+      true,
+      "translation",
+      "独听跟随字幕",
+      "仅为当前独听声源显示字幕，退出独听后恢复各路字幕。",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--android",
+      393,
+      852,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--android--overvideo",
+      393,
+      852,
+      false,
+      "craft64",
+      "视频背景",
+      "在变化的视频画面上对照控件可读性。",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--android--frosted",
+      393,
+      852,
+      false,
+      "craft64",
+      "磨砂",
+      "降低背景细节对文字的干扰。",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--android--ink",
+      393,
+      852,
+      false,
+      "craft64",
+      "墨色",
+      "降低透明度效果后使用实色底板。",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--androidDark",
+      393,
+      852,
+      true,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--androidDark--overvideo",
+      393,
+      852,
+      true,
+      "craft64",
+      "视频背景",
+      "在变化的视频画面上对照控件可读性。",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--androidDark--frosted",
+      393,
+      852,
+      true,
+      "craft64",
+      "磨砂",
+      "降低背景细节对文字的干扰。",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--androidDark--ink",
+      393,
+      852,
+      true,
+      "craft64",
+      "墨色",
+      "降低透明度效果后使用实色底板。",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--mac",
+      1280,
+      800,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--mac--overvideo",
+      1280,
+      800,
+      false,
+      "craft64",
+      "视频背景",
+      "在变化的视频画面上对照控件可读性。",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--mac--frosted",
+      1280,
+      800,
+      false,
+      "craft64",
+      "磨砂",
+      "降低背景细节对文字的干扰。",
+      "场景"
+    ],
+    [
+      "craft64.liquid_glass--mac--ink",
+      1280,
+      800,
+      false,
+      "craft64",
+      "墨色",
+      "降低透明度效果后使用实色底板。",
+      "场景"
+    ],
+    [
+      "craft64.motion_physics--android",
+      393,
+      852,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.motion_physics--android--start",
+      393,
+      852,
+      false,
+      "craft64",
+      "起手",
+      "按下控件并记录手势起点。",
+      "场景"
+    ],
+    [
+      "craft64.motion_physics--android--mid",
+      393,
+      852,
+      false,
+      "craft64",
+      "拖动中",
+      "控件跟随手指，接近边界时增加阻尼。",
+      "场景"
+    ],
+    [
+      "craft64.motion_physics--android--settled",
+      393,
+      852,
+      false,
+      "craft64",
+      "回弹完成",
+      "松手后控件停在选定位置。",
+      "场景"
+    ],
+    [
+      "craft64.motion_physics--android--cancel",
+      393,
+      852,
+      false,
+      "craft64",
+      "取消手势",
+      "中断手势后返回起点，保留原选择。",
+      "场景"
+    ],
+    [
+      "craft64.motion_physics--ios",
+      393,
+      852,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.motion_physics--ios--start",
+      393,
+      852,
+      false,
+      "craft64",
+      "起手",
+      "按下控件并记录手势起点。",
+      "场景"
+    ],
+    [
+      "craft64.motion_physics--ios--mid",
+      393,
+      852,
+      false,
+      "craft64",
+      "拖动中",
+      "控件跟随手指，接近边界时增加阻尼。",
+      "场景"
+    ],
+    [
+      "craft64.motion_physics--ios--settled",
+      393,
+      852,
+      false,
+      "craft64",
+      "回弹完成",
+      "松手后控件停在选定位置。",
+      "场景"
+    ],
+    [
+      "craft64.motion_physics--ios--cancel",
+      393,
+      852,
+      false,
+      "craft64",
+      "取消手势",
+      "中断手势后返回起点，保留原选择。",
+      "场景"
+    ],
+    [
+      "craft64.dnd_zones--android",
+      393,
+      852,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.dnd_zones--android--edit",
+      393,
+      852,
+      false,
+      "craft64",
+      "移动单项",
+      "长按画质，在兼容栏内提示插入位置，空白释放取消。",
+      "场景"
+    ],
+    [
+      "craft64.dnd_zones--android--pinned",
+      393,
+      852,
+      false,
+      "craft64",
+      "锁定位置",
+      "防误触锁保持固定，保留播放与全屏操作。",
+      "场景"
+    ],
+    [
+      "craft64.dnd_zones--narrow",
+      320,
+      640,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.dnd_zones--narrow--edit",
+      320,
+      640,
+      false,
+      "craft64",
+      "移动单项",
+      "长按画质，在兼容栏内提示插入位置，空白释放取消。",
+      "场景"
+    ],
+    [
+      "craft64.dnd_zones--narrow--pinned",
+      320,
+      640,
+      false,
+      "craft64",
+      "锁定位置",
+      "防误触锁保持固定，保留播放与全屏操作。",
+      "场景"
+    ],
+    [
+      "craft64.dnd_zones--large",
+      393,
+      852,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.dnd_zones--large--edit",
+      393,
+      852,
+      false,
+      "craft64",
+      "移动单项",
+      "长按画质，在兼容栏内提示插入位置，空白释放取消。",
+      "场景"
+    ],
+    [
+      "craft64.dnd_zones--large--pinned",
+      393,
+      852,
+      false,
+      "craft64",
+      "锁定位置",
+      "防误触锁保持固定，保留播放与全屏操作。",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--android",
+      393,
+      852,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--androidDark",
+      393,
+      852,
+      true,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--narrow",
+      320,
+      640,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--ios",
+      393,
+      852,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--ipad",
+      1024,
+      768,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--fold",
+      712,
+      840,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--windows",
+      1280,
+      800,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--mac",
+      1280,
+      800,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--linux",
+      1280,
+      800,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--tv",
+      1280,
+      720,
+      true,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--fire",
+      1280,
+      720,
+      true,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "craft64.theme_matrix--large",
+      393,
+      852,
+      false,
+      "craft64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "client.macos_window--mac",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "client.macos_window--mac--search",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "窗口搜索",
+      "聚焦搜索框，退出搜索后恢复列表焦点。",
+      "场景"
+    ],
+    [
+      "client.macos_window--mac--shortcuts",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "键盘快捷键",
+      "查看当前窗口可用的键盘命令。",
+      "场景"
+    ],
+    [
+      "client.macos_window--mac--sidebar",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "侧栏",
+      "收起或展开已有导航侧栏并保留选中栏目。",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--windows",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--windows--recording",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "正在录制",
+      "从托盘检查录制任务，退出前确认未完成的录制。",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--windows--muted",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "静音",
+      "同步托盘图标与播放器的静音状态。",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--windows--autohide",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "光标自动隐藏",
+      "全屏 3 秒无操作自动隐藏鼠标光标，移动光标即时唤醒（#347）。",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--mac",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--mac--recording",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "正在录制",
+      "从托盘检查录制任务，退出前确认未完成的录制。",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--mac--muted",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "静音",
+      "同步托盘图标与播放器的静音状态。",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--mac--autohide",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "光标自动隐藏",
+      "全屏 3 秒无操作自动隐藏鼠标光标，移动光标即时唤醒（#347）。",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--linux",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--linux--recording",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "正在录制",
+      "从托盘检查录制任务，退出前确认未完成的录制。",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--linux--muted",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "静音",
+      "同步托盘图标与播放器的静音状态。",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--linux--wayland",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "Wayland 窗口装饰",
+      "检查 Wayland 下客户端窗口装饰与拖动区域。",
+      "场景"
+    ],
+    [
+      "client.desktop_tray--linux--autohide",
+      1280,
+      800,
+      false,
+      "multiclient",
+      "光标自动隐藏",
+      "全屏 3 秒无操作自动隐藏鼠标光标，移动光标即时唤醒（#347）。",
+      "场景"
+    ],
+    [
+      "client.fold_ios_safe--fold",
+      712,
+      840,
+      false,
+      "multiclient",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "client.fold_ios_safe--fold--hinge",
+      712,
+      840,
+      false,
+      "multiclient",
+      "铰链避让",
+      "将画面和讨论区分置于铰链两侧。",
+      "场景"
+    ],
+    [
+      "client.fold_ios_safe--ios",
+      393,
+      852,
+      false,
+      "multiclient",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "client.fold_ios_safe--ios--island",
+      393,
+      852,
+      false,
+      "multiclient",
+      "灵动岛避让",
+      "顶部操作避开系统遮挡，底部保留手势空间。",
+      "场景"
+    ],
+    [
+      "client.room_quick_switch--android",
+      393,
+      852,
+      false,
+      "multiclient",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "client.room_quick_switch--android--boost150",
+      393,
+      852,
+      false,
+      "multiclient",
+      "150% 音量增益",
+      "将音量提升至 150%，在画面上显示增益。",
+      "场景"
+    ],
+    [
+      "client.room_quick_switch--android--carousel",
+      393,
+      852,
+      false,
+      "multiclient",
+      "房间轮播",
+      "设置多画面自动轮播间隔并查看倒计时。",
+      "场景"
+    ],
+    [
+      "client.room_quick_switch--ios",
+      393,
+      852,
+      false,
+      "multiclient",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "client.room_quick_switch--ios--boost150",
+      393,
+      852,
+      false,
+      "multiclient",
+      "150% 音量增益",
+      "将音量提升至 150%，在画面上显示增益。",
+      "场景"
+    ],
+    [
+      "client.room_quick_switch--ios--carousel",
+      393,
+      852,
+      false,
+      "multiclient",
+      "房间轮播",
+      "设置多画面自动轮播间隔并查看倒计时。",
+      "场景"
+    ],
+    [
+      "client.room_quick_switch--narrow",
+      320,
+      640,
+      false,
+      "multiclient",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "client.room_quick_switch--narrow--boost150",
+      320,
+      640,
+      false,
+      "multiclient",
+      "150% 音量增益",
+      "将音量提升至 150%，在画面上显示增益。",
+      "场景"
+    ],
+    [
+      "client.room_quick_switch--narrow--carousel",
+      320,
+      640,
+      false,
+      "multiclient",
+      "房间轮播",
+      "设置多画面自动轮播间隔并查看倒计时。",
+      "场景"
+    ],
+    [
+      "tv.issue362_align--tv",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "tv.issue362_align--tv--ruler",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "对齐标尺",
+      "对照安全边距与选中项边界。",
+      "场景"
+    ],
+    [
+      "tv.issue362_align--tv--platforms",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "平台切换",
+      "切换平台时保持焦点可见及栏目居中。",
+      "场景"
+    ],
+    [
+      "tv.issue362_align--fire",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "tv.issue362_align--fire--ruler",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "对齐标尺",
+      "对照安全边距与选中项边界。",
+      "场景"
+    ],
+    [
+      "tv.issue362_align--fire--platforms",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "平台切换",
+      "切换平台时保持焦点可见及栏目居中。",
+      "场景"
+    ],
+    [
+      "tv.issue362_dpad_guard--tv",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "tv.issue362_dpad_guard--tv--browsing",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "正常浏览",
+      "方向键只移动焦点，保留滑块与选项值。",
+      "场景"
+    ],
+    [
+      "tv.issue362_dpad_guard--tv--edit",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "确定后编辑",
+      "按确定后允许左右调节，返回键一步退出编辑。",
+      "场景"
+    ],
+    [
+      "tv.issue362_dpad_guard--fire",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "tv.issue362_dpad_guard--fire--browsing",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "正常浏览",
+      "方向键只移动焦点，保留滑块与选项值。",
+      "场景"
+    ],
+    [
+      "tv.issue362_dpad_guard--fire--edit",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "确定后编辑",
+      "按确定后允许左右调节，返回键一步退出编辑。",
+      "场景"
+    ],
+    [
+      "tv.issue362_caption_focus--tv",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "tv.issue362_caption_focus--tv--focus",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "焦点顺序",
+      "逐项上下移动，检查六个焦点依次到达且不跳项。",
+      "场景"
+    ],
+    [
+      "tv.issue362_caption_focus--fire",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "tv.issue362_caption_focus--fire--focus",
+      1280,
+      720,
+      true,
+      "tv_issue",
+      "焦点顺序",
+      "逐项上下移动，检查六个焦点依次到达且不跳项。",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--android",
+      393,
+      852,
+      false,
+      "system",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--android--mirror",
+      393,
+      852,
+      false,
+      "system",
+      "下载镜像",
+      "下载失败时为同一版本选择备用来源。",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--android--signature",
+      393,
+      852,
+      false,
+      "system",
+      "签名校验",
+      "校验失败时停止安装并显示原因。",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--android--replay",
+      393,
+      852,
+      false,
+      "system",
+      "录播快进",
+      "从当前播放位置快进 10 秒，检查进度未跳回开头。",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--tv",
+      1280,
+      720,
+      true,
+      "system",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--tv--mirror",
+      1280,
+      720,
+      true,
+      "system",
+      "下载镜像",
+      "下载失败时为同一版本选择备用来源。",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--tv--signature",
+      1280,
+      720,
+      true,
+      "system",
+      "签名校验",
+      "校验失败时停止安装并显示原因。",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--tv--replay",
+      1280,
+      720,
+      true,
+      "system",
+      "录播快进",
+      "从当前播放位置快进 10 秒，检查进度未跳回开头。",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--windows",
+      1280,
+      800,
+      false,
+      "system",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--windows--mirror",
+      1280,
+      800,
+      false,
+      "system",
+      "下载镜像",
+      "下载失败时为同一版本选择备用来源。",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--windows--signature",
+      1280,
+      800,
+      false,
+      "system",
+      "签名校验",
+      "校验失败时停止安装并显示原因。",
+      "场景"
+    ],
+    [
+      "system.issue361_362_update--windows--replay",
+      1280,
+      800,
+      false,
+      "system",
+      "录播快进",
+      "从当前播放位置快进 10 秒，检查进度未跳回开头。",
+      "场景"
+    ],
+    [
+      "room.zone4_tabs--android",
+      393,
+      852,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.zone4_tabs--android--highlights",
+      393,
+      852,
+      false,
+      "discussion64",
+      "醒目留言",
+      "按时间查看本次观看的留言，区分展示中与已到期的消息。",
+      "场景"
+    ],
+    [
+      "room.zone4_tabs--androidDark",
+      393,
+      852,
+      true,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.zone4_tabs--androidDark--highlights",
+      393,
+      852,
+      true,
+      "discussion64",
+      "醒目留言",
+      "按时间查看本次观看的留言，区分展示中与已到期的消息。",
+      "场景"
+    ],
+    [
+      "room.zone4_tabs--narrow",
+      320,
+      640,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.zone4_tabs--narrow--compact",
+      320,
+      640,
+      false,
+      "discussion64",
+      "紧凑标签",
+      "窄屏或大字号下先收起计数，标签在栏内滚动。",
+      "场景"
+    ],
+    [
+      "room.zone4_tabs--ios",
+      393,
+      852,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.zone4_tabs--large",
+      393,
+      852,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.zone4_tabs--large--compact",
+      393,
+      852,
+      false,
+      "discussion64",
+      "紧凑标签",
+      "窄屏或大字号下先收起计数，标签在栏内滚动。",
+      "场景"
+    ],
+    [
+      "room.zone4_tabs--fold",
+      712,
+      840,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.sc_ticker_rail--android",
+      393,
+      852,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.sc_ticker_rail--android--expanded",
+      393,
+      852,
+      false,
+      "discussion64",
+      "展开留言",
+      "展开查看完整留言，收起后回到原来的消息位置。",
+      "场景"
+    ],
+    [
+      "room.sc_ticker_rail--androidDark",
+      393,
+      852,
+      true,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.sc_ticker_rail--androidDark--multicurrency",
+      393,
+      852,
+      true,
+      "discussion64",
+      "多币种金额",
+      "按原币种显示金额和小数位，分别更新每条留言的倒计时。",
+      "场景"
+    ],
+    [
+      "room.sc_ticker_rail--ios",
+      393,
+      852,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.sc_ticker_rail--ios--multicurrency",
+      393,
+      852,
+      false,
+      "discussion64",
+      "多币种金额",
+      "按原币种显示金额和小数位，分别更新每条留言的倒计时。",
+      "场景"
+    ],
+    [
+      "room.sc_ticker_rail--ipad",
+      1024,
+      768,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.sc_ticker_rail--windows",
+      1280,
+      800,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.sc_ticker_rail--windows--expanded",
+      1280,
+      800,
+      false,
+      "discussion64",
+      "展开留言",
+      "展开查看完整留言，收起后回到原来的消息位置。",
+      "场景"
+    ],
+    [
+      "room.discussion_filters--android",
+      393,
+      852,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.discussion_filters--android--marked",
+      393,
+      852,
+      false,
+      "discussion64",
+      "标记用户",
+      "仅显示已标记用户（房管/榜一/同传）发言，保留当前输入草稿（#244）。",
+      "场景"
+    ],
+    [
+      "room.discussion_filters--androidDark",
+      393,
+      852,
+      true,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.discussion_filters--androidDark--blocks",
+      393,
+      852,
+      true,
+      "discussion64",
+      "屏蔽规则",
+      "按用户或关键词屏蔽弹幕，查看命中数并撤销规则。",
+      "场景"
+    ],
+    [
+      "room.discussion_filters--narrow",
+      320,
+      640,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.discussion_filters--narrow--blocks",
+      320,
+      640,
+      false,
+      "discussion64",
+      "屏蔽规则",
+      "按用户或关键词屏蔽弹幕，查看命中数并撤销规则。",
+      "场景"
+    ],
+    [
+      "room.discussion_filters--ios",
+      393,
+      852,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.discussion_filters--windows",
+      1280,
+      800,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.discussion_filters--windows--marked",
+      1280,
+      800,
+      false,
+      "discussion64",
+      "标记用户",
+      "仅显示已标记用户（房管/榜一/同传）发言，保留当前输入草稿（#244）。",
+      "场景"
+    ],
+    [
+      "room.vpn_live_slot--android",
+      393,
+      852,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.vpn_live_slot--android--tray",
+      393,
+      852,
+      false,
+      "discussion64",
+      "切换节点",
+      "从直播间打开节点列表，确认后仅对当前房间生效。",
+      "场景"
+    ],
+    [
+      "room.vpn_live_slot--androidDark",
+      393,
+      852,
+      true,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.vpn_live_slot--ios",
+      393,
+      852,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.vpn_live_slot--ios--direct",
+      393,
+      852,
+      false,
+      "discussion64",
+      "房间直连",
+      "切换为直连并保留全局代理设置，允许恢复原线路。",
+      "场景"
+    ],
+    [
+      "room.vpn_live_slot--ipad",
+      1024,
+      768,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.vpn_live_slot--windows",
+      1280,
+      800,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.vpn_live_slot--windows--tray",
+      1280,
+      800,
+      false,
+      "discussion64",
+      "切换节点",
+      "从直播间打开节点列表，确认后仅对当前房间生效。",
+      "场景"
+    ],
+    [
+      "room.vpn_live_slot--mac",
+      1280,
+      800,
+      false,
+      "discussion64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "room.vpn_live_slot--mac--direct",
+      1280,
+      800,
+      false,
+      "discussion64",
+      "房间直连",
+      "切换为直连并保留全局代理设置，允许恢复原线路。",
+      "场景"
+    ],
+    [
+      "platforms.badges_ranks--android",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.badges_ranks--android--western",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "订阅与会员徽章",
+      "对照 Twitch 订阅徽章与 YouTube 会员标识，保留原始称号。",
+      "场景"
+    ],
+    [
+      "platforms.badges_ranks--androidDark",
+      393,
+      852,
+      true,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.badges_ranks--androidDark--krjp",
+      393,
+      852,
+      true,
+      "ecosystem35",
+      "日韩频道标识",
+      "并排查看韩文和日文昵称，检查等级与徽章的基线对齐。",
+      "场景"
+    ],
+    [
+      "platforms.badges_ranks--ipad",
+      1024,
+      768,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.badges_ranks--ipad--krjp",
+      1024,
+      768,
+      false,
+      "ecosystem35",
+      "日韩频道标识",
+      "并排查看韩文和日文昵称，检查等级与徽章的基线对齐。",
+      "场景"
+    ],
+    [
+      "platforms.badges_ranks--windows",
+      1280,
+      800,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.badges_ranks--windows--western",
+      1280,
+      800,
+      false,
+      "ecosystem35",
+      "订阅与会员徽章",
+      "对照 Twitch 订阅徽章与 YouTube 会员标识，保留原始称号。",
+      "场景"
+    ],
+    [
+      "platforms.badges_ranks--tv",
+      1280,
+      720,
+      true,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.gifts_combos--android",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.gifts_combos--android--unmerged",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "逐条显示",
+      "关闭合并后按到达顺序显示每条礼物通知。",
+      "场景"
+    ],
+    [
+      "platforms.gifts_combos--androidDark",
+      393,
+      852,
+      true,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.gifts_combos--androidDark--burst",
+      393,
+      852,
+      true,
+      "ecosystem35",
+      "密集连击",
+      "多组连击同时到达时分别更新计数，保留普通弹幕的阅读位置。",
+      "场景"
+    ],
+    [
+      "platforms.gifts_combos--ios",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.gifts_combos--ios--burst",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "密集连击",
+      "多组连击同时到达时分别更新计数，保留普通弹幕的阅读位置。",
+      "场景"
+    ],
+    [
+      "platforms.gifts_combos--windows",
+      1280,
+      800,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.gifts_combos--windows--unmerged",
+      1280,
+      800,
+      false,
+      "ecosystem35",
+      "逐条显示",
+      "关闭合并后按到达顺序显示每条礼物通知。",
+      "场景"
+    ],
+    [
+      "platforms.gifts_combos--mac",
+      1280,
+      800,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.rich_formats--android",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.rich_formats--android--bidi",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "双向混排",
+      "阿拉伯语与英文混排时，分别检查昵称、数字与标点的阅读顺序。",
+      "场景"
+    ],
+    [
+      "platforms.rich_formats--narrow",
+      320,
+      640,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.rich_formats--narrow--overflow",
+      320,
+      640,
+      false,
+      "ecosystem35",
+      "长文本换行",
+      "窄屏和大字号下折行长链接，展开译文时保留原文。",
+      "场景"
+    ],
+    [
+      "platforms.rich_formats--large",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.rich_formats--large--overflow",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "长文本换行",
+      "窄屏和大字号下折行长链接，展开译文时保留原文。",
+      "场景"
+    ],
+    [
+      "platforms.rich_formats--windows",
+      1280,
+      800,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.rich_formats--windows--bidi",
+      1280,
+      800,
+      false,
+      "ecosystem35",
+      "双向混排",
+      "阿拉伯语与英文混排时，分别检查昵称、数字与标点的阅读顺序。",
+      "场景"
+    ],
+    [
+      "platforms.rich_formats--linux",
+      1280,
+      800,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.all35_matrix--android",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.all35_matrix--android--overseas",
+      393,
+      852,
+      false,
+      "ecosystem35",
+      "海外平台",
+      "筛选 16 个海外直播源，区分订阅徽章、付费留言和自定义表情。",
+      "场景"
+    ],
+    [
+      "platforms.all35_matrix--ipad",
+      1024,
+      768,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.all35_matrix--ipad--domestic",
+      1024,
+      768,
+      false,
+      "ecosystem35",
+      "境内与 IPTV",
+      "对照 18 个境内直播源与 IPTV（共 19 源）的粉丝牌、礼物连击与醒目留言。",
+      "场景"
+    ],
+    [
+      "platforms.all35_matrix--fold",
+      712,
+      840,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.all35_matrix--windows",
+      1280,
+      800,
+      false,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.all35_matrix--windows--overseas",
+      1280,
+      800,
+      false,
+      "ecosystem35",
+      "海外平台",
+      "筛选 16 个海外直播源，区分订阅徽章、付费留言和自定义表情。",
+      "场景"
+    ],
+    [
+      "platforms.all35_matrix--tv",
+      1280,
+      720,
+      true,
+      "ecosystem35",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "platforms.all35_matrix--tv--domestic",
+      1280,
+      720,
+      true,
+      "ecosystem35",
+      "境内与 IPTV",
+      "对照 18 个境内直播源与 IPTV（共 19 源）的粉丝牌、礼物连击与醒目留言。",
+      "场景"
+    ],
+    [
+      "system.resilience_matrix--android",
+      393,
+      852,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.resilience_matrix--android--agegate",
+      393,
+      852,
+      false,
+      "resilience64",
+      "年龄限制",
+      "遇到年龄限制时停止自动重试，提示前往平台确认或返回。",
+      "场景"
+    ],
+    [
+      "system.resilience_matrix--androidDark",
+      393,
+      852,
+      true,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.resilience_matrix--androidDark--audioonly",
+      393,
+      852,
+      true,
+      "resilience64",
+      "仅听音频",
+      "网络不稳时保留音频，连接恢复后按需恢复画面。",
+      "场景"
+    ],
+    [
+      "system.resilience_matrix--ios",
+      393,
+      852,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.resilience_matrix--ios--audioonly",
+      393,
+      852,
+      false,
+      "resilience64",
+      "仅听音频",
+      "网络不稳时保留音频，连接恢复后按需恢复画面。",
+      "场景"
+    ],
+    [
+      "system.resilience_matrix--windows",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.resilience_matrix--windows--agegate",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "年龄限制",
+      "遇到年龄限制时停止自动重试，提示前往平台确认或返回。",
+      "场景"
+    ],
+    [
+      "system.resilience_matrix--tv",
+      1280,
+      720,
+      true,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.perf_frame_budget--android",
+      393,
+      852,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.perf_frame_budget--android--storm",
+      393,
+      852,
+      false,
+      "resilience64",
+      "弹幕高峰",
+      "密集弹幕和礼物同时到达时，检查降帧后的轨道间距。",
+      "场景"
+    ],
+    [
+      "system.perf_frame_budget--windows",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.perf_frame_budget--windows--unfocused",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "窗口失焦",
+      "窗口失焦时降低非必要动画频率，重新聚焦后恢复。",
+      "场景"
+    ],
+    [
+      "system.perf_frame_budget--mac",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.perf_frame_budget--mac--unfocused",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "窗口失焦",
+      "窗口失焦时降低非必要动画频率，重新聚焦后恢复。",
+      "场景"
+    ],
+    [
+      "system.perf_frame_budget--linux",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.perf_frame_budget--tv",
+      1280,
+      720,
+      true,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.perf_frame_budget--tv--storm",
+      1280,
+      720,
+      true,
+      "resilience64",
+      "弹幕高峰",
+      "密集弹幕和礼物同时到达时，检查降帧后的轨道间距。",
+      "场景"
+    ],
+    [
+      "system.a11y_privacy_i18n--android",
+      393,
+      852,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.a11y_privacy_i18n--android--privacy",
+      393,
+      852,
+      false,
+      "resilience64",
+      "隐私遮罩",
+      "共享画面时隐藏账号、私信预览与通知内容。",
+      "场景"
+    ],
+    [
+      "system.a11y_privacy_i18n--narrow",
+      320,
+      640,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.a11y_privacy_i18n--narrow--i18n_de",
+      320,
+      640,
+      false,
+      "resilience64",
+      "德语长文本",
+      "检查德语长词换行，保留选项值和确认按钮的完整标签。",
+      "场景"
+    ],
+    [
+      "system.a11y_privacy_i18n--large",
+      393,
+      852,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.a11y_privacy_i18n--large--i18n_de",
+      393,
+      852,
+      false,
+      "resilience64",
+      "德语长文本",
+      "检查德语长词换行，保留选项值和确认按钮的完整标签。",
+      "场景"
+    ],
+    [
+      "system.a11y_privacy_i18n--windows",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.a11y_privacy_i18n--windows--privacy",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "隐私遮罩",
+      "共享画面时隐藏账号、私信预览与通知内容。",
+      "场景"
+    ],
+    [
+      "system.a11y_privacy_i18n--mac",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.hardware_schedule--android",
+      393,
+      852,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.hardware_schedule--android--schedule",
+      393,
+      852,
+      false,
+      "resilience64",
+      "开播提醒与睡眠",
+      "仲裁同时开播的优先级冲突并设置睡眠倒计时或播完关闭（#225/#293/#351）。",
+      "场景"
+    ],
+    [
+      "system.hardware_schedule--ipad",
+      1024,
+      768,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.hardware_schedule--ipad--schedule",
+      1024,
+      768,
+      false,
+      "resilience64",
+      "开播提醒与睡眠",
+      "仲裁同时开播的优先级冲突并设置睡眠倒计时或播完关闭（#225/#293/#351）。",
+      "场景"
+    ],
+    [
+      "system.hardware_schedule--windows",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.hardware_schedule--windows--storage",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "存储空间不足",
+      "录制磁盘空间不足时提示更换目录，保留已写入的片段。",
+      "场景"
+    ],
+    [
+      "system.hardware_schedule--mac",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.hardware_schedule--linux",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "默认",
+      "",
+      "场景"
+    ],
+    [
+      "system.hardware_schedule--linux--storage",
+      1280,
+      800,
+      false,
+      "resilience64",
+      "存储空间不足",
+      "录制磁盘空间不足时提示更换目录，保留已写入的片段。",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--android",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "准入总览",
+      "",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--android--provider_notice",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "§3(e) 声明",
+      "端内显著位置常驻展示社区提供方合法身份、Q4 量化变更记录与非腾讯官方背书声明。",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--android--blocked_eu_uk_kr",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "EU/UK/KR 阻断",
+      "命中受限地域自动禁用 HY-MT 下载与推理句柄，零残留无缝切换至 Opus-MT。",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--android--opus_fallback",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "Opus-MT 兜底",
+      "使用逐包审计的 Apache-2.0 Opus-MT/Marian 全球无地域限制离线翻译兜底。",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--androidDark",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "准入总览",
+      "",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--androidDark--provider_notice",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "§3(e) 声明",
+      "端内显著位置常驻展示社区提供方合法身份、Q4 量化变更记录与非腾讯官方背书声明。",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--androidDark--blocked_eu_uk_kr",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "EU/UK/KR 阻断",
+      "命中受限地域自动禁用 HY-MT 下载与推理句柄，零残留无缝切换至 Opus-MT。",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--androidDark--opus_fallback",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "Opus-MT 兜底",
+      "使用逐包审计的 Apache-2.0 Opus-MT/Marian 全球无地域限制离线翻译兜底。",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--windows",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "准入总览",
+      "",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--windows--provider_notice",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "§3(e) 声明",
+      "端内显著位置常驻展示社区提供方合法身份、Q4 量化变更记录与非腾讯官方背书声明。",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--windows--blocked_eu_uk_kr",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "EU/UK/KR 阻断",
+      "命中受限地域自动禁用 HY-MT 下载与推理句柄，零残留无缝切换至 Opus-MT。",
+      "场景"
+    ],
+    [
+      "compliance.hymt_territory_notice--windows--opus_fallback",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "Opus-MT 兜底",
+      "使用逐包审计的 Apache-2.0 Opus-MT/Marian 全球无地域限制离线翻译兜底。",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--android",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "许可总览",
+      "",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--android--corresponding_source",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "对应源码",
+      "归档完整源码包、pub/go/cargo 锁文件与复现脚本，明示 sing-box 非官方背书条款。",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--android--mpv_ffmpeg_sbom",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "媒体 SBOM",
+      "记录 libmpv 0.42.0 与 FFmpeg 9.1 精确 configure flags、上游 commit 与动态库 SHA-256。",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--android--nonfree_blocked",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "Nonfree 阻断",
+      "CI 扫描命中 --enable-nonfree 或闭源编码器符号时立即中止打包并阻断发版。",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--mac",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "许可总览",
+      "",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--mac--corresponding_source",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "对应源码",
+      "归档完整源码包、pub/go/cargo 锁文件与复现脚本，明示 sing-box 非官方背书条款。",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--mac--mpv_ffmpeg_sbom",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "媒体 SBOM",
+      "记录 libmpv 0.42.0 与 FFmpeg 9.1 精确 configure flags、上游 commit 与动态库 SHA-256。",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--mac--nonfree_blocked",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "Nonfree 阻断",
+      "CI 扫描命中 --enable-nonfree 或闭源编码器符号时立即中止打包并阻断发版。",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--linux",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "许可总览",
+      "",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--linux--corresponding_source",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "对应源码",
+      "归档完整源码包、pub/go/cargo 锁文件与复现脚本，明示 sing-box 非官方背书条款。",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--linux--mpv_ffmpeg_sbom",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "媒体 SBOM",
+      "记录 libmpv 0.42.0 与 FFmpeg 9.1 精确 configure flags、上游 commit 与动态库 SHA-256。",
+      "场景"
+    ],
+    [
+      "compliance.source_sbom--linux--nonfree_blocked",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "Nonfree 阻断",
+      "CI 扫描命中 --enable-nonfree 或闭源编码器符号时立即中止打包并阻断发版。",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--android",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "三轨矩阵",
+      "",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--android--sideload",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "Sideload",
+      "面向 Android 侧载与桌面端开放多镜像 Ed25519 自更新、环回代理与全功能录制。",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--android--google_play",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "Google Play",
+      "移除 REQUEST_INSTALL_PACKAGES，更新走 Play In-App Updates，Asset Delivery 仅载只读数据权重。",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--android--apple_store",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "App Store",
+      "遵循 §2.5.2/§2.5.4/§5.2.3/§5.4 审核裁剪，禁下载可执行代码且仅声明后台音频。",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--ios",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "三轨矩阵",
+      "",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--ios--sideload",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "Sideload",
+      "面向 Android 侧载与桌面端开放多镜像 Ed25519 自更新、环回代理与全功能录制。",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--ios--google_play",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "Google Play",
+      "移除 REQUEST_INSTALL_PACKAGES，更新走 Play In-App Updates，Asset Delivery 仅载只读数据权重。",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--ios--apple_store",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "App Store",
+      "遵循 §2.5.2/§2.5.4/§5.2.3/§5.4 审核裁剪，禁下载可执行代码且仅声明后台音频。",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--mac",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "三轨矩阵",
+      "",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--mac--sideload",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "Sideload",
+      "面向 Android 侧载与桌面端开放多镜像 Ed25519 自更新、环回代理与全功能录制。",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--mac--google_play",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "Google Play",
+      "移除 REQUEST_INSTALL_PACKAGES，更新走 Play In-App Updates，Asset Delivery 仅载只读数据权重。",
+      "场景"
+    ],
+    [
+      "compliance.distribution_flavors--mac--apple_store",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "App Store",
+      "遵循 §2.5.2/§2.5.4/§5.2.3/§5.4 审核裁剪，禁下载可执行代码且仅声明后台音频。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--windows",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "信任域总览",
+      "",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--windows--milestone_locked",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "M0-M8 硬锁",
+      "按独立目标分区校验 M0–M8 预期集与必选模块门禁，清零前禁止越级解锁下一里程碑。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--windows--certified_ci",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "CERTIFIED_CI",
+      "隔离 CI 单次编译产出摘要并完成 Round 1 与冷重置 Round 2 独立签收，校验 Ed25519 与 run_nonce。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--windows--receipt_failed",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "作弊拦截",
+      "拦截未签名自填凭证（AB-01）、T4 冒牌驱动（AB-04）与模拟器冒充真机（AB-06）并拒绝批次。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--windows--frozen_escalation",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "3 轮止损冻结",
+      "同一故障指纹连续失败 3 次触发只增账本冻结，强制升级架构师简化根因。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--androidDark",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "信任域总览",
+      "",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--androidDark--milestone_locked",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "M0-M8 硬锁",
+      "按独立目标分区校验 M0–M8 预期集与必选模块门禁，清零前禁止越级解锁下一里程碑。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--androidDark--certified_ci",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "CERTIFIED_CI",
+      "隔离 CI 单次编译产出摘要并完成 Round 1 与冷重置 Round 2 独立签收，校验 Ed25519 与 run_nonce。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--androidDark--receipt_failed",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "作弊拦截",
+      "拦截未签名自填凭证（AB-01）、T4 冒牌驱动（AB-04）与模拟器冒充真机（AB-06）并拒绝批次。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--androidDark--frozen_escalation",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "3 轮止损冻结",
+      "同一故障指纹连续失败 3 次触发只增账本冻结，强制升级架构师简化根因。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--linux",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "信任域总览",
+      "",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--linux--milestone_locked",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "M0-M8 硬锁",
+      "按独立目标分区校验 M0–M8 预期集与必选模块门禁，清零前禁止越级解锁下一里程碑。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--linux--certified_ci",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "CERTIFIED_CI",
+      "隔离 CI 单次编译产出摘要并完成 Round 1 与冷重置 Round 2 独立签收，校验 Ed25519 与 run_nonce。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--linux--receipt_failed",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "作弊拦截",
+      "拦截未签名自填凭证（AB-01）、T4 冒牌驱动（AB-04）与模拟器冒充真机（AB-06）并拒绝批次。",
+      "场景"
+    ],
+    [
+      "verification.certification_dashboard--linux--frozen_escalation",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "3 轮止损冻结",
+      "同一故障指纹连续失败 3 次触发只增账本冻结，强制升级架构师简化根因。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--android",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "预检总览",
+      "",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--android--manifest_verified",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "清单验签",
+      "通过内置发布公钥离线验证镜像站清单签名并逐字节比对 APK SHA-256，抵御劫持镜像。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--android--api26_27_signing",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "API 26-27",
+      "在 Android 8.0/8.1 降级使用 GET_SIGNATURES 与 PackageInfoCompat 读取 64 位版本号校验签名集合。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--android--rotation_invalid",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "轮换失败",
+      "候选 APK 证书不在合法前向轮换谱系中时直接阻断安装，引导改用沙箱包避免数据损毁。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--android--downgrade_blocked",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "降级拦截",
+      "检测到候选 longVersionCode 低于当前版本时拦截降级，保护本地 SQLite WAL 迁移完整。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--androidDark",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "预检总览",
+      "",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--androidDark--manifest_verified",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "清单验签",
+      "通过内置发布公钥离线验证镜像站清单签名并逐字节比对 APK SHA-256，抵御劫持镜像。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--androidDark--api26_27_signing",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "API 26-27",
+      "在 Android 8.0/8.1 降级使用 GET_SIGNATURES 与 PackageInfoCompat 读取 64 位版本号校验签名集合。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--androidDark--rotation_invalid",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "轮换失败",
+      "候选 APK 证书不在合法前向轮换谱系中时直接阻断安装，引导改用沙箱包避免数据损毁。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--androidDark--downgrade_blocked",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "降级拦截",
+      "检测到候选 longVersionCode 低于当前版本时拦截降级，保护本地 SQLite WAL 迁移完整。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--fire",
+      1280,
+      720,
+      true,
+      "blueprint_compliance",
+      "预检总览",
+      "",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--fire--manifest_verified",
+      1280,
+      720,
+      true,
+      "blueprint_compliance",
+      "清单验签",
+      "通过内置发布公钥离线验证镜像站清单签名并逐字节比对 APK SHA-256，抵御劫持镜像。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--fire--api26_27_signing",
+      1280,
+      720,
+      true,
+      "blueprint_compliance",
+      "API 26-27",
+      "在 Android 8.0/8.1 降级使用 GET_SIGNATURES 与 PackageInfoCompat 读取 64 位版本号校验签名集合。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--fire--rotation_invalid",
+      1280,
+      720,
+      true,
+      "blueprint_compliance",
+      "轮换失败",
+      "候选 APK 证书不在合法前向轮换谱系中时直接阻断安装，引导改用沙箱包避免数据损毁。",
+      "场景"
+    ],
+    [
+      "system.trusted_update_preflight--fire--downgrade_blocked",
+      1280,
+      720,
+      true,
+      "blueprint_compliance",
+      "降级拦截",
+      "检测到候选 longVersionCode 低于当前版本时拦截降级，保护本地 SQLite WAL 迁移完整。",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--android",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "恢复队列",
+      "",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--android--interrupted_part",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "强退识别",
+      "SIGKILL 后自动识别并隔离未提交 .part 残片，保留全部 GOP 对齐的已提交 .ts 主流。",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--android--remux_progress",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "重封装进度",
+      "纯容器无损封装 MP4（零视频重编码），实时显示吞吐与进度并支持单条失败原位重试。",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--android--low_disk_paused",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "低盘暂停",
+      "可用空间低于 5 GB 时触发低盘熔断器暂停新录制，保护现存分段安全封尾与 WAL 检查点。",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--ios",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "恢复队列",
+      "",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--ios--interrupted_part",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "强退识别",
+      "SIGKILL 后自动识别并隔离未提交 .part 残片，保留全部 GOP 对齐的已提交 .ts 主流。",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--ios--remux_progress",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "重封装进度",
+      "纯容器无损封装 MP4（零视频重编码），实时显示吞吐与进度并支持单条失败原位重试。",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--ios--low_disk_paused",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "低盘暂停",
+      "可用空间低于 5 GB 时触发低盘熔断器暂停新录制，保护现存分段安全封尾与 WAL 检查点。",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--windows",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "恢复队列",
+      "",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--windows--interrupted_part",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "强退识别",
+      "SIGKILL 后自动识别并隔离未提交 .part 残片，保留全部 GOP 对齐的已提交 .ts 主流。",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--windows--remux_progress",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "重封装进度",
+      "纯容器无损封装 MP4（零视频重编码），实时显示吞吐与进度并支持单条失败原位重试。",
+      "场景"
+    ],
+    [
+      "record.crash_remux_recovery--windows--low_disk_paused",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "低盘暂停",
+      "可用空间低于 5 GB 时触发低盘熔断器暂停新录制，保护现存分段安全封尾与 WAL 检查点。",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--android",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "双平面总览",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--android--bootstrap_direct",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "无环引导",
+      "订阅刷新与 127.0.0.1 控制面直连绝不回调 ProxyPolicy，断流秒切首包恢复 340ms。",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--android--rhttp_h3",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "rhttp HTTP/3",
+      "宿主层可选注入 rhttp 0.19.0 承载 HTTP/2·3，保持 pl_net 零 Rust 依赖并支持纯 Dart 自动回退。",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--android--elf16k_wx_guard",
+      393,
+      852,
+      false,
+      "blueprint_compliance",
+      "16KiB W^X",
+      "通过 llvm-readobj 与 zipalign -c -P 16 4 核验全部 9 份 .so 16KiB 页对齐且零可写 execve。",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--androidDark",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "双平面总览",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--androidDark--bootstrap_direct",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "无环引导",
+      "订阅刷新与 127.0.0.1 控制面直连绝不回调 ProxyPolicy，断流秒切首包恢复 340ms。",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--androidDark--rhttp_h3",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "rhttp HTTP/3",
+      "宿主层可选注入 rhttp 0.19.0 承载 HTTP/2·3，保持 pl_net 零 Rust 依赖并支持纯 Dart 自动回退。",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--androidDark--elf16k_wx_guard",
+      393,
+      852,
+      true,
+      "blueprint_compliance",
+      "16KiB W^X",
+      "通过 llvm-readobj 与 zipalign -c -P 16 4 核验全部 9 份 .so 16KiB 页对齐且零可写 execve。",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--windows",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "双平面总览",
+      "",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--windows--bootstrap_direct",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "无环引导",
+      "订阅刷新与 127.0.0.1 控制面直连绝不回调 ProxyPolicy，断流秒切首包恢复 340ms。",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--windows--rhttp_h3",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "rhttp HTTP/3",
+      "宿主层可选注入 rhttp 0.19.0 承载 HTTP/2·3，保持 pl_net 零 Rust 依赖并支持纯 Dart 自动回退。",
+      "场景"
+    ],
+    [
+      "proxy.bootstrap_transport_health--windows--elf16k_wx_guard",
+      1280,
+      800,
+      false,
+      "blueprint_compliance",
+      "16KiB W^X",
+      "通过 llvm-readobj 与 zipalign -c -P 16 4 核验全部 9 份 .so 16KiB 页对齐且零可写 execve。",
+      "场景"
+    ],
+    [
+      "translation.model_governance--android",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "治理总览",
+      "",
+      "场景"
+    ],
+    [
+      "translation.model_governance--android--sherpa_moonshine",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "Sherpa/Moonshine",
+      "Sherpa-ONNX 2.0.4 驱动实时主力流式转写，清晰标示 Moonshine v0.1.6 为预留端口尚未接入。",
+      "场景"
+    ],
+    [
+      "translation.model_governance--android--license_rejected",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "许可拒绝",
+      "逐包门禁拒绝 CC-BY-NC-4.0 非商用权重（NLLB-200）与 SHA-256 摘要不匹配候选模型包。",
+      "场景"
+    ],
+    [
+      "translation.model_governance--android--single_ort_silence_gate",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "单 ORT 与静音门",
+      "单一 ORT 防双份符号冲突，L1–L4 静音门控实现 60s 纯静音 0 幻觉并遵循 Quiesced 退场防 UAF。",
+      "场景"
+    ],
+    [
+      "translation.model_governance--windows",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "治理总览",
+      "",
+      "场景"
+    ],
+    [
+      "translation.model_governance--windows--sherpa_moonshine",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "Sherpa/Moonshine",
+      "Sherpa-ONNX 2.0.4 驱动实时主力流式转写，清晰标示 Moonshine v0.1.6 为预留端口尚未接入。",
+      "场景"
+    ],
+    [
+      "translation.model_governance--windows--license_rejected",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "许可拒绝",
+      "逐包门禁拒绝 CC-BY-NC-4.0 非商用权重（NLLB-200）与 SHA-256 摘要不匹配候选模型包。",
+      "场景"
+    ],
+    [
+      "translation.model_governance--windows--single_ort_silence_gate",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "单 ORT 与静音门",
+      "单一 ORT 防双份符号冲突，L1–L4 静音门控实现 60s 纯静音 0 幻觉并遵循 Quiesced 退场防 UAF。",
+      "场景"
+    ],
+    [
+      "translation.model_governance--androidDark",
+      393,
+      852,
+      true,
+      "blueprint_runtime",
+      "治理总览",
+      "",
+      "场景"
+    ],
+    [
+      "translation.model_governance--androidDark--sherpa_moonshine",
+      393,
+      852,
+      true,
+      "blueprint_runtime",
+      "Sherpa/Moonshine",
+      "Sherpa-ONNX 2.0.4 驱动实时主力流式转写，清晰标示 Moonshine v0.1.6 为预留端口尚未接入。",
+      "场景"
+    ],
+    [
+      "translation.model_governance--androidDark--license_rejected",
+      393,
+      852,
+      true,
+      "blueprint_runtime",
+      "许可拒绝",
+      "逐包门禁拒绝 CC-BY-NC-4.0 非商用权重（NLLB-200）与 SHA-256 摘要不匹配候选模型包。",
+      "场景"
+    ],
+    [
+      "translation.model_governance--androidDark--single_ort_silence_gate",
+      393,
+      852,
+      true,
+      "blueprint_runtime",
+      "单 ORT 与静音门",
+      "单一 ORT 防双份符号冲突，L1–L4 静音门控实现 60s 纯静音 0 幻觉并遵循 Quiesced 退场防 UAF。",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--fold",
+      712,
+      840,
+      false,
+      "blueprint_runtime",
+      "租约总览",
+      "",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--fold--focus_audio_split",
+      712,
+      840,
+      false,
+      "blueprint_runtime",
+      "焦点/出声分离",
+      "蓝框控制焦点切至格 2 调画质时，绿标出声与实时双语字幕租约仍稳定锁定格 1。",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--fold--lease_transfer",
+      712,
+      840,
+      false,
+      "blueprint_runtime",
+      "租约移交",
+      "移交独听至格 2 后递增 Epoch #19 并 0ms 瞬清旧草稿，过期回调绝不串台污染。",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--fold--captions_withdrawn",
+      712,
+      840,
+      false,
+      "blueprint_runtime",
+      "字幕撤下",
+      "全部画面静音或混音无明确单一声源时主动撤下悬浮字幕并休眠 ASR，选定独听即恢复。",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--ipad",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "租约总览",
+      "",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--ipad--focus_audio_split",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "焦点/出声分离",
+      "蓝框控制焦点切至格 2 调画质时，绿标出声与实时双语字幕租约仍稳定锁定格 1。",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--ipad--lease_transfer",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "租约移交",
+      "移交独听至格 2 后递增 Epoch #19 并 0ms 瞬清旧草稿，过期回调绝不串台污染。",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--ipad--captions_withdrawn",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "字幕撤下",
+      "全部画面静音或混音无明确单一声源时主动撤下悬浮字幕并休眠 ASR，选定独听即恢复。",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--windows",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "租约总览",
+      "",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--windows--focus_audio_split",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "焦点/出声分离",
+      "蓝框控制焦点切至格 2 调画质时，绿标出声与实时双语字幕租约仍稳定锁定格 1。",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--windows--lease_transfer",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "租约移交",
+      "移交独听至格 2 后递增 Epoch #19 并 0ms 瞬清旧草稿，过期回调绝不串台污染。",
+      "场景"
+    ],
+    [
+      "translation.multiview_lease--windows--captions_withdrawn",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "字幕撤下",
+      "全部画面静音或混音无明确单一声源时主动撤下悬浮字幕并休眠 ASR，选定独听即恢复。",
+      "场景"
+    ],
+    [
+      "tv.surfaceview_lifecycle--tv",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "Underlay 稳态",
+      "",
+      "场景"
+    ],
+    [
+      "tv.surfaceview_lifecycle--tv--underlay_focus",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "焦点叠层",
+      "遥控在透明 Flutter OSD 面板移动焦点时底层视频零闪烁、零表面重建。",
+      "场景"
+    ],
+    [
+      "tv.surfaceview_lifecycle--tv--surface_recreated",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "表面重建",
+      "surfaceDestroyed 返回前同步 clearVideoSurface 防崩溃，重建后递增 Gen #5 秒续播。",
+      "场景"
+    ],
+    [
+      "tv.surfaceview_lifecycle--tv--stale_generation",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "过期围栏",
+      "单调 surfaceGeneration 围栏直接丢弃过期表面回调（#3 < #5），保护活跃渲染平面。",
+      "场景"
+    ],
+    [
+      "tv.surfaceview_lifecycle--fire",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "Underlay 稳态",
+      "",
+      "场景"
+    ],
+    [
+      "tv.surfaceview_lifecycle--fire--underlay_focus",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "焦点叠层",
+      "遥控在透明 Flutter OSD 面板移动焦点时底层视频零闪烁、零表面重建。",
+      "场景"
+    ],
+    [
+      "tv.surfaceview_lifecycle--fire--surface_recreated",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "表面重建",
+      "surfaceDestroyed 返回前同步 clearVideoSurface 防崩溃，重建后递增 Gen #5 秒续播。",
+      "场景"
+    ],
+    [
+      "tv.surfaceview_lifecycle--fire--stale_generation",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "过期围栏",
+      "单调 surfaceGeneration 围栏直接丢弃过期表面回调（#3 < #5），保护活跃渲染平面。",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--windows",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "三桌面总览",
+      "",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--windows--windows_jobobject",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "Win JobObject",
+      "创建瞬间原子绑定 JobObject，WM_ENDSESSION 同步收尾并启用播放态 IME 隔离与双 GPU 回退。",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--windows--macos_occluded",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "macOS 遮挡",
+      "窗口被遮挡时音视频与录制持续保活，保持 78px 交通灯净空与退出全屏焦点恢复。",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--windows--wayland_vaapi_mpris",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "Linux Wayland",
+      "消除 Wayland 双标题栏，Subreaper 防孤儿，VAAPI 异常自动回退软解并联动 PipeWire/MPRIS。",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--mac",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "三桌面总览",
+      "",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--mac--windows_jobobject",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "Win JobObject",
+      "创建瞬间原子绑定 JobObject，WM_ENDSESSION 同步收尾并启用播放态 IME 隔离与双 GPU 回退。",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--mac--macos_occluded",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "macOS 遮挡",
+      "窗口被遮挡时音视频与录制持续保活，保持 78px 交通灯净空与退出全屏焦点恢复。",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--mac--wayland_vaapi_mpris",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "Linux Wayland",
+      "消除 Wayland 双标题栏，Subreaper 防孤儿，VAAPI 异常自动回退软解并联动 PipeWire/MPRIS。",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--linux",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "三桌面总览",
+      "",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--linux--windows_jobobject",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "Win JobObject",
+      "创建瞬间原子绑定 JobObject，WM_ENDSESSION 同步收尾并启用播放态 IME 隔离与双 GPU 回退。",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--linux--macos_occluded",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "macOS 遮挡",
+      "窗口被遮挡时音视频与录制持续保活，保持 78px 交通灯净空与退出全屏焦点恢复。",
+      "场景"
+    ],
+    [
+      "client.desktop_host_lifecycle--linux--wayland_vaapi_mpris",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "Linux Wayland",
+      "消除 Wayland 双标题栏，Subreaper 防孤儿，VAAPI 异常自动回退软解并联动 PipeWire/MPRIS。",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--android",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "PTS 锚定",
+      "",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--android--chapters",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "章节面板",
+      "按章节精确起始 PTS 跳转并同步刷新 Anchor-Locked 基准，防止切章首跳偏移。",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--android--forward10_pts",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "+10s 前跳",
+      "实证 23:45 执行 +10s 精准推进至 23:55，连点从同一锚点单调累加绝不回跳 00:00。",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--android--boundary_clamped",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "边界钳位",
+      "在 00:04 减 10s 钳位至 00:00，在 59:55 加 10s 钳位至 60:00，杜绝越界异常。",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--ipad",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "PTS 锚定",
+      "",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--ipad--chapters",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "章节面板",
+      "按章节精确起始 PTS 跳转并同步刷新 Anchor-Locked 基准，防止切章首跳偏移。",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--ipad--forward10_pts",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "+10s 前跳",
+      "实证 23:45 执行 +10s 精准推进至 23:55，连点从同一锚点单调累加绝不回跳 00:00。",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--ipad--boundary_clamped",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "边界钳位",
+      "在 00:04 减 10s 钳位至 00:00，在 59:55 加 10s 钳位至 60:00，杜绝越界异常。",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--tv",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "PTS 锚定",
+      "",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--tv--chapters",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "章节面板",
+      "按章节精确起始 PTS 跳转并同步刷新 Anchor-Locked 基准，防止切章首跳偏移。",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--tv--forward10_pts",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "+10s 前跳",
+      "实证 23:45 执行 +10s 精准推进至 23:55，连点从同一锚点单调累加绝不回跳 00:00。",
+      "场景"
+    ],
+    [
+      "replay.anchor_locked_seek--tv--boundary_clamped",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "边界钳位",
+      "在 00:04 减 10s 钳位至 00:00，在 59:55 加 10s 钳位至 60:00，杜绝越界异常。",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--android",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "讨论流总览",
+      "",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--android--history_locked",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "上翻锁锚点",
+      "上翻阅读历史时锁定视野纹丝不动，底角浮现磨砂胶囊一键回底并清零 18 条未读。",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--android--deletion_strike",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "撤回审计",
+      "ChatKind.deletion 以柔和删除线原位占位不塌陷时间轴，支持房管视图展开操作审计。",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--android--timestamp_seek",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "时间戳跳转",
+      "点击 01:24:35 直连 VOD 锚点跳转，点击 -00:30 触发直播 30 秒时移回看。",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--androidDark",
+      393,
+      852,
+      true,
+      "blueprint_runtime",
+      "讨论流总览",
+      "",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--androidDark--history_locked",
+      393,
+      852,
+      true,
+      "blueprint_runtime",
+      "上翻锁锚点",
+      "上翻阅读历史时锁定视野纹丝不动，底角浮现磨砂胶囊一键回底并清零 18 条未读。",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--androidDark--deletion_strike",
+      393,
+      852,
+      true,
+      "blueprint_runtime",
+      "撤回审计",
+      "ChatKind.deletion 以柔和删除线原位占位不塌陷时间轴，支持房管视图展开操作审计。",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--androidDark--timestamp_seek",
+      393,
+      852,
+      true,
+      "blueprint_runtime",
+      "时间戳跳转",
+      "点击 01:24:35 直连 VOD 锚点跳转，点击 -00:30 触发直播 30 秒时移回看。",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--windows",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "讨论流总览",
+      "",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--windows--history_locked",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "上翻锁锚点",
+      "上翻阅读历史时锁定视野纹丝不动，底角浮现磨砂胶囊一键回底并清零 18 条未读。",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--windows--deletion_strike",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "撤回审计",
+      "ChatKind.deletion 以柔和删除线原位占位不塌陷时间轴，支持房管视图展开操作审计。",
+      "场景"
+    ],
+    [
+      "room.read_anchor_moderation--windows--timestamp_seek",
+      1280,
+      800,
+      false,
+      "blueprint_runtime",
+      "时间戳跳转",
+      "点击 01:24:35 直连 VOD 锚点跳转，点击 -00:30 触发直播 30 秒时移回看。",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--android",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "EPG 总览",
+      "",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--android--midnight_boundary",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "跨午夜与缺档",
+      "23:30–00:45 跨 00:00 连续渲染；缺失档期明确显示暂无节目单信息，严禁伪造时刻。",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--android--rtp_channel",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "RTP 组播",
+      "清晰标识 rtp://239.x 局域网组播源与码率状态，支持多播放列表无缝切换不丢收藏。",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--android--cached_offline_retry",
+      393,
+      852,
+      false,
+      "blueprint_runtime",
+      "断网缓存重试",
+      "远程 M3U/EPG 超时或 502 时完整保留上次 128 台可用缓存，提供顶部原位重试。",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--tv",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "EPG 总览",
+      "",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--tv--midnight_boundary",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "跨午夜与缺档",
+      "23:30–00:45 跨 00:00 连续渲染；缺失档期明确显示暂无节目单信息，严禁伪造时刻。",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--tv--rtp_channel",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "RTP 组播",
+      "清晰标识 rtp://239.x 局域网组播源与码率状态，支持多播放列表无缝切换不丢收藏。",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--tv--cached_offline_retry",
+      1280,
+      720,
+      true,
+      "blueprint_runtime",
+      "断网缓存重试",
+      "远程 M3U/EPG 超时或 502 时完整保留上次 128 台可用缓存，提供顶部原位重试。",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--ipad",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "EPG 总览",
+      "",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--ipad--midnight_boundary",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "跨午夜与缺档",
+      "23:30–00:45 跨 00:00 连续渲染；缺失档期明确显示暂无节目单信息，严禁伪造时刻。",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--ipad--rtp_channel",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "RTP 组播",
+      "清晰标识 rtp://239.x 局域网组播源与码率状态，支持多播放列表无缝切换不丢收藏。",
+      "场景"
+    ],
+    [
+      "iptv.epg_continuity--ipad--cached_offline_retry",
+      1024,
+      768,
+      false,
+      "blueprint_runtime",
+      "断网缓存重试",
+      "远程 M3U/EPG 超时或 502 时完整保留上次 128 台可用缓存，提供顶部原位重试。",
+      "场景"
+    ]
   ]
 }

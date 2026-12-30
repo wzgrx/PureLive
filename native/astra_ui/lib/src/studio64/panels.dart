@@ -37,6 +37,7 @@ const tools64 = <String, (String, String, String)>{
   'archiveMenu': ('回放选项', 'ArchivePlayer', 'archives'),
   'inspect': ('弹幕详情', 'LivePlay', 'theater'),
   'cellRecord': ('单格录制', 'Multiview', 'theater'),
+  'vpn': ('代理节点', 'LivePlay', 'proxy'),
 };
 const _speed64 = [
   '0.5×',
@@ -103,68 +104,118 @@ extension _Panels on _Frame {
       context,
       PanelMode64.choice,
       title,
-      (c) => Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(15, 12, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: txt(
-                    title,
-                    size: b.tv ? 21 : 13,
-                    bold: true,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                if (b.tv)
-                  IconButton(
-                    onPressed: () => Navigator.pop(c),
-                    icon: const Icon(Icons.close_rounded),
-                    tooltip: '关闭',
-                  ),
-              ],
+      (c) {
+        final headerTokens = PureLiveTokens64.of(c);
+        return Column(
+          children: [
+            PanelTitle64(title, close: () => Navigator.pop(c)),
+            Divider(
+              height: 1,
+              thickness: headerTokens.borderWidth,
+              color: headerTokens.hairline,
             ),
-          ),
-          Divider(height: 1, color: colors.outlineVariant),
-          Expanded(
-            child: GridView.builder(
-              primary: false,
-              padding: const EdgeInsets.all(6),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: dense ? 2 : 1,
-                mainAxisExtent: itemHeight,
-              ),
-              itemCount: items.length,
-              itemBuilder: (cc, i) {
-                final tokens = PureLiveTokens64.of(cc);
-                final selected = i == current;
-                if (b.tv)
-                  return _tvKeys(
-                    _TvTarget(
-                      first: selected || current < 0 && i == 0,
-                      invoke: () => Navigator.pop(c, i),
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          shape: SurfaceScale64.squircle(
-                            SurfaceScale64.control,
-                            side: selected
-                                ? BorderSide(
-                                    color: tokens.accent.withValues(alpha: 0.45),
-                                    width: 1.0,
-                                  )
-                                : BorderSide.none,
+            Expanded(
+              child: GridView.builder(
+                primary: false,
+                padding: const EdgeInsets.all(6),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: dense ? 2 : 1,
+                  mainAxisExtent: itemHeight,
+                ),
+                itemCount: items.length,
+                itemBuilder: (cc, i) {
+                  final tokens = PureLiveTokens64.of(cc);
+                  final selected = i == current;
+                  if (b.tv)
+                    return _tvKeys(
+                      _TvTarget(
+                        first: selected || current < 0 && i == 0,
+                        invoke: () => Navigator.pop(c, i),
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            shape: SurfaceScale64.squircle(
+                              SurfaceScale64.control,
+                              side: selected
+                                  ? BorderSide(
+                                      color: tokens.accent.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                      width: 1.0,
+                                    )
+                                  : BorderSide.none,
+                            ),
+                            color: selected
+                                ? tokens.accentSoft
+                                : Colors.transparent,
                           ),
-                          color: selected
-                              ? tokens.accentSoft
-                              : Colors.transparent,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: Row(
+                              children: [
+                                if (sites && i > 0) ...[
+                                  mark(i - 1, 22),
+                                  const SizedBox(width: 10),
+                                ],
+                                Expanded(
+                                  child: Text(
+                                    items[i],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 19,
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: selected
+                                          ? tokens.onAccentSoft
+                                          : tokens.ink,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (selected)
+                                  Icon(
+                                    Icons.check_rounded,
+                                    color: tokens.accent,
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
+                      ),
+                    );
+                  final rowShape = SurfaceScale64.squircle(
+                    12,
+                    side: selected
+                        ? BorderSide(
+                            color: tokens.accent.withValues(
+                              alpha: tokens.isDark ? 0.36 : 0.28,
+                            ),
+                            width: 0.8,
+                          )
+                        : BorderSide.none,
+                  );
+                  return Semantics(
+                    selected: selected,
+                    child: Material(
+                      shape: rowShape,
+                      color: selected ? tokens.accentSoft : Colors.transparent,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        autofocus: selected || current < 0 && i == 0,
+                        customBorder: rowShape,
+                        onTap: () => Navigator.pop(c, i),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Row(
                             children: [
-                              if (sites && i > 0) ...[
-                                mark(i - 1, 22),
+                              if (sites) ...[
+                                if (i == 0)
+                                  const Icon(AstraIcons.grid, size: 18)
+                                else
+                                  mark(i - 1, 19),
                                 const SizedBox(width: 10),
                               ],
                               Expanded(
@@ -173,13 +224,14 @@ extension _Panels on _Frame {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 19,
+                                    fontSize: b.tv ? 21 : 14,
                                     fontWeight: selected
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
                                     color: selected
                                         ? tokens.onAccentSoft
                                         : tokens.ink,
+                                    height: 1.4,
                                     fontFeatures: const [
                                       FontFeature.tabularFigures(),
                                     ],
@@ -190,6 +242,7 @@ extension _Panels on _Frame {
                                 Icon(
                                   Icons.check_rounded,
                                   color: tokens.accent,
+                                  size: 19,
                                 ),
                             ],
                           ),
@@ -197,75 +250,12 @@ extension _Panels on _Frame {
                       ),
                     ),
                   );
-                final rowShape = SurfaceScale64.squircle(
-                  12,
-                  side: selected
-                      ? BorderSide(
-                          color: tokens.accent.withValues(
-                            alpha: tokens.isDark ? 0.36 : 0.28,
-                          ),
-                          width: 0.8,
-                        )
-                      : BorderSide.none,
-                );
-                return Semantics(
-                  selected: selected,
-                  child: Material(
-                    shape: rowShape,
-                    color: selected ? tokens.accentSoft : Colors.transparent,
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      autofocus: selected || current < 0 && i == 0,
-                      customBorder: rowShape,
-                      onTap: () => Navigator.pop(c, i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Row(
-                          children: [
-                            if (sites) ...[
-                              if (i == 0)
-                                const Icon(AstraIcons.grid, size: 18)
-                              else
-                                mark(i - 1, 19),
-                              const SizedBox(width: 10),
-                            ],
-                            Expanded(
-                              child: Text(
-                                items[i],
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: b.tv ? 21 : 14,
-                                  fontWeight: selected
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color: selected
-                                      ? tokens.onAccentSoft
-                                      : tokens.ink,
-                                  height: 1.4,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            if (selected)
-                              Icon(
-                                Icons.check_rounded,
-                                color: tokens.accent,
-                                size: 19,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
+                },
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
       width: b.tv
           ? 430
           : dense
@@ -274,8 +264,8 @@ extension _Panels on _Frame {
       height: math.min(
         b.tv ? b.height * .8 : b.height,
         (dense ? (items.length / 2).ceil() : items.length) * itemHeight +
-            (b.tv ? 70 : 42) +
-            24 * scale,
+            (b.tv ? 72 : 62) +
+            20 * scale,
       ),
     );
   }
@@ -383,7 +373,7 @@ extension _Panels on _Frame {
         ? PanelMode64.tools
         : id == 'composer'
         ? PanelMode64.input
-        : ['message', 'inspect', 'cell', 'sleep', 'gift'].contains(id)
+        : ['message', 'inspect', 'cell', 'sleep', 'gift', 'vpn'].contains(id)
         ? PanelMode64.choice
         : discussion.contains(id)
         ? PanelMode64.conversation
@@ -393,23 +383,30 @@ extension _Panels on _Frame {
       mode,
       tools64[id]!.$1,
       (c) => _ToolContents(model: this, entry: id),
-      width: mode == PanelMode64.choice ? 292 : side,
+      width: id == 'vpn'
+          ? (b.tv ? 430 : 292)
+          : mode == PanelMode64.choice
+          ? 292
+          : side,
       height: id == 'composer'
           ? 205
           : id == 'gift'
           ? 276
+          : id == 'vpn'
+          ? (b.tv ? 460 : 396)
           : mode == PanelMode64.choice
           ? 369
           : null,
     );
     if (!mounted || !context.mounted || res == null) return;
-    if (res.startsWith('route.')) {
+    if (res.startsWith('route.') || res.startsWith('proxy.')) {
       fire(res);
     } else if (res == 'layout' ||
         res == 'rate' ||
         res == 'mode' ||
         res == 'quality' ||
-        res == 'line') {
+        res == 'line' ||
+        res == 'vpn') {
       launchTool(context, res);
     }
   }
@@ -486,10 +483,12 @@ class _ToolContentsState extends State<_ToolContents> {
     String text,
     IconData icon,
     VoidCallback tap, {
+    Key? key,
     String? subtitle,
     bool active = false,
     bool next = false,
     bool focus = false,
+    bool tabular = false,
   }) {
     final tokens = PureLiveTokens64.of(context);
     final tileShape = SurfaceScale64.squircle(
@@ -508,6 +507,7 @@ class _ToolContentsState extends State<_ToolContents> {
         shape: tileShape,
         clipBehavior: Clip.antiAlias,
         child: ListTile(
+          key: key,
           autofocus: focus && m.b.tv,
           minTileHeight: m.b.tv ? 65 : 52,
           shape: tileShape,
@@ -519,15 +519,40 @@ class _ToolContentsState extends State<_ToolContents> {
             color: active ? tokens.accent : tokens.inkMuted,
             size: m.b.tv ? 25 : 20,
           ),
-          title: m.txt(
-            text,
-            size: m.b.tv ? 20 : 14,
-            bold: active,
-            lines: 2,
-            color: active ? tokens.onAccentSoft : tokens.ink,
-          ),
+          title: tabular
+              ? Text(
+                  text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: m.b.tv ? 20 : 14,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                    color: active ? tokens.onAccentSoft : tokens.ink,
+                    height: 1.4,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                )
+              : m.txt(
+                  text,
+                  size: m.b.tv ? 20 : 14,
+                  bold: active,
+                  lines: 2,
+                  color: active ? tokens.onAccentSoft : tokens.ink,
+                ),
           subtitle: subtitle == null
               ? null
+              : tabular
+              ? Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: m.b.tv ? 15 : 12,
+                    color: tokens.inkMuted,
+                    height: 1.35,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                )
               : m.txt(
                   subtitle,
                   size: m.b.tv ? 15 : 12,
@@ -549,12 +574,18 @@ class _ToolContentsState extends State<_ToolContents> {
     );
   }
 
-  Widget link(String key, IconData icon, {String? subtitle}) => item(
+  Widget link(
+    String key,
+    IconData icon, {
+    String? subtitle,
+    bool tabular = false,
+  }) => item(
     tools64[key]!.$1,
     icon,
     () => go(key),
     next: true,
     subtitle: subtitle,
+    tabular: tabular,
   );
   Widget flag(String key, String label, bool initial) {
     return SwitchListTile.adaptive(
@@ -744,6 +775,12 @@ class _ToolContentsState extends State<_ToolContents> {
               () => close('line'),
               subtitle: _routes64[data['line'] ?? 0],
               next: true,
+            ),
+            link(
+              'vpn',
+              Icons.vpn_lock_rounded,
+              subtitle: m.liveVpnLabel,
+              tabular: true,
             ),
             item('画面模式', AstraIcons.fit, () => close('mode'), next: true),
             link('cast', AstraIcons.cast),
@@ -1317,6 +1354,58 @@ class _ToolContentsState extends State<_ToolContents> {
               close();
             }),
         ];
+      case 'vpn':
+        final currentId = m.liveVpnNode;
+        final currentOpt = _liveVpnOptions64.firstWhere(
+          (o) => o.$1 == currentId,
+          orElse: () => _liveVpnOptions64.first,
+        );
+        void selectVpn((String, String, String, String, bool) opt) {
+          sync(() {
+            data['vpnNode'] = opt.$1;
+            data['vpnLabel'] = opt.$3;
+            data['vpnActive'] = opt.$5;
+          });
+          if (stack.isEmpty) close();
+        }
+
+        return [
+          item(
+            '断流秒切最优节点',
+            Icons.flash_on_rounded,
+            () {
+              const proxyOrder = ['tokyo', 'hk', 'sg'];
+              final idx = proxyOrder.indexOf(currentId);
+              final nextId = proxyOrder[(idx + 1) % proxyOrder.length];
+              final nextOpt = _liveVpnOptions64.firstWhere(
+                (o) => o.$1 == nextId,
+              );
+              selectVpn(nextOpt);
+            },
+            key: const ValueKey('room64-vpn-failover'),
+            subtitle: '当前 ${currentOpt.$2}',
+            focus: true,
+            tabular: true,
+          ),
+          group('快捷节点'),
+          for (final opt in _liveVpnOptions64)
+            item(
+              opt.$2,
+              opt.$5 ? Icons.vpn_lock_rounded : Icons.bolt_rounded,
+              () => selectVpn(opt),
+              key: ValueKey('room64-vpn-opt-${opt.$1}'),
+              subtitle: opt.$4,
+              active: currentId == opt.$1,
+              tabular: true,
+            ),
+          item(
+            '完整代理中心与分流规则',
+            Icons.tune_rounded,
+            () => close('proxy.hub'),
+            key: const ValueKey('room64-vpn-open-hub'),
+            next: true,
+          ),
+        ];
       case 'archiveMenu':
         return [
           link('episodes', AstraIcons.episodes),
@@ -1337,6 +1426,7 @@ class _ToolContentsState extends State<_ToolContents> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = PureLiveTokens64.of(context);
     return PopScope(
       canPop: stack.isEmpty,
       onPopInvokedWithResult: (ok, result) {
@@ -1349,7 +1439,11 @@ class _ToolContentsState extends State<_ToolContents> {
             back: stack.isEmpty ? null : back,
             close: () => close(),
           ),
-          Divider(height: 1, color: c.outlineVariant),
+          Divider(
+            height: 1,
+            thickness: tokens.borderWidth,
+            color: tokens.hairline,
+          ),
           if (hint.isNotEmpty) Text(hint),
           Expanded(
             child: PageStorage(

@@ -72,6 +72,8 @@ class FeaturePack64 {
     'portrait_discussion' => '竖屏弹幕SC',
     'platform_ecosystem' => '35平台生态',
     'blindspots_64' => '边界韧性',
+    'blueprint_compliance' => '合规门禁',
+    'blueprint_runtime' => '运行韧性',
     _ => label,
   };
 }
@@ -242,8 +244,9 @@ class ReviewMeta64 {
 }
 
 /// Complete PureLive 6.4 atlas merging all 1,120 canonical identities / 10,139
-/// base boards with modular 6.4+ extension Feature Packs (20 identities / 171
-/// boards = 10,310 total boards), parity manifest, and review records.
+/// base boards with modular 6.4+ extension Feature Packs (10 packs / 46
+/// identities / 451 boards = 10,590 total boards / 1,166 identities), parity
+/// manifest, and review records.
 class Atlas64 {
   Atlas64._({
     required this.groups,

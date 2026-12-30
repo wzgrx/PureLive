@@ -8,6 +8,7 @@ import '../design64/motion_policy64.dart';
 import '../design64/number_flow64.dart';
 import '../design64/single_cursor_bar_64.dart';
 import '../design64/tokens_64.dart';
+import '../room64/panel.dart';
 import '../themes/astra_theme.dart';
 import '../tokens/surface_scale.dart';
 import 'framework.dart' show SurfaceSpec64;
@@ -205,6 +206,7 @@ Widget _pxPill(
   required Color background,
   Color? borderColor,
   IconData? icon,
+  int maxLines = 1,
   Key? key,
 }) {
   return DecoratedBox(
@@ -230,7 +232,7 @@ Widget _pxPill(
           Flexible(
             child: Text(
               text,
-              maxLines: 1,
+              maxLines: maxLines,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11.5,
@@ -418,6 +420,7 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
                 '零 Android VpnService 冲突（可与 v2rayNG / Clash 共存）',
                 key: const ValueKey('proxy-hub-zero-vpn-conflict'),
                 icon: Icons.verified_user_outlined,
+                maxLines: 2,
                 foreground: tokens.success,
                 background: tokens.success.withValues(
                   alpha: tokens.isDark ? 0.16 : 0.10,
@@ -1702,231 +1705,258 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
     );
   }
 
+  Widget _choiceRow(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required VoidCallback onTap,
+    Key? key,
+    String? subtitle,
+    bool active = false,
+    bool next = false,
+  }) {
+    final tokens = PureLiveTokens64.of(context);
+    final tv = widget.spec.tv;
+    final tileShape = SurfaceScale64.squircle(
+      14,
+      side: BorderSide(
+        color: active
+            ? tokens.accent.withValues(alpha: tokens.isDark ? 0.38 : 0.30)
+            : tokens.cardHairline.withValues(alpha: 0.72),
+        width: tokens.borderWidth,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Material(
+        color: active ? tokens.accentSoft : tokens.surface,
+        shape: tileShape,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          key: key,
+          minTileHeight: tv ? 62 : 52,
+          shape: tileShape,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          minLeadingWidth: 23,
+          horizontalTitleGap: 10,
+          leading: Icon(
+            icon,
+            color: active ? tokens.accent : tokens.inkMuted,
+            size: tv ? 24 : 20,
+          ),
+          title: Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: tv ? 19 : 14,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+              color: active ? tokens.onAccentSoft : tokens.ink,
+              height: 1.35,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          subtitle: subtitle == null
+              ? null
+              : Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: tv ? 14.5 : 12,
+                    color: tokens.inkMuted,
+                    height: 1.3,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+          trailing: next
+              ? Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: tokens.inkSubtle,
+                )
+              : active
+              ? Icon(Icons.check_rounded, color: tokens.accent, size: 19)
+              : null,
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+
   Widget _switcherSheet(BuildContext context) {
     final tokens = PureLiveTokens64.of(context);
-    return Material(
-      color: tokens.surface,
-      shape: SurfaceScale64.squircleCorners(
-        const BorderRadius.vertical(top: Radius.circular(SurfaceScale64.panel)),
-        side: BorderSide(color: tokens.cardHairline, width: tokens.borderWidth),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 10, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '直播间快捷换节点',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.ink,
+    final tv = widget.spec.tv;
+    final currentLabel = _overseasProxyRule
+        ? '${_active.name} · ${_active.latencyMs}ms'
+        : '直连';
+    return Column(
+      children: [
+        PanelTitle64('代理节点', close: widget.onBack),
+        Divider(
+          height: 1,
+          thickness: tokens.borderWidth,
+          color: tokens.hairline,
+        ),
+        Expanded(
+          child: ListView(
+            primary: false,
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+            children: [
+              if (_failoverActive) ...[
+                DecoratedBox(
+                  key: const ValueKey('proxy-room-failover-banner'),
+                  decoration: ShapeDecoration(
+                    color: tokens.warning.withValues(
+                      alpha: tokens.isDark ? 0.18 : 0.11,
+                    ),
+                    shape: SurfaceScale64.squircle(
+                      12,
+                      side: BorderSide(
+                        color: tokens.warning.withValues(alpha: 0.45),
+                        width: tokens.borderWidth,
+                      ),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              size: 18,
+                              color: tokens.warning,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '原线路 JP-Tokyo-02 故障 · 已切备用 ${_active.name} (${_active.latencyMs}ms)',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: tokens.ink,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      Text(
-                        _overseasProxyRule ? '海外代理 · 自动选优已开' : '国内直连 · 零延迟绕过',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: tokens.inkMuted),
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                shape: SurfaceScale64.squircle(9),
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  _activeIdx = 0;
+                                  _failoverActive = false;
+                                });
+                                widget.onToast('已重试原节点 JP-Tokyo-02');
+                              },
+                              child: const Text(
+                                '重试原节点',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                shape: SurfaceScale64.squircle(9),
+                              ),
+                              onPressed: () {
+                                setState(() {
+                                  _overseasProxyRule = false;
+                                  _failoverActive = false;
+                                });
+                                widget.onToast('当前直播间已恢复国内直连');
+                              },
+                              child: const Text(
+                                '恢复直连',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                TextButton(
-                  onPressed: () => widget.onNavigate('proxy.hub'),
-                  child: const Text('订阅管理'),
-                ),
+                const SizedBox(height: 8),
               ],
-            ),
-          ),
-          Divider(height: 1, thickness: tokens.borderWidth, color: tokens.hairline),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(12),
-              children: [
-                if (_failoverActive) ...[
-                  DecoratedBox(
-                    key: const ValueKey('proxy-room-failover-banner'),
-                    decoration: ShapeDecoration(
-                      color: tokens.warning.withValues(
-                        alpha: tokens.isDark ? 0.18 : 0.11,
-                      ),
-                      shape: SurfaceScale64.squircle(
-                        12,
-                        side: BorderSide(
-                          color: tokens.warning.withValues(alpha: 0.45),
-                          width: tokens.borderWidth,
-                        ),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.warning_amber_rounded,
-                                size: 18,
-                                color: tokens.warning,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  '原线路 JP-Tokyo-02 故障 · 已切备用 ${_active.name} (${_active.latencyMs}ms)',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: tokens.ink,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  shape: SurfaceScale64.squircle(9),
-                                ),
-                                onPressed: () {
-                                  setState(() {
-                                    _activeIdx = 0;
-                                    _failoverActive = false;
-                                  });
-                                  widget.onToast('已重试原节点 JP-Tokyo-02');
-                                },
-                                child: const Text(
-                                  '重试原节点',
-                                  style: TextStyle(fontSize: 12),
-                                ),
-                              ),
-                              OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  shape: SurfaceScale64.squircle(9),
-                                ),
-                                onPressed: () {
-                                  setState(() {
-                                    _overseasProxyRule = false;
-                                    _failoverActive = false;
-                                  });
-                                  widget.onToast('当前直播间已恢复国内直连');
-                                },
-                                child: const Text(
-                                  '恢复直连',
-                                  style: TextStyle(fontSize: 12),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
+              _choiceRow(
+                context,
+                key: const ValueKey('proxy-room-failover-btn'),
+                title: '断流秒切最优节点',
+                icon: Icons.flash_on_rounded,
+                subtitle: '当前 $currentLabel',
+                onTap: _failoverBest,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 6, 6),
+                child: Text(
+                  '快捷节点',
+                  style: TextStyle(
+                    fontSize: tv ? 16 : 12,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.accent,
                   ),
-                  const SizedBox(height: 10),
-                ],
-                AsyncActionButton64(
-                  key: const ValueKey('proxy-room-failover-btn'),
-                  icon: Icons.flash_on_rounded,
-                  label: '断流秒切最优节点',
-                  doneLabel: '已秒切最优节点',
-                  reboundOnDone: true,
-                  doneResetDuration: const Duration(milliseconds: 900),
-                  backgroundColor: tokens.accent,
-                  color: tokens.onAccent,
-                  doneColor: tokens.onAccent,
-                  onAction: _failoverBest,
                 ),
-                const SizedBox(height: 10),
-                for (final (i, node) in _defaultProxyNodes64.take(4).indexed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: ListTile(
-                      key: ValueKey('proxy-room-node-${node.id}'),
-                      selected: i == _activeIdx,
-                      selectedTileColor: tokens.accentSoft,
-                      shape: SurfaceScale64.squircle(
-                        12,
-                        side: BorderSide(
-                          color: i == _activeIdx
-                              ? tokens.accent
-                              : tokens.cardHairline,
-                          width: tokens.borderWidth,
-                        ),
-                      ),
-                      leading: Icon(
-                        i == _activeIdx
-                            ? Icons.check_circle_rounded
-                            : Icons.dns_outlined,
-                        color: i == _activeIdx
-                            ? tokens.accent
-                            : tokens.inkMuted,
-                        size: 19,
-                      ),
-                      title: Text(
-                        node.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: i == _activeIdx
-                              ? tokens.onAccentSoft
-                              : tokens.ink,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${node.protocol} · ${node.mbps} Mbps',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: tokens.inkMuted,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      trailing: Text(
-                        '${node.latencyMs}ms',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.success,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      onTap: () {
-                        setState(() {
-                          _activeIdx = i;
-                          _overseasProxyRule = true;
-                        });
-                        widget.onToast('已切换至 ${node.name} 并重连画面');
-                      },
-                    ),
-                  ),
-              ],
-            ),
+              ),
+              for (final (i, node) in _defaultProxyNodes64.take(3).indexed)
+                _choiceRow(
+                  context,
+                  key: ValueKey('proxy-room-node-${node.id}'),
+                  title: '${node.name} · ${node.latencyMs}ms',
+                  icon: Icons.vpn_lock_rounded,
+                  subtitle: '${node.protocol} · ${node.mbps} Mbps',
+                  active: _overseasProxyRule && i == _activeIdx,
+                  onTap: () {
+                    setState(() {
+                      _activeIdx = i;
+                      _overseasProxyRule = true;
+                    });
+                    widget.onToast('已切换至 ${node.name} 并重连画面');
+                  },
+                ),
+              _choiceRow(
+                context,
+                key: const ValueKey('proxy-room-node-direct'),
+                title: '直连',
+                icon: Icons.bolt_rounded,
+                subtitle: '国内平台零代理开销',
+                active: !_overseasProxyRule,
+                onTap: () {
+                  setState(() {
+                    _overseasProxyRule = false;
+                    _failoverActive = false;
+                  });
+                  widget.onToast('当前直播间已切国内直连');
+                },
+              ),
+              _choiceRow(
+                context,
+                key: const ValueKey('proxy-room-open-hub'),
+                title: '完整代理中心与分流规则',
+                icon: Icons.tune_rounded,
+                next: true,
+                onTap: () => widget.onNavigate('proxy.hub'),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1937,24 +1967,41 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
       backgroundColor: tokens.canvas,
       body: LayoutBuilder(
         builder: (context, bounds) {
-          final wide = bounds.maxWidth >= 700;
-          if (wide) {
-            return Row(
-              children: [
-                Expanded(child: _videoBackdrop(context)),
-                SizedBox(
-                  width: (bounds.maxWidth * 0.4).clamp(300.0, 400.0),
+          final available = bounds.biggest;
+          final tv = widget.spec.tv;
+          final wide = available.width >= 700;
+          final topClear = wide ? 64.0 : 96.0;
+          final bottomClear = _overVideoCompact ? 62.0 : 18.0;
+          final maxPanelH = (available.height - topClear - bottomClear)
+              .clamp(220.0, available.height);
+          final desiredH = tv
+              ? 460.0
+              : (_failoverActive ? 452.0 : 396.0);
+          final panelRect = PanelGeometry64.bounds(
+            available,
+            PanelMode64.choice,
+            tv: tv,
+            origin: Offset(
+              available.width - (wide ? 36.0 : 20.0),
+              wide ? 54.0 : 72.0,
+            ),
+            preferredWidth: tv ? 430.0 : 292.0,
+            preferredHeight: desiredH.clamp(220.0, maxPanelH),
+          );
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              _videoBackdrop(context),
+              Positioned.fromRect(
+                rect: panelRect,
+                child: SurfacePanel64(
+                  bounds: panelRect,
+                  available: available,
+                  tv: tv,
+                  compact: !tv,
                   child: _switcherSheet(context),
                 ),
-              ],
-            );
-          }
-          final videoH = (bounds.maxHeight * (_overVideoCompact ? 0.42 : 0.34))
-              .clamp(160.0, 290.0);
-          return Column(
-            children: [
-              SizedBox(height: videoH, child: _videoBackdrop(context)),
-              Expanded(child: _switcherSheet(context)),
+              ),
             ],
           );
         },
@@ -2154,8 +2201,13 @@ class _ProxyTvView64State extends State<_ProxyTvView64> {
     );
     final activeNode = _defaultProxyNodes64[_activeNodeIdx];
 
+    final inheritedFont = Theme.of(context).textTheme.bodyMedium?.fontFamily;
     return Theme(
-      data: AstraTheme.build(brightness: Brightness.dark, television: true),
+      data: AstraTheme.build(
+        brightness: Brightness.dark,
+        television: true,
+        fontFamily: inheritedFont,
+      ),
       child: Focus(
         autofocus: true,
         onKeyEvent: _handleKey,

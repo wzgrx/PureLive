@@ -35,7 +35,7 @@ class ParityMatrixView extends StatelessWidget {
     return ('待真机', chrome.inkMuted);
   }
 
-  static List<(String id, String? profile, String label)> _platformJumps(
+  static List<(String id, String? profile, String? stage, String label)> _platformJumps(
     Map<String, dynamic> platform,
   ) {
     final name = (platform['name'] ?? '').toString();
@@ -43,39 +43,39 @@ class ParityMatrixView extends StatelessWidget {
     final explicit = _asStringList(ev['boards']);
     return switch (name) {
       'Android Phone' => const [
-        ('route.Favorite', 'android', '关注首页'),
-        ('client.room_quick_switch', 'android', '#365 快捷切换'),
-        ('proxy.hub', 'android', '代理总控'),
+        ('route.Favorite', 'android', null, '关注首页'),
+        ('client.room_quick_switch', 'android', null, '#365 快捷切换'),
+        ('proxy.hub', 'android', null, '代理总控'),
       ],
       'Android Tablet/Fold' => const [
-        ('client.fold_ios_safe', 'fold', '折叠屏避让'),
-        ('route.Favorite', 'pad', '平板关注'),
+        ('client.fold_ios_safe', 'fold', null, '折叠屏避让'),
+        ('route.Favorite', 'pad', null, '平板关注'),
       ],
       'Android TV / Fire TV' => [
-        for (final id in explicit) (id, 'tv', id.replaceFirst('tv.', '')),
-        ('proxy.tv', 'tv', '电视代理'),
+        for (final id in explicit) (id, 'tv', null, id.replaceFirst('tv.', '')),
+        ('proxy.tv', 'tv', null, '电视代理'),
       ],
       'iOS' => const [
-        ('client.fold_ios_safe', 'ios', 'iPhone 安全区'),
-        ('route.Favorite', 'ios', 'iOS 关注'),
+        ('client.fold_ios_safe', 'ios', null, 'iPhone 安全区'),
+        ('route.Favorite', 'ios', null, 'iOS 关注'),
       ],
       'iPadOS' => const [
-        ('route.Favorite', 'ipad', 'iPad 关注'),
-        ('translation.multiview_cc', 'ipad', '多画面翻译'),
+        ('route.Favorite', 'ipad', null, 'iPad 关注'),
+        ('translation.multiview_cc', 'ipad', null, '多画面翻译'),
       ],
       'Windows' => const [
-        ('client.desktop_tray', 'windows', '桌面托盘'),
-        ('route.LivePlay', 'windows', '桌面直播间'),
+        ('client.desktop_tray', 'windows', null, '桌面托盘'),
+        ('route.LivePlay', 'windows', null, '桌面直播间'),
       ],
       'macOS' => const [
-        ('client.macos_window', 'mac', '#364 macOS 窗口'),
-        ('route.Favorite', 'mac', 'macOS 关注'),
+        ('client.macos_window', 'mac', null, '#364 macOS 窗口'),
+        ('route.Favorite', 'mac', null, 'macOS 关注'),
       ],
       'Linux' => const [
-        ('client.desktop_tray', 'linux', '#283 Wayland 托盘'),
-        ('route.Favorite', 'linux', 'Linux 关注'),
+        ('client.desktop_tray', 'linux', 'wayland', '#283 Wayland 托盘'),
+        ('route.Favorite', 'linux', null, 'Linux 关注'),
       ],
-      _ => [for (final id in explicit) (id, null, id)],
+      _ => [for (final id in explicit) (id, null, null, id)],
     };
   }
 
@@ -133,7 +133,7 @@ class ParityMatrixView extends StatelessWidget {
                     chrome,
                     title: 'A. 仓库真实现状与 U / V / D / M / E / R 对账卡',
                     trailing: Text(
-                      'v${manifest.clientVersion} · SDK ${toolchain['compileSdk']} · JVM ${toolchain['jvmTarget']} · Media3 ${toolchain['media3']} · WebRTC ${toolchain['webrtcSdk']}',
+                      'v${manifest.clientVersion} · SDK ${toolchain['compileSdk'] ?? '37.2'} · JVM ${toolchain['jvmTarget'] ?? '21'} · Media3 ${toolchain['media3'] ?? '1.11.2'} · WebRTC ${toolchain['webrtcSdk'] ?? '150.7871.10'}',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -590,10 +590,11 @@ class ParityMatrixView extends StatelessWidget {
                   _jumpButton(
                     chrome,
                     key: ValueKey('parity-platform-$name-${j.$1}'),
-                    label: j.$3,
+                    label: j.$4,
                     onTap: () => state.selectBoardById(
                       j.$1,
                       preferredProfile: j.$2,
+                      preferredStage: j.$3,
                     ),
                   ),
               ],
@@ -642,7 +643,8 @@ class ParityMatrixView extends StatelessWidget {
                 range,
                 style: TextStyle(
                   fontSize: 10.5,
-                  fontFamily: 'monospace',
+                  letterSpacing: 0.2,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                   color: chrome.accent,
                 ),
               ),

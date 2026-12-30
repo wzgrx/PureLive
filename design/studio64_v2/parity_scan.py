@@ -83,26 +83,30 @@ def github_census(root: Path) -> dict:
 def historical_clusters(domains: dict) -> list:
     clusters = [
         ("tv_focus", "TV Focus & Return", "TV_Remote_Focus_Decode", "#17..#362",
-         "#357 双击返回、#358 电视字号、#362 对齐与方向键及字幕焦点",
-         ["tv.issue362_align", "tv.issue362_dpad_guard", "tv.issue362_caption_focus", "proxy.tv"]),
+         "#357 双击返回、#358 电视字号、#362 对齐与方向键及字幕焦点、PR #339 SurfaceView 底层",
+         ["tv.issue362_align", "tv.issue362_dpad_guard", "tv.issue362_caption_focus",
+          "tv.surfaceview_lifecycle", "proxy.tv"]),
         ("desktop_apple_linux", "Desktop/Apple/Linux Chrome", "MultiClient_Desktop_Apple", "#4..#364",
          "#102/#214 多屏同步、#238 输入法快捷键、#345/#356 壁纸与弹幕帧预算、#283 Wayland CSD、"
-         "#296/#328 macOS 窗口、#359 托盘图标、#347 光标自动隐藏",
+         "#296/#328 macOS 窗口、#359 托盘图标、#347 光标自动隐藏、三桌面宿主管控",
          ["client.macos_window", "client.desktop_tray", "client.fold_ios_safe", "craft64.liquid_glass",
-          "system.perf_frame_budget", "system.hardware_schedule"]),
+          "client.desktop_host_lifecycle", "system.perf_frame_budget", "system.hardware_schedule"]),
         ("multiview_pip", "Multi-View & PiP", "MultiView_PiP_Mini", "#21..#363",
-         "#352 自动轮播、#363 多画面实时字幕",
-         ["translation.multiview_cc", "client.room_quick_switch"]),
+         "#352 自动轮播、#363 多画面实时字幕与唯一声源租约",
+         ["translation.multiview_cc", "translation.multiview_lease", "client.room_quick_switch"]),
         ("live_room_controls", "Live Room Controls & Audio", "Playback_Audio_Codec", "#68..#365",
          "#207/#365 快速切换、#215 直播回看、#316/#295/#317 双指缩放与镜像吸附、#108/#349 房间音量与 150% 增益",
          ["client.room_quick_switch", "craft64.dnd_zones", "proxy.room_sheet", "translation.hud_dual",
           "room.vpn_live_slot", "system.resilience_matrix"]),
         ("replay_record", "Replay & Recording", "Record_Replay_Schedule", "#19..#360",
-         "#360 录播快进锚点保护", ["system.issue361_362_update", "system.hardware_schedule"]),
-        ("danmaku_sc", "Danmaku & SuperChat", "Danmaku_Chat_SC", "#16..#355",
-         "#345/#356 帧预算、#355 卡顿后弹幕重叠",
+         "#360 录播快进锚点保护、#239 低盘熔断与异常分段重封装",
+         ["system.issue361_362_update", "record.crash_remux_recovery",
+          "replay.anchor_locked_seek", "system.hardware_schedule"]),
+        ("danmaku_sc", "Danmaku & SuperChat", "Danmaku_Chat_SC", "#16..#356",
+         "#345/#356 帧预算、#355 卡顿后弹幕重叠、历史阅读锚点与撤回审计",
          ["translation.zones4", "translation.hud_dual", "craft64.motion_physics",
           "room.zone4_tabs", "room.sc_ticker_rail", "room.discussion_filters",
+          "room.read_anchor_moderation", "system.perf_frame_budget",
           "platforms.badges_ranks", "platforms.gifts_combos", "platforms.rich_formats"]),
     ]
     return [
@@ -122,10 +126,23 @@ def match(pattern: str, source: str) -> str | None:
     return found[1] if found else None
 
 
-def android_toolchain(client: Path) -> dict:
+LOCKED_64_ANDROID_TOOLCHAIN = {
+    "compileSdk": "37.2",
+    "targetSdk": 37,
+    "minSdk": 26,
+    "jvmTarget": 21,
+    "ndkVersion": "30.0.16248370",
+    "cmake": "4.4.5",
+    "media3": "1.11.2",
+    "webrtcSdk": "150.7871.10",
+    "source": "blueprint64_lock",
+}
+
+
+def android_toolchain(client: Path, *, clean_root: bool = False) -> dict:
     gradle_path = client / "android/app/build.gradle.kts"
     if not gradle_path.is_file():
-        return {}
+        return dict(LOCKED_64_ANDROID_TOOLCHAIN) if clean_root else {}
     gradle = read(gradle_path)
     result = {}
     for key in ("compileSdk", "targetSdk", "jvmTarget"):
@@ -225,7 +242,7 @@ def scan_parity(repo_root: Path | None = None) -> dict:
         version = f"{studio_ver}-clean-root"
     else:
         version = match(r"^version:\s*([^\s#]+)", read(client / "pubspec.yaml"))
-    tools = android_toolchain(client)
+    tools = android_toolchain(client, clean_root=clean_root)
     base = json.loads(read(studio / "assets/catalog.json"))
     ext = json.loads(read(studio / "assets/catalog_extensions.json"))
     entries = ext["entries"]
@@ -304,6 +321,15 @@ def scan_parity(repo_root: Path | None = None) -> dict:
         "vpn_tool_slot": bool(re.search(r"^\s*'vpn'\s*:\s*'[1-6]+'", plan, re.M)),
         "flags": re.findall(r"^\s*'(scTicker|filterBar|giftMerge)'\s*:\s*[01]\b", plan, re.M),
     }
+    bp_packs = [p for p in ("blueprint_compliance", "blueprint_runtime") if p in by_pack]
+    blueprint_cov = {
+        "packs": bp_packs,
+        "identities": [i for p in bp_packs for i in by_pack[p]],
+        "board_count": sum(pack_boards[p] for p in bp_packs),
+        "stage_count": sum(pack_stages[p] for p in bp_packs),
+        "compliance_identities": by_pack.get("blueprint_compliance", []),
+        "runtime_identities": by_pack.get("blueprint_runtime", []),
+    }
     counts = {
         "presentation_files": len(presentation), "client_files": len(app),
         "providers_files": provider_files, "platform_icons": len(icons), "catalog_sites": len(sites),
@@ -373,6 +399,7 @@ def scan_parity(repo_root: Path | None = None) -> dict:
         "issues": issues, "mainline_features": features,
         "ecosystem_35": ecosystem, "blindspot_coverage": blindspots,
         "portrait_discussion_coverage": discussion,
+        "blueprint_coverage": blueprint_cov,
         "status_source": (
             "PureLive 6.4 空根重构底座（蓝图 + Studio 6.4 + native/astra_ui 已就绪，新客户端待从零构建）。"
             if clean_root else

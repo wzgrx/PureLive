@@ -1312,10 +1312,11 @@ class _PlatformRichFormats64State extends State<_PlatformRichFormats64> {
                     child: Text(
                       cmd,
                       style: TextStyle(
-                        fontFamily: 'monospace',
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
+                        letterSpacing: 0.25,
                         color: tokens.accent,
+                        fontFeatures: const [ui.FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -1541,10 +1542,11 @@ class _PlatformRichFormats64State extends State<_PlatformRichFormats64> {
                     'https://live.example.com/room/88421?utm_source=purelive_64_overflow_stress&token=0123456789abcdef9876543210',
                     softWrap: true,
                     style: TextStyle(
-                      fontFamily: 'monospace',
                       fontSize: 11,
+                      letterSpacing: 0.2,
                       color: tokens.accent,
                       height: 1.35,
+                      fontFeatures: const [ui.FontFeature.tabularFigures()],
                     ),
                   ),
                   const SizedBox(height: 8),

@@ -1581,7 +1581,7 @@ class _View {
                   fit:BoxFit.scaleDown,child:Row(mainAxisSize:MainAxisSize.min,children:[
                     const Text('风景真好 ',maxLines:1,style:TextStyle(color:Colors.white,fontSize:12,
                       fontWeight:FontWeight.w500,shadows:[Shadow(color:Colors.black,blurRadius:3,offset:Offset(0,1))])),
-                    StudioReaction(reaction,'like','👍'),StudioReaction(reaction,'playful','😜'),
+                    StudioReaction(reaction,'like','[赞]'),StudioReaction(reaction,'playful','[调皮]'),
                   ])))),
               Positioned(top:0,left:left?null:0,right:left?0:null,
                 child:Semantics(label:local('小窗大小'),button:true,onTap:step,

@@ -536,7 +536,8 @@ extension _Options on _Frame {
                   PanelTitle64(b.artwork, close: () => fire('back')),
                   Divider(
                     height: 1,
-                    color: colors.outlineVariant.withValues(alpha: .55),
+                    thickness: PureLiveTokens64.of(ctx).borderWidth,
+                    color: PureLiveTokens64.of(ctx).hairline,
                   ),
                   Expanded(child: body),
                 ],

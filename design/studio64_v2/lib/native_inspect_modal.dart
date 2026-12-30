@@ -286,7 +286,8 @@ class _NativeInspectModalState extends State<_NativeInspectModal> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 11,
-                    fontFamily: 'monospace',
+                    letterSpacing: 0.2,
+                    fontFeatures: [FontFeature.tabularFigures()],
                     color: muted,
                   ),
                 ),

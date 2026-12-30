@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'ext_blindspots_64.dart';
+import 'ext_blueprint64_compliance.dart';
+import 'ext_blueprint64_runtime.dart';
 import 'ext_craft_motion.dart';
 import 'ext_multiclient_chrome.dart';
 import 'ext_platform_ecosystem.dart';
@@ -10,7 +12,7 @@ import 'ext_translation_v2.dart';
 import 'ext_tv_issues.dart';
 import 'framework.dart';
 
-/// Maps all 32 PureLive 6.4+ extension UI identities (8 Feature Packs) to their
+/// Maps all 46 PureLive 6.4+ extension UI identities (10 Feature Packs) to their
 /// owning source module for Studio 6.4 Source/Code Map attribution.
 String? studioSourceExt64(String id) => switch (id) {
   'proxy.hub' ||
@@ -45,6 +47,21 @@ String? studioSourceExt64(String id) => switch (id) {
   'system.perf_frame_budget' ||
   'system.a11y_privacy_i18n' ||
   'system.hardware_schedule' => 'studio64/ext_blindspots_64.dart',
+  'compliance.hymt_territory_notice' ||
+  'compliance.source_sbom' ||
+  'compliance.distribution_flavors' ||
+  'verification.certification_dashboard' ||
+  'system.trusted_update_preflight' ||
+  'record.crash_remux_recovery' ||
+  'proxy.bootstrap_transport_health' =>
+    'studio64/ext_blueprint64_compliance.dart',
+  'translation.model_governance' ||
+  'translation.multiview_lease' ||
+  'tv.surfaceview_lifecycle' ||
+  'client.desktop_host_lifecycle' ||
+  'replay.anchor_locked_seek' ||
+  'room.read_anchor_moderation' ||
+  'iptv.epg_continuity' => 'studio64/ext_blueprint64_runtime.dart',
   _ => null,
 };
 
@@ -107,6 +124,20 @@ Widget? buildStudioExtension64(
         onToast: onToast,
       ) ??
       buildExtBlindspots64(
+        context,
+        spec,
+        onBack: onBack,
+        onNavigate: onNavigate,
+        onToast: onToast,
+      ) ??
+      buildExtBlueprint64Compliance64(
+        context,
+        spec,
+        onBack: onBack,
+        onNavigate: onNavigate,
+        onToast: onToast,
+      ) ??
+      buildExtBlueprint64Runtime64(
         context,
         spec,
         onBack: onBack,

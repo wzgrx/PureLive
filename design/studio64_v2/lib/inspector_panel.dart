@@ -72,7 +72,7 @@ class StudioInspectorPanel extends StatelessWidget {
                 key: const ValueKey('inspector-overlays-btn'),
                 chrome: chrome,
                 icon: Icons.layers_outlined,
-                label: '35 浮层与编辑',
+                label: '${tools64.length} 浮层与编辑',
                 onTap: onOpenOverlays,
               ),
             ],
@@ -149,7 +149,8 @@ class StudioInspectorPanel extends StatelessWidget {
                 state.hexOf(state.effectiveAccent),
                 style: TextStyle(
                   fontSize: 11,
-                  fontFamily: 'monospace',
+                  letterSpacing: 0.2,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                   color: chrome.inkMuted,
                 ),
               ),
@@ -363,7 +364,8 @@ class StudioInspectorPanel extends StatelessWidget {
             b.key,
             style: TextStyle(
               fontSize: 11,
-              fontFamily: 'monospace',
+              letterSpacing: 0.2,
+              fontFeatures: const [FontFeature.tabularFigures()],
               color: chrome.accent,
             ),
           ),
@@ -372,7 +374,8 @@ class StudioInspectorPanel extends StatelessWidget {
             'native/astra_ui/lib/src/${b.studioSource}',
             style: TextStyle(
               fontSize: 11,
-              fontFamily: 'monospace',
+              letterSpacing: 0.2,
+              fontFeatures: const [FontFeature.tabularFigures()],
               color: chrome.inkSubtle,
             ),
           ),

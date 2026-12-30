@@ -1,14 +1,13 @@
-import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../design64/async_action64.dart';
 import '../design64/liquid_glass_surface64.dart';
 import '../design64/number_flow64.dart';
 import '../design64/single_cursor_bar_64.dart';
 import '../design64/tokens_64.dart';
 import '../media_icons.dart';
+import '../room64/panel.dart';
 import '../tokens/surface_scale.dart';
 import 'framework.dart' show SurfaceSpec64;
 
@@ -1872,6 +1871,84 @@ class _RoomVpnLiveSlot64State extends State<_RoomVpnLiveSlot64> {
     }
   }
 
+  Widget _vpnChoiceTile(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required VoidCallback onTap,
+    Key? key,
+    String? subtitle,
+    bool active = false,
+    bool next = false,
+  }) {
+    final tokens = PureLiveTokens64.of(context);
+    final shape = SurfaceScale64.squircle(
+      14,
+      side: BorderSide(
+        color: active
+            ? tokens.accent.withValues(alpha: tokens.isDark ? 0.38 : 0.30)
+            : tokens.cardHairline.withValues(alpha: 0.72),
+        width: tokens.borderWidth,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Material(
+        color: active ? tokens.accentSoft : tokens.surface,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          key: key,
+          minTileHeight: 52,
+          shape: shape,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          minLeadingWidth: 23,
+          horizontalTitleGap: 10,
+          leading: Icon(
+            icon,
+            size: 20,
+            color: active ? tokens.accent : tokens.inkMuted,
+          ),
+          title: Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+              color: active ? tokens.onAccentSoft : tokens.ink,
+              height: 1.35,
+              fontFeatures: const [ui.FontFeature.tabularFigures()],
+            ),
+          ),
+          subtitle: subtitle == null
+              ? null
+              : Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.inkMuted,
+                    height: 1.3,
+                    fontFeatures: const [ui.FontFeature.tabularFigures()],
+                  ),
+                ),
+          trailing: next
+              ? Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: tokens.inkSubtle,
+                )
+              : active
+              ? Icon(Icons.check_rounded, size: 19, color: tokens.accent)
+              : null,
+          onTap: onTap,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = PureLiveTokens64.of(context);
@@ -2091,131 +2168,96 @@ class _RoomVpnLiveSlot64State extends State<_RoomVpnLiveSlot64> {
             ),
           ),
           const SizedBox(height: 12),
-          // Inline Live-Room Quick Node Switcher & Failover Tray
+          // Unified Live-Room `代理节点` Popup Tray (1:1 with Room64 `vpn` panel)
           if (_trayOpen) ...[
             _PdCard(
               key: const ValueKey('vpn-slot-tray'),
-              borderColor: tokens.accent.withValues(alpha: 0.45),
+              padding: EdgeInsets.zero,
+              borderColor: tokens.accent.withValues(alpha: 0.42),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        '直播间代理节点快切与断流秒切',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.ink,
-                        ),
-                      ),
-                      AsyncActionButton64(
-                        key: const ValueKey('vpn-slot-failover-btn'),
-                        icon: Icons.flash_on_rounded,
-                        label: '断流秒切最优',
-                        busyLabel: '测速中',
-                        doneLabel: '已切最优',
-                        backgroundColor: tokens.accentSoft,
-                        color: tokens.onAccentSoft,
-                        borderColor: tokens.accent.withValues(alpha: 0.3),
-                        onAction: () async {
-                          await Future<void>.delayed(
-                            const Duration(milliseconds: 90),
-                          );
-                          if (mounted) {
+                  PanelTitle64(
+                    '代理节点',
+                    close: () => setState(() => _trayOpen = false),
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: tokens.borderWidth,
+                    color: tokens.hairline,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _vpnChoiceTile(
+                          context,
+                          key: const ValueKey('vpn-slot-failover-btn'),
+                          title: '断流秒切最优节点',
+                          subtitle: _domesticDirect
+                              ? '当前 直连'
+                              : '当前 ${node.name} · ${node.latencyMs}ms',
+                          icon: Icons.flash_on_rounded,
+                          onTap: () {
                             setState(() {
                               _domesticDirect = false;
                               _nodeIdx = 2;
                             });
                             widget.onToast('已秒切最优节点：HK-BGP-04 (29ms)');
-                          }
-                          return true;
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  for (int i = 0; i < _nodes.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 7),
-                      child: Material(
-                        color: (!_domesticDirect && _nodeIdx == i)
-                            ? tokens.accentSoft
-                            : tokens.surfaceSecondary,
-                        shape: SurfaceScale64.squircle(
-                          12,
-                          side: BorderSide(
-                            color: (!_domesticDirect && _nodeIdx == i)
-                                ? tokens.accent
-                                : tokens.cardHairline,
-                            width: (!_domesticDirect && _nodeIdx == i)
-                                ? 1.3
-                                : tokens.borderWidth,
-                          ),
-                        ),
-                        child: InkWell(
-                          key: ValueKey('vpn-node-${_nodes[i].id}'),
-                          customBorder: SurfaceScale64.squircle(12),
-                          onTap: () {
-                            setState(() {
-                              _domesticDirect = false;
-                              _nodeIdx = i;
-                            });
-                            widget.onToast('已切换节点：${_nodes[i].name}');
                           },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 9,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _nodes[i].name,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: tokens.ink,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${_nodes[i].protocol} · ${_nodes[i].throughputMbps} Mbps',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: tokens.inkMuted,
-                                          fontFeatures: const [
-                                            ui.FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                NumberFlow64(
-                                  text: '${_nodes[i].latencyMs}ms',
-                                  numericValue: _nodes[i].latencyMs.toDouble(),
-                                  throttle: Duration.zero,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: tokens.success,
-                                  ),
-                                ),
-                              ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 6, 6),
+                          child: Text(
+                            '快捷节点',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.accent,
                             ),
                           ),
                         ),
-                      ),
+                        for (int i = 0; i < _nodes.length; i++)
+                          _vpnChoiceTile(
+                            context,
+                            key: ValueKey('vpn-node-${_nodes[i].id}'),
+                            title: '${_nodes[i].name} · ${_nodes[i].latencyMs}ms',
+                            subtitle:
+                                '${_nodes[i].protocol} · ${_nodes[i].throughputMbps} Mbps',
+                            icon: Icons.vpn_lock_rounded,
+                            active: !_domesticDirect && _nodeIdx == i,
+                            onTap: () {
+                              setState(() {
+                                _domesticDirect = false;
+                                _nodeIdx = i;
+                              });
+                              widget.onToast('已切换节点：${_nodes[i].name}');
+                            },
+                          ),
+                        _vpnChoiceTile(
+                          context,
+                          key: const ValueKey('vpn-node-direct'),
+                          title: '直连',
+                          subtitle: '国内平台零代理开销',
+                          icon: Icons.bolt_rounded,
+                          active: _domesticDirect,
+                          onTap: () {
+                            setState(() => _domesticDirect = true);
+                            widget.onToast('已切换至国内直连');
+                          },
+                        ),
+                        _vpnChoiceTile(
+                          context,
+                          key: const ValueKey('vpn-slot-open-hub'),
+                          title: '完整代理中心与分流规则',
+                          icon: Icons.tune_rounded,
+                          next: true,
+                          onTap: () => widget.onNavigate('proxy.hub'),
+                        ),
+                      ],
                     ),
+                  ),
                 ],
               ),
             ),

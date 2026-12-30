@@ -33,7 +33,8 @@ class ParityPhase5Sections extends StatelessWidget {
     final eco = _asMap(raw['ecosystem_35']);
     final disc = _asMap(raw['portrait_discussion_coverage']);
     final blind = _asMap(raw['blindspot_coverage']);
-    if (eco.isEmpty && disc.isEmpty && blind.isEmpty) {
+    final blueprint = _asMap(raw['blueprint_coverage']);
+    if (eco.isEmpty && disc.isEmpty && blind.isEmpty && blueprint.isEmpty) {
       return const SizedBox.shrink();
     }
 
@@ -196,6 +197,54 @@ class ParityPhase5Sections extends StatelessWidget {
               children: [
                 for (final area in blindAreas)
                   _blindspotCard(chrome, area),
+              ],
+            ),
+          ),
+        ],
+        if (blueprint.isNotEmpty) ...[
+          const SizedBox(height: 14),
+          _sectionCard(
+            chrome,
+            key: const ValueKey('parity-section-blueprint64'),
+            title: 'H. 6.4 总蓝图合规门禁与运行时闭环（Pack 9 & 10）',
+            trailing: _pill(
+              chrome,
+              text: '${_asStringList(blueprint['identities']).length} 界面 · ${_asInt(blueprint['board_count'])} 画布 · ${_asInt(blueprint['stage_count'])} 阶段',
+              tone: chrome.statusWired,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _pill(
+                      chrome,
+                      text: 'Pack 9 合规与门禁 · ${_asStringList(blueprint['compliance_identities']).length} 项',
+                      tone: chrome.accent,
+                    ),
+                    _pill(
+                      chrome,
+                      text: 'Pack 10 运行时韧性 · ${_asStringList(blueprint['runtime_identities']).length} 项',
+                      tone: chrome.statusReady,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final b in _asStringList(blueprint['identities']))
+                      _jumpButton(
+                        chrome,
+                        key: ValueKey('parity-bp64-$b'),
+                        label: '${_boardTitle(b)} ($b)',
+                        onTap: () => state.selectBoardById(b),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),

@@ -9,18 +9,26 @@ extension _HistoryActions64 on _Frame {
     ctx,
     PanelMode64.tools,
     title,
-    (c) => Column(
-      children: [
-        PanelTitle64(title),
-        Expanded(
-          child: SingleChildScrollView(
-            primary: false,
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 22),
-            child: body(c),
+    (c) {
+      final t64 = PureLiveTokens64.of(c);
+      return Column(
+        children: [
+          PanelTitle64(title),
+          Divider(
+            height: 1,
+            thickness: t64.borderWidth,
+            color: t64.hairline,
           ),
-        ),
-      ],
-    ),
+          Expanded(
+            child: SingleChildScrollView(
+              primary: false,
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 22),
+              child: body(c),
+            ),
+          ),
+        ],
+      );
+    },
     width: 398,
   );
 
@@ -39,12 +47,17 @@ extension _HistoryActions64 on _Frame {
         return Column(
           children: [
             PanelTitle64(title, closable: false),
+            Divider(
+              height: 1,
+              thickness: t64.borderWidth,
+              color: t64.hairline,
+            ),
             Expanded(
               child: SingleChildScrollView(
                 primary: false,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 18,
-                  vertical: 8,
+                  vertical: 10,
                 ),
                 child: Align(
                   alignment: Alignment.centerLeft,
@@ -58,6 +71,11 @@ extension _HistoryActions64 on _Frame {
                   ),
                 ),
               ),
+            ),
+            Divider(
+              height: 1,
+              thickness: t64.borderWidth,
+              color: t64.hairline,
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 6, 14, 12),

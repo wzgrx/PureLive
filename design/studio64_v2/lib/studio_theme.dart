@@ -942,12 +942,21 @@ class StudioDeskState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void selectBoardById(String id, {String? preferredProfile}) {
+  void selectBoardById(
+    String id, {
+    String? preferredProfile,
+    String? preferredStage,
+  }) {
     final choices = atlas.byEntry[id];
     if (choices == null || choices.isEmpty) return jump(id, switchToLive: true);
     final p = preferredProfile ?? board.profile;
+    final st = preferredStage;
     select(
-      choices.where((s) => s.profile == p && s.stage == 'main').firstOrNull ??
+      (st != null
+          ? choices.where((s) => s.profile == p && s.stage == st).firstOrNull ??
+                choices.where((s) => s.stage == st).firstOrNull
+          : null) ??
+          choices.where((s) => s.profile == p && s.stage == 'main').firstOrNull ??
           choices.where((s) => s.profile == p).firstOrNull ??
           choices.where((s) => s.stage == 'main').firstOrNull ??
           choices.first,
@@ -973,17 +982,19 @@ class StudioDeskState extends ChangeNotifier {
   }
 
   void setGroupFilter(String value) {
-    if (groupFilter == value) return;
+    final clearPack = value.isEmpty && packFilter.isNotEmpty;
+    if (groupFilter == value && !clearPack) return;
     groupFilter = value;
-    if (value.isNotEmpty) packFilter = '';
+    if (value.isNotEmpty || clearPack) packFilter = '';
     _rebuildFilteredEntries();
     notifyListeners();
   }
 
   void setPackFilter(String value) {
-    if (packFilter == value) return;
+    final clearGroup = value.isEmpty && groupFilter.isNotEmpty;
+    if (packFilter == value && !clearGroup) return;
     packFilter = value;
-    if (value.isNotEmpty) groupFilter = '';
+    if (value.isNotEmpty || clearGroup) groupFilter = '';
     _rebuildFilteredEntries();
     notifyListeners();
   }

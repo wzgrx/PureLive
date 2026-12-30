@@ -5,7 +5,7 @@ import 'package:purelive_astra_ui/studio64.dart';
 import 'atlas.dart';
 import 'studio_theme.dart';
 
-/// Live interactive single-device stage rendering any of the 10,139 real
+/// Live interactive single-device stage rendering any of the 10,590 real
 /// PureLive 6.4 boards via [SurfaceFrame64] with full navigation, ZONES drag
 /// customization, and 6-zone live room editing.
 class StudioLiveStage extends StatelessWidget {
@@ -114,7 +114,8 @@ class StudioLiveStage extends StatelessWidget {
                       b.key,
                       style: TextStyle(
                         fontSize: 11,
-                        fontFamily: 'monospace',
+                        letterSpacing: 0.2,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                         color: chrome.inkSubtle,
                       ),
                     ),
@@ -236,7 +237,7 @@ class _LiveRibbon extends StatelessWidget {
                     key: const ValueKey('ribbon-overlays'),
                     chrome: chrome,
                     icon: Icons.layers_outlined,
-                    label: '35 浮层',
+                    label: '${tools64.length} 浮层',
                     onTap: onOpenOverlays,
                   ),
                   const SizedBox(width: 6),

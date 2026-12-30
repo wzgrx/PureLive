@@ -562,7 +562,8 @@ class _StudioLabMapViewState extends State<StudioLabMapView> {
                             b.key,
                             style: TextStyle(
                               fontSize: 12,
-                              fontFamily: 'monospace',
+                              letterSpacing: 0.2,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                               color: chrome.accent,
                             ),
                           ),
@@ -576,7 +577,8 @@ class _StudioLabMapViewState extends State<StudioLabMapView> {
                               'native/astra_ui/lib/src/${b.studioSource}',
                               style: TextStyle(
                                 fontSize: 12.5,
-                                fontFamily: 'monospace',
+                                letterSpacing: 0.2,
+                                fontFeatures: const [FontFeature.tabularFigures()],
                                 color: chrome.inkMuted,
                               ),
                             ),
@@ -657,7 +659,8 @@ class _StudioLabMapViewState extends State<StudioLabMapView> {
                                           state.hexOf(s.$2),
                                           style: TextStyle(
                                             fontSize: 10.5,
-                                            fontFamily: 'monospace',
+                                            letterSpacing: 0.2,
+                                            fontFeatures: const [FontFeature.tabularFigures()],
                                             color: chrome.inkMuted,
                                           ),
                                         ),

@@ -24,7 +24,7 @@ void main() {
     final recent = <String>[];
     final summary = <Map>[];
     t.view.devicePixelRatio = 1;
-    expect(tools64, hasLength(35));
+    expect(tools64, hasLength(36));
     try {
       await t.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
       final here = t.element(find.byType(Scaffold));

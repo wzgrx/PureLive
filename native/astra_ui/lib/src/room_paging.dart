@@ -202,7 +202,10 @@ class RoomPager extends StatelessWidget {
           child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:8),
               child:compact?const Icon(Icons.format_list_numbered,size:22):
                   ConstrainedBox(constraints:BoxConstraints(maxWidth:box.maxWidth*.34),
-                      child:Text(quantity(size)+' ▾',maxLines:1,overflow:TextOverflow.ellipsis)))),
+                      child:Row(mainAxisSize:MainAxisSize.min,children:[
+                        Flexible(child:Text(quantity(size),maxLines:1,overflow:TextOverflow.ellipsis)),
+                        const Icon(Icons.arrow_drop_down_rounded,size:18),
+                      ])))),
       if(pages>1 || more)...[
         IconButton(tooltip:word('上一页'),onPressed:page>0?()=>onMove(page-1):null,
             icon:const Icon(Icons.chevron_left)),

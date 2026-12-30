@@ -25,6 +25,11 @@ extension _AboutView64 on _Frame {
           return Column(
             children: [
               const PanelTitle64('项目主页'),
+              Divider(
+                height: 1,
+                thickness: t64.borderWidth,
+                color: t64.hairline,
+              ),
               Expanded(
                 child: ListView(
                   primary: false,
@@ -106,6 +111,11 @@ extension _AboutView64 on _Frame {
         return Column(
           children: [
             const PanelTitle64('项目声明'),
+            Divider(
+              height: 1,
+              thickness: t64.borderWidth,
+              color: t64.hairline,
+            ),
             Expanded(
               child: ListView(
                 primary: false,
@@ -454,6 +464,11 @@ class _StudioLicenses64State extends State<_StudioLicenses64> {
         PanelTitle64(
           selected ?? '开源许可',
           back: selected == null ? null : () => setState(() => selected = null),
+        ),
+        Divider(
+          height: 1,
+          thickness: t64.borderWidth,
+          color: t64.hairline,
         ),
         Expanded(
           child: FutureBuilder<Map<String, List<LicenseEntry>>>(

@@ -373,7 +373,7 @@ extension _UtilityControls64 on _Frame {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          for (final symbol in detail.split(''))
+                          for (final symbol in RegExp('Opt|.').allMatches(detail).map((m) => m[0]!))
                             switch (symbol) {
                               '⌘' => Icon(
                                 Icons.keyboard_command_key_rounded,
@@ -385,7 +385,7 @@ extension _UtilityControls64 on _Frame {
                                 size: 14,
                                 color: t64.inkMuted,
                               ),
-                              '⌥' => Icon(
+                              'Opt' => Icon(
                                 Icons.keyboard_option_key,
                                 size: 14,
                                 color: t64.inkMuted,
