@@ -49,7 +49,7 @@ void main() {
       await sec.writeCompanionCredentials(
         host: 'https://192.168.1.42:8443',
         token: 'comp-token-xyz987654',
-        tlsFingerprint: 'sha256:abcdef0123456789',
+        tlsFingerprint: 'sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
       );
 
       expect(await sec.readApiKey('deepseek'), 'sk-proj-test1234567890abcd');
@@ -91,7 +91,7 @@ void main() {
       await store.translation.secrets.writeCompanionCredentials(
         host: 'https://192.168.1.50:18765',
         token: 'pair-secret-0000',
-        tlsFingerprint: 'sha256:deadbeef',
+        tlsFingerprint: 'sha256:deadbeef0123456789abcdef0123456789abcdef0123456789abcdef01234567',
       );
 
       final exported = await backup.exportAll(includeSensitiveData: true);

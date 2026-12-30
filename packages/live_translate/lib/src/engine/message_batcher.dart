@@ -6,9 +6,12 @@ import 'package:live_translate/src/contracts/runtime_models.dart';
 import 'package:live_translate/src/contracts/translation_enums_and_catalog.dart';
 import 'package:live_translate/src/contracts/translation_time.dart';
 import 'package:live_translate/src/engine/glossary_resolver.dart';
+import 'package:live_translate/src/engine/http_cooldown_registry.dart';
 import 'package:live_translate/src/engine/media_resource_arbiter.dart';
 import 'package:live_translate/src/engine/message_translation_store.dart';
 import 'package:live_translate/src/engine/slang_glossary_catalog.dart';
+
+export 'http_cooldown_registry.dart';
 
 /// Micro-batcher for SuperChat (immediate high-priority, bounded concurrency) and
 /// visible chat messages (micro-batch window, serialized flush, LRU cache).
@@ -34,7 +37,11 @@ final class MessageBatcher {
     this.cacheCapacity = 2000,
     this.cacheTtl = const Duration(minutes: 20),
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+    HttpEndpointCooldownRegistry? cooldownRegistry,
+  }) : _clock = clock ?? DateTime.now,
+       _cooldowns = cooldownRegistry ?? HttpEndpointCooldownRegistry(clock: clock);
+
+  final HttpEndpointCooldownRegistry _cooldowns;
 
   /// Read-only sidecar store receiving completed message translations.
   final MessageTranslationStore store;
@@ -644,11 +651,15 @@ final class MessageBatcher {
     final gen = head.dispatchGeneration;
     List<String> allBatchIds() => [for (final m in batch) m.presentationId];
 
-    if (gen != _dispatchGeneration ||
-        (head.isAuthorized != null && !head.isAuthorized!()) ||
-        (head.isAuthorizedForChannel != null && !head.isAuthorizedForChannel!(isSuperChat: head.isSuperChat)) ||
-        (head.isEpochCurrent != null && !head.isEpochCurrent!(head.epoch)) ||
-        (head.canSpendBudget != null && !head.canSpendBudget!())) {
+    final endpoint = '${head.config.providerId}#${head.config.endpointIdentity}';
+    bool authorized() =>
+        !_disposed &&
+        gen == _dispatchGeneration &&
+        (head.isAuthorized?.call() ?? true) &&
+        (head.isAuthorizedForChannel?.call(isSuperChat: head.isSuperChat) ?? true) &&
+        (head.isEpochCurrent?.call(head.epoch) ?? true);
+
+    if (!authorized() || _cooldowns.isCoolingDown(endpoint) || !(head.canSpendBudget?.call() ?? true)) {
       _notifySettledWithoutTranslation(allBatchIds(), 'rejected');
       return true;
     }
@@ -720,7 +731,8 @@ final class MessageBatcher {
     }
 
     final cancelToken = TranslationCancelToken();
-    final completer = Completer<void>();
+    TranslationError? failureError;
+    var emittedAnyOutput = false;
     _InFlightBatch? handle;
     var receivedResult = false;
     var timedOut = false;
@@ -728,7 +740,18 @@ final class MessageBatcher {
     final translatedIds = <String>{};
     final stopwatch = Stopwatch()..start();
 
-    try {
+    void settleFallback() {
+      final error = failureError;
+      if (!receivedResult && error != null && HttpEndpointCooldownRegistry.shouldSettleZeroCost(error)) {
+        settle(const TranslationUsage());
+      } else {
+        settle(TranslationUsage(inputChars: totalChars, estimatedCostCents: reservedCents));
+      }
+    }
+
+    Future<void> attempt() async {
+      final completer = Completer<void>();
+      failureError = null;
       final req = TranslationRequest(
         requestId: 'msg_${++_requestSeq}',
         epoch: head.epoch,
@@ -757,22 +780,18 @@ final class MessageBatcher {
                 settle(ev);
                 return;
               }
-              final stillAuthorized =
-                  !_disposed &&
-                  gen == _dispatchGeneration &&
-                  (head.isAuthorized == null || head.isAuthorized!()) &&
-                  (head.isAuthorizedForChannel == null ||
-                      head.isAuthorizedForChannel!(isSuperChat: head.isSuperChat)) &&
-                  (head.isEpochCurrent == null || head.isEpochCurrent!(head.epoch));
-              if (!stillAuthorized) {
-                if (handle != null) {
-                  _inFlight.remove(handle);
-                  handle.cancelSynchronously();
-                } else {
-                  cancelToken.cancel();
-                }
+              if (!authorized()) {
+                cancelToken.cancel();
+                handle?.cancelSynchronously();
                 return;
               }
+              if (ev is TranslationFailure) {
+                failureError = ev.error;
+                if (ev.error.kind == TranslationErrorKind.rateLimited) {
+                  _cooldowns.recordCooldown(endpoint, ev.error.retryAfter ?? const Duration(seconds: 5));
+                }
+              }
+              if (ev is TranslationPartial || ev is TranslationResult) emittedAnyOutput = true;
               if (ev is TranslationResult) {
                 if (ev.isSameLanguage) return;
                 final targets = byItemId[ev.itemId];
@@ -801,17 +820,15 @@ final class MessageBatcher {
             },
             onError: (Object _) {
               hadError = true;
-              if (handle != null) _inFlight.remove(handle);
               if (!completer.isCompleted) completer.complete();
             },
             onDone: () {
-              if (handle != null) _inFlight.remove(handle);
               if (!completer.isCompleted) completer.complete();
             },
             cancelOnError: true,
           );
 
-      handle = _InFlightBatch(
+      final active = _InFlightBatch(
         subscription: sub,
         completer: completer,
         cancelToken: cancelToken,
@@ -819,25 +836,39 @@ final class MessageBatcher {
         roomKey: head.roomKey,
         onCancelSettle: () {
           releasePermitOnce();
-          settle(TranslationUsage(inputChars: totalChars, estimatedCostCents: reservedCents));
+          settleFallback();
         },
       );
-      _inFlight.add(handle);
-      if (cancelToken.isCancelled) {
-        _inFlight.remove(handle);
-        handle.cancelSynchronously();
-      }
+      handle = active;
+      _inFlight.add(active);
+      if (cancelToken.isCancelled) active.cancelSynchronously();
 
       await completer.future.timeout(
         batchTimeout,
         onTimeout: () {
           timedOut = true;
-          if (handle != null) {
-            _inFlight.remove(handle);
-            handle.cancelSynchronously();
-          }
+          active.cancelSynchronously();
         },
       );
+    }
+
+    try {
+      await attempt();
+      final error = failureError;
+      bool canRetry() => error != null && !settled && !cancelToken.isCancelled && authorized() &&
+          HttpEndpointCooldownRegistry.shouldRetryBatchOnce(
+            error: error,
+            isSuperChat: head.isSuperChat,
+            emittedAnyOutput: emittedAnyOutput,
+            elapsed: _clock().difference(head.enqueuedAt),
+          );
+      if (canRetry()) {
+        await Future<void>.delayed(HttpEndpointCooldownRegistry.batchRetryDelay(error!));
+        if (canRetry()) {
+          _inFlight.remove(handle);
+          await attempt();
+        }
+      }
       stopwatch.stop();
       if (receivedResult && !cancelToken.isCancelled && !_disposed && gen == _dispatchGeneration) {
         onTranslationTiming?.call(stopwatch.elapsedMilliseconds, fastPath: false);
@@ -848,9 +879,7 @@ final class MessageBatcher {
     } finally {
       if (handle != null) _inFlight.remove(handle);
       releasePermitOnce();
-      if (!settled) {
-        settle(TranslationUsage(inputChars: totalChars, estimatedCostCents: reservedCents));
-      }
+      if (!settled) settleFallback();
       final unsettled = [
         for (final msg in batch)
           if (!translatedIds.contains(msg.presentationId)) msg.presentationId,

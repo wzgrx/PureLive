@@ -24,6 +24,7 @@ import 'package:pure_live/platform/offline_sherpa_speech.dart';
 import 'package:pure_live/platform/offline_translate.dart';
 import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 import 'package:pure_live/shared/translate/translation_host_helpers.dart';
+import 'package:pure_live/shared/translate/translation_host_helpers.dart' as helpers show exchangeCompanionPairingCode;
 import 'package:pure_live/shared/translate/translation_models.dart';
 import 'package:pure_live/shared/translate/translation_offline_controller.dart';
 import 'package:pure_live/shared/translate/translation_playback_clock_bridge.dart';
@@ -469,6 +470,10 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   /// ASR hint for the current room, independent of text translation preferences.
   String get activeEffectiveAsrLanguage => _asrLanguageFor(_prefs);
 
+  /// Whether the current configuration selects local speech recognition.
+  @visibleForTesting
+  bool get usesLocalAsr => _useLocalAsr(_prefs.mode);
+
   bool _useLocalAsr(TranslationMode mode) =>
       mode == TranslationMode.localOffline ||
       (mode == TranslationMode.cloudByok &&
@@ -477,6 +482,8 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           !_hybridLocalAsrBlockedByGuardrail &&
           _cloud.realtimeWsUrl.isEmpty &&
           (_cloud.useDeepL ||
+              _cloud.textPreset == OpenAiProviderPreset.llamaServer ||
+              _cloud.textPreset == OpenAiProviderPreset.ollama ||
               _cloud.textPreset == OpenAiProviderPreset.deepseek ||
               _cloud.textPreset == OpenAiProviderPreset.opencodeGo ||
               _cloud.textPreset == OpenAiProviderPreset.opencodeGoFast ||
@@ -796,6 +803,24 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     if (!_disposed) notifyListeners();
   }
 
+  /// Probes unsaved Companion settings.
+  Future<ProviderHealthResult> probeCompanionConfig({
+    required String host,
+    required String token,
+    String tlsFingerprint = '',
+  }) => probeCompanionCredentials(
+    host: host, token: token, tlsFingerprint: tlsFingerprint, resolveHttp: _httpForCompanion,
+  );
+
+  /// Returns candidate credentials for probing before saving.
+  Future<({String token, String tlsFingerprint})> exchangeCompanionPairingCode({
+    required String host,
+    required String pairingCode,
+    String tlsFingerprint = '',
+  }) => helpers.exchangeCompanionPairingCode(
+    host: host, pairingCode: pairingCode, tlsFingerprint: tlsFingerprint, resolveHttp: _httpForCompanion,
+  );
+
   /// Saves device-local LAN Companion host, pairing token, and optional TLS fingerprint.
   Future<void> saveCompanionConfig({required String host, required String token, String tlsFingerprint = ''}) async {
     await store.translation.secrets.writeCompanionCredentials(host: host, token: token, tlsFingerprint: tlsFingerprint);
@@ -868,12 +893,26 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
                 message: '请先配置 API Key',
               )
             : await translator.testConnection();
+        if (res.ok && _cloud.hasDecoupledSpeechProvider &&
+            await buildCloudSpeechProvider(cloud: _cloud, secrets: store.translation.secrets, http: http) == null) {
+          const message = '请先配置语音服务的 API Key 和有效地址';
+          _connectionSummary = '连接失败：$message';
+          return ProviderHealthResult(
+            ok: false, authenticated: false, latencyMs: res.latencyMs,
+            message: message, errorKind: TranslationErrorKind.authentication,
+          );
+        }
         if (res.ok && translator is OpenAiCompatibleTextTranslator && http is StreamingTranslationHttpClient) {
           final probe = await translator.probeStreamingLatency(targetLanguage: _prefs.targetLanguage);
+          if (!probe.ok) {
+            _connectionSummary = '连接失败 · 探针未通过：${TranslationSyncIsolation.redactDiagnostic(probe.message)}';
+            return ProviderHealthResult(
+              ok: false, authenticated: res.authenticated, latencyMs: res.latencyMs,
+              message: probe.message, errorKind: TranslationErrorKind.protocol,
+            );
+          }
           final detail = res.message.isEmpty ? '${res.latencyMs} ms' : res.message;
-          _connectionSummary = probe.ok
-              ? '连接成功 · $detail · 实测首字 ${probe.ttftMs} ms / 整句 ${probe.totalMs} ms'
-              : '连接成功 · $detail · 探针：${TranslationSyncIsolation.redactDiagnostic(probe.message)}';
+          _connectionSummary = '连接成功 · $detail · 实测首字 ${probe.ttftMs} ms / 整句 ${probe.totalMs} ms';
           return res;
         }
       }
@@ -2162,6 +2201,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           fallbackBundles: candidates.skip(1).toList(growable: false),
           sileroVadPath: vadPath,
           punctModelPath: offline.resolveInstalledPunctuationPath(),
+          tinyLidModelPath: effectiveAsrLang == 'auto' ? offline.resolveInstalledTinyLidPath() : null,
           bundleFingerprint: offline.bundleFingerprint(candidates.first.modelId),
           modeOverride: effectivePrefs.mode,
           configEpochProvider: () => _providerConfigEpoch,
@@ -2191,14 +2231,22 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     if (_disposed || configEpoch != _providerConfigEpoch || !identical(ctrl, _controller)) return;
+    final wantsDecodedPcm24k =
+        speech != null &&
+        speech is! SherpaOnnxOfflineSpeechProvider &&
+        speech.capabilities.modes.contains(SpeechMode.streamingAsr) &&
+        speech.capabilities.formatsForMode(SpeechMode.streamingAsr).contains(AudioFormat.pcm24kMono) &&
+        !speech.capabilities.formatsForMode(SpeechMode.streamingAsr).contains(AudioFormat.pcm16kMono);
     final wantsDecodedPcm16k =
+        !wantsDecodedPcm24k &&
         speech != null &&
         speech is! SherpaOnnxOfflineSpeechProvider &&
         speech.capabilities.acceptedFormats.contains(AudioFormat.pcm16kMono) &&
         !speech.capabilities.acceptedFormats.any((f) => f.encoding == AudioEncoding.aac);
+    final wantsDecodedPcm = wantsDecodedPcm16k || wantsDecodedPcm24k;
     if (speech != null &&
         speech is! SherpaOnnxOfflineSpeechProvider &&
-        (effectivePrefs.mode == TranslationMode.cloudByok || wantsDecodedPcm16k)) {
+        (effectivePrefs.mode == TranslationMode.cloudByok || wantsDecodedPcm)) {
       if (_cloudVadGate == null) {
         final vadPath = buildFlavor == TranslationBuildFlavor.pureLiveAi
             ? await offline.ensureBundledSileroVadPath()
@@ -2223,7 +2271,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       final preferRawFlvAac =
           (effectivePrefs.mode == TranslationMode.localOffline ||
               speech is SherpaOnnxOfflineSpeechProvider ||
-              wantsDecodedPcm16k) &&
+              wantsDecodedPcm) &&
           (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
       final siteId = room?.room.platform ?? '';
       audioSource = _relayBinding.attach(
@@ -2256,10 +2304,16 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     final gate = _cloudVadGate;
     if (!identical(_cloudVadSource?.upstream, audioSource) ||
         !identical(speech, _activeSpeechProvider) ||
-        _cloudVadSource?.emitDecodedPcm16k != wantsDecodedPcm16k) {
+        _cloudVadSource?.emitDecodedPcm16k != wantsDecodedPcm16k ||
+        _cloudVadSource?.emitDecodedPcm24k != wantsDecodedPcm24k) {
       unawaited(_cloudVadSource?.close());
       _cloudVadSource = gate != null && audioSource != null
-          ? CloudVadAudioSource(upstream: audioSource, gate: gate, emitDecodedPcm16k: wantsDecodedPcm16k)
+          ? CloudVadAudioSource(
+              upstream: audioSource,
+              gate: gate,
+              emitDecodedPcm16k: wantsDecodedPcm16k,
+              emitDecodedPcm24k: wantsDecodedPcm24k,
+            )
           : null;
     }
     await ctrl.configureEndpoints(

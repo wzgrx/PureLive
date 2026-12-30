@@ -99,11 +99,21 @@ final class SealedTranslationSecretStore implements TranslationSecretStore {
     final cleanHost = host.trim();
     final cleanToken = token.trim();
     final cleanFp = tlsFingerprint.trim();
+    if (cleanHost.isNotEmpty) {
+      final uri = Uri.tryParse(cleanHost);
+      if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+        throw ArgumentError.value(host, 'host', 'Expected an HTTP(S) URL with a host');
+      }
+    }
+    final norm = normalizeTlsFingerprint(cleanFp);
+    if (cleanFp.isNotEmpty && !RegExp(r'^[0-9a-f]{64}$').hasMatch(norm)) {
+      throw ArgumentError.value(tlsFingerprint, 'tlsFingerprint', 'Expected a SHA-256 fingerprint');
+    }
     if (cleanHost.isEmpty && cleanToken.isEmpty) {
       await clearCompanionCredentials();
       return;
     }
-    final payload = jsonEncode({'host': cleanHost, 'token': cleanToken, 'tlsFingerprint': cleanFp});
+    final payload = jsonEncode({'host': cleanHost, 'token': cleanToken, 'tlsFingerprint': norm});
     await _secrets.write(_companionRef, payload);
   }
 
