@@ -98,6 +98,19 @@ void main() {
     }
   });
 
+  test('an oversized chunk predicts and replays its last ten seconds', () {
+    final speech = chunk(176000, 2000000)..pcm[16000] = 1;
+    final router = TinyLidRouter(
+      candidates: candidates,
+      requiredConsecutiveVotes: 1,
+      predictor: (pcm, _) => pcm.length == 160000 && pcm.first == 1 ? ja : null,
+    );
+    final decision = router.addSpeech(speech);
+    expect(decision.lockedLanguage, 'ja');
+    final tail = decision.replayChunks.single;
+    expect((tail.pcm.length, tail.pcm.first, tail.mediaStartUs, tail.durationUs), (160000, 1, 3000000, 10000000));
+  });
+
   test('timeout counts evicted speech and drains only the last ten seconds once', () {
     final router = TinyLidRouter(candidates: candidates, predictor: (_, _) => null);
     final last = chunk(80000, 6000000);

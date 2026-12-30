@@ -45,12 +45,19 @@ void main() {
   });
 
   const network = TranslationError(TranslationErrorKind.network, 'offline', retryable: true, retryAfter: Duration.zero);
+  const late = TranslationError(
+    TranslationErrorKind.rateLimited,
+    'backoff',
+    retryable: true,
+    retryAfter: Duration.zero,
+  );
   const partial = TranslationPartial(requestId: 'msg_1', itemId: 'm1', text: 'draft');
   const result = TranslationResult(requestId: 'msg_1', itemId: 'm1', translatedText: 'done');
   for (final (error, output, calls, cost) in [
     (const TranslationError(TranslationErrorKind.authentication, '401'), null, 1, 0),
     (const TranslationError(TranslationErrorKind.permission, '403'), null, 1, 0),
     (const TranslationError(TranslationErrorKind.rateLimited, '429'), null, 1, 0),
+    (late, null, 1, 0),
     (network, null, 2, 7),
     (network, partial, 1, 7),
     (network, result, 1, 7),
@@ -59,6 +66,9 @@ void main() {
     test('T-07 SuperChat ${error.message} with ${output.runtimeType} settles once', () async {
       final translator = _RejectingTranslator(error, output);
       final registry = HttpEndpointCooldownRegistry();
+      final key = 'test#${identityHashCode(translator)}';
+      // Queue another batch's cooldown ahead of the zero-delay retry timer.
+      if (error == late) Timer.run(() => registry.recordCooldown(key, const Duration(seconds: 5)));
       final batcher = MessageBatcher(store: MessageTranslationStore(), cooldownRegistry: registry);
       addTearDown(batcher.dispose);
       final budget = TranslationBudgetGuard();
@@ -89,7 +99,6 @@ void main() {
       expect(settlements, 1);
       expect(budget.sessionCostCents, cost);
       expect(budget.inFlightEstimatedCents, 0);
-      final key = 'test#${identityHashCode(translator)}';
       expect(registry.isCoolingDown(key), error.kind == TranslationErrorKind.rateLimited);
     });
   }

@@ -35,6 +35,11 @@ final class DesktopCompanionServer {
   final _random = Random.secure();
   final _failures = <int>[];
   final _clients = <WebSocket, TranslationCancelToken>{};
+  final _speechCleanup = <Future<void>>{};
+  final _translations = <TranslationCancelToken, Future<void>>{};
+  Future<Uri>? _starting;
+  Future<void>? _stopping;
+  int _generation = 0;
   HttpServer? _server;
   String _code = '';
   int _expires = 0;
@@ -69,9 +74,22 @@ final class DesktopCompanionServer {
   }
 
   /// Binds locally unless an explicit LAN address is supplied.
-  Future<Uri> start({InternetAddress? address, int port = 18765}) async {
-    if (_server != null) return baseUri!;
+  Future<Uri> start({InternetAddress? address, int port = 18765}) {
+    if (_server != null) return Future.syncValue(baseUri!);
+    final generation = _generation;
+    return _starting ??= _bind(address, port, generation).whenComplete(() {
+      if (_generation == generation) _starting = null;
+    });
+  }
+
+  Future<Uri> _bind(InternetAddress? address, int port, int generation) async {
+    if (_stopping != null) await _stopping;
     final server = await HttpServer.bind(address ?? InternetAddress.loopbackIPv4, port);
+    if (generation != _generation) {
+      final uri = Uri(scheme: 'http', host: server.address.address, port: server.port);
+      await server.close(force: true);
+      return uri;
+    }
     _server = server;
     rotatePairingCode();
     server.listen((req) => unawaited(_handle(req, server)));
@@ -79,13 +97,29 @@ final class DesktopCompanionServer {
   }
 
   /// Revokes credentials and closes upgraded sockets as well as HTTP connections.
-  Future<void> stop() async {
+  Future<void> stop() {
+    if (_starting == null && _stopping != null) return _stopping!;
+    final generation = ++_generation;
+    final pending = _starting;
+    _starting = null;
+    return _stopping = _stop(pending).whenComplete(() {
+      if (_generation == generation) _stopping = null;
+    });
+  }
+
+  Future<void> _stop(Future<Uri>? pending) async {
     final server = _server;
     _server = null;
     _token = _code = '';
     final clients = Map.of(_clients);
     _clients.clear();
+    for (final token in _translations.keys.toList()) {
+      token.cancel();
+    }
     await Future.wait([
+      if (pending != null) pending.then<void>((_) {}, onError: (Object _) {}),
+      ..._speechCleanup,
+      ..._translations.values,
       if (server != null) server.close(force: true),
       for (final entry in clients.entries) _close(entry.key, entry.value),
     ]);
@@ -166,7 +200,19 @@ final class DesktopCompanionServer {
         case ('POST', '/v1/translate'):
           final translator = textTranslator;
           if (translator == null) return await fail(503);
-          return await reply(await _translate(translator, await _body(req)));
+          final body = await _body(req);
+          if (_server != listener) return;
+          final token = TranslationCancelToken();
+          final cleanup = Completer<void>();
+          _translations[token] = cleanup.future;
+          try {
+            final result = await _translate(translator, body, token);
+            if (!token.isCancelled) await reply(result);
+          } finally {
+            unawaited(_translations.remove(token));
+            cleanup.complete();
+          }
+          return;
         case ('GET', '/v1/speech'):
           final provider = speechProvider;
           if (provider == null) return await fail(503);
@@ -176,14 +222,21 @@ final class DesktopCompanionServer {
             await socket.close();
             return;
           }
-          return await _speech(socket, provider);
+          final cleanup = _speech(socket, provider);
+          _speechCleanup.add(cleanup);
+          try {
+            await cleanup;
+          } finally {
+            _speechCleanup.remove(cleanup);
+          }
+          return;
         default:
           return await fail(404);
       }
     } on FormatException {
-      return await fail(400);
+      if (_server == listener) await fail(400);
     } on Object {
-      return await fail(502);
+      if (_server == listener) await fail(502);
     }
   }
 
@@ -206,7 +259,11 @@ final class DesktopCompanionServer {
     return {for (final e in terms.entries) _string(e.key): _string(e.value)};
   }
 
-  Future<TranslationJson> _translate(TextTranslator translator, TranslationJson body) async {
+  Future<TranslationJson> _translate(
+    TextTranslator translator,
+    TranslationJson body,
+    TranslationCancelToken token,
+  ) async {
     final rows = body['items'];
     if (rows is! List<Object?> || rows.isEmpty || rows.length > 16) throw const FormatException();
     final items = <TranslationItem>[];
@@ -222,6 +279,7 @@ final class DesktopCompanionServer {
     final recent = context['recent'] ?? const [];
     if (recent is! List<Object?> || recent.length > 5) throw const FormatException();
     final request = TranslationRequest(
+      cancelToken: token,
       requestId: _string(body['request_id'] ?? 'companion'),
       epoch: const TranslationEpoch(),
       items: items,
@@ -243,17 +301,29 @@ final class DesktopCompanionServer {
     );
     final results = <TranslationJson>[];
     var usage = const TranslationUsage();
-    await for (final event in translator.translate(request)) {
-      if (event is TranslationFailure) throw event.error;
-      if (event is TranslationUsage) usage = event;
-      if (event is TranslationResult) {
-        results.add({
-          'id': event.itemId,
-          'text': event.translatedText,
-          'detected_source_language': event.detectedSourceLanguage,
-          'detected_language': event.detectedSourceLanguage,
-        });
-      }
+    final cancelled = Completer<void>();
+    token.addListener(cancelled.complete);
+    final subscription = translator
+        .translate(request)
+        .map((event) {
+          if (event is TranslationFailure) throw event.error;
+          if (event is TranslationUsage) usage = event;
+          if (event is TranslationResult) {
+            results.add({
+              'id': event.itemId,
+              'text': event.translatedText,
+              'detected_source_language': event.detectedSourceLanguage,
+              'detected_language': event.detectedSourceLanguage,
+            });
+          }
+          return event;
+        })
+        .listen(null);
+    try {
+      await Future.any([subscription.asFuture<void>(), cancelled.future]);
+    } finally {
+      token.removeListener(cancelled.complete);
+      await subscription.cancel();
     }
     return {
       'translations': results,
@@ -341,9 +411,19 @@ final class DesktopCompanionServer {
       error(e);
     } finally {
       _clients.remove(socket);
-      await _close(socket, token);
-      await events?.cancel();
-      await session?.cancel();
+      try {
+        try {
+          await _close(socket, token);
+        } finally {
+          try {
+            await events?.cancel();
+          } finally {
+            await session?.cancel();
+          }
+        }
+      } on Object {
+        // The socket has already been upgraded. Cleanup errors cannot be sent as HTTP replies.
+      }
     }
   }
 

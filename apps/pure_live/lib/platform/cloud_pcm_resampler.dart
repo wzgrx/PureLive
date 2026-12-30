@@ -7,12 +7,14 @@ final class Pcm16kTo24kResampler {
   int? _previous;
   bool _odd = false;
   TranslationEpoch? _epoch;
+  int? _nextOutSampleIndex;
 
   /// Discards interpolation history and fractional sample position.
   void reset() {
     _previous = null;
     _odd = false;
     _epoch = null;
+    _nextOutSampleIndex = null;
   }
 
   /// Converts complete little-endian samples, carrying odd lengths across calls.
@@ -44,16 +46,19 @@ final class Pcm16kTo24kResampler {
     if (frame.format != AudioFormat.pcm16kMono) throw ArgumentError('Expected 16 kHz mono PCM16');
     if (frame.discontinuity || frame.epoch != _epoch) reset();
     _epoch = frame.epoch;
+    final data = resample(frame.data);
+    final index = _nextOutSampleIndex ?? frame.sampleIndex * 3 ~/ 2;
+    _nextOutSampleIndex = index + data.length ~/ 2;
     return TimedAudioFrame(
       epoch: frame.epoch,
       sequence: frame.sequence,
       mediaStartUs: frame.mediaStartUs,
       durationUs: frame.durationUs,
-      sampleIndex: frame.sampleIndex * 3 ~/ 2,
+      sampleIndex: index,
       anchor: frame.anchor,
       discontinuity: frame.discontinuity,
       format: AudioFormat.pcm24kMono,
-      data: resample(frame.data),
+      data: data,
     );
   }
 }
