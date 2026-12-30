@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>下载 6.1.1 正式版</b></a>
-  &nbsp;·&nbsp; <a href="docs/releases/6.1.1.md">更新说明</a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>下载 6.1.2 正式版</b></a>
+  &nbsp;·&nbsp; <a href="docs/releases/6.1.2.md">更新说明</a>
   &nbsp;·&nbsp; <a href="#亮点">亮点</a>
   &nbsp;·&nbsp; <a href="#截图与真机演示">截图与演示</a>
   &nbsp;·&nbsp; <a href="#功能详解">功能详解</a>
@@ -41,7 +41,7 @@
 
 - **4.0 – 5.x 架构重塑**：从 4.0 起，网络层、34 平台适配器、弹幕、播放（统一为 `libmpv`）、录制（FFmpeg）、存储（SQLite）和全部界面彻底重写，推出 Android 手机/平板、Android 电视、Windows、Linux、macOS 与 iOS/iPadOS 全端客户端，补齐 8 平台官方登录、15 种界面语言、无级缩放小窗、多画面、公开回放、WebDAV 与局域网同步。
 - **6.0 现代原生媒体中心重塑**：全端完成 Wave 0–3 界面重构，引入 120Hz 帧预算、不压黑半屏透视抽屉、底部悬浮胶囊导航、OLED 纯黑与影院强制深色保护、合并清晰度/线路单胶囊，以及 4 分组 × 12 入口的清爽设置目录。
-- **6.1.1 实时翻译与内置代理**：Android ARM64、Windows x64 和 Linux x64 完整内置 `sing-box`、`purelive_llama`（Hy-MT3 1.8B）与 `purelive_tinyasr`（TinyASR v10 / TinyLID v10），macOS 通用包同步接入 `libpurelive_tinyasr.dylib` 与 `libpurelive_singbox.dylib`。直播支持四分区独立双语显示、全形态小窗翻译弹幕与防遮挡迷你语音字幕、桌面一级切房入口（#365）、多画面实时翻译（#363）与录播对齐起点的双语 `.srt` 导出。详见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.1 更新说明](docs/releases/6.1.1.md)。
+- **6.1.2 离线翻译根治与桌面交互精修**：全面根治本机离线翻译冷装与运行态误报（#368：轻量化 `hwdec-current` 硬解探针、6 GB 机型门槛校准、分级准入保留 CC 与文字翻译、Android 零 ML Kit 包由 Hy-MT3 独立驱动、试译台冷加载与推理耗时分离与精准状态徽章）；彻底修复显隐播放控栏时弹幕被往下挤（#366）；新增桌面端滚轮/快捷键居中深色数字音量 HUD（#367）并集成桌面全屏同步自动隐藏鼠标指针（PR #370）；依赖全量升级至当前最新稳定版（含 `sqlite3 3.9.5`）并清理历史废弃工具。详见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.2 更新说明](docs/releases/6.1.2.md)。
 
 > 从 5.0.0 起项目在独立仓库 [wzgrx/PureLive](https://github.com/wzgrx/PureLive) 持续维护；Android 正式版与测试版沿用与 5.8 / 5.9 / 6.0 完全一致的发布签名证书，支持老版本直接无损覆盖安装，所有关注、设置、历史和本地录像均完整保留。
 
@@ -294,7 +294,7 @@
 
 ### 无损覆盖升级说明
 
-- **直接覆盖安装，不要先卸载**：Android 6.1.1 沿用与 5.8 / 5.9 / 6.0 相同的正式签名证书，直接覆盖安装即可完整保留关注、历史、账号、录像与离线模型。
+- **直接覆盖安装，不要先卸载**：Android 6.1.2 沿用与 5.8 / 5.9 / 6.0 相同的正式签名证书，直接覆盖安装即可完整保留关注、历史、账号、录像与离线模型。
 - 从 3.x / 4.x 升级时，首次启动会自动导入原有关注、设置、历史、分组、屏蔽词、Cookie、录制任务与 IPTV 列表，只读不删原数据。
 
 ## 从源码构建
@@ -349,14 +349,14 @@ docs/                   架构、维护指南、版本说明与实机媒体资�
 
 ## 路线图
 
-| 客户端 | 6.1.1 正式版构建与功能 | 验证范围 |
+| 客户端 | 6.1.2 正式版构建与功能 | 验证范围 |
 |---|---|---|
-| **Android 手机** | `arm64-v8a` 与 `armeabi-v7a` 沿用 5.8 / 5.9 / 6.0 正式签名（#361），均内置 16 KB ELF 对齐的 `libpurelive_tinyasr.so`。ARM64 另含 `libpurelive_singbox.so`、`libpurelive_llama.so` | Redmi ARM64 实测通过 35 源巡检、30 分钟混合压测、多画面（#363）、Hy-MT3 ARM64 测试与 Twitch 实流小窗翻译弹幕/迷你字幕/无损回切（0 异常日志）。哔哩哔哩直播语音字幕实测 18 ms，TinyLID 国内无代理直连下载并通过 SHA-256 校验 |
+| **Android 手机** | `arm64-v8a` 与 `armeabi-v7a` 沿用 5.8 / 5.9 / 6.0 正式签名（#361），均内置 16 KB ELF 对齐的 `libpurelive_tinyasr.so`。ARM64 另含 `libpurelive_singbox.so`、`libpurelive_llama.so`；完整包含 #368 离线翻译分级准入与 Hy-MT3 独立驱动、#366 弹幕不跳动与 #367 居中音量 HUD | Redmi ARM64 实测覆盖升级与 `pm clear` 彻底冷装（仅装 SenseVoice + Hy-MT3、零 ML Kit 包）：日译中 1534 ms（首次加载 0.6 s），进房直显 `运行中` 与语音 75 ms（0 误报 `待配置`、0 致命 logcat）；#366 与 #367 实机验收通过 |
 | **Android 平板 / 折叠屏** | 与手机共用 APK | 宽屏 Widget 测试通过，长时间真机测试待完成 |
 | **Android TV** | 共用 APK，修复 D-Pad 焦点、布局和更新镜像选择（#362） | 自动化回归通过，实体电视 [未实测] |
-| **Windows x64** | 内置 `purelive_singbox.dll`、`purelive_llama.dll`、`purelive_tinyasr.dll` 和 FFmpeg AAC 解码。通过 `WS_CLIPCHILDREN` 与带代次标记的启动帧修复冷启动白窗，新增一级切房入口（#365） | Windows 宿主机实跑，退出码 `0` |
-| **Linux x64** | 内置 `libpurelive_singbox.so`、`libpurelive_llama.so`、`libpurelive_tinyasr.so` 和 FFmpeg AAC 解码 | WSLg 实跑，退出码 `0` |
-| **macOS / iOS / iPadOS** | GitHub Actions `macos-26`（#364）构建 iOS/iPadOS IPA 和 macOS 通用包。后者按发布配置包含 ad-hoc 签名的 `libpurelive_tinyasr.dylib` 与 `libpurelive_singbox.dylib` | `macos-26` CI 产物构建与 `codesign --verify --deep --strict` 全绿通过，本地 Apple 真机 [未实测] |
+| **Windows x64** | 内置 `purelive_singbox.dll`、`purelive_llama.dll`、`purelive_tinyasr.dll` 和 FFmpeg AAC 解码；同步修复 #366、#367 居中音量 HUD 与 PR #370 全屏隐藏光标 | Windows 宿主机 Release 实跑（`3200x1800` 实机直播间 + 滚轮 `85%` 居中音量 HUD 截图验收），退出码 `0` |
+| **Linux x64** | 内置 `libpurelive_singbox.so`、`libpurelive_llama.so`、`libpurelive_tinyasr.so` 和 FFmpeg AAC 解码；同步包含 #366 / #367 / #370 与 `sqlite3 3.9.5` | WSLg Release 实跑（Impeller OpenGLES，首帧 507 ms），干净退出 |
+| **macOS / iOS / iPadOS** | GitHub Actions `macos-26`（#364）构建 iOS/iPadOS IPA 和 macOS 通用包，按发布配置包含 ad-hoc 签名的 `libpurelive_tinyasr.dylib` 与 `libpurelive_singbox.dylib` | `macos-26` CI 产物构建与签名校验通过，本地 Apple 真机 [未实测] |
 
 ## 反馈和参与
 

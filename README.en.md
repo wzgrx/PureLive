@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 6.1.1</b></a>
-  &nbsp;·&nbsp; <a href="docs/releases/6.1.1.md">Release Notes</a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 6.1.2</b></a>
+  &nbsp;·&nbsp; <a href="docs/releases/6.1.2.md">Release Notes</a>
   &nbsp;·&nbsp; <a href="#highlights">Highlights</a>
   &nbsp;·&nbsp; <a href="#screenshots--real-device-demos">Screenshots &amp; Demos</a>
   &nbsp;·&nbsp; <a href="#features">Features</a>
@@ -41,7 +41,7 @@ Pure Live is a third-party cross-platform live-stream aggregator that brings Chi
 
 - **4.0 – 5.x Ground-Up Rewrite**: Modular pure-Dart workspace packages, unified `libmpv` playback, FFmpeg recording, Drift SQLite storage, official sign-in for 8 platforms, 15 UI languages, stepless floating window, multiview, public replays, WebDAV, and LAN sync.
 - **6.0 Native Media Center Redesign**: Full Wave 0–3 cross-platform UI redesign with 120Hz frame budgets, translucent non-dimming fluid sheets, floating capsule navigation, OLED pure-black + Forced-Dark cinema protection, merged quality/line switcher, and a streamlined 4-group × 12-entry Settings IA.
-- **6.1.1+ Live Translation and Embedded Proxy** — Android ARM64, Windows x64 and Linux x64 include `sing-box`, `purelive_llama` and `purelive_tinyasr`; macOS universal bundles embed `libpurelive_tinyasr.dylib` and `libpurelive_singbox.dylib`. Live captions support four independent display zones plus translated danmaku & compact live captions across all mini-window modes (in-app floating, Android overlay, system PiP, desktop mini). Bilingual `.srt` exports follow the recording timeline. See the [changelog](docs/releases/CHANGELOG.md) and [6.1.1 release notes](docs/releases/6.1.1.md).
+- **6.1.2 Offline Translation Overhaul & Desktop Polish** — Comprehensive fix for on-device offline translation cold-install and hardware admission (#368: lightweight `hwdec-current` probe, 5 GiB 6 GB-RAM threshold, graded admission keeping CC & text alive, Android Hy-MT3 solo fallback without ML Kit packs, isolated cold-load vs inference playground timing, and distinct status badges), anchored flying danmaku when toggling playback controls (#366), centered Forced-Dark numeric volume HUD on desktop wheel/keys/mute/boundaries (#367), fullscreen cursor auto-hide (PR #370, co-authored with `@yuddyxu`), `sqlite3 3.9.5` upgrade, and legacy tool cleanup. See the [changelog](docs/releases/CHANGELOG.md) and [6.1.2 release notes](docs/releases/6.1.2.md).
 
 ## Highlights
 
@@ -186,14 +186,14 @@ See [DEVELOPMENT.md](docs/guides/DEVELOPMENT.md), [RELEASE_PROCESS.md](docs/guid
 
 ## Roadmap
 
-| Client | 6.1.1 build and features | Verification |
+| Client | 6.1.2 build and features | Verification |
 |---|---|---|
-| **Android phones** | Both `arm64-v8a` and `armeabi-v7a` retain the 5.8 / 5.9 / 6.0 release signature (#361) and bundle `libpurelive_tinyasr.so` with 16 KB ELF alignment. ARM64 also includes `libpurelive_singbox.so` and `libpurelive_llama.so`. | Redmi ARM64 passed the 35-source check, 30-minute mixed soak, MultiView (#363), Hy-MT3 ARM64 testbench, and live Twitch mini-window translated danmaku / compact captions / quick-toggle / restore QA (0 logcat errors). Live Bilibili speech captions measured 18 ms. TinyLID downloaded directly in China without a proxy and passed SHA-256 verification. |
+| **Android phones** | Both `arm64-v8a` and `armeabi-v7a` retain the canonical 5.8 / 5.9 / 6.0 release signature (#361) and bundle 16 KB ELF-aligned `libpurelive_tinyasr.so`; ARM64 adds `libpurelive_singbox.so` and `libpurelive_llama.so`. Includes full #368 offline translation overhaul, #366 danmaku invariance, and #367 centered volume HUD. | Redmi ARM64 passed in-place upgrade and `pm clear` cold install with SenseVoice + Hy-MT3 only (zero ML Kit packs): JP->ZH 1534 ms (+0.6 s cold load), live room directly enters `Running` with 75 ms speech captions, 0 bogus unconfigured badges, and 0 fatal logcat errors. |
 | **Android tablets and foldables** | Shared Android APK | Wide-screen widget tests passed. Extended device testing is pending. |
 | **Android TV** | Unified APK with D-Pad focus, layout and update mirror fixes (#362) | Automated regression tests passed. Physical TV testing is pending [未实测]. |
-| **Windows x64** | Built-in `purelive_singbox.dll`, `purelive_llama.dll`, `purelive_tinyasr.dll` and FFmpeg AAC decoding. `WS_CLIPCHILDREN` and a generation-tagged startup frame fix the cold-start white window. Level-1 desktop room switcher (#365). | Windows host run verified with exit code `0`. |
-| **Linux x64** | Built-in `libpurelive_singbox.so`, `libpurelive_llama.so`, `libpurelive_tinyasr.so` and FFmpeg AAC decoding | WSLg run verified with exit code `0`. |
-| **macOS / iOS / iPadOS** | GitHub Actions `macos-26` (#364) builds iOS/iPadOS IPAs and a universal macOS app. The macOS packaging targets include ad-hoc signed `libpurelive_tinyasr.dylib` and `libpurelive_singbox.dylib`. | `macos-26` CI build & `codesign --verify --deep --strict` passed; local Apple hardware runs remain [未实测]. |
+| **Windows x64** | Built-in `purelive_singbox.dll`, `purelive_llama.dll`, `purelive_tinyasr.dll`, and FFmpeg AAC decoding; fixes #366 danmaku anchor, #367 centered numeric volume HUD, and PR #370 fullscreen cursor hide. | Windows host Release build verified (`3200x1800` live room + centered `85%` volume HUD screenshot) with clean exit code `0`. |
+| **Linux x64** | Built-in `libpurelive_singbox.so`, `libpurelive_llama.so`, `libpurelive_tinyasr.so`, and FFmpeg AAC decoding; includes #366 / #367 / #370 and `sqlite3 3.9.5`. | WSLg Release run verified (Impeller OpenGLES, `firstFrame=507ms`, clean exit). |
+| **macOS / iOS / iPadOS** | GitHub Actions `macos-26` (#364) builds iOS/iPadOS IPAs and a universal macOS app with ad-hoc signed `libpurelive_tinyasr.dylib` and `libpurelive_singbox.dylib`. | `macos-26` CI build & strict codesign verification passed; local Apple hardware runs remain [未实测]. |
 
 ## License & Disclaimer
 
