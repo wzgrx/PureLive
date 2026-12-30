@@ -26,6 +26,7 @@ import 'package:pure_live/platform/offline_translate.dart';
 import 'package:pure_live/platform/overlay_window.dart';
 import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 import 'package:pure_live/shared/translate/desktop_companion_host_controller.dart';
+import 'package:pure_live/shared/translate/translation_hardware_admission.dart';
 import 'package:pure_live/shared/translate/translation_host_helpers.dart';
 import 'package:pure_live/shared/translate/translation_host_helpers.dart' as helpers show exchangeCompanionPairingCode;
 import 'package:pure_live/shared/translate/translation_models.dart';
@@ -52,6 +53,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     this.buildFlavor = TranslationBuildFlavor.pureLiveAi,
     TranslationHttpClient? httpClient,
     Directory? modelRootDir,
+    OfflineHyMtEngine? hyMtEngine,
     OfflineTranslateBridge offlineBridge = const OfflineTranslateBridge(),
     String Function(Uri uri)? modelDownloadProxyResolver,
     this.onLiveSegmentThroughput,
@@ -63,6 +65,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
        _externalMiniWindowListenables = observeLifecycle
            ? externalMiniWindowListenables ?? [OverlayWindow.active, PictureInPicture.active]
            : const [],
+       _hyMtEngine = hyMtEngine ?? OfflineHyMtEngine(),
        _injectedHttp = httpClient {
     for (final listenable in _externalMiniWindowListenables) {
       listenable.addListener(_onExternalMiniWindowChanged);
@@ -213,10 +216,14 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _guardrailTimer;
   Timer? _hwDecRetryTimer;
   final Stopwatch _sinceTelemetryUpdate = Stopwatch();
-  final OfflineHyMtEngine _hyMtEngine = OfflineHyMtEngine();
+  final OfflineHyMtEngine _hyMtEngine;
   int _transientHyMtUses = 0;
   final AppleNativeTextTranslator _appleText = const AppleNativeTextTranslator();
-  late final _offlineText = OnDeviceOfflineTextTranslator(bridge: offline.bridge, hyMtEngine: _hyMtEngine);
+  late final _offlineText = OnDeviceOfflineTextTranslator(
+    bridge: offline.bridge,
+    hyMtEngine: _hyMtEngine,
+    installedMlKitLanguages: () => offline.installedLanguages,
+  );
   final TranslationQaTraceRecorder _qaTrace = TranslationQaTraceRecorder();
   String? _lastTracedCaptionSig;
   final Set<String> _tracedAsrFinalIds = {};
@@ -291,8 +298,17 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   // Clock telemetry is independent of whether the room exposes an audio relay.
   final TranslationPlaybackClockBridge _playbackClockBridge = TranslationPlaybackClockBridge();
   int _roomInputGen = 0;
-  int _hwDecPollSeq = 0;
-  int _guardrailPollSeq = 0;
+  int _hardwareCheckSeq = 0;
+  int _lastKnownRamBytes = 0;
+  int _fastHwRecheckAttempt = 0;
+  int? _lastQuickTranslateLoadMs;
+  late DeviceTranslationProfile _lastDeviceProfile = DeviceTranslationProfile(buildFlavor: buildFlavor);
+
+  /// Last device profile used for offline admission.
+  DeviceTranslationProfile get deviceProfile => _lastDeviceProfile;
+
+  /// Model loading time for the latest playground request, separate from inference.
+  int? get lastQuickTranslateLoadMs => _lastQuickTranslateLoadMs;
 
   // Recording subtitle export queue.
   RecordingSubtitleExporter? _recordingExporter;
@@ -448,7 +464,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   /// Rolling live translation latency (TTFT, total ms) and 0 ms cache/fast-path metrics.
   TranslationLatencyMetrics get latencyMetrics => _controller?.latencyMetrics ?? const TranslationLatencyMetrics();
 
-  /// Most recent successful translation, including quick translations while idle.
+  /// Most recent successful live translation.
   int? get lastTranslateLatencyMs => _timings.lastTranslateLatencyMs;
 
   /// Exponentially weighted translation latency in milliseconds.
@@ -937,7 +953,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
         if (_disposed) {
           return const ProviderHealthResult(ok: false, authenticated: false, latencyMs: 0, message: '翻译宿主已释放');
         }
-        final hy = offline.resolveHyMtConfig(_prefs, activeEffectiveAsrLanguage);
+        final hy = offline.resolveHyMtConfig(_prefs, activeEffectiveAsrLanguage, asrRunning: false);
         if (hy != null) {
           acquiredTransientHyMt = true;
           _transientHyMtUses++;
@@ -1052,27 +1068,32 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     if (text.isEmpty) {
       return (ok: false, translated: '', latencyMs: 0, engine: '', error: '请输入要试译的文本');
     }
-    final sw = Stopwatch()..start();
-    final timings = _timings;
+    final inferSw = Stopwatch();
+    _lastQuickTranslateLoadMs = 0;
     var acquiredTransientHyMt = false;
     try {
       TextTranslator? translator;
       if (_prefs.mode == TranslationMode.localOffline) {
-        final hy = offline.resolveHyMtConfig(_prefs, activeEffectiveAsrLanguage);
+        final hy = offline.resolveHyMtConfig(_prefs, activeEffectiveAsrLanguage, asrRunning: false);
         if (hy != null) {
           acquiredTransientHyMt = true;
           _transientHyMtUses++;
-          await _hyMtEngine.ensureLoaded(hy.path, modelId: hy.modelId, threads: hy.threads);
+          final loadSw = Stopwatch()..start();
+          try {
+            await _hyMtEngine.ensureLoaded(hy.path, modelId: hy.modelId, threads: hy.threads);
+          } finally {
+            _lastQuickTranslateLoadMs = loadSw.elapsedMilliseconds;
+          }
         }
         final useApple = hy == null && await offline.supportsAppleTranslation(_appleText.bridge);
         if (_disposed) {
-          return (ok: false, translated: '', latencyMs: sw.elapsedMilliseconds, engine: '', error: '翻译宿主已释放');
+          return (ok: false, translated: '', latencyMs: inferSw.elapsedMilliseconds, engine: '', error: '翻译宿主已释放');
         }
         translator = useApple ? _appleText : _offlineText;
       } else if (_prefs.mode == TranslationMode.companion) {
         final client = await buildCompanionClient(secrets: store.translation.secrets, resolveHttp: _httpForCompanion);
         if (_disposed) {
-          return (ok: false, translated: '', latencyMs: sw.elapsedMilliseconds, engine: '', error: '翻译宿主已释放');
+          return (ok: false, translated: '', latencyMs: inferSw.elapsedMilliseconds, engine: '', error: '翻译宿主已释放');
         }
         translator = client?.asTextTranslator();
       } else {
@@ -1116,6 +1137,8 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           enabledSlangPacks: _prefs.enabledSlangPacks,
         ),
       );
+      final hitsBefore = translator is OnDeviceOfflineTextTranslator ? translator.fastPathHits : 0;
+      inferSw.start();
       await for (final ev in translator.translate(req)) {
         if (ev is TranslationResult && ev.translatedText.trim().isNotEmpty) {
           translatedText = ev.translatedText.trim();
@@ -1123,8 +1146,8 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
           failureMsg = ev.error.message;
         }
       }
-      final fastPath = translator is OnDeviceOfflineTextTranslator && translator.fastPathHits > 0;
-      final elapsed = fastPath ? 0 : sw.elapsedMilliseconds;
+      final fastPath = translator is OnDeviceOfflineTextTranslator && translator.fastPathHits > hitsBefore;
+      final elapsed = fastPath ? 0 : inferSw.elapsedMilliseconds;
       if (failureMsg != null) {
         return (
           ok: false,
@@ -1137,16 +1160,12 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       if (translatedText == null || translatedText.isEmpty) {
         return (ok: false, translated: '', latencyMs: elapsed, engine: translator.displayName, error: '引擎返回空译文');
       }
-      if (!_disposed && identical(timings, _timings)) {
-        timings.recordLatencySample(elapsed, fastPath: fastPath);
-        _scheduleTelemetryUpdate();
-      }
       return (ok: true, translated: translatedText, latencyMs: elapsed, engine: translator.displayName, error: '');
     } on Object catch (e) {
       return (
         ok: false,
         translated: '',
-        latencyMs: sw.elapsedMilliseconds,
+        latencyMs: inferSw.elapsedMilliseconds,
         engine: _prefs.mode.name,
         error: TranslationSyncIsolation.redactDiagnostic(e.toString()),
       );
@@ -1183,11 +1202,10 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     final currentInput = room?.translationMediaInput;
     if (identical(currentInput, _lastBoundInput)) return false;
     _lastBoundInput = currentInput;
-    _lastKnownLiveHwDecode = null;
+    _resetHardwareCheck();
     _roomInputGen++;
     // A new input can have a different PTS origin on the same player.
     _playbackClockBridge.onInputChanged();
-    _hwDecPollSeq++;
     _controller?.syncRoomInputGeneration(_roomInputGen);
     return true;
   }
@@ -1329,8 +1347,6 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   Future<void>? _clearRoomBinding() {
     final sub = _inputSub;
     _inputSub = null;
-    _hwDecRetryTimer?.cancel();
-    _hwDecRetryTimer = null;
     _pendingChatMeta.clear();
     _clearDanmakuTranslationCache();
     _boundCtrlRoomKey = '';
@@ -1338,7 +1354,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _lastRtf = null;
     _lastRtfAt = null;
     _lastBoundInput = null;
-    _lastKnownLiveHwDecode = null;
+    _resetHardwareCheck();
     _attemptedDirectReopenKeys.clear();
     _audioObservationUnavailable = false;
     _relayBinding.detach();
@@ -1880,54 +1896,71 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Resolves verified hardware video decode state across three distinct live outcomes:
-  /// - `true` (confirmed hardware `zeroCopy`/`copy` or audio-only exemption),
-  /// - `false` (confirmed software decode / fallback to software),
-  /// - `null` (stale async result whose room identity, attach epoch, or media input
-  ///   generation changed while reading — caller MUST discard without mutating cache/profile).
-  ///
-  /// When live stats return `unknown` or time out, this NEVER promotes to verified during
-  /// active video playback and NEVER overrides a prior confirmed software-decode state.
-  Future<bool?> _resolveHardwareVideoDecodeVerified({
+  void _resetHardwareCheck() {
+    _hardwareCheckSeq++;
+    _lastKnownLiveHwDecode = null;
+    _fastHwRecheckAttempt = 0;
+    _hwDecRetryTimer?.cancel();
+    _hwDecRetryTimer = null;
+  }
+
+  /// A null result discards a superseded player read without changing the decoder cache.
+  Future<HardwareVideoDecodeState?> _resolveHardwareVideoDecodeState({
+    required int pollSeq,
     required bool platformHwAvailable,
-    TranslationRoomBinding? expectedRoom,
-    Object? expectedInput,
-    bool checkExpectedInput = false,
-    int? expectedAttachEpoch,
-    int? expectedInputGen,
+    required TranslationRoomBinding? room,
+    required Object? input,
   }) async {
-    final room = expectedRoom ?? _attachedRoom;
-    final attachEpoch = expectedAttachEpoch ?? _roomAttachEpoch;
-    final inputGen = expectedInputGen ?? _roomInputGen;
-    final capturedInput = checkExpectedInput ? expectedInput : room?.translationMediaInput;
-    final pollSeq = ++_hwDecPollSeq;
-    bool isStale() =>
-        _disposed ||
-        pollSeq != _hwDecPollSeq ||
-        !identical(_attachedRoom, room) ||
-        attachEpoch != _roomAttachEpoch ||
-        inputGen != _roomInputGen ||
-        !identical(room?.translationMediaInput, capturedInput);
-    if (isStale()) return null;
-    if (!platformHwAvailable) return false;
-    try {
-      final setting = store.settings.get(Settings.videoHardwareDecoder).trim().toLowerCase();
-      if (setting == 'no' || setting == 'none' || setting == 'off') return false;
-    } on Object {
-      // Closed or test settings fallback.
+    final disabled = isHardwareDecodeDisabledBySettings(store.settings);
+    final live = platformHwAvailable && !disabled ? await room?.readHardwareVideoDecodeActive() : null;
+    if (_disposed ||
+        pollSeq != _hardwareCheckSeq ||
+        !identical(room, _attachedRoom) ||
+        !identical(input, room?.translationMediaInput)) {
+      return null;
     }
-    if (room == null) return _lastKnownLiveHwDecode != false;
-    final liveHwActive = await room.readHardwareVideoDecodeActive();
-    if (isStale()) return null;
-    if (liveHwActive != null) {
-      _lastKnownLiveHwDecode = liveHwActive;
-      return liveHwActive;
-    }
-    // Stats returned `unknown` or timed out: preserve prior software-decode veto and refuse
-    // to claim verified hardware decode while a live media stream is actively playing.
-    if (_lastKnownLiveHwDecode == false) return false;
-    if (capturedInput != null) return false;
-    return true;
+    final state = resolveLiveHardwareDecodeState(
+      platformHwAvailable: platformHwAvailable,
+      settingsDisabled: disabled,
+      liveHwActive: live,
+      lastKnownLiveHwDecode: _lastKnownLiveHwDecode,
+      hasActiveRoom: room != null,
+      hasActiveInput: input != null,
+    );
+    if (live != null) _lastKnownLiveHwDecode = live;
+    return state;
+  }
+
+  Future<(DeviceTranslationProfile, OfflineDeviceTelemetry?)?> _readDeviceProfile(int pollSeq) async {
+    final room = _attachedRoom;
+    final input = room?.translationMediaInput;
+    final telemetry = await offline.bridge.getDeviceTelemetry();
+    if (_disposed || pollSeq != _hardwareCheckSeq || !identical(input, room?.translationMediaInput)) return null;
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
+    final timedOut = telemetry?.telemetryTimedOut ?? isAndroid;
+    final hwState = await _resolveHardwareVideoDecodeState(
+      pollSeq: pollSeq,
+      platformHwAvailable: timedOut || (telemetry?.hwDecoderAvailable ?? true),
+      room: room,
+      input: input,
+    );
+    if (hwState == null || _disposed || pollSeq != _hardwareCheckSeq) return null;
+    final detectedRam = resolveKnownTotalRamBytes(
+      telemetry: telemetry,
+      processDeviceMemoryBytes: deviceMemoryBytes,
+      lastKnownRamBytes: _lastKnownRamBytes,
+      isAndroid: isAndroid,
+    );
+    if (!timedOut && (telemetry?.totalRamBytes ?? 0) > 0) _lastKnownRamBytes = detectedRam;
+    final profile = DeviceTranslationProfile(
+      buildFlavor: buildFlavor,
+      totalRamBytes: detectedRam,
+      isArm64: timedOut ? _lastDeviceProfile.isArm64 : telemetry?.isArm64 ?? true,
+      hardwareVideoDecodeVerified: hwState == HardwareVideoDecodeState.verified,
+      hardwareVideoDecodeState: hwState,
+      telemetryTimedOut: timedOut,
+    );
+    return (profile, telemetry);
   }
 
   Future<void> _activateRuntime() async {
@@ -1944,42 +1977,23 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _sharedBudgetGuard ??= TranslationBudgetGuard();
     _ensureRecorderSubscription();
 
-    final telemetry = await offline.bridge.getDeviceTelemetry();
+    final pollSeq = ++_hardwareCheckSeq;
+    final result = await _readDeviceProfile(pollSeq);
     if (_disposed || !_prefs.enabled || _controller != null || runtimeEpoch != _runtimeEpoch) return;
+    if (result == null || pollSeq != _hardwareCheckSeq) {
+      // Input changes during startup cannot be handled by syncRoomInput until a controller exists.
+      await _activateRuntime();
+      return;
+    }
     final activatedPrefs = _prefs;
-    final timedOut = telemetry?.telemetryTimedOut ?? false;
-    final detectedRam = timedOut
-        ? (deviceMemoryBytes ?? 0)
-        : (telemetry != null && telemetry.totalRamBytes > 0
-              ? telemetry.totalRamBytes
-              : (deviceMemoryBytes ?? 8 * 1024 * 1024 * 1024));
-    final detectedArm64 = !timedOut && (telemetry?.isArm64 ?? true);
-    final capturedRoom = _attachedRoom;
-    final capturedInput = capturedRoom?.translationMediaInput;
-    final capturedAttachEpoch = _roomAttachEpoch;
-    final capturedInputGen = _roomInputGen;
-    final detectedHwDec = await _resolveHardwareVideoDecodeVerified(
-      platformHwAvailable: !timedOut && (telemetry?.hwDecoderAvailable ?? true),
-      expectedRoom: capturedRoom,
-      expectedInput: capturedInput,
-      checkExpectedInput: true,
-      expectedAttachEpoch: capturedAttachEpoch,
-      expectedInputGen: capturedInputGen,
-    );
-    if (_disposed || !_prefs.enabled || _controller != null || runtimeEpoch != _runtimeEpoch) return;
-    final hwDecVerified = detectedHwDec ?? false;
+    _lastDeviceProfile = result.$1;
 
     final ctrl = TranslationSessionController(
       initialPreferences: _sessionPreferences(activatedPrefs),
       vadEvaluator: (frame) => _cloudVadSource?.takeDecision(frame) ?? _cloudVadGate?.evaluatePcmIfSupported(frame),
       resourceArbiter: _arbiter,
       budgetGuard: _sharedBudgetGuard,
-      deviceProfile: DeviceTranslationProfile(
-        buildFlavor: buildFlavor,
-        totalRamBytes: detectedRam,
-        isArm64: detectedArm64,
-        hardwareVideoDecodeVerified: hwDecVerified,
-      ),
+      deviceProfile: _lastDeviceProfile,
       lowLatencyStabilizer: true,
       timingStats: _timings,
       onChatTiming: _scheduleTelemetryUpdate,
@@ -2041,12 +2055,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       _scheduleTelemetryUpdate();
     });
     _syncGuardrailTimer();
-    if (!hwDecVerified &&
-        activatedPrefs.mode == TranslationMode.localOffline &&
-        capturedRoom?.translationMediaInput != null &&
-        _lastKnownLiveHwDecode == null) {
-      _scheduleFastHwDecRecheck();
-    }
+    _scheduleFastHwDecRecheck(_lastDeviceProfile);
     if (_attachedRoom != null) {
       await _bindAttachedRoom(_roomAttachEpoch, prefsOverride: activatedPrefs);
     } else {
@@ -2065,22 +2074,40 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  void _scheduleFastHwDecRecheck() {
+  void _scheduleFastHwDecRecheck([DeviceTranslationProfile? profile]) {
     if (_disposed || _isBackgrounded || !_prefs.enabled || _prefs.mode != TranslationMode.localOffline) return;
-    _hwDecRetryTimer?.cancel();
-    _hwDecRetryTimer = Timer(const Duration(milliseconds: 1500), () {
+    if (profile != null) {
+      if (profile.effectiveHardwareVideoDecodeState == .verified && !profile.telemetryTimedOut) {
+        _fastHwRecheckAttempt = 0;
+      }
+      if (!shouldScheduleFastHardwareRecheck(
+        profile: profile,
+        hasActiveInput: _attachedRoom?.translationMediaInput != null,
+        attempt: _fastHwRecheckAttempt,
+      )) {
+        _hwDecRetryTimer?.cancel();
+        _hwDecRetryTimer = null;
+        return;
+      }
+    }
+    if (_hwDecRetryTimer != null) return;
+    final delay = nextFastHardwareRecheckDelay(_fastHwRecheckAttempt);
+    if (delay == null) return;
+    _hwDecRetryTimer = Timer(delay, () {
+      _fastHwRecheckAttempt++;
       _hwDecRetryTimer = null;
       unawaited(_pollDeviceGuardrails());
     });
   }
 
+  bool get _needsGuardrailPolling =>
+      _prefs.mode == TranslationMode.localOffline ||
+      _activeSpeechProvider is SherpaOnnxOfflineSpeechProvider ||
+      _hybridLocalAsrBlockedByGuardrail;
+
   void _syncGuardrailTimer() {
     final shouldPoll =
-        !_disposed &&
-        _prefs.enabled &&
-        (_usesLocalSherpaAsr || _hybridLocalAsrBlockedByGuardrail) &&
-        !_isBackgrounded &&
-        _controller != null;
+        !_disposed && _prefs.enabled && _needsGuardrailPolling && !_isBackgrounded && _controller != null;
     if (!shouldPoll) {
       _guardrailTimer?.cancel();
       _guardrailTimer = null;
@@ -2095,46 +2122,16 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _pollDeviceGuardrails() async {
     final ctrl = _controller;
-    if (_disposed ||
-        ctrl == null ||
-        !_prefs.enabled ||
-        (!_usesLocalSherpaAsr && !_hybridLocalAsrBlockedByGuardrail) ||
-        _isBackgrounded) {
-      return;
-    }
-    final capturedRoom = _attachedRoom;
-    final capturedInput = capturedRoom?.translationMediaInput;
-    final capturedAttachEpoch = _roomAttachEpoch;
-    final capturedInputGen = _roomInputGen;
-    final pollSeq = ++_guardrailPollSeq;
-    final telemetry = await offline.bridge.getDeviceTelemetry();
-    if (_disposed ||
-        pollSeq != _guardrailPollSeq ||
-        telemetry == null ||
-        telemetry.telemetryTimedOut ||
-        !identical(ctrl, _controller) ||
-        !identical(_attachedRoom, capturedRoom) ||
-        !identical(capturedRoom?.translationMediaInput, capturedInput) ||
-        capturedAttachEpoch != _roomAttachEpoch ||
-        capturedInputGen != _roomInputGen) {
-      return;
-    }
-    final hwDecVerified = await _resolveHardwareVideoDecodeVerified(
-      platformHwAvailable: telemetry.hwDecoderAvailable,
-      expectedRoom: capturedRoom,
-      expectedInput: capturedInput,
-      checkExpectedInput: true,
-      expectedAttachEpoch: capturedAttachEpoch,
-      expectedInputGen: capturedInputGen,
-    );
-    if (hwDecVerified == null ||
-        _disposed ||
-        pollSeq != _guardrailPollSeq ||
-        !identical(ctrl, _controller) ||
-        !identical(_attachedRoom, capturedRoom) ||
-        !identical(capturedRoom?.translationMediaInput, capturedInput) ||
-        capturedAttachEpoch != _roomAttachEpoch ||
-        capturedInputGen != _roomInputGen) {
+    if (_disposed || ctrl == null || !_prefs.enabled || !_needsGuardrailPolling || _isBackgrounded) return;
+    final pollSeq = ++_hardwareCheckSeq;
+    final result = await _readDeviceProfile(pollSeq);
+    if (result == null || _disposed || pollSeq != _hardwareCheckSeq || !identical(ctrl, _controller)) return;
+    final (profile, telemetry) = result;
+    _lastDeviceProfile = profile;
+    _scheduleFastHwDecRecheck(profile);
+    if (_prefs.mode == TranslationMode.localOffline) ctrl.updateDeviceProfile(profile);
+    if (telemetry == null || telemetry.telemetryTimedOut) {
+      if (_prefs.mode == TranslationMode.localOffline) await ctrl.reportOfflineTelemetry();
       return;
     }
     final activeAsrMem = ctrl.activeSpeechAudioConsumerCount > 0
@@ -2145,7 +2142,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
         : 0;
     final translatorMem = telemetry.loadedTranslatorPairs * 32 * 1024 * 1024;
     final aiMem = activeAsrMem + hyMtMem + translatorMem;
-    final totalRam = telemetry.totalRamBytes > 0 ? telemetry.totalRamBytes : (deviceMemoryBytes ?? 0);
+    final totalRam = profile.totalRamBytes;
     final targetAiMem = OfflineGuardrailSpec.targetAiMemoryBytesForRam(totalRam);
     final degradeAiMem = OfflineGuardrailSpec.degradeAiMemoryBytesForRam(totalRam);
 
@@ -2153,7 +2150,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       final hwOk = _prefs.guardrails.isHardwareEligible(
         totalRamBytes: totalRam,
         isArm64: telemetry.isArm64,
-        hardwareVideoDecodeVerified: hwDecVerified,
+        hardwareVideoDecodeVerified: profile.hardwareVideoDecodeVerified,
       );
       final rtfFresh =
           _lastRtf != null &&
@@ -2184,14 +2181,6 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
 
-    ctrl.updateDeviceProfile(
-      DeviceTranslationProfile(
-        buildFlavor: buildFlavor,
-        totalRamBytes: telemetry.totalRamBytes > 0 ? telemetry.totalRamBytes : (deviceMemoryBytes ?? 0),
-        isArm64: telemetry.isArm64,
-        hardwareVideoDecodeVerified: hwDecVerified,
-      ),
-    );
     await ctrl.reportOfflineTelemetry(
       estimatedAiMemoryBytes: aiMem,
       thermalSeverity: telemetry.thermalSeverity,
@@ -2508,16 +2497,12 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _teardownLiveRuntime() async {
     _runtimeEpoch++;
-    _hwDecPollSeq++;
-    _guardrailPollSeq++;
     _ctrlDanmakuConfigKey = '';
     _pendingChatMeta.clear();
     _clearDanmakuTranslationCache();
     _providerConfigEpoch++;
     _guardrailTimer?.cancel();
     _guardrailTimer = null;
-    _hwDecRetryTimer?.cancel();
-    _hwDecRetryTimer = null;
     _relayBinding.detach();
     _playbackClockBridge.detach();
     _activeTextTranslator = null;
@@ -2528,7 +2513,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _boundAsrRuntimeKey = null;
     _boundHyMtPath = null;
     _boundCtrlRoomKey = '';
-    _lastKnownLiveHwDecode = null;
+    _resetHardwareCheck();
     _lastOfflineWarmUpWarning = null;
     _attemptedDirectReopenKeys.clear();
     _audioObservationUnavailable = false;

@@ -1048,20 +1048,20 @@ void main() {
           const TranslationPreferences(enabled: true, mode: TranslationMode.localOffline, translateVisibleChat: true),
         );
 
-        // 1. Confirmed software decode -> offline admission blocked with hardwareUnsupported!
-        expect(host.snapshot.state, TranslationRuntimeState.unavailable);
-        expect(host.snapshot.reason, TranslationStateReason.hardwareUnsupported);
+        // 1. Confirmed software decode -> chat remains available while speech is blocked.
+        expect(host.snapshot.state, TranslationRuntimeState.degraded);
+        expect(host.snapshot.reason, TranslationStateReason.softwareVideoDecode);
 
         // 2. Subsequent stats timeout/unknown (`null`) must NEVER promote software -> verified!
         currentHwState = null;
         await host.pollDeviceGuardrailsForTest();
-        expect(host.snapshot.state, TranslationRuntimeState.unavailable);
-        expect(host.snapshot.reason, TranslationStateReason.hardwareUnsupported);
+        expect(host.snapshot.state, TranslationRuntimeState.degraded);
+        expect(host.snapshot.reason, TranslationStateReason.softwareVideoDecode);
 
         // 3. Confirmed hardware decode (`true`) recovers admission cleanly!
         currentHwState = true;
         await host.pollDeviceGuardrailsForTest();
-        expect(host.snapshot.reason, isNot(TranslationStateReason.hardwareUnsupported));
+        expect(host.snapshot.reason, isNot(TranslationStateReason.softwareVideoDecode));
 
         // 4. Stale async hardware-decode result from Room A arriving AFTER switching to Room B
         //    (software decode) must be discarded and NEVER pollute Room B's cache or device profile!
@@ -1103,20 +1103,20 @@ void main() {
         await host.attachRoom(roomB);
         await host.pollDeviceGuardrailsForTest();
         expect(roomBReadCalls, 1);
-        expect(host.snapshot.state, TranslationRuntimeState.unavailable);
-        expect(host.snapshot.reason, TranslationStateReason.hardwareUnsupported);
+        expect(host.snapshot.state, TranslationRuntimeState.degraded);
+        expect(host.snapshot.reason, TranslationStateReason.softwareVideoDecode);
 
         // Now Room A's delayed read resolves `true` (hardware) — MUST be completely ignored!
         delayedRoomACompleter.complete(true);
         await staleRoomAPoll;
-        expect(host.snapshot.state, TranslationRuntimeState.unavailable);
-        expect(host.snapshot.reason, TranslationStateReason.hardwareUnsupported);
+        expect(host.snapshot.state, TranslationRuntimeState.degraded);
+        expect(host.snapshot.reason, TranslationStateReason.softwareVideoDecode);
 
         // Even a subsequent `null` (timeout/unknown) on Room B must stay blocked (cache not poisoned!).
         roomBHwState = null;
         await host.pollDeviceGuardrailsForTest();
-        expect(host.snapshot.state, TranslationRuntimeState.unavailable);
-        expect(host.snapshot.reason, TranslationStateReason.hardwareUnsupported);
+        expect(host.snapshot.state, TranslationRuntimeState.degraded);
+        expect(host.snapshot.reason, TranslationStateReason.softwareVideoDecode);
       },
     );
 
