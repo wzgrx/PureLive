@@ -11,6 +11,26 @@ void main() {
   setUp(() async => store = await memoryStore());
   tearDown(() => store.close());
 
+  test('PiP translation settings default on in old backups and persist in danmaku', () async {
+    final backup = BackupService(store);
+    await backup.restoreAll({
+      'backupVersion': 3,
+      'danmaku': {'enablePipDanmaku': true},
+    });
+    const settings = [Settings.enablePipDanmakuTranslate, Settings.enablePipCaptions];
+    for (final setting in settings) {
+      expect(Settings.all, contains(setting));
+      expect(setting.section, 'danmaku');
+      expect(store.settings.get(setting), isTrue);
+      await store.settings.set(setting, false);
+      expect(store.settings.get(setting), isFalse);
+    }
+    final file = await backup.exportAll();
+    for (final setting in settings) {
+      expect((file['danmaku']! as Map)[setting.key], isFalse);
+    }
+  });
+
   test('48 by default (3.x); 10..120; out of range reads as 48', () async {
     expect(store.settings.get(Settings.danmakuMaxVisibleCount), 48);
     expect(Settings.danmakuMaxVisibleCount.section, 'danmaku');

@@ -15,7 +15,24 @@ void _addPlayerSettings(_Catalog c) {
       desc: 'pip_danmaku_desc',
       keywords: ['画中画', '小窗', 'PiP', '弹幕'],
     )
+    ..toggle(
+      'pip_captions',
+      'pip_captions_enable',
+      Settings.enablePipCaptions,
+      AppIcons.localOverlay,
+      desc: 'pip_captions_desc',
+      keywords: ['画中画', '小窗', 'PiP', '字幕', '翻译'],
+    )
     ..group = 'settings_group_style'
+    ..toggle(
+      'pip_danmaku_translate',
+      'pip_danmaku_translate',
+      Settings.enablePipDanmakuTranslate,
+      AppIcons.settingsLanguage,
+      desc: 'pip_danmaku_translate_desc',
+      requires: _pipOn,
+      keywords: ['画中画', '小窗', 'PiP', '弹幕', '翻译'],
+    )
     ..slider(
       'pip_opacity',
       'settings_pip_danmaku_opacity',
@@ -321,6 +338,8 @@ void _addPlayerSettings(_Catalog c) {
 /// restore, 3.x `pip_danmaku_reset_confirm`).
 const List<Setting<Object>> pipDanmakuSettings = [
   Settings.enablePipDanmaku,
+  Settings.enablePipDanmakuTranslate,
+  Settings.enablePipCaptions,
   Settings.pipDanmakuAutoScale,
   Settings.pipDanmakuNoEmojiMode,
   Settings.pipDanmakuUseOriginalColor,

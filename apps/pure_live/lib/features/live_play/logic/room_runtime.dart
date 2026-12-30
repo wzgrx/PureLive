@@ -13,6 +13,7 @@ import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/routes/route_observer.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 
 /// Everything a playing room owns: its logic, its one player, the stream's
 /// drops, the background policy, the audio focus and the orientation choice. The room page
@@ -30,9 +31,28 @@ final class RoomRuntime {
     this.audioFocus,
     this.playerConfig,
     this.detachOnTaskRemoval,
+    this.translationHost,
   }) {
     background.onTaskRemoved = retireTask;
+    final host = translationHost;
+    if (host != null) {
+      _translationPaused = session.state.status == PlaybackStatus.paused;
+      unawaited(host.attachRoom(controller, owner: this));
+      if (_translationPaused) unawaited(host.setPlaybackPaused(paused: true, room: controller));
+      // Playback can change while neither the room nor the mini window is mounted.
+      _translationPlaybackSub = session.states.listen((state) {
+        final paused = state.status == PlaybackStatus.paused;
+        if (_disposed || paused == _translationPaused) return;
+        _translationPaused = paused;
+        unawaited(host.setPlaybackPaused(paused: paused, room: controller));
+      });
+    }
   }
+
+  /// Keeps translation attached while the floating window owns the player.
+  final TranslationHost? translationHost;
+  StreamSubscription<PlaybackState>? _translationPlaybackSub;
+  bool _translationPaused = false;
 
   /// Lets the page leave before its disposed controller can be rebuilt.
   final VoidCallback? detachOnTaskRemoval;
@@ -135,6 +155,12 @@ final class RoomRuntime {
     try {
       reconnect.dispose();
       orientation.dispose();
+      // Start controller and player disposal in the same frame as the floating window release.
+      unawaited(_translationPlaybackSub?.cancel());
+      _translationPlaybackSub = null;
+      if (translationHost != null) {
+        unawaited(translationHost!.detachRoom(controller, owner: this));
+      }
       controller.dispose();
       if (keep == null) {
         await Future.wait<void>([session.waitForResourceRelease(), controller.archiveRetirement]);

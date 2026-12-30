@@ -91,6 +91,7 @@ extension _LivePlayPageRuntime on _LivePlayPageState {
       background: background,
       audioFocus: audioFocus,
       playerConfig: playerConfig,
+      translationHost: ref.read(translationHostProvider),
       detachOnTaskRemoval: () {
         if (mounted) {
           _closingOnPurpose = true;

@@ -53,6 +53,7 @@ import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/rooms/playback_hud.dart';
+import 'package:pure_live/shared/translate/translated_danmaku_relay.dart';
 import 'package:pure_live/shared/translate/translation_control_sheet.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/shared/translate/translation_widgets.dart';
@@ -297,9 +298,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   /// The platform's bundled emoticons, flown as pictures (U.2h c1).
   EmoteTable _emotes = EmoteTable.empty;
   TranslationHost? _translationHost;
-  StreamController<LiveMessage>? _translatedFlyingCtrl;
-  Stream<LiveMessage>? _translatedFlyingStream;
-  StreamSubscription<LiveMessage>? _translatedFlyingSub;
+  TranslatedDanmakuRelay? _translatedFlyingRelay;
   Stream<LiveMessage>? _translatedFlyingSource;
 
   LiveRoomController get _room => widget.controller;
@@ -326,7 +325,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     );
     _room.addListener(_syncReplayScrub);
     _translationHost = ref.read(translationHostProvider);
-    unawaited(_translationHost!.attachRoom(_room));
+    unawaited(_translationHost!.attachRoom(_room, owner: this));
     widget.replayRemote?.attach(this, onKey: _replayRemoteKey, onCancel: _cancelRemoteInteraction);
     _scheduleHide();
     // The bundled emoticons, read once per platform (as the chat list).
@@ -361,12 +360,15 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     if (!identical(oldWidget.controller, widget.controller)) {
       oldWidget.controller.removeListener(_syncReplayScrub);
       unawaited(_playback?.cancel());
-      unawaited(_translationHost?.detachRoom(oldWidget.controller));
+      unawaited(_translationHost?.detachRoom(oldWidget.controller, owner: this));
+      unawaited(_translatedFlyingRelay?.dispose());
+      _translatedFlyingRelay = null;
+      _translatedFlyingSource = null;
       _paused = _room.session.state.status == PlaybackStatus.paused;
       _volume = _room.session.state.volume;
       _playback = _room.session.states.listen(_onPlayback);
       _room.addListener(_syncReplayScrub);
-      unawaited(_translationHost?.attachRoom(_room));
+      unawaited(_translationHost?.attachRoom(_room, owner: this));
       _replayScrub.syncOwner();
       _zoomRoomKey = _room.room.identityKey;
       _zoom.reset();
@@ -525,13 +527,10 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     _zoom.dispose();
     _statusWidth.dispose();
     _room.removeListener(_syncReplayScrub);
-    unawaited(_translatedFlyingSub?.cancel());
-    unawaited(_translatedFlyingCtrl?.close());
-    _translatedFlyingSub = null;
-    _translatedFlyingCtrl = null;
-    _translatedFlyingStream = null;
+    unawaited(_translatedFlyingRelay?.dispose());
+    _translatedFlyingRelay = null;
     _translatedFlyingSource = null;
-    unawaited(_translationHost?.detachRoom(_room));
+    unawaited(_translationHost?.detachRoom(_room, owner: this));
     _replayScrub.dispose();
     _hide?.cancel();
     _doubleTapWindow?.cancel();
@@ -555,7 +554,8 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     final paused = state.status == PlaybackStatus.paused;
     if (paused == _paused || !mounted) return;
     _paused = paused;
-    unawaited(_translationHost?.setPlaybackPaused(paused: paused));
+    if (paused) _translatedFlyingRelay?.invalidatePending();
+    unawaited(_translationHost?.setPlaybackPaused(paused: paused, room: _room));
     if (widget.pip) return;
     if (paused) {
       _hide?.cancel();
@@ -934,87 +934,27 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
   }
 
   Stream<LiveMessage> _flyingStreamFor(TranslationHost host) {
+    _translationHost = host;
     final prefs = host.preferences;
     if (!prefs.enabled || prefs.danmakuDisplayMode == TranslationDisplayMode.sourceOnly) {
       return _room.flying;
     }
-    if (_translatedFlyingCtrl == null ||
-        _translatedFlyingStream == null ||
-        !identical(_translatedFlyingSource, _room.flying)) {
-      unawaited(_translatedFlyingSub?.cancel());
-      unawaited(_translatedFlyingCtrl?.close());
-      final ctrl = StreamController<LiveMessage>.broadcast();
-      _translatedFlyingCtrl = ctrl;
-      // Cache `.stream` once: calling `StreamController.stream` allocates a fresh `_ControllerStream`
-      // wrapper each build, which would make `StyledDanmakuOverlay.didUpdateWidget` wipe live danmaku.
-      _translatedFlyingStream = ctrl.stream;
+    if (_translatedFlyingRelay == null || !identical(_translatedFlyingSource, _room.flying)) {
+      unawaited(_translatedFlyingRelay?.dispose());
       _translatedFlyingSource = _room.flying;
-      _translatedFlyingSub = _room.flying.listen((msg) {
-        if (ctrl.isClosed) return;
-        final currentHost = _translationHost;
-        final p = currentHost?.preferences;
-        if (currentHost == null ||
-            p == null ||
-            !p.enabled ||
-            p.danmakuDisplayMode == TranslationDisplayMode.sourceOnly ||
-            msg.type != LiveMessageType.chat ||
-            msg.isLocal ||
-            msg.gift != null ||
-            msg.message.trim().isEmpty) {
-          ctrl.add(msg);
-          return;
-        }
-        unawaited(() async {
-          final translated = await currentHost.resolveDanmakuTranslation(msg, roomKey: _room.room.identityKey);
-          if (ctrl.isClosed) return;
-          final latestPrefs = currentHost.preferences;
-          if (translated != null &&
-              translated.isNotEmpty &&
-              latestPrefs.enabled &&
-              latestPrefs.danmakuDisplayMode != TranslationDisplayMode.sourceOnly) {
-            ctrl.add(_formatTranslatedFlying(msg, translated, latestPrefs));
-          } else {
-            ctrl.add(msg);
-          }
-        }());
-      });
+      _translatedFlyingRelay = TranslatedDanmakuRelay(
+        source: _room.flying,
+        roomKeyOf: () => _room.room.identityKey,
+        preferencesOf: () => _translationHost?.preferences ?? const TranslationPreferences(),
+        epochSignatureOf: () {
+          final currentHost = _translationHost;
+          return '${currentHost?.roomAttachEpoch ?? 0}:${currentHost?.providerConfigEpoch ?? 0}:${_room.room.identityKey}';
+        },
+        resolveTranslation: (msg, {roomKey}) =>
+            _translationHost?.resolveDanmakuTranslation(msg, roomKey: roomKey) ?? Future<String?>.syncValue(null),
+      );
     }
-    return _translatedFlyingStream!;
-  }
-
-  LiveMessage _formatTranslatedFlying(LiveMessage msg, String translated, TranslationPreferences prefs) {
-    final text = switch (prefs.danmakuDisplayMode) {
-      TranslationDisplayMode.sourceOnly => msg.message,
-      TranslationDisplayMode.targetOnly => translated,
-      TranslationDisplayMode.bilingual =>
-        prefs.effectiveDanmakuTargetOnTop ? '$translated\n${msg.message}' : '${msg.message}\n$translated',
-    };
-    if (text == msg.message) return msg;
-    return LiveMessage(
-      type: msg.type,
-      userName: msg.userName,
-      userId: msg.userId,
-      message: text,
-      color: msg.color,
-      data: msg.data,
-      userLevel: msg.userLevel,
-      fansLevel: msg.fansLevel,
-      userLevelValue: msg.userLevelValue,
-      fansLevelValue: msg.fansLevelValue,
-      suspectedAutomated: msg.suspectedAutomated,
-      fansName: msg.fansName,
-      fansColors: msg.fansColors,
-      isLocal: msg.isLocal,
-      messageId: msg.messageId,
-      sentAt: msg.sentAt,
-      style: msg.style,
-      replayed: msg.replayed,
-      lateLiveDelivery: msg.lateLiveDelivery,
-      emotes: msg.emotes,
-      sourceRoomId: msg.sourceRoomId,
-      nameColor: msg.nameColor,
-      badges: msg.badges,
-    );
+    return _translatedFlyingRelay!.stream;
   }
 
   /// The flying danmaku, kept inside the picture: they enter from beyond its

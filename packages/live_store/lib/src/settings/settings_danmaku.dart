@@ -344,6 +344,16 @@ abstract final class _DanmakuSettings {
   /// Danmaku in PiP.
   static const enablePipDanmaku = BoolSetting('enablePipDanmaku', section: 'danmaku', defaultValue: true);
 
+  /// Translated danmaku in PiP / mini windows when live translation is enabled.
+  static const enablePipDanmakuTranslate = BoolSetting(
+    'enablePipDanmakuTranslate',
+    section: 'danmaku',
+    defaultValue: true,
+  );
+
+  /// Compact speech captions in PiP / mini windows when live translation is enabled.
+  static const enablePipCaptions = BoolSetting('enablePipCaptions', section: 'danmaku', defaultValue: true);
+
   /// PiP danmaku scaling.
   static const pipDanmakuAutoScale = BoolSetting('pipDanmakuAutoScale', section: 'danmaku', defaultValue: true);
 
@@ -580,6 +590,8 @@ abstract final class _DanmakuSettings {
     savedDanmakuTemplate,
     danmakuFontFamilyName,
     enablePipDanmaku,
+    enablePipDanmakuTranslate,
+    enablePipCaptions,
     pipDanmakuAutoScale,
     pipDanmakuNoEmojiMode,
     pipDanmakuUseOriginalColor,

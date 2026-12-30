@@ -561,6 +561,12 @@ abstract final class Settings {
   /// Danmaku in PiP.
   static const BoolSetting enablePipDanmaku = _DanmakuSettings.enablePipDanmaku;
 
+  /// Translated danmaku in PiP / mini windows when live translation is enabled.
+  static const BoolSetting enablePipDanmakuTranslate = _DanmakuSettings.enablePipDanmakuTranslate;
+
+  /// Compact speech captions in PiP / mini windows when live translation is enabled.
+  static const BoolSetting enablePipCaptions = _DanmakuSettings.enablePipCaptions;
+
   /// PiP danmaku scaling.
   static const BoolSetting pipDanmakuAutoScale = _DanmakuSettings.pipDanmakuAutoScale;
 

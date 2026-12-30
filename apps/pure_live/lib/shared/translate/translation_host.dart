@@ -16,12 +16,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 import 'package:pure_live/app/bootstrap.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/live_play/logic/background_playback.dart' show PictureInPicture;
 import 'package:pure_live/platform/apple_speech_analyzer.dart';
 import 'package:pure_live/platform/apple_translation.dart';
 import 'package:pure_live/platform/cloud_aac_vad_gate.dart';
 import 'package:pure_live/platform/offline_hymt_translator.dart';
 import 'package:pure_live/platform/offline_sherpa_speech.dart';
 import 'package:pure_live/platform/offline_translate.dart';
+import 'package:pure_live/platform/overlay_window.dart';
 import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 import 'package:pure_live/shared/translate/desktop_companion_host_controller.dart';
 import 'package:pure_live/shared/translate/translation_host_helpers.dart';
@@ -54,7 +56,17 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     String Function(Uri uri)? modelDownloadProxyResolver,
     this.onLiveSegmentThroughput,
     this.observeLifecycle = true,
-  }) : _injectedHttp = httpClient {
+    bool Function()? isExternalMiniWindowVisible,
+    List<Listenable>? externalMiniWindowListenables,
+  }) : _isExternalMiniWindowVisible =
+           isExternalMiniWindowVisible ?? (() => OverlayWindow.active.value || PictureInPicture.active.value),
+       _externalMiniWindowListenables = observeLifecycle
+           ? externalMiniWindowListenables ?? [OverlayWindow.active, PictureInPicture.active]
+           : const [],
+       _injectedHttp = httpClient {
+    for (final listenable in _externalMiniWindowListenables) {
+      listenable.addListener(_onExternalMiniWindowChanged);
+    }
     offline = TranslationOfflineController(
       modelRootDir: modelRootDir ?? Directory('${Directory.systemTemp.path}${Platform.pathSeparator}purelive_models'),
       bridge: offlineBridge,
@@ -158,6 +170,8 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Whether to register a [WidgetsBindingObserver] for background circuit-breaking.
   final bool observeLifecycle;
+  final bool Function() _isExternalMiniWindowVisible;
+  final List<Listenable> _externalMiniWindowListenables;
 
   final TranslationHttpClient? _injectedHttp;
 
@@ -171,6 +185,8 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   String? _boundAsrRuntimeKey;
   String? _boundHyMtPath;
   bool _isBackgrounded = false;
+  bool _appLifecycleBackgrounded = false;
+  bool get _effectiveBackground => _appLifecycleBackgrounded && !_isExternalMiniWindowVisible();
   bool _audioObservationUnavailable = false;
   bool _testingConnection = false;
   String _connectionSummary = '尚未测试连接';
@@ -264,6 +280,8 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
   // Room, MultiView & relay attachment state.
   TranslationRoomBinding? _attachedRoom;
+  final Map<TranslationRoomBinding, Set<Object>> _roomOwnersByBinding =
+      Map<TranslationRoomBinding, Set<Object>>.identity();
   String _boundCtrlRoomKey = '';
   TranslationMultiviewState? _lastMultiviewState;
   Object? _lastBoundInput;
@@ -378,6 +396,13 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   /// Current active on-screen caption (null when OFF or cleared).
   LiveCaptionEntry? get activeCaption => _prefs.enabled ? _activeCaption : null;
 
+  /// Injects an active caption snapshot in tests without starting native ASR.
+  @visibleForTesting
+  void debugSetActiveCaptionForTest(LiveCaptionEntry? caption) {
+    _activeCaption = caption;
+    if (!_disposed) notifyListeners();
+  }
+
   /// Whether caption position drag-edit mode is active.
   bool get positionEditing => _positionEditing;
 
@@ -404,6 +429,15 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Whether the live session controller is currently allocated (strictly false while OFF).
   bool get isRuntimeActive => _controller != null;
+
+  /// Room retained until its last owner detaches.
+  TranslationRoomBinding? get attachedRoom => _attachedRoom;
+
+  /// Generation of the current room attachment.
+  int get roomAttachEpoch => _roomAttachEpoch;
+
+  /// Generation of the current provider configuration.
+  int get providerConfigEpoch => _providerConfigEpoch;
 
   /// Whether the active translation session has a valid live playback clock.
   bool get isPlaybackClockSynced => _controller?.hasLivePlaybackClock ?? false;
@@ -1134,7 +1168,9 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Forwards live player pause/resume state into the translation session controller
   /// and coordinates audio readiness on resume so paused hot-installs still convert to relay.
-  Future<void> setPlaybackPaused({required bool paused}) => _enqueueLifecycle(() async {
+  /// A room switch may already be queued when the playback event arrives.
+  Future<void> setPlaybackPaused({required bool paused, TranslationRoomBinding? room}) => _enqueueLifecycle(() async {
+    if (room != null && !identical(_attachedRoom, room)) return;
     final ctrl = _controller;
     if (ctrl == null || !_prefs.enabled || _disposed) return;
     await ctrl.onPlaybackPaused(paused: paused);
@@ -1239,22 +1275,88 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(room.reopenForAudioObservation());
   }
 
-  /// Attaches the active live room controller; zero side effects while translation is OFF.
-  Future<void> attachRoom(TranslationRoomBinding roomController) => _enqueueLifecycle(() async {
-    if (_disposed || identical(_attachedRoom, roomController)) return;
-    final attachEpoch = ++_roomAttachEpoch;
-    await _inputSub?.cancel();
+  /// Retains the active room for [owner], defaulting to the room controller itself.
+  Future<void> attachRoom(TranslationRoomBinding roomController, {Object? owner}) => _enqueueLifecycle(() async {
+    if (_disposed) return;
+    // Reinsert the binding so the last key is the most recently attached room.
+    final owners = _roomOwnersByBinding.remove(roomController) ?? <Object>{};
+    _roomOwnersByBinding[roomController] = owners..add(owner ?? roomController);
+    if (identical(_attachedRoom, roomController)) return;
+    await _bindNewActiveRoom(roomController);
+  });
+
+  /// Releases [owner] and restores the most recently attached room that still has an owner.
+  Future<void> detachRoom(TranslationRoomBinding roomController, {Object? owner}) => _enqueueLifecycle(() async {
+    final owners = _roomOwnersByBinding[roomController];
+    owners?.remove(owner ?? roomController);
+    if (owners != null && owners.isEmpty) _roomOwnersByBinding.remove(roomController);
+    if (!identical(_attachedRoom, roomController)) return;
+    if (_roomOwnersByBinding.containsKey(roomController)) return;
+    if (_roomOwnersByBinding.isNotEmpty) {
+      final survivor = _roomOwnersByBinding.keys.last;
+      await _bindNewActiveRoom(survivor);
+      return;
+    }
+    final detachEpoch = ++_roomAttachEpoch;
+    _providerConfigEpoch++;
+    final hadCaption = _activeCaption != null;
+    _attachedRoom = null;
+    await _clearRoomBinding();
+    if (_disposed || detachEpoch != _roomAttachEpoch) return;
+    final ctrl = _controller;
+    if (ctrl != null) {
+      await ctrl.configureEndpoints(
+        textTranslator: _activeTextTranslator,
+        speechProvider: _activeSpeechProvider,
+        deferReconcile: true,
+        textModel: _cloud.textModel,
+      );
+      if (_disposed || detachEpoch != _roomAttachEpoch) return;
+      await ctrl.enterRoom(roomKey: '');
+    }
+    if (_prefs.mode == TranslationMode.localOffline) {
+      _hyMtEngine.resetCache();
+      unawaited(offline.bridge.releaseTranslators());
+      unawaited(_appleText.bridge.releaseSessions());
+    }
+    if (!_disposed && (hadCaption || _prefs.enabled)) {
+      scheduleMicrotask(() {
+        if (!_disposed) notifyListeners();
+      });
+    }
+  });
+
+  Future<void>? _clearRoomBinding() {
+    final sub = _inputSub;
     _inputSub = null;
-    if (_disposed || attachEpoch != _roomAttachEpoch) return;
+    _hwDecRetryTimer?.cancel();
+    _hwDecRetryTimer = null;
     _pendingChatMeta.clear();
     _clearDanmakuTranslationCache();
-    unawaited(_qaTrace.probeFlag());
-    _attachedRoom = roomController;
     _boundCtrlRoomKey = '';
-    _lastBoundInput = roomController.translationMediaInput;
+    _lastAsrDecodeMs = null;
+    _lastRtf = null;
+    _lastRtfAt = null;
+    _lastBoundInput = null;
     _lastKnownLiveHwDecode = null;
     _attemptedDirectReopenKeys.clear();
     _audioObservationUnavailable = false;
+    _relayBinding.detach();
+    // Stop ticks before awaiting input cancellation and leaving the old timeline.
+    _playbackClockBridge.detach();
+    unawaited(_cloudVadSource?.close());
+    _cloudVadSource = null;
+    _activeCaption = null;
+    return sub?.cancel();
+  }
+
+  Future<void> _bindNewActiveRoom(TranslationRoomBinding roomController) async {
+    final attachEpoch = ++_roomAttachEpoch;
+    await _clearRoomBinding();
+    if (_disposed || attachEpoch != _roomAttachEpoch) return;
+    unawaited(_qaTrace.probeFlag());
+    _attachedRoom = roomController;
+    _lastBoundInput = roomController.translationMediaInput;
     _roomInputGen++;
     _controller?.syncRoomInputGeneration(_roomInputGen);
     _inputSub = roomController.translationMediaInputChanges.listen((_) {
@@ -1279,59 +1381,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
         _scheduleFastHwDecRecheck();
       }
     }
-  });
-
-  /// Detaches [roomController] when leaving the room, clearing old captions, subtitle/audio sources, and relay taps.
-  Future<void> detachRoom(TranslationRoomBinding roomController) => _enqueueLifecycle(() async {
-    if (!identical(_attachedRoom, roomController)) return;
-    final detachEpoch = ++_roomAttachEpoch;
-    _providerConfigEpoch++;
-    final sub = _inputSub;
-    _inputSub = null;
-    _hwDecRetryTimer?.cancel();
-    _hwDecRetryTimer = null;
-    _pendingChatMeta.clear();
-    _clearDanmakuTranslationCache();
-    _attachedRoom = null;
-    _boundCtrlRoomKey = '';
-    _lastAsrDecodeMs = null;
-    _lastRtf = null;
-    _lastRtfAt = null;
-    _lastBoundInput = null;
-    _lastKnownLiveHwDecode = null;
-    _attemptedDirectReopenKeys.clear();
-    _audioObservationUnavailable = false;
-    _relayBinding.detach();
-    // Stop ticks before awaiting input cancellation and leaving the old timeline.
-    _playbackClockBridge.detach();
-    unawaited(_cloudVadSource?.close());
-    _cloudVadSource = null;
-    final hadCaption = _activeCaption != null;
-    _activeCaption = null;
-    await sub?.cancel();
-    if (_disposed || detachEpoch != _roomAttachEpoch) return;
-    final ctrl = _controller;
-    if (ctrl != null) {
-      await ctrl.configureEndpoints(
-        textTranslator: _activeTextTranslator,
-        speechProvider: _activeSpeechProvider,
-        deferReconcile: true,
-        textModel: _cloud.textModel,
-      );
-      if (_disposed || detachEpoch != _roomAttachEpoch) return;
-      await ctrl.enterRoom(roomKey: '');
-    }
-    if (_prefs.mode == TranslationMode.localOffline) {
-      _hyMtEngine.resetCache();
-      unawaited(offline.bridge.releaseTranslators());
-      unawaited(_appleText.bridge.releaseSessions());
-    }
-    if (!_disposed && (hadCaption || _prefs.enabled)) {
-      scheduleMicrotask(() {
-        if (!_disposed) notifyListeners();
-      });
-    }
-  });
+  }
 
   /// Synchronizes MultiView cell audio/focus state to enforce `activeSpeechLeaseCount <= 1`.
   Future<void> syncMultiview(TranslationMultiviewState mvState) async {
@@ -1399,7 +1449,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   String _danmakuConfigKeyOf(TranslationPreferences prefs) {
     final slangSig = prefs.builtInSlangEnabled ? prefs.enabledSlangPacks.join(',') : 'off';
     // Regular chat & flying danmaku always execute on Tier-1 ML Kit in localOffline mode,
-    // so do not bind this key to async HY-MT1.5 load/unload lifecycle transitions.
+    // so do not bind this key to async Hy-MT3 1.8B load/unload lifecycle transitions.
     final modelSig = prefs.mode == TranslationMode.cloudByok
         ? '${_cloud.textProviderKey}:${_cloud.textModel}:$_cloudWriteEpoch'
         : (prefs.mode == TranslationMode.companion ? _companionHost : 'offline_mlkit');
@@ -1886,8 +1936,9 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     if (observeLifecycle && !_lifecycleBound) {
       WidgetsBinding.instance.addObserver(this);
       _lifecycleBound = true;
-      final currentLifecycle = WidgetsBinding.instance.lifecycleState;
-      _isBackgrounded = currentLifecycle == AppLifecycleState.paused || currentLifecycle == AppLifecycleState.hidden;
+      final state = WidgetsBinding.instance.lifecycleState;
+      _appLifecycleBackgrounded = state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
+      _isBackgrounded = _effectiveBackground;
     }
     _arbiter ??= MediaResourceArbiter();
     _sharedBudgetGuard ??= TranslationBudgetGuard();
@@ -2430,6 +2481,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       }
       _boundCtrlRoomKey = boundKey;
       _syncCanonicalRoomKeyIfChanged();
+      await ctrl.onPlaybackPaused(paused: room.isPlaybackPaused);
     }
   }
 
@@ -2520,11 +2572,18 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final bg = state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
+    _appLifecycleBackgrounded = state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
+    _syncBackgroundState();
+  }
+
+  void _onExternalMiniWindowChanged() => _syncBackgroundState();
+
+  void _syncBackgroundState() {
     unawaited(
       _enqueueLifecycle(() async {
         final ctrl = _controller;
         if (_disposed || ctrl == null || !_prefs.enabled) return;
+        final bg = _effectiveBackground;
         if (bg == _isBackgrounded) return;
         _isBackgrounded = bg;
         if (bg) {
@@ -2562,6 +2621,10 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
+    _roomOwnersByBinding.clear();
+    for (final listenable in _externalMiniWindowListenables) {
+      listenable.removeListener(_onExternalMiniWindowChanged);
+    }
     unawaited(_resetVad());
     _lastMultiviewState = null;
     _runtimeEpoch++;

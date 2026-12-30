@@ -39,7 +39,7 @@ Pure Live is a third-party cross-platform live-stream aggregator that brings Chi
 
 - **4.0 – 5.x Ground-Up Rewrite**: Modular pure-Dart workspace packages, unified `libmpv` playback, FFmpeg recording, Drift SQLite storage, official sign-in for 8 platforms, 15 UI languages, stepless floating window, multiview, public replays, WebDAV, and LAN sync.
 - **6.0 Native Media Center Redesign**: Full Wave 0–3 cross-platform UI redesign with 120Hz frame budgets, translucent non-dimming fluid sheets, floating capsule navigation, OLED pure-black + Forced-Dark cinema protection, merged quality/line switcher, and a streamlined 4-group × 12-entry Settings IA.
-- **6.1.1+ Live Translation and Embedded Proxy** — Android ARM64, Windows x64 and Linux x64 include `sing-box` and `purelive_llama`. Live captions support four independent display zones. Bilingual `.srt` exports follow the recording timeline. See the [changelog](docs/releases/CHANGELOG.md) and [6.1.1 release notes](docs/releases/6.1.1.md).
+- **6.1.1+ Live Translation and Embedded Proxy** — Android ARM64, Windows x64 and Linux x64 include `sing-box`, `purelive_llama` and `purelive_tinyasr`; macOS universal bundles embed `libpurelive_tinyasr.dylib` and `libpurelive_singbox.dylib`. Live captions support four independent display zones plus translated danmaku & compact live captions across all mini-window modes (in-app floating, Android overlay, system PiP, desktop mini). Bilingual `.srt` exports follow the recording timeline. See the [changelog](docs/releases/CHANGELOG.md) and [6.1.1 release notes](docs/releases/6.1.1.md).
 
 ## Highlights
 
@@ -145,7 +145,7 @@ Pure Live is a third-party cross-platform live-stream aggregator that brings Chi
   - **LAN Companion** connects to a paired host over HTTPS with TLS fingerprint pinning.
 - **Built-In Proxy & Smart Node Selection**: Standalone embedded `sing-box` mode on Android ARM64, Windows x64 and Linux x64 alongside system VPN / local relay discovery (`v2rayNG`, `Clash`/`Mihomo`, `sing-box`), tolerant multi-format subscription import, per-region routing buckets, and an in-room latency HUD sheet.
 - **Danmaku, Recording & Replays**: 29+ platforms with collision-free high-FPS rendering, native emotes, fan badges, and regex filters; FFmpeg 9.1 segmented recording with reconnect recovery, `.xml` danmaku, and `00:00:00`-aligned `.bilingual.srt` export; 5-platform public replays with `0.25×–4×` speed and monotonic seek tracking.
-- **MultiView, Mini Window, IPTV & TV**: Up to 4 simultaneous cells with single speech-lease arbitration, stepless floating window / system PiP, M3U/TXT IPTV + EPG sync, unified Android TV APK with D-Pad navigation, and encrypted local/WebDAV/LAN sync with 7-category secret isolation.
+- **MultiView, Mini Window, IPTV & TV**: Up to 4 simultaneous cells with single speech-lease arbitration, stepless floating window / Android overlay / system PiP / desktop mini with single-line translated danmaku & anti-collision live captions, M3U/TXT IPTV + EPG sync, unified Android TV APK with D-Pad navigation, and encrypted local/WebDAV/LAN sync with 7-category secret isolation.
 
 ## Supported Platforms
 
@@ -191,7 +191,7 @@ See [DEVELOPMENT.md](docs/guides/DEVELOPMENT.md), [RELEASE_PROCESS.md](docs/guid
 | **Android TV** | Unified APK with D-Pad focus, layout and update mirror fixes (#362) | Automated regression tests passed. Physical TV testing is pending [未实测]. |
 | **Windows x64** | Built-in `purelive_singbox.dll`, `purelive_llama.dll`, `purelive_tinyasr.dll` and FFmpeg AAC decoding. `WS_CLIPCHILDREN` and a generation-tagged startup frame fix the cold-start white window. Level-1 desktop room switcher (#365). | Windows host run verified with exit code `0`. |
 | **Linux x64** | Built-in `libpurelive_singbox.so`, `libpurelive_llama.so`, `libpurelive_tinyasr.so` and FFmpeg AAC decoding | WSLg run verified with exit code `0`. |
-| **macOS / iOS / iPadOS** | GitHub Actions `macos-26` (#364) builds iOS/iPadOS IPAs and a universal macOS app. The macOS packaging targets include ad-hoc signed `libpurelive_tinyasr.dylib` and `libpurelive_singbox.dylib`. | CI artifact verification and local Apple hardware tests are pending [未实测]. |
+| **macOS / iOS / iPadOS** | GitHub Actions `macos-26` (#364) builds iOS/iPadOS IPAs and a universal macOS app. The macOS packaging targets include ad-hoc signed `libpurelive_tinyasr.dylib` and `libpurelive_singbox.dylib`. | `macos-26` CI build & `codesign --verify --deep --strict` passed; local Apple hardware runs remain [未实测]. |
 
 ## License & Disclaimer
 
