@@ -34,6 +34,17 @@ final class TinyLidSpeechChunk {
 
   /// Speech duration in microseconds.
   final int durationUs;
+
+  TinyLidSpeechChunk _tail(int maxSamples) {
+    if (maxSamples <= 0 || pcm.length <= maxSamples) return this;
+    final trimmedSamples = pcm.length - maxSamples;
+    final trimmedUs = trimmedSamples * 1000000 ~/ 16000;
+    return TinyLidSpeechChunk(
+      pcm: pcm.sublist(trimmedSamples),
+      mediaStartUs: mediaStartUs + trimmedUs,
+      durationUs: (durationUs - trimmedUs).clamp(0, durationUs),
+    );
+  }
 }
 
 /// Routing result for a single input chunk.
@@ -103,9 +114,11 @@ final class TinyLidRouter {
   TinyLidDecision addSpeech(TinyLidSpeechChunk chunk) {
     if (_state == TinyLidRouterState.closed || _language != null || chunk.pcm.isEmpty) return _decision();
     _state = TinyLidRouterState.probing;
+    // Count all speech toward timeout, even when only the tail fits in replay.
     _duration += chunk.durationUs;
-    _chunks.add(chunk);
-    _samples += chunk.pcm.length;
+    final buffered = chunk._tail(_maxReplay);
+    _chunks.add(buffered);
+    _samples += buffered.pcm.length;
     while (_chunks.isNotEmpty && _samples > _maxReplay) {
       _samples -= _chunks.removeFirst().pcm.length;
     }

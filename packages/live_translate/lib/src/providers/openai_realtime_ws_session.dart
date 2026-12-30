@@ -56,6 +56,7 @@ final class _StreamingSpeechWsSession implements SpeechSession {
   _completedTranslationsBySourceId = LinkedHashMap();
   Timer? _rotation;
   final Set<String> _emittedFinalIds = {};
+  int _fallbackUtterance = 0;
   int _deepgramSegment = 0;
   int _sentAudioUs = 0;
   int _unbilledAudioUs = 0;
@@ -64,6 +65,15 @@ final class _StreamingSpeechWsSession implements SpeechSession {
   bool _firstFinal(String id) {
     if (!_emittedFinalIds.add(id)) return false;
     if (_emittedFinalIds.length > _maxTrackedItems) _emittedFinalIds.remove(_emittedFinalIds.first);
+    return true;
+  }
+
+  bool _acceptRealtimeFinal(String kind, String serverId) {
+    if (serverId.isNotEmpty) {
+      return _firstFinal('$kind:$serverId');
+    }
+    // Keep the fallback ID stable across deltas until this utterance completes.
+    _fallbackUtterance++;
     return true;
   }
 
@@ -166,7 +176,9 @@ final class _StreamingSpeechWsSession implements SpeechSession {
       final decoded = jsonDecode(utf8.decode(raw));
       if (decoded is! TranslationJson) return;
       final type = safeJsonString(decoded['type']) ?? '';
-      final itemId = safeJsonString(decoded['item_id']) ?? safeJsonString(decoded['utterance_id']) ?? 'rt_0';
+      final rawItemId = safeJsonString(decoded['item_id'])?.trim() ?? '';
+      final serverId = rawItemId.isNotEmpty ? rawItemId : (safeJsonString(decoded['utterance_id'])?.trim() ?? '');
+      final itemId = serverId.isEmpty ? 'rt_$_fallbackUtterance' : serverId;
 
       switch (type) {
         case 'Results':
@@ -202,7 +214,7 @@ final class _StreamingSpeechWsSession implements SpeechSession {
               safeJsonString(decoded['transcript'])?.trim() ?? _deltas.remove(itemId)?.toString().trim() ?? '';
           _deltas.remove(itemId);
           _revisions.remove(itemId);
-          if (transcript.isNotEmpty && _firstFinal('source:$itemId')) {
+          if (transcript.isNotEmpty && _acceptRealtimeFinal('source', serverId)) {
             if (request.mode == SpeechMode.directTranslation) {
               final pendingOut = _completedTranslationsBySourceId.remove(itemId);
               if (pendingOut != null) {
@@ -255,7 +267,7 @@ final class _StreamingSpeechWsSession implements SpeechSession {
           final text = safeJsonString(decoded['text'])?.trim() ?? _deltas.remove(itemId)?.toString().trim() ?? '';
           final rev = (_revisions.remove(itemId) ?? 0) + 1;
           _deltas.remove(itemId);
-          if (text.isEmpty || !_firstFinal('output:$itemId')) return;
+          if (text.isEmpty || !_acceptRealtimeFinal('output', serverId)) return;
           final linkedSourceId = _findLinkedSourceId(decoded, itemId);
           final sourceText = _resolveCorrelatedSource(decoded, itemId, consume: true);
           if (text.isNotEmpty) {

@@ -159,13 +159,22 @@ void main() {
         ws
           ..add('{"type":"conversation.item.added","previous_item_id":"a","item":{"id":"b"}}')
           ..add('{"type":"response.output_text.done","item_id":"b","text":"hello"}')
-          ..add('{"type":"response.text.done","item_id":"b","text":"hello"}');
+          ..add('{"type":"response.text.done","item_id":"b","text":"hello"}')
+          ..add('{"type":"response.text.done","text":"hello"}')
+          ..add('{"type":"response.text.done","utterance_id":"","text":"hello"}');
       } else {
-        ws.add('{"type":"conversation.item.input_audio_transcription.completed","item_id":"a","transcript":"hi"}');
+        ws
+          ..add('{"type":"conversation.item.input_audio_transcription.completed","item_id":"a","transcript":"hi"}')
+          ..add('{"type":"conversation.item.input_audio_transcription.completed","transcript":"hi"}')
+          ..add('{"type":"conversation.item.input_audio_transcription.completed","item_id":"","transcript":"hi"}');
       }
       await ws.close();
-      final result = (await events).single;
-      if (direct) expect((result as SpeechTranslation).sourceText, 'hi');
+      final result = await events;
+      if (direct) expect((result.first as SpeechTranslation).sourceText, 'hi');
+      final ids = direct
+          ? result.cast<SpeechTranslation>().map((e) => e.utteranceId)
+          : result.cast<SpeechFinal>().map((e) => e.utteranceId);
+      expect(ids, [if (direct) 'b' else 'a', 'rt_0', 'rt_1']);
       await session.send(_frame());
     });
   }

@@ -7,7 +7,9 @@ import 'package:live_translate/live_translate.dart';
 import 'package:pure_live/platform/cloud_pcm_resampler.dart';
 import 'package:pure_live/platform/desktop_companion_server.dart';
 
-TimedAudioFrame _frame(Uint8List bytes) => TimedAudioFrame(
+TimedAudioFrame _frame(Uint8List bytes, {int index = 0, bool gap = false}) => TimedAudioFrame(
+  sampleIndex: index,
+  discontinuity: gap,
   epoch: const TranslationEpoch(),
   sequence: 1,
   mediaStartUs: const MediaTimeUs(0),
@@ -31,6 +33,23 @@ final class _Translator extends Fake implements TextTranslator {
   }
 }
 
+final class _PendingTranslator extends Fake implements TextTranslator {
+  final started = Completer<TranslationRequest>();
+  final cancelled = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Stream<TranslationEvent> translate(TranslationRequest request) {
+    started.complete(request);
+    return StreamController<TranslationEvent>(
+      onCancel: () {
+        cancelled.complete();
+        return release.future;
+      },
+    ).stream;
+  }
+}
+
 final class _Provider extends Fake implements SpeechProvider {
   final session = _Session();
 
@@ -41,6 +60,7 @@ final class _Provider extends Fake implements SpeechProvider {
 final class _Session implements SpeechSession {
   final _events = StreamController<SpeechEvent>();
   final cancelled = Completer<void>();
+  Completer<void>? cancelGate;
   final frames = <TimedAudioFrame>[];
 
   @override
@@ -59,6 +79,7 @@ final class _Session implements SpeechSession {
 
   @override
   Future<void> cancel() async {
+    await cancelGate?.future;
     await _events.close();
     cancelled.complete();
   }
@@ -91,6 +112,48 @@ void main() {
       [...converter.resample(pcm.buffer.asUint8List(0, 638)), ...converter.resample(pcm.buffer.asUint8List(638))],
       [...first.data, ...next],
     );
+  });
+
+  test('odd input index after a gap anchors contiguous output samples', () {
+    final converter = Pcm16kTo24kResampler()..resampleFrame(_frame(Uint8List(2)));
+    final first = converter.resampleFrame(_frame(Uint8List(2), index: 5, gap: true));
+    final next = converter.resampleFrame(_frame(Uint8List(2), index: 6));
+    expect(first.sampleIndex, 7);
+    expect(next.sampleIndex, first.sampleIndex + first.data.length ~/ 2);
+  });
+
+  test('concurrent starts share a bind and stop closes it before returning', () async {
+    final host = DesktopCompanionServer();
+    addTearDown(host.stop);
+    final first = host.start(port: 0);
+    final second = host.start(port: 0);
+    await host.stop();
+    final uri = await first;
+    expect(await second, uri);
+    expect(host.isRunning, isFalse);
+    expect(await host.start(port: uri.port), uri);
+  });
+
+  test('stop cancels the translation token and awaits stream cancellation', () async {
+    final translator = _PendingTranslator();
+    final host = DesktopCompanionServer(textTranslator: translator, requireAuth: false);
+    final guest = CompanionTranslationClient(baseUri: await host.start(port: 0));
+    addTearDown(host.stop);
+    const request = TranslationRequest(
+      requestId: 'pending',
+      epoch: TranslationEpoch(),
+      items: [TranslationItem(id: 'a', text: 'hello')],
+      targetLanguage: 'es',
+    );
+    guest.asTextTranslator().translate(request).drain<void>().ignore();
+    final active = await translator.started.future;
+    var stopped = false;
+    final stop = host.stop().whenComplete(() => stopped = true);
+    await translator.cancelled.future;
+    expect(active.cancelToken?.isCancelled, isTrue);
+    expect(stopped, isFalse);
+    translator.release.complete();
+    await stop;
   });
 
   late DesktopCompanionServer server;
@@ -167,6 +230,26 @@ void main() {
       await session.cancel();
       await provider.session.cancelled.future.timeout(const Duration(seconds: 5));
       expect(server.activeClientCount, 0);
+    });
+
+    test('stop awaits session cancellation even if event cancellation fails', () async {
+      final gate = provider.session.cancelGate = Completer<void>();
+      final cancelling = Completer<void>();
+      provider.session._events.onCancel = () async {
+        cancelling.complete();
+        throw StateError('event cancellation failed');
+      };
+      final session = await client.open(request);
+      addTearDown(session.cancel);
+      await session.send(_frame(Uint8List(640)));
+      await session.events.first.timeout(const Duration(seconds: 5));
+      var stopped = false;
+      final stop = server.stop().whenComplete(() => stopped = true);
+      await cancelling.future;
+      expect(stopped, isFalse);
+      gate.complete();
+      await stop;
+      expect(provider.session.cancelled.isCompleted, isTrue);
     });
 
     test('stop closes a connected speech client', () async {

@@ -868,7 +868,7 @@ final class MessageBatcher {
           );
       if (canRetry()) {
         await Future<void>.delayed(HttpEndpointCooldownRegistry.batchRetryDelay(error!));
-        if (canRetry()) {
+        if (canRetry() && !_cooldowns.isCoolingDown(endpoint)) {
           _inFlight.remove(handle);
           await attempt();
         }

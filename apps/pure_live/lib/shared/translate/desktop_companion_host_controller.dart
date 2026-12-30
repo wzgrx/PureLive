@@ -39,6 +39,9 @@ final class DesktopCompanionHostController {
 
   DesktopCompanionServer? _server;
   bool _busy = false;
+  bool _disposed = false;
+  int _generation = 0;
+  Future<void> _op = Future.value();
   bool _lanAccessible = false;
   String _displayUrl = '';
   String? _statusMessage;
@@ -74,32 +77,41 @@ final class DesktopCompanionHostController {
 
   /// Updates whether future starts listen on LAN interfaces (`0.0.0.0`).
   void setLanAccessible({required bool enabled}) {
-    if (_lanAccessible == enabled) return;
+    if (_disposed || _lanAccessible == enabled) return;
     _lanAccessible = enabled;
     onChanged();
   }
 
   /// Starts the built-in Companion v1 server on [port] (default `18765`).
-  Future<Uri?> start({bool? lanAccessible, int port = 18765}) async {
-    if (_busy) return boundUri;
-    if (isRunning) return boundUri;
-    if (lanAccessible != null) _lanAccessible = lanAccessible;
+  Future<Uri?> start({bool? lanAccessible, int port = 18765}) {
+    if (_disposed || _busy || isRunning) return Future.syncValue(boundUri);
+    final generation = ++_generation;
     _busy = true;
+    final pending = _op.then((_) => _start(generation, lanAccessible, port));
+    _op = pending.then<void>((_) {}, onError: (Object _) {});
+    return pending;
+  }
+
+  Future<Uri?> _start(int generation, bool? lanAccessible, int port) async {
+    bool stale() => generation != _generation;
+    if (stale()) return null;
+    if (lanAccessible != null) _lanAccessible = lanAccessible;
     _statusMessage = '正在启动桌面 Companion 主机…';
     _statusIsError = false;
     onChanged();
     try {
       await offline.refresh();
+      if (stale()) return null;
       var text = await resolveOfflineText();
-      if (text != null) {
-        _acquiredOfflineText = true;
-      } else {
-        text = await resolveCloudText();
-      }
+      _acquiredOfflineText = text != null;
+      if (stale()) return null;
+      text ??= await resolveCloudText();
+      if (stale()) return null;
       SpeechProvider? speech;
       final asrCandidates = offline.resolveReadyAsrCandidates('auto');
       if (asrCandidates.isNotEmpty) {
         final vadPath = offline.sileroVadPath ?? await offline.ensureBundledSileroVadPath();
+        if (stale()) return null;
         speech = SherpaOnnxOfflineSpeechProvider(
           bundle: asrCandidates.first,
           fallbackBundles: asrCandidates.skip(1).toList(growable: false),
@@ -112,6 +124,7 @@ final class DesktopCompanionHostController {
       } else {
         speech = await resolveCloudSpeech();
       }
+      if (stale()) return null;
       final advertised = <String>[?offline.resolveInstalledHyMtModelId(), for (final b in asrCandidates) b.modelId];
       final accelerator = offline.detectedGpuHint.isNotEmpty ? offline.detectedGpuHint : 'cpu';
       final server = DesktopCompanionServer(
@@ -121,23 +134,27 @@ final class DesktopCompanionHostController {
         advertisedModels: advertised,
       );
       final bindAddr = _lanAccessible ? InternetAddress.anyIPv4 : InternetAddress.loopbackIPv4;
-      final uri = await server.start(address: bindAddr, port: port);
       _server = server;
-      _displayUrl = await _resolveDisplayUrl(uri, lan: _lanAccessible);
+      final uri = await server.start(address: bindAddr, port: port);
+      if (stale()) return null;
+      final displayUrl = await _resolveDisplayUrl(uri, lan: _lanAccessible);
+      if (stale()) return null;
+      _displayUrl = displayUrl;
       _statusMessage = '已启动 · $_displayUrl（配对码 5 分钟有效 · 已暴露 ${advertised.length} 个模型）';
       _statusIsError = false;
       return uri;
     } on Object catch (error) {
-      if (_acquiredOfflineText) {
-        _acquiredOfflineText = false;
-        await releaseOfflineText();
-      }
+      if (stale()) return null;
+      await _cleanup();
+      if (stale()) return null;
       _statusMessage = '启动失败：${TranslationSyncIsolation.redactDiagnostic(error.toString())}';
       _statusIsError = true;
       return null;
     } finally {
-      _busy = false;
-      onChanged();
+      if (!stale()) {
+        _busy = false;
+        onChanged();
+      }
     }
   }
 
@@ -153,34 +170,38 @@ final class DesktopCompanionHostController {
   }
 
   /// Stops the server, revokes active tokens, and releases local model leases.
-  Future<void> stop() async {
+  Future<void> stop() {
+    final generation = ++_generation;
+    _busy = true;
+    final pending = _cleanup(pending: _op).whenComplete(() {
+      if (_generation != generation) return;
+      _busy = false;
+      _statusMessage = '桌面 Companion 主机已停止';
+      _statusIsError = false;
+      if (!_disposed) onChanged();
+    });
+    _op = pending.then<void>((_) {}, onError: (Object _) {});
+    return pending;
+  }
+
+  Future<void> _cleanup({Future<void>? pending}) async {
     final server = _server;
     _server = null;
     _displayUrl = '';
-    if (server != null) {
-      await server.stop();
+    try {
+      await Future.wait([?pending, ?server?.stop()]);
+    } finally {
+      if (_acquiredOfflineText) {
+        _acquiredOfflineText = false;
+        await releaseOfflineText();
+      }
     }
-    if (_acquiredOfflineText) {
-      _acquiredOfflineText = false;
-      await releaseOfflineText();
-    }
-    _statusMessage = '桌面 Companion 主机已停止';
-    _statusIsError = false;
-    onChanged();
   }
 
   /// Releases all sockets and model leases without notifying after host teardown.
-  Future<void> dispose() async {
-    final server = _server;
-    _server = null;
-    _displayUrl = '';
-    if (server != null) {
-      await server.stop();
-    }
-    if (_acquiredOfflineText) {
-      _acquiredOfflineText = false;
-      await releaseOfflineText();
-    }
+  Future<void> dispose() {
+    _disposed = true;
+    return stop();
   }
 
   static Future<String> _resolveDisplayUrl(Uri bound, {required bool lan}) async {
