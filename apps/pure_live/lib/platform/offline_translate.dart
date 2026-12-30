@@ -337,6 +337,13 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     if (installed == null) return true;
     final source = shortOfflineLanguage(sourceLanguage);
     final target = shortOfflineLanguage(targetLanguage);
+
+    final automatic = source.isEmpty || source == 'auto';
+    if (automatic && target == 'en') {
+      // English is built in, but auto-detection still needs a possible source pack.
+      return installed.any((lang) => lang != 'en');
+    }
+
     return _missingMlKitPacks(installed, source, target).isEmpty;
   }
 

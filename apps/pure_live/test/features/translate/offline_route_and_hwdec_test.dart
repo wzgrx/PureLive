@@ -42,7 +42,8 @@ void _worker(Map<String, Object?> init) {
     ..send({'type': 'ready'});
   rx.cast<Map<Object?, Object?>>().listen((msg) {
     if (msg['cmd'] == 'dispose') Isolate.exit(reply, {'type': 'disposed', 'freeOk': true});
-    reply.send({'type': 'done', 'reqId': msg['reqId'], 'rc': 1, 'text': '译文', 'finishReason': 0});
+    final id = msg['reqId'];
+    reply.send({'type': 'done', 'reqId': id, 'rc': 1, 'text': '译文', 'finishReason': 0, 'totalMs': id});
   });
 }
 
@@ -72,7 +73,7 @@ void main() {
     expect(room.volumeIntentRevision, before + 2);
   });
 
-  test('idle Android ASR leaves both threads for Hy-MT3 without ML Kit', () async {
+  Future<void> checkHyMt(String target, Set<String> packs) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     final root = Directory.systemTemp.createTempSync();
@@ -91,7 +92,8 @@ void main() {
     final engine = OfflineHyMtEngine.forTesting(_worker);
     addTearDown(engine.dispose);
     expect(await engine.ensureLoaded(config.path, threads: config.threads), isTrue);
-    final tx = OnDeviceOfflineTextTranslator(hyMtEngine: engine, installedMlKitLanguages: () => const {});
+    OnDeviceOfflineTextTranslator.clearCache();
+    final tx = OnDeviceOfflineTextTranslator(hyMtEngine: engine, installedMlKitLanguages: () => packs);
     const channel = MethodChannel('pure_live/offline_translate');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var calls = 0;
@@ -101,13 +103,18 @@ void main() {
       requestId: 'r',
       epoch: const TranslationEpoch(),
       items: const [TranslationItem(id: 'a', text: 'What a wonderful day')],
-      targetLanguage: 'zh',
+      targetLanguage: target,
       isChat: !preview,
       isPreview: preview,
     );
     expect((await tx.translate(request()).single as TranslationResult).translatedText, '译文');
     expect(await tx.translate(request(preview: true)).toList(), isEmpty);
-    expect((await tx.testConnection()).ok, isTrue);
+    expect((await tx.testConnection(targetLanguage: target)).ok, isTrue);
+    expect(engine.lastTotalMs, 2, reason: 'The worker echoes the request number for chat and then the health probe');
     expect(calls, 0);
-  });
+  }
+
+  test('idle Android ASR leaves both threads for Hy-MT3 without ML Kit', () => checkHyMt('zh', {}));
+  test('Android auto to English uses Hy-MT3 for chat and probe without packs', () => checkHyMt('en', {}));
+  test('Android auto to English uses Hy-MT3 for chat and probe with English only', () => checkHyMt('en', {'en'}));
 }

@@ -220,15 +220,17 @@ OfflineHardwareAdmission evaluateOfflineHardwareAdmission(
   if (profile.buildFlavor == TranslationBuildFlavor.standard) {
     return result(.buildFlavorStandard, 'PureLive Standard 不包含离线运行时，可使用原始字幕');
   }
-  if (profile.telemetryTimedOut || ram <= 0) {
-    return result(.telemetryUnavailable, '暂未获取到设备信息，离线语音等待检测，原始字幕和文字翻译仍可用');
+
+  // Missing telemetry permits local text, so enforce known hardware limits first.
+  if (!profile.isArm64) {
+    return result(.abiUnsupported, '离线语音与翻译需要 ARM64 架构，当前设备仍可显示原始字幕');
   }
-  if (!guardrails.hasSufficientRam(ram)) {
+  if (ram > 0 && !guardrails.hasSufficientRam(ram)) {
     final gb = (ram / (1024 * 1024 * 1024)).toStringAsFixed(1);
     return result(.ramInsufficient, '设备可用内存 $gb GB，低于离线语音与翻译所需的 6 GB 机型门槛（约 5.0 GB 系统可见内存）');
   }
-  if (!profile.isArm64) {
-    return result(.abiUnsupported, '离线语音与翻译需要 ARM64 架构，当前设备仍可显示原始字幕');
+  if (profile.telemetryTimedOut || ram <= 0) {
+    return result(.telemetryUnavailable, '暂未获取到设备信息，离线语音等待检测，原始字幕和文字翻译仍可用');
   }
   return switch (profile.effectiveHardwareVideoDecodeState) {
     .verified => result(.eligible, '设备满足离线语音与翻译要求'),

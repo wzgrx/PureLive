@@ -14,6 +14,15 @@ final class _Room implements LiveRoomController {
   double get volume => 0.4;
 
   @override
+  int get volumeIntentRevision => 0;
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

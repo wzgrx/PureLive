@@ -125,6 +125,13 @@ void main() {
       expect(low.status, OfflineHardwareAdmissionStatus.ramInsufficient);
       expect(low.message, contains('4.5 GB'));
       expect(low.allowsLocalText, isFalse);
+      for (final profile in const [
+        DeviceTranslationProfile(buildFlavor: ai, isArm64: false, totalRamBytes: 0),
+        DeviceTranslationProfile(buildFlavor: ai, totalRamBytes: 4 * gib, telemetryTimedOut: true),
+      ]) {
+        final admission = evaluateOfflineHardwareAdmission(profile);
+        expect((admission.isHardDeviceRejection, admission.allowsLocalText), (true, false));
+      }
       const cases = {
         DeviceTranslationProfile(): OfflineHardwareAdmissionStatus.buildFlavorStandard,
         DeviceTranslationProfile(buildFlavor: ai, isArm64: false): OfflineHardwareAdmissionStatus.abiUnsupported,
