@@ -94,12 +94,32 @@ jobs:
             purelive-tinyasr-macos-universal-${{ hashFiles('native/purelive_tinyasr/Cargo.toml',
             'native/purelive_tinyasr/src/**', 'native/purelive_tinyasr/build_macos.sh') }}
 
+      - name: Setup Go for macOS sing-box
+        if: ${{ github.event_name == 'push' || inputs.macos }}
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+          cache-dependency-path: native/singbox_loopback/go.sum
+
+      - name: Restore cached universal libpurelive_singbox.dylib
+        if: ${{ github.event_name == 'push' || inputs.macos }}
+        uses: actions/cache@v6
+        with:
+          path: native/singbox_loopback/build
+          key: >-
+            purelive-singbox-macos-universal-go1.27-${{ hashFiles('native/singbox_loopback/go.mod',
+            'native/singbox_loopback/go.sum', 'native/singbox_loopback/*.go',
+            'native/singbox_loopback/build_macos.sh') }}
+
       - name: Build & pack macOS universal
         if: ${{ github.event_name == 'push' || inputs.macos }}
         run: |
           set -euo pipefail
           if [[ ! -s native/purelive_tinyasr/build/libpurelive_tinyasr.dylib ]]; then
             bash native/purelive_tinyasr/build_macos.sh
+          fi
+          if [[ ! -s native/singbox_loopback/build/libpurelive_singbox.dylib ]]; then
+            bash native/singbox_loopback/build_macos.sh
           fi
           (cd apps/pure_live && flutter build macos --release)
           name="${{ steps.meta.outputs.name }}"
@@ -109,6 +129,9 @@ jobs:
           mkdir -p "$app/Contents/Frameworks"
           cp native/purelive_tinyasr/build/libpurelive_tinyasr.dylib "$dylib"
           codesign --force --sign - "$dylib"
+          singbox="$app/Contents/Frameworks/libpurelive_singbox.dylib"
+          cp native/singbox_loopback/build/libpurelive_singbox.dylib "$singbox"
+          codesign --force --sign - "$singbox"
           codesign --force --sign - --entitlements apps/pure_live/macos/Runner/Release.entitlements "$app"
           codesign --verify --deep --strict "$app"
           mkdir -p out

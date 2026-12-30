@@ -39,7 +39,7 @@ Pure Live is a third-party cross-platform live-stream aggregator that brings Chi
 
 - **4.0 – 5.x Ground-Up Rewrite**: Modular pure-Dart workspace packages, unified `libmpv` playback, FFmpeg recording, Drift SQLite storage, official sign-in for 8 platforms, 15 UI languages, stepless floating window, multiview, public replays, WebDAV, and LAN sync.
 - **6.0 Native Media Center Redesign**: Full Wave 0–3 cross-platform UI redesign with 120Hz frame budgets, translucent non-dimming fluid sheets, floating capsule navigation, OLED pure-black + Forced-Dark cinema protection, merged quality/line switcher, and a streamlined 4-group × 12-entry Settings IA.
-- **6.1.0 – 6.1.1 Embedded Proxy Core & Zero-Latency Offline Translation**: Android `arm64-v8a` bundles standalone `libpurelive_singbox.so` (watch overseas streams directly via imported subscriptions without external VPN apps) and an on-device translation stack (`Silero VAD` + `SenseVoice / Parakeet / Nemotron` ASR + `HY-MT1.5 1.8B` / `ML Kit`), 4-zone independent bilingual display, live style customization, and `00:00:00`-aligned bilingual `.srt` exports. Verified on Redmi hardware across 35 sources, 16 zeroed defects, and a 30-minute single-PID mixed endurance soak; see [CHANGELOG.md](docs/releases/CHANGELOG.md) and [6.1.1 Release Notes](docs/releases/6.1.1.md).
+- **6.1.1+ Live Translation and Embedded Proxy** — Android ARM64, Windows x64 and Linux x64 include `sing-box` and `purelive_llama`. Live captions support four independent display zones. Bilingual `.srt` exports follow the recording timeline. See the [changelog](docs/releases/CHANGELOG.md) and [6.1.1 release notes](docs/releases/6.1.1.md).
 
 ## Highlights
 
@@ -50,12 +50,12 @@ Pure Live is a third-party cross-platform live-stream aggregator that brings Chi
       18 Chinese platforms, 16 international platforms, plus custom M3U/TXT IPTV playlists and EPG sync under one unified interface.
     </td>
     <td width="33%" valign="top">
-      <b>Zero-Latency Live Translation</b><br>
+      <b>On-Device Live Translation</b><br>
       Real-time streamer speech captions, native CC, and chat/SuperChat translation across On-Device Offline, Cloud BYOK, and LAN Companion modes with 4 independent display zones.
     </td>
     <td width="33%" valign="top">
       <b>Built-In Proxy &amp; Auto Routing</b><br>
-      Import v2ray, Clash, or sing-box subscriptions via URL or clipboard; Android runs an embedded sing-box core with per-region automatic best-node selection.
+      Import v2ray, Clash, or sing-box subscriptions via URL or clipboard; Android ARM64, Windows x64 and Linux x64 run an embedded sing-box core with per-region automatic best-node selection.
     </td>
   </tr>
   <tr>
@@ -136,8 +136,14 @@ Pure Live is a third-party cross-platform live-stream aggregator that brings Chi
 ## Features
 
 - **Playback & Recovery**: `libmpv` HW/SW decoding, merged quality/line switching without recreating the player, signed-URL refresh on retry/lease expiry, portrait 9:16 cinema mode, audio-only, sleep timer, volume boost, and DLNA casting.
-- **Live Speech & Chat Translation**: On-device offline stack (`Silero VAD` + `SenseVoice / Parakeet / Nemotron` + `HY-MT1.5 1.8B` / `ML Kit`), Cloud BYOK (OpenCode Go `DeepSeek 1214`, OpenAI/Whisper, DeepL, local `llama-server`), and pinned-TLS HTTPS LAN Companion; 4 independent zones (portrait speech, portrait chat/SC, landscape danmaku, landscape speech) each supporting source-only, target-only, or bilingual with vertical flip; pinned live style preview, custom font/glow/position, and multi-language streaming slang glossaries.
-- **Built-In Proxy & Smart Node Selection**: Standalone embedded `sing-box` mode on Android alongside system VPN / local relay discovery (`v2rayNG`, `Clash`/`Mihomo`, `sing-box`), tolerant multi-format subscription import, per-region routing buckets, and an in-room latency HUD sheet.
+- **[Live Speech & Chat Translation (Cat 1–4)](docs/architecture/TRANSLATION_ARCHITECTURE.md)** supports separate source, translated or bilingual layouts for portrait speech, portrait chat/SuperChat, landscape danmaku and landscape speech. Customize captions with a pinned style preview and room glossaries.
+  - **Speech detection and recognition** use bundled `Silero VAD v6.3` (MIT) and streaming `X-ASR 480ms` for Mandarin and English. `Paraformer` provides Mandarin fallback. `Peel Listen 1` (44/68 MB) supports English hotwords.
+  - **Language routing** uses `TinyLID v10` (3.7 MB) to identify 78 languages and select a recognizer. `TinyASR v10` (Apache-2.0) offers 11 language packs of 30–38 MB each through the `purelive_tinyasr` Rust FFI bridge.
+  - **Other recognizers** include `SenseVoice Small`, `Parakeet TDT 110M / 0.6B v3`, `Nemotron 0.6B EN` and `Dolphin Small CTC`. Optional `CT-Transformer` restores punctuation.
+  - **On-device translation** runs `Tencent Hy-MT3 1.8B Q4_K_M` (Apache-2.0, 102 languages) through built-in `purelive_llama` on Android ARM64, Windows x64 and Linux x64. ModelScope offers direct downloads in China. Android supports fast previews with `ML Kit`. iOS, iPadOS and macOS support native Apple Translation.
+  - **Desktop and cloud options** include `Hy-MT3 7B / 30B-A3B` via the built-in Desktop Companion host, local `llama-server` or Ollama. Cloud BYOK providers include OpenCode Go (`DeepSeek 1214`), OpenAI/Whisper and DeepL.
+  - **LAN Companion** connects to a paired host over HTTPS with TLS fingerprint pinning.
+- **Built-In Proxy & Smart Node Selection**: Standalone embedded `sing-box` mode on Android ARM64, Windows x64 and Linux x64 alongside system VPN / local relay discovery (`v2rayNG`, `Clash`/`Mihomo`, `sing-box`), tolerant multi-format subscription import, per-region routing buckets, and an in-room latency HUD sheet.
 - **Danmaku, Recording & Replays**: 29+ platforms with collision-free high-FPS rendering, native emotes, fan badges, and regex filters; FFmpeg 9.1 segmented recording with reconnect recovery, `.xml` danmaku, and `00:00:00`-aligned `.bilingual.srt` export; 5-platform public replays with `0.25×–4×` speed and monotonic seek tracking.
 - **MultiView, Mini Window, IPTV & TV**: Up to 4 simultaneous cells with single speech-lease arbitration, stepless floating window / system PiP, M3U/TXT IPTV + EPG sync, unified Android TV APK with D-Pad navigation, and encrypted local/WebDAV/LAN sync with 7-category secret isolation.
 
@@ -155,7 +161,7 @@ Download packages from [Releases](https://github.com/wzgrx/PureLive/releases):
 
 | Platform | Requirements | Package |
 |---|---|---|
-| **Android Phone / Tablet / TV** | Android 8.0+ | `…-android-arm64-v8a-release.apk` (**recommended**, includes embedded `sing-box`, `HY-MT1.5`, `Silero VAD`; same signing cert as 5.8/5.9/6.0 for direct in-place upgrades); `armeabi-v7a` for legacy 32-bit devices |
+| **Android Phone / Tablet / TV** | Android 8.0+ | `…-android-arm64-v8a-release.apk` (recommended, includes `sing-box`, TinyASR and the Hy-MT3 inference engine) or `armeabi-v7a` for older 32-bit devices |
 | **Windows** | Windows 10 / 11 (x64) | `…-windows-x64-portable.zip` |
 | **Linux** | x86_64, GTK 3, OpenGL, glibc ≥ 2.38 | `…-linux-x64.tar.gz` |
 | **macOS** | macOS 12+ (Universal) | `…-macos-universal.dmg` (ad-hoc signed) |
@@ -178,13 +184,14 @@ See [DEVELOPMENT.md](docs/guides/DEVELOPMENT.md), [RELEASE_PROCESS.md](docs/guid
 
 ## Roadmap
 
-| Client | 6.1.1-beta.1 Status | Next Milestone |
+| Client | 6.1.1+ build and features | Verification |
 |---|---|---|
-| **Android Phone (`arm64-v8a`)** | **Full Real-Device Verified**: 35 sources (0 crashes), embedded `sing-box` + offline `HY-MT1.5` / `SenseVoice` / `Parakeet`, 4-zone captions, 16 zeroed defects, 30-min mixed endurance soak | Ongoing platform adapter maintenance |
-| **Android Tablet & TV** | Unified `arm64-v8a` APK; widget tests green | Full emulator/hardware validation for split-screen, 4-cell MultiView, and TV D-Pad translation/proxy flows |
-| **Windows (`x64`)** | CI portable build (playback, danmaku, system proxy, Cloud/LAN translation) | Bundle native `sing-box.dll`, `purelive_llama.dll`, desktop AAC decoder, and run full host soak testing |
-| **Linux (`x64`)** | CI tarball build (playback, danmaku, system proxy, Cloud/LAN translation) | Bundle `libpurelive_singbox.so`, `libpurelive_llama.so`, desktop AAC decoder, and run full WSLg/X11 soak testing |
-| **macOS / iOS / iPadOS** | Built via GitHub Actions `macos-15` (system proxy + Cloud/LAN translation) | Continuous CI build & iOS simulator smoke verification |
+| **Android phones** | Both `arm64-v8a` and `armeabi-v7a` retain the 5.8 / 5.9 / 6.0 release signature (#361) and bundle `libpurelive_tinyasr.so` with 16 KB ELF alignment. ARM64 also includes `libpurelive_singbox.so` and `libpurelive_llama.so`. | Redmi ARM64 passed the 35-source check, 30-minute mixed soak, MultiView (#363) and Hy-MT3 ARM64 testbench. Live Bilibili speech captions measured 18 ms. TinyLID downloaded directly in China without a proxy and passed SHA-256 verification. |
+| **Android tablets and foldables** | Shared Android APK | Wide-screen widget tests passed. Extended device testing is pending. |
+| **Android TV** | Unified APK with D-Pad focus, layout and update mirror fixes (#362) | Automated regression tests passed. Physical TV testing is pending [未实测]. |
+| **Windows x64** | Built-in `purelive_singbox.dll`, `purelive_llama.dll`, `purelive_tinyasr.dll` and FFmpeg AAC decoding. `WS_CLIPCHILDREN` and a generation-tagged startup frame fix the cold-start white window. Level-1 desktop room switcher (#365). | Windows host run verified with exit code `0`. |
+| **Linux x64** | Built-in `libpurelive_singbox.so`, `libpurelive_llama.so`, `libpurelive_tinyasr.so` and FFmpeg AAC decoding | WSLg run verified with exit code `0`. |
+| **macOS / iOS / iPadOS** | GitHub Actions `macos-26` (#364) builds iOS/iPadOS IPAs and a universal macOS app. The macOS packaging targets include ad-hoc signed `libpurelive_tinyasr.dylib` and `libpurelive_singbox.dylib`. | CI artifact verification and local Apple hardware tests are pending [未实测]. |
 
 ## License & Disclaimer
 

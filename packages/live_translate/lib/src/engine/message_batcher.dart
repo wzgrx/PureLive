@@ -221,7 +221,7 @@ final class MessageBatcher {
     }
 
     // The offline dictionary can recognize tokens (`8888`, `💀`, `KEKW`) that the generic noise filter drops.
-    // When a high-tier engine (e.g. HY-MT1.5) refines SuperChats, bypass ML Kit draft cache hits while STILL
+    // When a high-tier engine (e.g. Hy-MT3 1.8B) refines SuperChats, bypass ML Kit draft cache hits while STILL
     // running exact glossary/slang dictionary lookup BEFORE generic noise filtering so valid SuperChats are never dropped!
     final bypassDraftInstant = isSuperChat && (translator?.capabilities.usesDraftPreviewTier ?? false);
     if (!bypassDraftInstant) {

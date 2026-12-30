@@ -970,7 +970,7 @@ extension _SessionReconcileInternal on TranslationSessionController {
     if (displaySeq < _activeOverlayDisplaySeq && current?.identity.utteranceId != entry.identity.utteranceId) {
       return;
     }
-    // Do not interrupt an actively running committed streaming translation (e.g. HY-MT1.5)
+    // Do not interrupt an actively running committed streaming translation (e.g. Hy-MT3 1.8B)
     // with a non-translated draft or pending placeholder of the next fast-speech utterance.
     if (_isActivelyStreamingCommitted(current) && current!.identity.utteranceId != entry.identity.utteranceId) {
       return;

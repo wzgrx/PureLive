@@ -605,13 +605,13 @@ final class TextCapabilities {
   final bool supportsSourceLanguageDetection;
 
   /// When true, previews use a lightweight instant draft model (e.g. ML Kit) while
-  /// committed finals upgrade to a higher-quality model (e.g. HY-MT1.5-1.8B), so
+  /// committed finals upgrade to a higher-quality model (e.g. Hy-MT3-1.8B), so
   /// finals must NOT skip neural refinement just because preview source text matched.
   final bool usesDraftPreviewTier;
 
   /// When true, regular chat/danmaku and lightweight speech previews execute on a
   /// non-blocking OS-managed native NMT executor (Android ML Kit) rather than the
-  /// local C++ LLM isolate, avoiding permit starvation behind HY-MT1.5 speech finals.
+  /// local C++ LLM isolate, avoiding permit starvation behind Hy-MT3 1.8B speech finals.
   final bool usesLightweightNativeChatExecutor;
 
   /// Maximum items per single batch request.

@@ -317,7 +317,7 @@ final class _OfflineCacheEntry {
 /// Zero-latency two-tier [TextTranslator] combining:
 /// - Tier 0 (`0 ms`): Invisible-char cleanup, bot/URL filter, Glossary v3 (emojis/kaomoji/slang/regex/keepOriginal), LRU cache
 /// - Tier 1 (`15–30 ms`): Pre-warmed Android ML Kit neural translation for instant speech previews & chat bursts
-/// - Tier 2 (`~120–250 ms TTFT`): Resident on-device `Tencent HY-MT1.5-1.8B Q4_K_M` streaming refinement
+/// - Tier 2 (`~120–250 ms TTFT`): Resident on-device `Tencent Hy-MT3-1.8B Q4_K_M` streaming refinement
 ///   for speech finals & SuperChats with matched-only terminology intervention & rolling dialogue context
 final class OnDeviceOfflineTextTranslator implements TextTranslator {
   /// Creates an on-device offline text translator.
@@ -326,7 +326,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
   /// Native ML Kit bridge.
   final OfflineTranslateBridge bridge;
 
-  /// Optional resident flagship `HY-MT1.5-1.8B` engine for Tier 2 streaming refinement.
+  /// Optional resident flagship `Hy-MT3-1.8B` engine for Tier 2 streaming refinement.
   final OfflineHyMtEngine? hyMtEngine;
 
   static const int _maxCacheEntries = 4096;
@@ -703,9 +703,9 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
         : GlossaryResolver.fingerprint(ctx.glossary);
     final hyMt = hyMtEngine;
     // Two-tier routing (strictly consistent with `resolveInstant` tier separation):
-    // - Android: Tier 2 (`HY-MT1.5-1.8B`) handles anchor speech finals & SuperChats; Tier 1 (`ML Kit`) handles
+    // - Android: Tier 2 (`Hy-MT3-1.8B`) handles anchor speech finals & SuperChats; Tier 1 (`ML Kit`) handles
     //   15ms previews, regular chat bursts, and fallback.
-    // - Desktop (Linux/Windows/macOS): ML Kit is unavailable, so `HY-MT1.5` handles ALL non-preview requests
+    // - Desktop (Linux/Windows/macOS): ML Kit is unavailable, so `Hy-MT3 1.8B` handles ALL non-preview requests
     //   (speech finals, SuperChats, and chat messages) natively on desktop CPU/GPU.
     final isDesktop = defaultTargetPlatform != TargetPlatform.android;
     final canUseHyMt =
