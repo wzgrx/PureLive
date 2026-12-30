@@ -5,7 +5,10 @@ import 'package:live_translate/src/contracts/provider_contracts.dart';
 import 'package:live_translate/src/contracts/translation_enums_and_catalog.dart';
 import 'package:live_translate/src/contracts/translation_time.dart';
 import 'package:live_translate/src/engine/slang_glossary_catalog.dart';
+import 'package:live_translate/src/providers/cloud_model_profile.dart';
 import 'package:live_translate/src/providers/translation_http.dart';
+
+export 'cloud_model_profile.dart';
 
 part 'openai_compatible_protocol.dart';
 
@@ -22,12 +25,12 @@ enum OpenAiProviderPreset {
     mode: TranslationMode.cloudByok,
   ),
 
-  /// DeepSeek API (`deepseek-chat`).
+  /// DeepSeek API (`deepseek-flash`).
   deepseek(
     id: 'deepseek',
     displayName: 'DeepSeek',
     defaultBaseUrl: 'https://api.deepseek.com/v1',
-    defaultModel: 'deepseek-chat',
+    defaultModel: 'deepseek-flash',
     requiresApiKey: true,
     mode: TranslationMode.cloudByok,
   ),
@@ -168,8 +171,8 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
     this.enableStreaming = true,
     this.disableThinking = true,
     this.extraHeaders = const {},
-    this.inputTokenCentsPer1M = 15.0,
-    this.outputTokenCentsPer1M = 60.0,
+    double inputTokenCentsPer1M = 15.0,
+    double outputTokenCentsPer1M = 60.0,
     this.userAgent = 'PureLive/6.1 (Flutter; Dart)',
     String? sessionId,
     TranslationHttpClient? httpClient,
@@ -177,6 +180,16 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
            ? sessionId.trim()
            : 'purelive-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
        _http = httpClient ?? IoTranslationHttpClient() {
+    _profile = resolveCloudModelProfile(
+      providerId: id,
+      host: _baseUri.host,
+      model: model,
+      disableThinking: disableThinking,
+      isLocalLlamaServer: isLocalLlamaServer,
+      isLocalOllama: isLocalOllama,
+      fallbackInputCentsPer1M: inputTokenCentsPer1M,
+      fallbackOutputCentsPer1M: outputTokenCentsPer1M,
+    );
     if (mode == TranslationMode.localOffline) {
       throw ArgumentError.value(
         mode,
@@ -191,6 +204,7 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
     OpenAiProviderPreset preset, {
     String? apiKey,
     Uri? customBaseUri,
+    TranslationMode? modeOverride,
     String? model,
     bool allowPlainTextFallback = false,
     bool enableStreaming = true,
@@ -203,7 +217,7 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
     baseUri: customBaseUri ?? Uri.parse(preset.defaultBaseUrl),
     model: model ?? preset.defaultModel,
     apiKey: apiKey ?? '',
-    mode: preset.mode,
+    mode: modeOverride ?? preset.mode,
     requiresApiKey: preset.requiresApiKey,
     allowPlainTextFallback: allowPlainTextFallback,
     enableStreaming: enableStreaming,
@@ -251,14 +265,15 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
   final Map<String, String> extraHeaders;
 
   /// Input token cost estimate in cents per 1M tokens.
-  final double inputTokenCentsPer1M;
+  double get inputTokenCentsPer1M => _profile.inputTokenCentsPer1M;
 
   /// Output token cost estimate in cents per 1M tokens.
-  final double outputTokenCentsPer1M;
+  double get outputTokenCentsPer1M => _profile.outputTokenCentsPer1M;
+  late final CloudModelProfile _profile;
   final TranslationHttpClient _http;
 
   /// Whether [model] uses DashScope's dedicated Qwen-MT request schema.
-  bool get isQwenMtModel => model.trim().toLowerCase().startsWith('qwen-mt');
+  bool get isQwenMtModel => _profile.isQwenMt;
 
   /// Whether this translator targets OpenCode Go (`opencode.ai`).
   bool get isOpenCodeGo =>
@@ -268,7 +283,8 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
       _baseUri.host.toLowerCase().endsWith('.opencode.ai');
 
   /// Whether this translator targets a local `llama-server` / loopback non-Ollama host.
-  bool get isLocalLlamaServer => id == 'llama_server' || (isLoopbackUri(_baseUri) && id != 'ollama');
+  bool get isLocalLlamaServer =>
+      id == 'llama_server' || (!requiresApiKey && isLoopbackUri(_baseUri) && id != 'ollama');
 
   /// Whether this translator targets a local Ollama instance.
   bool get isLocalOllama => id == 'ollama';
@@ -352,6 +368,7 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
 
   @override
   TextCapabilities get capabilities => TextCapabilities(
+    supportsStreaming: enableStreaming,
     supportsBatch: !isQwenMtModel,
     supportsContextWindow: true,
     supportsGlossary: true,
@@ -398,13 +415,7 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
         return;
       }
 
-      final payload = <String, Object?>{
-        'model': model,
-        'temperature': 0.1,
-        'messages': buildMessages(request),
-        if (request.maxTokens != null) 'max_tokens': request.maxTokens,
-      };
-      _applyLowLatencyPayloadOptions(payload);
+      final payload = _payload(buildMessages(request), maxTokens: request.maxTokens);
 
       final resp = await _http.postJson(
         joinApiPath(_baseUri, '/chat/completions'),
@@ -489,16 +500,7 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
     StreamingTranslationHttpClient streamingHttp,
   ) async* {
     final item = request.items.first;
-    final payload = <String, Object?>{
-      'model': model,
-      'temperature': 0.1,
-      'stream': true,
-      if (mode == TranslationMode.cloudByok) 'stream_options': const {'include_usage': true},
-      'messages': buildSingleStreamingMessages(request),
-      'max_tokens': request.maxTokens ?? 160,
-    };
-    _applyLowLatencyPayloadOptions(payload);
-
+    final payload = _payload(buildSingleStreamingMessages(request), stream: true, maxTokens: request.maxTokens ?? 160);
     final frames = streamingHttp.postJsonSse(
       joinApiPath(_baseUri, '/chat/completions'),
       payload,
@@ -522,7 +524,7 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
       if (request.cancelToken?.isCancelled ?? false) return;
       final payload = <String, Object?>{
         'model': model,
-        if (streamingHttp != null) 'stream': true,
+        if (streamingHttp != null) ..._streamOptions,
         'messages': [
           {'role': 'user', 'content': item.text},
         ],
@@ -570,8 +572,13 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
       final inTok = safeJsonInt(rawUsage['prompt_tokens']);
       final outTok = safeJsonInt(rawUsage['completion_tokens']);
       if (inTok != null && outTok != null && inTok >= 0 && outTok >= 0) {
+        final details = rawUsage['prompt_tokens_details'];
+        final hits = safeJsonInt(rawUsage['prompt_cache_hit_tokens']) ??
+            (details is TranslationJson ? safeJsonInt(details['cached_tokens']) : null);
+        final cached = (hits ?? 0).clamp(0, inTok);
+        final promptCost = (inTok - cached) * inputTokenCentsPer1M + cached * _profile.cachedInputTokenCentsPer1M;
         final costCents = mode == TranslationMode.cloudByok
-            ? (inTok * inputTokenCentsPer1M + outTok * outputTokenCentsPer1M) / 1000000.0
+            ? (promptCost + outTok * outputTokenCentsPer1M) / 1000000.0
             : 0.0;
         return TranslationUsage(
           inputChars: inputChars,
@@ -671,11 +678,58 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
     }
 
     try {
-      final resp = await _http.get(
+      var resp = await _http.get(
         joinApiPath(_baseUri, '/models'),
         headers: _buildHeaders(),
         timeout: const Duration(seconds: 10),
       );
+      final models = <String>[];
+      try {
+        final decoded = jsonDecode(resp.body);
+        if (resp.isSuccess && decoded is TranslationJson && decoded['data'] is List) {
+          for (final m in (decoded['data']! as List).take(50)) {
+            if (m is TranslationJson) {
+              final idStr = safeJsonString(m['id']);
+              if (idStr != null && idStr.isNotEmpty) models.add(idStr);
+            }
+          }
+        }
+      } on FormatException {
+        // Local servers may return simplified /models payloads.
+      }
+
+      if (resp.statusCode == 404 || resp.statusCode == 405 || (resp.isSuccess && models.isEmpty)) {
+        final payload = _payload([
+          {'role': 'user', 'content': 'Hello'},
+        ], maxTokens: 8);
+        if (isQwenMtModel) payload['translation_options'] = {'source_lang': 'English', 'target_lang': 'Chinese'};
+        final localCatalog = resp.isSuccess && (isLocalLlamaServer || isLocalOllama);
+        resp = await _http.postJson(
+          joinApiPath(_baseUri, '/chat/completions'),
+          payload,
+          headers: _buildHeaders(),
+          timeout: const Duration(seconds: 10),
+        );
+        if (resp.isSuccess) {
+          final decoded = jsonDecode(resp.body);
+          if (decoded is! TranslationJson || decoded['error'] != null) {
+            throw const TranslationError(TranslationErrorKind.protocol, '翻译响应格式无效');
+          }
+          // Some local servers return their empty model catalog on both routes.
+          final data = decoded['data'];
+          final catalogOnly = localCatalog && data is List && data.isEmpty;
+          if (!catalogOnly) {
+            final choices = decoded['choices'];
+            final message = choices is List && choices.isNotEmpty && choices.first is TranslationJson
+                ? (choices.first as TranslationJson)['message']
+                : null;
+            final text = message is TranslationJson ? safeJsonString(message['content']) : null;
+            if (text == null || text.trim().isEmpty) {
+              throw const TranslationError(TranslationErrorKind.protocol, '翻译响应内容为空');
+            }
+          }
+        }
+      }
       if (!resp.isSuccess) {
         final err = mapHttpError(resp);
         final authed = err.kind != TranslationErrorKind.authentication && err.kind != TranslationErrorKind.permission;
@@ -688,27 +742,16 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
         );
       }
 
-      final models = <String>[];
-      try {
-        final decoded = jsonDecode(resp.body);
-        if (decoded is TranslationJson && decoded['data'] is List) {
-          for (final m in (decoded['data']! as List).take(50)) {
-            if (m is TranslationJson) {
-              final idStr = safeJsonString(m['id']);
-              if (idStr != null && idStr.isNotEmpty) models.add(idStr);
-            }
-          }
-        }
-      } on FormatException {
-        // Local servers may return simplified /models payloads.
-      }
-
       return ProviderHealthResult(
         ok: true,
         authenticated: true,
         latencyMs: resp.latencyMs,
         availableModels: List.unmodifiable(models),
         message: '鉴权通过 · 延迟 ${resp.latencyMs} ms',
+      );
+    } on FormatException {
+      return const ProviderHealthResult(
+        ok: false, authenticated: false, latencyMs: 0, errorKind: TranslationErrorKind.protocol,
       );
     } on TranslationError catch (e) {
       return ProviderHealthResult(ok: false, authenticated: false, latencyMs: 0, message: e.message, errorKind: e.kind);

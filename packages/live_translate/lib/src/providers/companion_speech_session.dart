@@ -37,16 +37,6 @@ final class _CompanionSpeechSession implements SpeechSession {
   @override
   Stream<SpeechEvent> get events => _events.stream;
 
-  void sendConfig(TranslationJson payload) {
-    if (_closed) return;
-    final text = jsonEncode(payload);
-    if (_duplex is TranslationTextDuplex) {
-      _duplex.sendText(text);
-    } else {
-      _duplex.write(utf8.encode(text));
-    }
-  }
-
   Future<void> sendConfigAsync(TranslationJson payload) async {
     if (_closed) return;
     final text = jsonEncode(payload);
@@ -165,12 +155,13 @@ final class _CompanionSpeechSession implements SpeechSession {
       _closeEventsSafely();
       return;
     }
+    final end = sendConfigAsync({'type': 'session.end'});
+    _closed = true;
     try {
-      sendConfig({'type': 'session.end'});
+      await end.timeout(const Duration(milliseconds: 250));
     } on Object {
       // Best-effort end frame before closing socket.
     }
-    _closed = true;
     try {
       await _sub?.cancel();
     } on Object {
@@ -204,41 +195,118 @@ final class _IoWebSocketDuplex implements BackpressureDuplex {
     String expectedTlsFingerprint = '',
     TranslationCancelToken? cancelToken,
   }) async {
-    final client = createPinnedHttpClient(expectedTlsFingerprint: expectedTlsFingerprint);
-    try {
-      final ws = await WebSocket.connect(uri.toString(), headers: headers, customClient: client).timeout(timeout);
-      return _IoWebSocketDuplex(ws, client, cancelToken: cancelToken);
-    } on TimeoutException {
+    final expected = normalizeTlsFingerprint(expectedTlsFingerprint);
+    final client = createPinnedHttpClient();
+    SecureSocket? pinned;
+    var finished = false;
+    void abort() {
+      finished = true;
+      pinned?.destroy();
       client.close(force: true);
+    }
+
+    cancelToken?.addListener(abort);
+    try {
+      final WebSocket ws;
+      if (uri.scheme.toLowerCase() == 'wss' && expected.isNotEmpty) {
+        final port = uri.hasPort ? uri.port : 443;
+        final socket = await SecureSocket.connect(
+          uri.host,
+          port,
+          onBadCertificate: (cert) => certificateSha256Hex(cert) == expected,
+        ).then((socket) {
+          if (finished) socket.destroy();
+          return socket;
+        }).timeout(timeout);
+        pinned = socket;
+        if (finished) throw const TranslationError(TranslationErrorKind.cancelled, 'Companion 连接已取消');
+        // Trusted certificates skip onBadCertificate. Check before writing any credentials.
+        final peerCert = socket.peerCertificate;
+        if (peerCert == null || certificateSha256Hex(peerCert) != expected) {
+          socket.destroy();
+          throw const TranslationError(TranslationErrorKind.authentication, 'Companion WSS 服务端 TLS 证书指纹校验失败');
+        }
+        ws = await _upgrade(client, socket, uri, headers).timeout(timeout);
+      } else {
+        ws = await WebSocket.connect(uri.toString(), headers: headers, customClient: client).timeout(timeout);
+      }
+      ws.pingInterval = const Duration(seconds: 20);
+      return _IoWebSocketDuplex(ws, client, cancelToken: cancelToken);
+    } on TranslationError {
+      abort();
+      rethrow;
+    } on TimeoutException {
+      abort();
       throw const TranslationError(TranslationErrorKind.timeout, 'WebSocket 连接超时', retryable: true);
     } on HandshakeException catch (e) {
-      client.close(force: true);
+      abort();
       throw TranslationError(
         TranslationErrorKind.authentication,
         'WebSocket TLS 握手失败: ${TranslationSyncIsolation.redactDiagnostic(e.message)}',
       );
     } on WebSocketException catch (e) {
-      client.close(force: true);
+      abort();
       throw TranslationError(
         TranslationErrorKind.protocol,
         'WebSocket 协议错误: ${TranslationSyncIsolation.redactDiagnostic(e.message)}',
         retryable: true,
       );
     } on SocketException catch (e) {
-      client.close(force: true);
+      abort();
       throw TranslationError(
         TranslationErrorKind.network,
         'WebSocket 连接失败: ${TranslationSyncIsolation.redactDiagnostic(e.message)}',
         retryable: true,
       );
     } on Object catch (e) {
-      client.close(force: true);
+      abort();
       throw TranslationError(
         TranslationErrorKind.network,
         'WebSocket 连接异常: ${TranslationSyncIsolation.redactDiagnostic(e.toString())}',
         retryable: true,
       );
+    } finally {
+      cancelToken?.removeListener(abort);
     }
+  }
+
+  static Future<WebSocket> _upgrade(
+    HttpClient client,
+    SecureSocket socket,
+    Uri uri,
+    Map<String, String> headers,
+  ) async {
+    // TLS is already established. Let dart:io parse HTTP/1.1 headers and retain
+    // any WebSocket bytes received in the same packet as the header terminator.
+    var used = false;
+    client
+      ..findProxy = ((_) => 'DIRECT')
+      ..connectionFactory = (_, _, _) async {
+        if (used) throw const WebSocketException('Unexpected upgrade retry');
+        used = true;
+        return ConnectionTask.fromSocket(Future<Socket>.syncValue(socket), socket.destroy);
+      };
+    final request = await client.getUrl(uri.replace(scheme: 'http', port: socket.remotePort));
+    request.followRedirects = false;
+    final random = Random.secure();
+    final key = base64Encode(List.generate(16, (_) => random.nextInt(256)));
+    headers.forEach(request.headers.set);
+    request.headers
+      ..set(HttpHeaders.hostHeader, uri.authority)
+      ..set(HttpHeaders.upgradeHeader, 'websocket')
+      ..set(HttpHeaders.connectionHeader, 'Upgrade')
+      ..set('Sec-WebSocket-Version', '13')
+      ..set('Sec-WebSocket-Key', key);
+    final response = await request.close();
+    final accept = base64Encode(sha1.convert(ascii.encode('${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11')).bytes);
+    final connection = response.headers[HttpHeaders.connectionHeader] ?? const <String>[];
+    if (response.statusCode != HttpStatus.switchingProtocols ||
+        response.headers.value(HttpHeaders.upgradeHeader)?.toLowerCase() != 'websocket' ||
+        !connection.expand((v) => v.split(',')).any((v) => v.trim().toLowerCase() == 'upgrade') ||
+        response.headers.value('Sec-WebSocket-Accept') != accept) {
+      throw const WebSocketException('Invalid Companion WebSocket upgrade');
+    }
+    return WebSocket.fromUpgradedSocket(await response.detachSocket(), serverSide: false);
   }
 
   @override

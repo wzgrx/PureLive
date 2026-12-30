@@ -145,6 +145,10 @@ final class BoundedWebSocketWriter {
       }
       try {
         await _ws.addStream(Stream<Object>.value(payload)).timeout(writeTimeout);
+      } on TimeoutException {
+        markClosed();
+        unawaited(_ws.close().catchError((Object _) {}));
+        rethrow;
       } finally {
         _pendingBytes = (_pendingBytes - byteLength).clamp(0, maxPendingBytes);
       }
@@ -252,6 +256,7 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
     Duration timeout = const Duration(seconds: 30),
     TranslationCancelToken? cancelToken,
   }) {
+    String escape(String value) => value.replaceAll('"', '%22').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
     final boundary = '----PureLiveTranslate${DateTime.now().microsecondsSinceEpoch}';
     final payload = BytesBuilder(copy: false);
 
@@ -259,7 +264,7 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
       payload.add(
         utf8.encode(
           '--$boundary\r\n'
-          'Content-Disposition: form-data; name="${entry.key}"\r\n\r\n'
+          'Content-Disposition: form-data; name="${escape(entry.key)}"\r\n\r\n'
           '${entry.value}\r\n',
         ),
       );
@@ -268,7 +273,7 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
       ..add(
         utf8.encode(
           '--$boundary\r\n'
-          'Content-Disposition: form-data; name="$fileField"; filename="$filename"\r\n'
+          'Content-Disposition: form-data; name="${escape(fileField)}"; filename="${escape(filename)}"\r\n'
           'Content-Type: $contentType\r\n\r\n',
         ),
       )
@@ -483,168 +488,112 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
     TranslationJson body, {
     Map<String, String> headers = const {},
     Duration timeout = const Duration(seconds: 30),
+    Duration? idleTimeout,
     TranslationCancelToken? cancelToken,
-  }) async* {
-    if (cancelToken != null && cancelToken.isCancelled) {
-      throw const TranslationError(TranslationErrorKind.cancelled, '请求已取消');
-    }
+  }) {
+    final output = StreamController<TranslationSseEvent>();
+    final sw = Stopwatch();
+    HttpClientRequest? request;
+    StreamSubscription<Object?>? subscription;
+    Timer? deadline;
+    Timer? idle;
+    const expired = TranslationError(TranslationErrorKind.timeout, '流式翻译请求超时', retryable: true);
+    const cancelled = TranslationError(TranslationErrorKind.cancelled, '请求已取消');
+    const limit = Duration(seconds: 15);
+    final wait = idleTimeout ?? (timeout < limit ? timeout : limit);
 
-    final sw = Stopwatch()..start();
-    final bodyBytes = Uint8List.fromList(utf8.encode(jsonEncode(body)));
-    HttpClientRequest? req;
-    var timedOut = false;
-    var cancelled = false;
+    late void Function() cancel;
 
-    void onCancelled() {
-      cancelled = true;
-      try {
-        req?.abort(const TranslationError(TranslationErrorKind.cancelled, '请求已取消'));
-      } on Object {
-        // Ignore abort errors on already-closed requests.
-      }
-    }
-
-    cancelToken?.addListener(onCancelled);
-    final timer = Timer(timeout, () {
-      timedOut = true;
-      try {
-        req?.abort(TimeoutException('流式翻译请求超时', timeout));
-      } on Object {
-        // Ignore abort errors on already-closed requests.
-      }
-    });
-
-    Duration remaining() {
-      final left = timeout - sw.elapsed;
-      return left <= Duration.zero ? const Duration(milliseconds: 1) : left;
-    }
-
-    try {
-      req = await _client.postUrl(uri).timeout(remaining());
-      if (cancelled || (cancelToken != null && cancelToken.isCancelled)) {
-        req.abort(const TranslationError(TranslationErrorKind.cancelled, '请求已取消'));
-        throw const TranslationError(TranslationErrorKind.cancelled, '请求已取消');
-      }
-      if (timedOut) {
-        req.abort(TimeoutException('流式翻译请求超时', timeout));
-        throw const TranslationError(TranslationErrorKind.timeout, '流式翻译请求超时', retryable: true);
-      }
-
-      req
-        ..persistentConnection = true
-        ..headers.set(HttpHeaders.contentTypeHeader, ContentType.json.value)
-        ..headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
-      headers.forEach(req.headers.set);
-      req
-        ..headers.set(HttpHeaders.contentTypeHeader, ContentType.json.value)
-        ..headers.set(HttpHeaders.acceptHeader, 'text/event-stream')
-        ..contentLength = bodyBytes.length
-        ..add(bodyBytes);
-
-      final resp = await req.close().timeout(remaining());
-      if (cancelled || (cancelToken != null && cancelToken.isCancelled)) {
-        throw const TranslationError(TranslationErrorKind.cancelled, '请求已取消');
-      }
-
-      final expectedFp = expectedTlsFingerprint == null ? '' : normalizeTlsFingerprint(expectedTlsFingerprint!);
-      if (expectedFp.isNotEmpty && resp.certificate != null) {
-        final actual = certificateSha256Hex(resp.certificate!);
-        if (actual != expectedFp) {
-          throw const TranslationError(TranslationErrorKind.authentication, '服务端 TLS 证书指纹校验失败');
-        }
-      }
-
-      if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        final errBytes = BytesBuilder(copy: false);
-        await for (final chunk in resp.timeout(remaining())) {
-          if (errBytes.length + chunk.length <= maxResponseBytes) errBytes.add(chunk);
-        }
-        final errResp = TranslationHttpResponse(
-          statusCode: resp.statusCode,
-          body: utf8.decode(errBytes.takeBytes(), allowMalformed: true),
-          headers: _flattenHeaders(resp.headers),
-          latencyMs: sw.elapsedMilliseconds,
+    void finish([Object? error]) {
+      if (output.isClosed) return;
+      deadline?.cancel();
+      idle?.cancel();
+      cancelToken?.removeListener(cancel);
+      if (subscription == null) request?.abort();
+      unawaited(subscription?.cancel().catchError((Object _) {}));
+      if (error != null) {
+        output.addError(
+          error is TranslationError
+              ? error
+              : TranslationError(
+                  error is HandshakeException ? TranslationErrorKind.authentication : TranslationErrorKind.network,
+                  TranslationSyncIsolation.redactDiagnostic(error.toString()),
+                  retryable: error is! HandshakeException,
+                ),
         );
-        throw mapHttpError(errResp);
       }
-
-      var totalBytes = 0;
-      var currentEvent = '';
-      var lineCarry = '';
-      await for (final chunk in resp.timeout(remaining())) {
-        if (cancelled || (cancelToken != null && cancelToken.isCancelled)) {
-          throw const TranslationError(TranslationErrorKind.cancelled, '请求已取消');
-        }
-        if (timedOut) {
-          throw const TranslationError(TranslationErrorKind.timeout, '流式翻译请求超时', retryable: true);
-        }
-        totalBytes += chunk.length;
-        if (totalBytes > maxResponseBytes) {
-          throw const TranslationError(TranslationErrorKind.protocol, '流式翻译响应超出安全上限');
-        }
-        final combined = lineCarry + utf8.decode(chunk, allowMalformed: true);
-        final lines = combined.split('\n');
-        lineCarry = lines.removeLast();
-        for (final rawLine in lines) {
-          final line = rawLine.endsWith('\r') ? rawLine.substring(0, rawLine.length - 1) : rawLine;
-          if (line.isEmpty) {
-            currentEvent = '';
-            continue;
-          }
-          if (line.startsWith('event:')) {
-            currentEvent = line.substring(6).trim();
-          } else if (line.startsWith('data:')) {
-            final data = line.substring(5).trim();
-            if (data.isNotEmpty) {
-              yield TranslationSseEvent(data: data, event: currentEvent, elapsedMs: sw.elapsedMilliseconds);
-            }
-          }
-        }
-      }
-
-      final trailing = lineCarry.trim();
-      if (trailing.startsWith('data:')) {
-        final data = trailing.substring(5).trim();
-        if (data.isNotEmpty) {
-          yield TranslationSseEvent(data: data, event: currentEvent, elapsedMs: sw.elapsedMilliseconds);
-        }
-      }
-    } on TranslationError {
-      rethrow;
-    } on TimeoutException {
-      try {
-        req?.abort();
-      } on Object {
-        // Ignore abort errors.
-      }
-      throw const TranslationError(TranslationErrorKind.timeout, '流式翻译请求超时', retryable: true);
-    } on HandshakeException catch (e) {
-      throw TranslationError(
-        TranslationErrorKind.authentication,
-        'TLS 握手失败: ${TranslationSyncIsolation.redactDiagnostic(e.message)}',
-      );
-    } on SocketException catch (e) {
-      if (cancelled || (cancelToken != null && cancelToken.isCancelled)) {
-        throw const TranslationError(TranslationErrorKind.cancelled, '请求已取消');
-      }
-      throw TranslationError(
-        TranslationErrorKind.network,
-        '网络连接失败: ${TranslationSyncIsolation.redactDiagnostic(e.message)}',
-        retryable: true,
-      );
-    } on HttpException catch (e) {
-      if (cancelled || (cancelToken != null && cancelToken.isCancelled)) {
-        throw const TranslationError(TranslationErrorKind.cancelled, '请求已取消');
-      }
-      throw TranslationError(
-        TranslationErrorKind.network,
-        'HTTP 流式传输异常: ${TranslationSyncIsolation.redactDiagnostic(e.message)}',
-        retryable: true,
-      );
-    } finally {
-      timer.cancel();
-      cancelToken?.removeListener(onCancelled);
+      unawaited(output.close());
     }
+
+    void resetIdle() {
+      idle?.cancel();
+      idle = Timer(wait, () => finish(expired));
+    }
+
+    Future<void> start() async {
+      sw.start();
+      deadline = Timer(timeout, () => finish(expired));
+      cancelToken?.addListener(cancel);
+      if (output.isClosed) return;
+      try {
+        final bytes = utf8.encode(jsonEncode(body));
+        final req = request = await _client.postUrl(uri);
+        if (output.isClosed) return req.abort();
+        headers.forEach(req.headers.set);
+        req
+          ..headers.set(HttpHeaders.contentTypeHeader, ContentType.json.value)
+          ..headers.set(HttpHeaders.acceptHeader, 'text/event-stream')
+          ..contentLength = bytes.length
+          ..add(bytes);
+        resetIdle();
+        final resp = await req.close();
+        final pin = normalizeTlsFingerprint(expectedTlsFingerprint ?? '');
+        final mismatch = pin.isNotEmpty && resp.certificate != null && certificateSha256Hex(resp.certificate!) != pin;
+        if (output.isClosed || mismatch) {
+          await resp.listen(null).cancel();
+          return finish(const TranslationError(TranslationErrorKind.authentication, '服务端 TLS 证书指纹校验失败'));
+        }
+        resetIdle();
+        if (resp.statusCode < 200 || resp.statusCode >= 300) {
+          final data = BytesBuilder(copy: false);
+          final cap = maxResponseBytes.clamp(0, 65536);
+          void fail() => finish(mapHttpError(TranslationHttpResponse(
+            statusCode: resp.statusCode,
+            headers: _flattenHeaders(resp.headers),
+            body: utf8.decode(data.takeBytes(), allowMalformed: true),
+          )));
+          subscription = resp.listen((chunk) {
+            resetIdle();
+            final left = cap - data.length;
+            data.add(chunk.length > left ? chunk.sublist(0, left) : chunk);
+            if (data.length >= cap) fail();
+          }, onDone: fail, onError: finish);
+          return;
+        }
+        var size = 0;
+        final chunks = resp.map((chunk) {
+          resetIdle();
+          size += chunk.length;
+          if (size > maxResponseBytes) {
+            throw const TranslationError(TranslationErrorKind.protocol, '流式翻译响应超出安全上限');
+          }
+          return chunk;
+        });
+        subscription = decodeSse(utf8.decoder.bind(chunks), clock: sw).listen(
+          output.add, onDone: finish, onError: finish,
+        );
+      } on Object catch (e) {
+        finish(e);
+      }
+    }
+
+    cancel = () => finish(cancelled);
+    output
+      ..onListen = start
+      ..onPause = (() => subscription?.pause())
+      ..onResume = (() => subscription?.resume())
+      ..onCancel = finish;
+    return output.stream;
   }
 
   static Map<String, String> _flattenHeaders(HttpHeaders headers) {
@@ -656,11 +605,62 @@ final class IoTranslationHttpClient implements StreamingTranslationHttpClient {
   }
 }
 
+/// Frames decoded SSE text, including a final unterminated event.
+Stream<TranslationSseEvent> decodeSse(Stream<String> text, {Stopwatch? clock}) {
+  final data = <String>[];
+  var event = '';
+  void dispatch(EventSink<TranslationSseEvent> sink) {
+    if (data.isNotEmpty) {
+      sink.add(TranslationSseEvent(data: data.join('\n'), event: event, elapsedMs: clock?.elapsedMilliseconds ?? 0));
+    }
+    data.clear();
+    event = '';
+  }
+
+  return text.transform(const LineSplitter()).transform(StreamTransformer.fromHandlers(
+    handleData: (line, sink) {
+      if (line.isEmpty) return dispatch(sink);
+      final colon = line.indexOf(':');
+      if (colon == 0) return;
+      final field = colon < 0 ? line : line.substring(0, colon);
+      final value = colon < 0 ? '' : line.substring(colon + (line.startsWith(' ', colon + 1) ? 2 : 1));
+      if (field == 'data') data.add(value);
+      if (field == 'event') event = value;
+    },
+    handleDone: (sink) {
+      dispatch(sink);
+      sink.close();
+    },
+  ));
+}
+
+/// Parses Retry-After seconds, HTTP dates and Groq request reset durations.
+Duration? parseRetryAfterHeader(Map<String, String> headers, {DateTime? now}) {
+  final values = {for (final e in headers.entries) e.key.toLowerCase(): e.value.trim()};
+  final retry = values['retry-after'];
+  if (retry != null) {
+    final seconds = int.tryParse(retry);
+    if (seconds != null && seconds >= 0) return Duration(seconds: seconds);
+    try {
+      final delay = HttpDate.parse(retry).difference(now ?? DateTime.now());
+      return delay.isNegative ? Duration.zero : delay;
+    } on Exception {
+      // Fall through to the provider-specific reset header.
+    }
+  }
+  final reset = values['x-ratelimit-reset-requests'];
+  if (reset == null || reset.isEmpty) return null;
+  final match = RegExp(r'^(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?(?:(\d+)ms)?$').firstMatch(reset);
+  if (match == null) return null;
+  return Duration(
+    minutes: int.tryParse(match[1] ?? '') ?? 0,
+    milliseconds: (double.parse(match[2] ?? '0') * 1000).round() + (int.tryParse(match[3] ?? '') ?? 0),
+  );
+}
+
 /// Maps HTTP error responses into typed [TranslationError] values with redaction before truncation.
 TranslationError mapHttpError(TranslationHttpResponse resp) {
-  final retryAfterRaw = resp.headers['retry-after'];
-  final retrySec = retryAfterRaw == null ? null : int.tryParse(retryAfterRaw.trim());
-  final retryAfter = retrySec != null && retrySec > 0 ? Duration(seconds: retrySec) : null;
+  final retryAfter = parseRetryAfterHeader(resp.headers);
 
   final redactedFull = TranslationSyncIsolation.redactDiagnostic(resp.body);
   final snippet = redactedFull.length > 240 ? '${redactedFull.substring(0, 240)}…' : redactedFull;
@@ -680,6 +680,7 @@ TranslationError mapHttpError(TranslationHttpResponse resp) {
     >= 500 && < 600 => TranslationError(
       TranslationErrorKind.overloaded,
       '翻译服务暂时过载 (${resp.statusCode})',
+      retryAfter: retryAfter,
       statusCode: resp.statusCode,
       retryable: true,
     ),

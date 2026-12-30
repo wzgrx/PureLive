@@ -122,6 +122,31 @@ enum CloudSpeechPreset {
     centsPerMinute: 0.25,
   ),
 
+  /// DashScope Qwen3-ASR streaming transcription.
+  dashscopeQwenRealtime(
+    id: 'dashscope_qwen_realtime',
+    displayName: '阿里云百炼流式 (Qwen3-ASR-Flash-Realtime · 16kHz)',
+    defaultBaseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    defaultModel: 'qwen3-asr-flash-realtime',
+    defaultRealtimeWsUrl: 'wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen3-asr-flash-realtime',
+    requiresApiKey: true,
+    wireProtocol: SpeechWireProtocol.chatInputAudio,
+    centsPerMinute: 0.25,
+  ),
+
+  /// Deepgram Nova-3 streaming transcription.
+  deepgramNova3(
+    id: 'deepgram_nova3',
+    displayName: 'Deepgram (Nova-3 流式 · 16kHz)',
+    defaultBaseUrl: 'https://api.deepgram.com/v1',
+    defaultModel: 'nova-3',
+    defaultRealtimeWsUrl: 'wss://api.deepgram.com/v1/listen?model=nova-3&encoding=linear16&sample_rate=16000'
+        '&channels=1&interim_results=true&punctuate=true',
+    requiresApiKey: true,
+    wireProtocol: SpeechWireProtocol.multipartTranscriptions,
+    centsPerMinute: 0.43,
+  ),
+
   /// OpenAI GPT-4o Mini Transcribe.
   openaiMiniTranscribe(
     id: 'openai_transcribe',
@@ -174,6 +199,7 @@ enum CloudSpeechPreset {
     required this.requiresApiKey,
     required this.wireProtocol,
     required this.centsPerMinute,
+    this.defaultRealtimeWsUrl = '',
   });
 
   /// Stable preset identifier.
@@ -187,6 +213,9 @@ enum CloudSpeechPreset {
 
   /// Model identifier sent to the service by default.
   final String defaultModel;
+
+  /// Streaming endpoint, empty for HTTP-only presets.
+  final String defaultRealtimeWsUrl;
 
   /// Whether this preset requires a separate API key.
   final bool requiresApiKey;

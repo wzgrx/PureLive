@@ -495,9 +495,9 @@ final class TranslationOfflineController {
     };
   }
 
-  /// Prefers a committed pin, then Hy-MT3, then existing HY-MT1.5 installations.
+  /// Prefers a committed pin, then Hy-MT3 (HY-MT1.5 is retired).
   ({String modelId, String path})? resolveInstalledHyMtModelRaw() {
-    final candidates = [OfflineModelCatalog.hyMt3_18bQ4Km.modelId, OfflineModelCatalog.hyMt15_18bQ4Km.modelId];
+    final candidates = [OfflineModelCatalog.hyMt3_18bQ4Km.modelId];
     if (candidates.remove(_preferredHyMtModelId)) candidates.insert(0, _preferredHyMtModelId);
     for (final modelId in candidates) {
       final path = packManager.resolveGgufModelPath(modelId);

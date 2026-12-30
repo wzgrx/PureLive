@@ -116,7 +116,7 @@ void main() {
   group('Granular Provider, Engine & Audio Coverage', () {
     test('OpenAiProviderPreset exposes DeepSeek, Qwen, OpenAI, Gemini, llama-server, Ollama', () {
       expect(OpenAiProviderPreset.values.length, greaterThanOrEqualTo(6));
-      expect(OpenAiProviderPreset.deepseek.defaultModel, 'deepseek-chat');
+      expect(OpenAiProviderPreset.deepseek.defaultModel, 'deepseek-flash');
       expect(OpenAiProviderPreset.qwen.defaultModel, isNotEmpty);
       expect(OpenAiProviderPreset.llamaServer.requiresApiKey, isFalse);
       expect(OpenAiProviderPreset.ollama.requiresApiKey, isFalse);

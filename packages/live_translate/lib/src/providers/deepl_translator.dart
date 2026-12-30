@@ -102,14 +102,15 @@ final class DeepLTextTranslator implements CostEstimatingTextTranslator {
     final tail = recent.length > 3 ? recent.sublist(recent.length - 3) : recent;
     final contextString = tail.map((s) => s.sourceText).join(' ');
 
+    final source = mapLanguageCode(request.sourceLanguage, isTarget: false);
+    final hasSource = source.isNotEmpty && source != 'AUTO';
     final body = <String, Object?>{
       'text': [for (final item in request.items) item.text],
       'target_lang': mapLanguageCode(request.targetLanguage, isTarget: true),
-      if (request.sourceLanguage.isNotEmpty && request.sourceLanguage != 'auto')
-        'source_lang': mapLanguageCode(request.sourceLanguage, isTarget: false),
+      if (hasSource) 'source_lang': source,
       if (contextString.isNotEmpty) 'context': contextString,
       if (modelType?.trim().isNotEmpty ?? false) 'model_type': modelType!.trim(),
-      if (glossaryId?.trim().isNotEmpty ?? false) 'glossary_id': glossaryId!.trim(),
+      if (hasSource && (glossaryId?.trim().isNotEmpty ?? false)) 'glossary_id': glossaryId!.trim(),
       'show_billed_characters': true,
     };
 
@@ -136,39 +137,40 @@ final class DeepLTextTranslator implements CostEstimatingTextTranslator {
       }
 
       final list = decoded['translations']! as List;
-      var billedChars = 0;
-      var serverConfirmed = false;
-      for (final row in list) {
-        if (row is TranslationJson) {
-          final bc = safeJsonInt(row['billed_characters']);
-          if (bc != null && bc >= 0) {
-            billedChars += bc;
-            serverConfirmed = true;
-          }
-        }
+      if (list.length != request.items.length) {
+        throw const TranslationError(TranslationErrorKind.protocol, 'DeepL 返回条数与请求不匹配');
       }
-      final effectiveChars = serverConfirmed
-          ? billedChars
-          : request.items.fold<int>(0, (acc, e) => acc + e.text.runes.length);
-
-      yield TranslationUsage(
-        inputChars: effectiveChars,
-        estimatedCostCents: isPro ? (effectiveChars * centsPer1MChars) / 1000000.0 : 0.0,
-        isServerConfirmed: serverConfirmed,
-      );
-
-      for (var i = 0; i < request.items.length && i < list.length; i++) {
+      final results = <TranslationResult>[];
+      var billedChars = 0;
+      var serverConfirmed = true;
+      for (var i = 0; i < list.length; i++) {
         final row = list[i];
-        if (row is! TranslationJson) continue;
-        final text = safeJsonString(row['text'])?.trim() ?? '';
-        if (text.isEmpty) continue;
-        yield TranslationResult(
-          requestId: request.requestId,
-          itemId: request.items[i].id,
-          translatedText: text,
-          detectedSourceLanguage: safeJsonString(row['detected_source_language'])?.toLowerCase() ?? '',
+        final text = row is TranslationJson ? row['text'] : null;
+        if (row is! TranslationJson || text is! String || text.trim().isEmpty) {
+          throw const TranslationError(TranslationErrorKind.protocol, 'DeepL 返回了空译文条目');
+        }
+        final count = row['billed_characters'];
+        if (count is int && count >= 0) {
+          billedChars += count;
+        } else {
+          billedChars += request.items[i].text.runes.length;
+          serverConfirmed = false;
+        }
+        results.add(
+          TranslationResult(
+            requestId: request.requestId,
+            itemId: request.items[i].id,
+            translatedText: text.trim(),
+            detectedSourceLanguage: safeJsonString(row['detected_source_language'])?.toLowerCase() ?? '',
+          ),
         );
       }
+      yield TranslationUsage(
+        inputChars: billedChars,
+        estimatedCostCents: estimateRequestCostCents(inputChars: billedChars),
+        isServerConfirmed: serverConfirmed,
+      );
+      yield* Stream.fromIterable(results);
     } on TranslationError catch (e) {
       yield TranslationFailure(requestId: request.requestId, error: e);
     } on FormatException catch (e) {

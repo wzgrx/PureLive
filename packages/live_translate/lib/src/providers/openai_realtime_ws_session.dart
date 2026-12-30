@@ -1,6 +1,6 @@
 part of 'openai_compatible_speech.dart';
 
-/// Streaming WebSocket session supporting OpenAI Realtime GA & custom-compatible WS protocols.
+/// Streaming WebSocket session for cloud ASR and direct translation.
 final class _StreamingSpeechWsSession implements SpeechSession {
   new({
     required this.duplex,
@@ -13,22 +13,26 @@ final class _StreamingSpeechWsSession implements SpeechSession {
     _sub = duplex.frames.listen(
       _onFrame,
       onError: (Object e) {
-        _clearPartialState();
-        if (!_events.isClosed) {
-          _events.add(
-            SpeechFailure(
-              e is TranslationError
-                  ? e
-                  : const TranslationError(TranslationErrorKind.network, '流式语音 WebSocket 连接中断', retryable: true),
-            ),
-          );
-        }
+        if (_closed) return;
+        _events.add(SpeechFailure(e is TranslationError
+            ? e
+            : const TranslationError(TranslationErrorKind.network, '流式语音 WebSocket 连接中断', retryable: true)));
+        _onExternalCancelled();
       },
-      onDone: () {
-        _clearPartialState();
-        if (!_events.isClosed) unawaited(_events.close());
-      },
+      onDone: _onExternalCancelled,
+      cancelOnError: true,
     );
+    final limit = provider.capabilities.maxSessionDuration;
+    if (limit != null) {
+      _rotation = Timer(limit, () {
+        if (_closed) return;
+        _emitEstimatedStreamingUsageIfNeeded(force: true);
+        _events.add(const SpeechFailure(
+          TranslationError(TranslationErrorKind.timeout, '流式语音会话到期，请重新连接', retryable: true),
+        ));
+        _onExternalCancelled();
+      });
+    }
   }
 
   static const int _maxTrackedItems = 64;
@@ -46,13 +50,24 @@ final class _StreamingSpeechWsSession implements SpeechSession {
   final LinkedHashMap<String, String> _responseToSourceItemId = LinkedHashMap();
   final LinkedHashMap<String, ({String outputItemId, String targetText, int revision})>
   _completedTranslationsBySourceId = LinkedHashMap();
+  Timer? _rotation;
+  final Set<String> _emittedFinalIds = {};
+  int _deepgramSegment = 0;
   int _sentAudioUs = 0;
   int _unbilledAudioUs = 0;
   bool _closed = false;
 
+  bool _firstFinal(String id) {
+    if (!_emittedFinalIds.add(id)) return false;
+    if (_emittedFinalIds.length > _maxTrackedItems) _emittedFinalIds.remove(_emittedFinalIds.first);
+    return true;
+  }
+
   void _onExternalCancelled() {
+    request.cancelToken?.removeListener(_onExternalCancelled);
     if (_closed) return;
     _closed = true;
+    _rotation?.cancel();
     _clearPartialState();
     unawaited(duplex.close().catchError((Object _) {}));
     if (!_events.isClosed) unawaited(_events.close());
@@ -74,6 +89,20 @@ final class _StreamingSpeechWsSession implements SpeechSession {
   }
 
   Future<void> sendSessionInitAsync() async {
+    if (protocol == RealtimeSpeechProtocol.deepgramNova3) return;
+    final langHint = _asrLanguageHint(request);
+    if (protocol == RealtimeSpeechProtocol.dashscopeQwenRealtime) {
+      await _sendJsonAsync({
+        'type': 'session.update',
+        'session': {
+          'input_audio_format': 'pcm',
+          'sample_rate': 16000,
+          'input_audio_transcription': {if (langHint.isNotEmpty) 'language': langHint},
+          'turn_detection': {'type': 'server_vad'},
+        },
+      });
+      return;
+    }
     if (protocol == RealtimeSpeechProtocol.openaiRealtime) {
       if (request.mode == SpeechMode.streamingAsr) {
         await _sendJsonAsync({
@@ -85,8 +114,7 @@ final class _StreamingSpeechWsSession implements SpeechSession {
                 'format': {'type': 'audio/pcm', 'rate': request.format.sampleRate},
                 'transcription': {
                   'model': model,
-                  if (request.sourceLanguage.isNotEmpty && request.sourceLanguage != 'auto')
-                    'language': request.sourceLanguage.split('-').first,
+                  if (langHint.isNotEmpty) 'language': langHint,
                   if (request.prompt.isNotEmpty) 'prompt': request.prompt,
                 },
                 'turn_detection': {'type': 'server_vad', 'silence_duration_ms': 550},
@@ -105,7 +133,10 @@ final class _StreamingSpeechWsSession implements SpeechSession {
             'audio': {
               'input': {
                 'format': {'type': 'audio/pcm', 'rate': request.format.sampleRate},
-                'transcription': {'model': 'gpt-4o-mini-transcribe'},
+                'transcription': {
+                  'model': 'gpt-4o-mini-transcribe',
+                  if (langHint.isNotEmpty) 'language': langHint,
+                },
                 'turn_detection': {'type': 'server_vad', 'silence_duration_ms': 550},
               },
             },
@@ -122,7 +153,7 @@ final class _StreamingSpeechWsSession implements SpeechSession {
         'mode': request.mode.name,
         'input_audio_format': request.format.encoding.name,
         'sample_rate': request.format.sampleRate,
-        'source_language': request.sourceLanguage,
+        'source_language': langHint.isEmpty ? 'auto' : langHint,
         'target_language': request.targetLanguage,
       },
     });
@@ -137,6 +168,9 @@ final class _StreamingSpeechWsSession implements SpeechSession {
       final itemId = safeJsonString(decoded['item_id']) ?? safeJsonString(decoded['utterance_id']) ?? 'rt_0';
 
       switch (type) {
+        case 'Results':
+          if (protocol == RealtimeSpeechProtocol.deepgramNova3) _onDeepgramResult(decoded);
+        case 'conversation.item.added':
         case 'conversation.item.created':
         case 'response.output_item.added':
           final itemObj = decoded['item'];
@@ -155,18 +189,19 @@ final class _StreamingSpeechWsSession implements SpeechSession {
               _responseToSourceItemId.remove(_responseToSourceItemId.keys.first);
             }
           }
+        case 'conversation.item.input_audio_transcription.text':
+          final text = (safeJsonString(decoded['text']) ?? '') + (safeJsonString(decoded['stash']) ?? '');
+          if (text.isNotEmpty) _emitPartial(itemId, text);
         case 'conversation.item.input_audio_transcription.delta':
           final delta = safeJsonString(decoded['delta']) ?? '';
           final buf = _touchBuffer(itemId)..write(delta);
-          final rev = (_revisions[itemId] ?? 0) + 1;
-          _revisions[itemId] = rev;
-          _events.add(SpeechPartial(utteranceId: itemId, revision: rev, text: buf.toString()));
+          _emitPartial(itemId, buf.toString());
         case 'conversation.item.input_audio_transcription.completed':
           final transcript =
               safeJsonString(decoded['transcript'])?.trim() ?? _deltas.remove(itemId)?.toString().trim() ?? '';
           _deltas.remove(itemId);
           _revisions.remove(itemId);
-          if (transcript.isNotEmpty) {
+          if (transcript.isNotEmpty && _firstFinal('source:$itemId')) {
             if (request.mode == SpeechMode.directTranslation) {
               final pendingOut = _completedTranslationsBySourceId.remove(itemId);
               if (pendingOut != null) {
@@ -219,6 +254,7 @@ final class _StreamingSpeechWsSession implements SpeechSession {
           final text = safeJsonString(decoded['text'])?.trim() ?? _deltas.remove(itemId)?.toString().trim() ?? '';
           final rev = (_revisions.remove(itemId) ?? 0) + 1;
           _deltas.remove(itemId);
+          if (text.isEmpty || !_firstFinal('output:$itemId')) return;
           final linkedSourceId = _findLinkedSourceId(decoded, itemId);
           final sourceText = _resolveCorrelatedSource(decoded, itemId, consume: true);
           if (text.isNotEmpty) {
@@ -273,6 +309,29 @@ final class _StreamingSpeechWsSession implements SpeechSession {
       }
     } on FormatException {
       _events.add(const SpeechFailure(TranslationError(TranslationErrorKind.protocol, '流式语音 WebSocket 返回了非法 JSON 帧')));
+    }
+  }
+
+  void _emitPartial(String id, String text) {
+    final revision = (_revisions[id] ?? 0) + 1;
+    _revisions[id] = revision;
+    if (_revisions.length > _maxTrackedItems) _revisions.remove(_revisions.keys.first);
+    _events.add(SpeechPartial(utteranceId: id, revision: revision, text: text));
+  }
+
+  void _onDeepgramResult(TranslationJson frame) {
+    if (frame['channel'] case {'alternatives': [{'transcript': final String transcript}, ...]}) {
+      final text = transcript.trim();
+      if (text.isEmpty) return;
+      final id = 'dg_${frame['start'] ?? _deepgramSegment}';
+      if (frame['is_final'] == true || frame['speech_final'] == true) {
+        if (!_firstFinal(id)) return;
+        _deepgramSegment++;
+        _revisions.remove(id);
+        _events.add(SpeechFinal(utteranceId: id, text: text));
+      } else {
+        _emitPartial(id, text);
+      }
     }
   }
 
@@ -337,7 +396,15 @@ final class _StreamingSpeechWsSession implements SpeechSession {
     if (frame.format != request.format || frame.format.encoding != AudioEncoding.pcmS16le) {
       throw TranslationError(TranslationErrorKind.unsupportedFormat, '流式语音会话仅接受 ${request.format}，拒绝 ${frame.format}');
     }
-    await _sendJsonAsync({'type': 'input_audio_buffer.append', 'audio': base64Encode(frame.data)});
+    if (protocol == RealtimeSpeechProtocol.deepgramNova3) {
+      if (duplex case final BackpressureDuplex writer) {
+        await writer.writeAsync(frame.data);
+      } else {
+        duplex.write(frame.data);
+      }
+    } else {
+      await _sendJsonAsync({'type': 'input_audio_buffer.append', 'audio': base64Encode(frame.data)});
+    }
     _sentAudioUs += frame.durationUs;
     _unbilledAudioUs += frame.durationUs;
     _emitEstimatedStreamingUsageIfNeeded();
@@ -346,7 +413,9 @@ final class _StreamingSpeechWsSession implements SpeechSession {
   @override
   Future<void> finishInput() async {
     if (_closed || (request.cancelToken?.isCancelled ?? false)) return;
-    await _sendJsonAsync({'type': 'input_audio_buffer.commit'});
+    await _sendJsonAsync({
+      'type': protocol == RealtimeSpeechProtocol.deepgramNova3 ? 'Finalize' : 'input_audio_buffer.commit',
+    });
     _emitEstimatedStreamingUsageIfNeeded(force: true);
   }
 
@@ -364,6 +433,7 @@ final class _StreamingSpeechWsSession implements SpeechSession {
     }
     _emitEstimatedStreamingUsageIfNeeded(force: true);
     _closed = true;
+    _rotation?.cancel();
     _clearPartialState();
     try {
       await _sub?.cancel();
@@ -394,8 +464,11 @@ final class _SpeechWebSocketDuplex implements BackpressureDuplex {
     Duration timeout = const Duration(seconds: 10),
     TranslationCancelToken? cancelToken,
   }) async {
+    final client = HttpClient()
+      ..findProxy = (u) => isLoopbackUri(u) ? 'DIRECT' : HttpClient.findProxyFromEnvironment(u);
     try {
-      final ws = await WebSocket.connect(uri.toString(), headers: headers).timeout(timeout);
+      final ws = await WebSocket.connect(uri.toString(), headers: headers, customClient: client).timeout(timeout);
+      ws.pingInterval = const Duration(seconds: 20);
       return _SpeechWebSocketDuplex(ws, cancelToken: cancelToken);
     } on TimeoutException {
       throw const TranslationError(TranslationErrorKind.timeout, '流式语音 WebSocket 连接超时', retryable: true);
@@ -422,6 +495,8 @@ final class _SpeechWebSocketDuplex implements BackpressureDuplex {
         '流式语音 WebSocket 连接异常: ${TranslationSyncIsolation.redactDiagnostic(e.toString())}',
         retryable: true,
       );
+    } finally {
+      client.close();
     }
   }
 

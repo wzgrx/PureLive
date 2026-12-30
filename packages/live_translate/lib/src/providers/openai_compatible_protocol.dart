@@ -175,6 +175,10 @@ TranslationJson _qwenOptions(TranslationRequest request, TranslationItem item) {
   final glossary = _effectiveGlossaryForItems(request, [item]);
   final metadata = _metadata(request.context);
   return {
+    if (request.context.recentSentences.isNotEmpty)
+      'tm_list': [
+        for (final s in request.context.recentSentences) {'source': s.sourceText, 'target': s.translatedText},
+      ],
     'source_lang': _qwenLanguage(request.sourceLanguage),
     'target_lang': _qwenLanguage(request.targetLanguage),
     'domains': [
@@ -188,38 +192,24 @@ TranslationJson _qwenOptions(TranslationRequest request, TranslationItem item) {
   };
 }
 
-Stream<TranslationSseEvent> _bufferedSse(String body) async* {
-  for (final line in const LineSplitter().convert(body)) {
-    if (line.startsWith('data:')) yield TranslationSseEvent(data: line.substring(5).trim());
-  }
-}
+Stream<TranslationSseEvent> _bufferedSse(String body) => decodeSse(Stream.value(body));
 
 extension _OpenAiProtocol on OpenAiCompatibleTextTranslator {
-  void _applyLowLatencyPayloadOptions(TranslationJson payload) {
-    if (isLocalLlamaServer) payload['cache_prompt'] = true;
-    if (isLocalOllama) payload['keep_alive'] = '15m';
-    if (!disableThinking) return;
+  TranslationJson get _streamOptions => {
+    'stream': true,
+    if (_profile.supportsStreamUsageOption) 'stream_options': const {'include_usage': true},
+  };
 
-    final lowerModel = model.trim().toLowerCase();
-    final host = _baseUri.host.toLowerCase();
-    if (isOpenCodeGo || lowerModel.contains('deepseek-v4') || lowerModel.contains('deepseek-reasoner')) {
-      payload['thinking'] = const {'type': 'disabled'};
-      payload['reasoning_effort'] = 'none';
-    }
-    if (isLocalLlamaServer) payload['chat_template_kwargs'] = const {'enable_thinking': false};
-    if (isLocalOllama) payload['think'] = false;
-    if ((id == 'qwen' || host.contains('dashscope') || lowerModel.contains('qwen3')) &&
-        !isQwenMtModel &&
-        const ['qwen3', 'qwen-plus', 'qwen-turbo', 'qwen-flash'].any(lowerModel.contains)) {
-      payload['enable_thinking'] = false;
-    }
-    if (id == 'gemini_openai' ||
-        host.contains('generativelanguage.googleapis.com') ||
-        lowerModel.startsWith('gemini-2.5') ||
-        lowerModel.startsWith('gemini-3')) {
-      payload['reasoning_effort'] = lowerModel.contains('-pro') ? 'low' : 'none';
-    }
-  }
+  TranslationJson _payload(List<TranslationJson> messages, {int? maxTokens, bool stream = false}) => {
+    'model': model,
+    'messages': messages,
+    if (!_profile.omitTemperature && !isQwenMtModel) 'temperature': 0.1,
+    (_profile.useMaxCompletionTokens ? 'max_completion_tokens' : 'max_tokens'): ?maxTokens,
+    if (stream) ..._streamOptions,
+    if (isLocalLlamaServer) 'cache_prompt': true,
+    if (isLocalOllama) 'keep_alive': '15m',
+    ..._profile.thinkingPayload,
+  };
 
   String cleanStreamingPartial(String raw, {bool finalOutput = false}) {
     var text = raw.trim();
@@ -271,6 +261,7 @@ extension _OpenAiProtocol on OpenAiCompatibleTextTranslator {
       if (delta is! TranslationJson) continue;
       final chunk = safeJsonString(delta['content']);
       if (chunk == null || chunk.isEmpty) continue;
+      if (_profile.sseContentMode == SseContentMode.cumulativeSnapshot) buffer.clear();
       buffer.write(chunk);
       final current = cleanStreamingPartial(buffer.toString());
       if (current.isNotEmpty && current != previous) {
@@ -279,15 +270,16 @@ extension _OpenAiProtocol on OpenAiCompatibleTextTranslator {
       }
     }
     if (request.cancelToken?.isCancelled ?? false) return;
+    final text = cleanStreamingPartial(buffer.toString(), finalOutput: true);
+    if (rawUsage != null) yield _buildUsageEvent(rawUsage, request: request, outputText: text, item: item);
     if (finishReason != null && finishReason != 'stop') {
       throw TranslationError(TranslationErrorKind.protocol, '流式翻译未正常完成（finish_reason=$finishReason）');
     }
     if (!sawDone && finishReason != 'stop') {
       throw const TranslationError(TranslationErrorKind.protocol, '流式翻译响应不完整');
     }
-    final text = cleanStreamingPartial(buffer.toString(), finalOutput: true);
     if (text.isEmpty) throw const TranslationError(TranslationErrorKind.protocol, '流式翻译响应内容为空');
-    yield _buildUsageEvent(rawUsage, request: request, outputText: text, item: item);
+    if (rawUsage == null) yield _buildUsageEvent(null, request: request, outputText: text, item: item);
     yield TranslationResult(requestId: request.requestId, itemId: item.id, translatedText: text);
   }
 }

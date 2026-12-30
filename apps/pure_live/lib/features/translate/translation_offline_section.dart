@@ -914,7 +914,7 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
           if (installed && isHyMtModel && (isCurrentlyActiveHyMt || !offline.hyMtEnabled))
             SwitchListTile(
               key: ValueKey(
-                model.modelId == OfflineModelCatalog.hyMt15_18bQ4Km.modelId
+                model.modelId == OfflineModelCatalog.hyMt3_18bQ4Km.modelId
                     ? 'offline-hymt-toggle'
                     : 'offline-hymt-toggle-${model.modelId}',
               ),

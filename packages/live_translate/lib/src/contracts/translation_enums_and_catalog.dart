@@ -1,9 +1,11 @@
 import 'package:live_translate/src/contracts/hymt_model_catalog.dart';
+import 'package:live_translate/src/contracts/tinyasr_model_catalog.dart';
 import 'package:live_translate/src/contracts/translation_time.dart';
 import 'package:meta/meta.dart';
 
 export 'package:live_translate/src/contracts/asr_language_and_cloud_presets.dart';
 export 'package:live_translate/src/contracts/hymt_model_catalog.dart';
+export 'package:live_translate/src/contracts/tinyasr_model_catalog.dart';
 
 /// Top-level inference placement for real-time translation.
 enum TranslationMode {
@@ -143,6 +145,9 @@ enum OfflineModelKind {
 
   /// Offline punctuation restoration model for unpunctuated ASR outputs.
   punctuation,
+
+  /// Spoken language detection for ASR routing.
+  languageIdentification,
 }
 
 /// Atomic download, verification, trial-load, and rollback lifecycle for offline models.
@@ -1298,11 +1303,14 @@ abstract final class OfflineModelCatalog {
   /// Mixture-of-experts model for workstation and home servers.
   static const OfflineModelManifest hyMt3_30bA3bQ4Km = HyMtModelCatalog.hyMt3_30bA3bQ4Km;
 
-  /// Previous embedded model for rollback.
-  static const OfflineModelManifest hyMt15_18bQ4Km = HyMtModelCatalog.hyMt15_18bQ4Km;
+  /// Default lightweight English transducer.
+  static const OfflineModelManifest peelListen1_46mbEnInt8 = TinyAsrModelCatalog.peelListen1_46mbEnInt8;
 
-  /// Legacy desktop model retained for existing callers.
-  static const OfflineModelManifest hyMt15_7bQ4Km = HyMtModelCatalog.hyMt15_7bQ4Km;
+  /// Higher accuracy English transducer.
+  static const OfflineModelManifest peelListen1_71mbEnInt8 = TinyAsrModelCatalog.peelListen1_71mbEnInt8;
+
+  /// Spoken language detector.
+  static const OfflineModelManifest tinylidV10 = TinyAsrModelCatalog.tinylidV10;
 
   /// Curated mobile and tablet ASR models for all hardware tiers.
   static const List<OfflineModelManifest> curatedMobileAsrModels = [
@@ -1312,6 +1320,8 @@ abstract final class OfflineModelCatalog {
     senseVoiceSmallInt8,
     nemotronStreamingEn06bInt8,
     dolphinSmallCtcInt8,
+    ...TinyAsrModelCatalog.peelModels,
+    ...TinyAsrModelCatalog.tinyAsrManifests,
   ];
 
   /// Curated desktop ASR models for all hardware tiers.
@@ -1322,13 +1332,18 @@ abstract final class OfflineModelCatalog {
     senseVoiceSmallInt8,
     nemotronStreamingEn06bInt8,
     dolphinSmallCtcInt8,
+    ...TinyAsrModelCatalog.peelModels,
+    ...TinyAsrModelCatalog.tinyAsrManifests,
   ];
 
-  /// Verified on-device streaming ASR bundles wired to the live sherpa-onnx runtime.
+  /// Verified on-device streaming ASR bundles.
   static const List<OfflineModelManifest> runnableAsrModels = [...curatedMobileAsrModels, parakeetTdt06bV3Int8];
 
-  /// Embedded translation models in default and rollback order.
-  static const List<OfflineModelManifest> runnableTextModels = [hyMt3_18bQ4Km, hyMt15_18bQ4Km];
+  /// Embedded translation models.
+  static const List<OfflineModelManifest> runnableTextModels = [hyMt3_18bQ4Km];
+
+  /// Spoken language detection models.
+  static const List<OfflineModelManifest> runnableLanguageIdModels = [tinylidV10];
 
   /// Desktop translation models served externally and excluded from managed packs.
   static const List<OfflineModelManifest> desktopCompanionTextModels = [hyMt3_7bQ4Km, hyMt3_30bA3bQ4Km];
@@ -1341,6 +1356,7 @@ abstract final class OfflineModelCatalog {
     ...runnableTextModels,
     ...runnableAsrModels,
     ...runnablePunctuationModels,
+    ...runnableLanguageIdModels,
   ];
 
   /// Default PureLive AI catalog for voice detection, recognition and translation.

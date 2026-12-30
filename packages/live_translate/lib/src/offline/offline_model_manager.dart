@@ -61,8 +61,20 @@ final class OfflinePackStatus {
 }
 
 final class _BundleSpec {
-  const new(this.repo, this.modelType, this.files, this.hashes, {this.sizes, this.chinaBaseUrl, this.globalBaseUrl});
+  const new(this.repo, this.modelType, this.files, this.hashes, {
+    this.sizes,
+    this.chinaBaseUrl,
+    this.globalBaseUrl,
+    this.remoteFiles,
+    this.gzipCompressed = false,
+    this.rawHashes,
+    this.rawSizes,
+  });
 
+  final List<String>? remoteFiles;
+  final bool gzipCompressed;
+  final List<String>? rawHashes;
+  final List<int>? rawSizes;
   final String repo;
   final String modelType;
 
@@ -89,8 +101,9 @@ final class OfflineModelPackManager {
   /// Optional proxy resolver (`PROXY host:port; DIRECT` or `DIRECT`) for downloads.
   final String Function(Uri uri)? proxyResolver;
 
-  /// Retired ASR bundles eligible for cleanup after an upgrade.
+  /// Retired model bundles eligible for cleanup after an upgrade.
   static const Set<String> retiredLegacyModelIds = {
+    ...HyMtModelCatalog.retiredModelIds,
     'paraformer-zh-int8-2025-10-07',
     'streaming-zipformer-en-kroko-2025-08-06',
     'streaming-zipformer-zh-int8-2025',
@@ -198,34 +211,80 @@ final class OfflineModelPackManager {
       chinaBaseUrl: 'https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF/resolve/master/',
       globalBaseUrl: 'https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/',
     ),
-    OfflineModelCatalog.hyMt15_18bQ4Km.modelId: _BundleSpec(
-      OfflineModelCatalog.hyMt15_18bQ4Km.source,
-      'gguf_hymt',
-      const ['HY-MT1.5-1.8B-Q4_K_M.gguf'],
-      const ['4383ac0c3c8e476de98ff979c2a3f069f8c4fb385e7860cf2d28da896cc477c7'],
-      sizes: const [1133080512],
-      chinaBaseUrl: 'https://www.modelscope.cn/models/Tencent-Hunyuan/HY-MT1.5-1.8B-GGUF/resolve/master/',
-      globalBaseUrl: 'https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/resolve/main/',
+    OfflineModelCatalog.peelListen1_46mbEnInt8.modelId: _BundleSpec(
+      OfflineModelCatalog.peelListen1_46mbEnInt8.source,
+      'peel_transducer',
+      const ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt', 'bpe.vocab'],
+      const [
+        '94665f39ec3bd5b4d25e01e2054250539d0ec85cf265872dc2a5ae8f68b8c9cd',
+        'f53683efaa6e639af378234700859c0d3066d7ed769ca6fab170282b6ed5215d',
+        'da05c1ba57f9959ff00f2460be7afda188c166d40380ffa6e7901536310c46ae',
+        'a238b7a0fa67aa6be998ca13dd129d69c50639970583e32232dd149e5448210a',
+        '61b1d1041920f2c48a351a62775aa03170a90dc1ba1ccbc5da600a8ea94863b1',
+      ],
+      sizes: const [44590377, 1217088, 162913, 5180, 12576],
+      remoteFiles: const [
+        '46mb/encoder.int8.onnx',
+        '46mb/decoder.int8.onnx',
+        '46mb/joiner.int8.onnx',
+        '46mb/tokens.txt',
+        'bpe.vocab',
+      ],
     ),
+    OfflineModelCatalog.peelListen1_71mbEnInt8.modelId: _BundleSpec(
+      OfflineModelCatalog.peelListen1_71mbEnInt8.source,
+      'peel_transducer',
+      const ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt', 'bpe.vocab'],
+      const [
+        '1d4aebf88769c32a29b0c57a27b66cb6e857b2816a42543f44715a92bb903299',
+        'f563130651337cc46c051b1610feca10c546efe0831d4a9e4add25b896543baa',
+        '7aa80a0f34fc9892ced0786ca352e479462386dba265788535a198fa718b2cb7',
+        'a238b7a0fa67aa6be998ca13dd129d69c50639970583e32232dd149e5448210a',
+        '61b1d1041920f2c48a351a62775aa03170a90dc1ba1ccbc5da600a8ea94863b1',
+      ],
+      sizes: const [69150050, 1317934, 261395, 5180, 12576],
+      remoteFiles: const [
+        '71mb/encoder.int8.onnx',
+        '71mb/decoder.int8.onnx',
+        '71mb/joiner.int8.onnx',
+        '71mb/tokens.txt',
+        'bpe.vocab',
+      ],
+    ),
+    for (final pack in TinyAsrModelCatalog.gzipSpecsById.values)
+      pack.modelId: _BundleSpec(
+        pack.manifest.source,
+        pack.manifest.kind == OfflineModelKind.languageIdentification ? 'tinylid_bin' : 'tinyasr_tzf',
+        [pack.localFile],
+        [pack.gzipSha256],
+        sizes: [pack.gzipBytes],
+        remoteFiles: [pack.remoteFile],
+        gzipCompressed: true,
+        rawHashes: [pack.rawSha256],
+        rawSizes: [pack.rawBytes],
+      ),
   };
 
   /// Pinned component digests in encoder, decoder, joiner and vocabulary order.
   @visibleForTesting
-  static List<String> bundleChecksums(String modelId) => _bundles[modelId]?.hashes ?? const [];
+  static List<String> bundleChecksums(String modelId) => _bundles[modelId]?.rawHashes ?? _bundles[modelId]?.hashes ?? const [];
 
   final _active = <String, _Transfer>{};
   final _writing = <String>{};
 
   /// Single-file URL or first (encoder/gguf) URL for a managed offline package.
-  Uri downloadUriFor(OfflineModelManifest spec) {
+  Uri downloadUriFor(OfflineModelManifest spec) => _downloadUri(spec, 0);
+
+  Uri _downloadUri(OfflineModelManifest spec, int index) {
     final host = useChinaMirror ? 'hf-mirror.com' : 'huggingface.co';
     final bundle = _bundles[spec.modelId];
     if (bundle != null) {
+      final remote = (bundle.remoteFiles ?? bundle.files)[index];
       final customBase = useChinaMirror ? bundle.chinaBaseUrl : bundle.globalBaseUrl;
       if (customBase != null && customBase.isNotEmpty) {
-        return Uri.parse(customBase).resolve(bundle.files.first);
+        return Uri.parse(customBase).resolve(remote);
       }
-      return Uri.https(host, '/${bundle.repo}/resolve/main/${bundle.files.first}');
+      return Uri.https(host, '/${bundle.repo}/resolve/main/$remote');
     }
     return Uri.https(host, '/onnx-community/silero-vad/resolve/main/onnx/model.onnx');
   }
@@ -251,7 +310,7 @@ final class OfflineModelPackManager {
     return dir;
   }
 
-  /// Resolves complete ASR bundles with four transducer files or a model and vocabulary.
+  /// Resolves complete transducer, vocabulary-based and single-file ASR bundles.
   ({String encoder, String decoder, String joiner, String tokens, String modelType})? resolveZipformerBundle(
     String modelId,
   ) {
@@ -263,9 +322,28 @@ final class OfflineModelPackManager {
     if (bundle.files.length == 2 && const {'sense_voice', 'paraformer', 'dolphin'}.contains(bundle.modelType)) {
       return (encoder: path(0), decoder: '', joiner: '', tokens: path(1), modelType: bundle.modelType);
     }
+    if (bundle.modelType == 'tinyasr_tzf') {
+      return (encoder: path(0), decoder: '', joiner: '', tokens: '', modelType: bundle.modelType);
+    }
     if (bundle.files.length < 4) return null;
     return (encoder: path(0), decoder: path(1), joiner: path(2), tokens: path(3), modelType: bundle.modelType);
   }
+
+  String? _component(String id, String type, int index) {
+    final bundle = _bundles[id];
+    if (bundle == null || bundle.modelType != type) return null;
+    final dir = installedBundleDir(id);
+    return dir == null ? null : '${dir.absolute.path}/${bundle.files[index]}';
+  }
+
+  /// Resolves the fifth component of a complete Peel transducer.
+  String? resolvePeelBpeVocabPath(String modelId) => _component(modelId, 'peel_transducer', 4);
+
+  /// Resolves the installed TinyASR weights.
+  String? resolveTinyAsrModelPath(String modelId) => _component(modelId, 'tinyasr_tzf', 0);
+
+  /// Resolves the installed TinyLID detector.
+  String? resolveTinyLidModelPath() => _component(OfflineModelCatalog.tinylidV10.modelId, 'tinylid_bin', 0);
 
   /// Resolves the ONNX file of a committed CT-Transformer punctuation bundle.
   String? resolvePunctuationModelPath(String modelId) {
@@ -323,11 +401,11 @@ final class OfflineModelPackManager {
     return result;
   }
 
-  /// Recursively counts standalone binaries and committed bundle contents.
+  /// Counts standalone binaries and committed bundle contents.
   Future<int> totalDiskBytes() async {
     if (!rootDir.existsSync()) return 0;
     var total = 0;
-    await for (final entry in rootDir.list(recursive: true, followLinks: false)) {
+    await for (final entry in rootDir.list(followLinks: false)) {
       if (entry is File && entry.path.endsWith('.bin') && entry.existsSync()) total += entry.lengthSync();
     }
     for (final id in _bundles.keys) {
@@ -417,19 +495,19 @@ final class OfflineModelPackManager {
     final transfer = _active[id] = _Transfer(timeout, proxyResolver: proxyResolver);
     final parts = <File>[];
     var received = 0;
-    final total = spec.installedBytes;
+    final total = spec.downloadBytes;
     final timer = Stopwatch()..start();
     try {
       rootDir.createSync(recursive: true);
       stage.createSync();
-      final uri = overrideUri ?? downloadUriFor(spec);
+      final verifyPins = overrideUri == null || expectedSha256 == null;
       final digests = <Digest>[];
       for (final (index, name) in bundle.files.indexed) {
         final file = File('${stage.path}${Platform.pathSeparator}$name');
-        final part = File('${file.path}.part');
+        final part = File('${file.path}${bundle.gzipCompressed ? '.gz' : ''}.part');
         parts.add(part);
         _writing.add(part.absolute.path);
-        final source = uri.resolve(name);
+        final source = overrideUri?.resolve(bundle.remoteFiles?[index] ?? name) ?? _downloadUri(spec, index);
         final digest = await transfer.fetch(source, part, (size, _) {
           received += size;
           if (timer.elapsedMilliseconds < 120) return;
@@ -447,10 +525,27 @@ final class OfflineModelPackManager {
         if (overrideUri == null && size != null && part.lengthSync() != size) {
           throw FormatException('$name size mismatch');
         }
-        if ((overrideUri == null || expectedSha256 == null) && digest.toString() != bundle.hashes[index]) {
+        if (verifyPins && digest.toString() != bundle.hashes[index]) {
           throw FormatException('$name SHA-256 校验失败');
         }
-        digests.add(digest);
+        if (!bundle.gzipCompressed) {
+          digests.add(digest);
+          continue;
+        }
+        final rawPart = File('${file.path}.part');
+        parts.add(rawPart);
+        _writing.add(rawPart.absolute.path);
+        final rawSize = bundle.rawSizes![index];
+        final maxBytes = overrideUri == null ? rawSize : (rawSize * 2).clamp(64 * 1024 * 1024, 128 * 1024 * 1024);
+        final rawDigest = await transfer.inflate(part, rawPart, maxBytes);
+        if (overrideUri == null && rawPart.lengthSync() != rawSize) throw FormatException('$name size mismatch');
+        if (verifyPins && rawDigest.toString() != bundle.rawHashes![index]) {
+          throw FormatException('$name SHA-256 校验失败');
+        }
+        part.deleteSync();
+        parts.remove(part);
+        _writing.remove(part.absolute.path);
+        digests.add(rawDigest);
       }
       final hash = sha256.convert([for (final d in digests) ...d.bytes]).toString();
       final expected = expectedSha256 ?? spec.sha256;
@@ -542,6 +637,26 @@ final class _Transfer {
   void close() {
     client.close(force: true);
     done.complete();
+  }
+
+  Future<Digest> inflate(File part, File rawPart, int maxBytes) async {
+    final result = _SingleDigestSink();
+    final input = sha256.startChunkedConversion(result);
+    final sink = await rawPart.open(mode: FileMode.write);
+    var bytes = 0;
+    try {
+      await for (final chunk in part.openRead().transform(gzip.decoder)) {
+        check();
+        bytes += chunk.length;
+        if (bytes > maxBytes) throw const FormatException('压缩包解压超出安全上限');
+        input.add(chunk);
+        await sink.writeFrom(chunk);
+      }
+      input.close();
+      return result.value;
+    } finally {
+      await sink.close();
+    }
   }
 
   Future<Digest> fetch(Uri uri, File part, void Function(int, int) progress) async {

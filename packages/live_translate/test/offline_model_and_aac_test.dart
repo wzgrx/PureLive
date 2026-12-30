@@ -81,13 +81,7 @@ void main() {
 
       final payload = Uint8List.fromList(List<int>.generate(4096, (i) => i % 251));
       final fileDigest = sha256.convert(payload);
-      // Multi-file runnable bundle hash = sha256(concat(4 component digests)).
-      final goodBundleSha = sha256.convert([
-        ...fileDigest.bytes,
-        ...fileDigest.bytes,
-        ...fileDigest.bytes,
-        ...fileDigest.bytes,
-      ]).toString();
+      final goodBundleSha = sha256.convert([for (var i = 0; i < 4; i++) ...fileDigest.bytes]).toString();
       server.listen((req) async {
         req.response
           ..statusCode = 200
@@ -103,7 +97,7 @@ void main() {
         () => mgr.download(OfflineModelCatalog.sileroVad, overrideUri: Uri.parse('http://127.0.0.1:${server.port}/m')),
         throwsA(isA<UnsupportedError>()),
       );
-      await expectLater(() => mgr.download(OfflineModelCatalog.hyMt15_7bQ4Km), throwsA(isA<UnsupportedError>()));
+      await expectLater(() => mgr.download(OfflineModelCatalog.hyMt3_7bQ4Km), throwsA(isA<UnsupportedError>()));
 
       // Default scanAll scans only runnable ASR models.
       final defaultScan = await mgr.scanAll();
@@ -128,6 +122,63 @@ void main() {
 
       await mgr.delete(spec.modelId);
       expect(await mgr.totalDiskBytes(), 0);
+    });
+
+    test('Peel resolves five flat files and TinyASR verifies gzip and raw content before activation', () async {
+      final dir = await Directory.systemTemp.createTemp('asr-download-');
+      addTearDown(() => dir.delete(recursive: true));
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final mgr = OfflineModelPackManager(dir);
+      final uri = Uri.parse('http://127.0.0.1:${server.port}/models-root/');
+      final payload = Uint8List.fromList(utf8.encode('model fixture'));
+      final fileDigest = sha256.convert(payload);
+      String fingerprint(int count) => sha256.convert([for (var i = 0; i < count; i++) ...fileDigest.bytes]).toString();
+      final paths = <String>[];
+      List<int> body = payload;
+      server.listen((req) async {
+        paths.add(req.uri.path);
+        req.response.add(body);
+        await req.response.close();
+      });
+      for (final peel in TinyAsrModelCatalog.peelModels) {
+        paths.clear();
+        await mgr.download(peel, overrideUri: uri, expectedSha256: fingerprint(5));
+        final prefix = peel == OfflineModelCatalog.peelListen1_46mbEnInt8 ? '46mb' : '71mb';
+        expect(paths, [
+          for (final name in ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'])
+            '/models-root/$prefix/$name',
+          '/models-root/bpe.vocab',
+        ]);
+        final resolved = mgr.resolveZipformerBundle(peel.modelId)!;
+        expect(resolved.modelType, 'peel_transducer');
+        expect(resolved.encoder, endsWith('/${peel.modelId}/encoder.int8.onnx'));
+        expect(mgr.resolvePeelBpeVocabPath(peel.modelId), endsWith('/${peel.modelId}/bpe.vocab'));
+      }
+
+      final pack = TinyAsrModelCatalog.packForLanguage('ja')!;
+      body = gzip.encode(payload);
+      await expectLater(mgr.download(pack.manifest, overrideUri: uri), throwsFormatException);
+      await expectLater(mgr.download(pack.manifest, overrideUri: uri, expectedSha256: fingerprint(4)),
+          throwsFormatException);
+      await mgr.download(pack.manifest, overrideUri: uri, expectedSha256: fingerprint(1));
+      expect(paths.last, '/models-root/models/ja.tzf.gz');
+      final path = mgr.resolveTinyAsrModelPath(pack.modelId)!;
+      expect(File(path).readAsBytesSync(), payload);
+      expect(mgr.resolveZipformerBundle(pack.modelId)!.encoder, path);
+      expect(mgr.installedBundleFingerprint(pack.modelId), fingerprint(1));
+
+      const lid = OfflineModelCatalog.tinylidV10;
+      await mgr.download(lid, overrideUri: uri, expectedSha256: fingerprint(1));
+      expect(mgr.resolveTinyLidModelPath(), endsWith('/tinylid.bin'));
+      await mgr.delete(lid.modelId);
+      body = gzip.encode(Uint8List(64 * 1024 * 1024 + 1));
+      await expectLater(
+        mgr.download(lid, overrideUri: uri, expectedSha256: fingerprint(1)),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message', '压缩包解压超出安全上限')),
+      );
+      expect(mgr.resolveTinyLidModelPath(), isNull);
+      expect(Directory('${dir.path}/${lid.modelId}.staging').existsSync(), isFalse);
     });
 
     test(
@@ -504,12 +555,11 @@ void main() {
       expect(ctrl.snapshot.currentRtf, closeTo(1.5, 0.05));
     });
 
-    test('Hy-MT defaults, rollback and desktop hardware requirements stay separate', () {
+    test('Hy-MT defaults, retirement and desktop hardware requirements stay separate', () {
       const current = OfflineModelCatalog.hyMt3_18bQ4Km;
-      const rollback = OfflineModelCatalog.hyMt15_18bQ4Km;
-      expect(OfflineModelCatalog.runnableTextModels, [current, rollback]);
+      expect(OfflineModelCatalog.runnableTextModels, [current]);
       expect(OfflineModelCatalog.pureLiveAiModels.first, current);
-      expect(OfflineModelCatalog.allRunnableModels, contains(rollback));
+      expect(OfflineModelPackManager.retiredLegacyModelIds, containsAll(HyMtModelCatalog.retiredModelIds));
       expect(current.downloadBytes, 1348432160);
       final china = OfflineModelPackManager(Directory.systemTemp);
       final global = OfflineModelPackManager(Directory.systemTemp, useChinaMirror: false);
@@ -553,13 +603,19 @@ void main() {
         if (OfflineModelCatalog.runnableTextModels.contains(spec)) {
           expect(spec.kind, OfflineModelKind.textTranslation);
           expect(spec.source, startsWith('Tencent-Hunyuan/'));
+        } else if (TinyAsrModelCatalog.gzipSpecsById.containsKey(spec.modelId)) {
+          expect(spec.source, 'TelegramMessenger/TinyASR');
+        } else if (TinyAsrModelCatalog.peelModels.contains(spec)) {
+          expect(spec.source, 'BananaPeelLabs/peel-listen-1');
         } else {
           expect(spec.kind, spec == punct ? OfflineModelKind.punctuation : OfflineModelKind.streamingAsr);
           expect(spec.source, contains('sherpa-onnx-'));
         }
         final hashes = OfflineModelPackManager.bundleChecksums(spec.modelId);
         final expectedCount = switch (spec) {
-          punct || OfflineModelCatalog.hyMt3_18bQ4Km || OfflineModelCatalog.hyMt15_18bQ4Km => 1,
+          punct || OfflineModelCatalog.hyMt3_18bQ4Km => 1,
+          _ when TinyAsrModelCatalog.gzipSpecsById.containsKey(spec.modelId) => 1,
+          _ when TinyAsrModelCatalog.peelModels.contains(spec) => 5,
           OfflineModelCatalog.senseVoiceSmallInt8 ||
           OfflineModelCatalog.paraformerZhGeneralInt8 ||
           OfflineModelCatalog.dolphinSmallCtcInt8 => 2,
@@ -583,6 +639,8 @@ void main() {
       const old = 'paraformer-zh-int8-2025-10-07';
       const zip = 'streaming-zipformer-en-20m';
       const retired = [
+        'hy-mt1.5-1.8b-q4km/model.gguf',
+        'hy-mt1.5-7b-q4km/model.gguf',
         '$old/model',
         '$zip/encoder',
         '$old.staging/part',
@@ -642,8 +700,9 @@ void main() {
           'nemo_transducer',
         ),
       };
-      expect(OfflineModelCatalog.runnableAsrModels.map((m) => m.modelId), layouts.keys);
-      for (final spec in OfflineModelCatalog.runnableAsrModels) {
+      final models = OfflineModelCatalog.runnableAsrModels.where((m) => layouts.containsKey(m.modelId));
+      expect(models.map((m) => m.modelId), layouts.keys);
+      for (final spec in models) {
         final (files, modelType) = layouts[spec.modelId]!;
         final dir = await Directory('${root.path}/${spec.modelId}').create();
         expect(manager.downloadUriFor(spec).path, '/${spec.source}/resolve/main/${files.first}');
@@ -652,22 +711,14 @@ void main() {
         }
         expect(manager.resolveZipformerBundle(spec.modelId), isNull);
         await File('${dir.path}/.ready').writeAsString('fixture');
-        final expected = files.length == 2
-            ? (
-                encoder: '${dir.absolute.path}/${files[0]}',
-                decoder: '',
-                joiner: '',
-                tokens: '${dir.absolute.path}/${files[1]}',
-                modelType: modelType,
-              )
-            : (
-                encoder: '${dir.absolute.path}/${files[0]}',
-                decoder: '${dir.absolute.path}/${files[1]}',
-                joiner: '${dir.absolute.path}/${files[2]}',
-                tokens: '${dir.absolute.path}/${files[3]}',
-                modelType: modelType,
-              );
-        expect(manager.resolveZipformerBundle(spec.modelId), expected);
+        String path(int i) => '${dir.absolute.path}/${files[i]}';
+        expect(manager.resolveZipformerBundle(spec.modelId), (
+          encoder: path(0),
+          decoder: files.length == 2 ? '' : path(1),
+          joiner: files.length == 2 ? '' : path(2),
+          tokens: path(files.length - 1),
+          modelType: modelType,
+        ));
         expect((await manager.scanAll())[spec.modelId]!.downloadedBytes, files.length);
         await File('${dir.path}/${files[1]}').writeAsString('');
         expect(manager.resolveZipformerBundle(spec.modelId), isNull);
@@ -682,29 +733,19 @@ void main() {
     });
 
     test('OfflineModelCatalog curates mobile and desktop ASR models and RAM tier mapping', () {
-      expect(OfflineModelCatalog.curatedMobileAsrModels.map((m) => m.modelId), [
-        'parakeet-tdt-110m-en-int8',
-        'x-asr-480ms-zh-en-punct-int8',
-        'paraformer-zh-2024-03-09',
-        'sensevoice-small-int8-2025',
-        'nemotron-streaming-en-0.6b-int8',
-        'dolphin-small-ctc-int8-2025',
-      ]);
-      expect(OfflineModelCatalog.curatedDesktopAsrModels.map((m) => m.modelId), [
-        'parakeet-tdt-0.6b-v3-int8',
-        'x-asr-480ms-zh-en-punct-int8',
-        'paraformer-zh-2024-03-09',
-        'sensevoice-small-int8-2025',
-        'nemotron-streaming-en-0.6b-int8',
-        'dolphin-small-ctc-int8-2025',
-      ]);
+      final shared = [
+        'x-asr-480ms-zh-en-punct-int8', 'paraformer-zh-2024-03-09', 'sensevoice-small-int8-2025',
+        'nemotron-streaming-en-0.6b-int8', 'dolphin-small-ctc-int8-2025',
+        ...TinyAsrModelCatalog.peelModels.map((m) => m.modelId),
+        ...TinyAsrModelCatalog.tinyAsrPacks.map((p) => p.modelId),
+      ];
+      expect(OfflineModelCatalog.curatedMobileAsrModels.map((m) => m.modelId), ['parakeet-tdt-110m-en-int8', ...shared]);
+      expect(OfflineModelCatalog.curatedDesktopAsrModels.map((m) => m.modelId), ['parakeet-tdt-0.6b-v3-int8', ...shared]);
       expect(OfflineModelCatalog.xAsr480msZhEnPunctInt8.downloadBytes, 169227953);
       expect(OfflineModelCatalog.senseVoiceSmallInt8.downloadBytes, 239549735);
       expect(OfflineModelCatalog.parakeetTdt06bV3Int8.downloadBytes, 671607391);
       expect(OfflineModelCatalog.nemotronStreamingEn06bInt8.downloadBytes, 661919397);
       expect(OfflineModelCatalog.parakeetTdt110mEnInt8.downloadBytes, 136490421);
-      expect(OfflineModelCatalog.hyMt15_18bQ4Km.downloadBytes, 1133080512);
-      expect(OfflineModelCatalog.hyMt15_7bQ4Km.downloadBytes, 4624649312);
 
       const gib = 1024 * 1024 * 1024;
       expect(OfflinePerformanceTier.recommendForRamBytes(4 * gib), OfflinePerformanceTier.lowEnd);

@@ -81,8 +81,8 @@ void main() {
     );
     const dolphin = OfflineModelCatalog.dolphinSmallCtcInt8;
     const punctuation = OfflineModelCatalog.punctCtTransformerZhEnInt8;
-    expect(OfflineModelCatalog.curatedMobileAsrModels.last, dolphin);
-    expect(OfflineModelCatalog.curatedDesktopAsrModels.last, dolphin);
+    expect(OfflineModelCatalog.curatedMobileAsrModels, contains(dolphin));
+    expect(OfflineModelCatalog.curatedDesktopAsrModels, contains(dolphin));
     expect(OfflineModelCatalog.runnableAsrModels.where((m) => m == dolphin), hasLength(1));
     expect(dolphin.supportedSourceLanguages, containsAll(['th', 'vi', 'ar', 'hi']));
     expect(OfflineModelPackManager.bundleChecksums(dolphin.modelId), hasLength(2));
