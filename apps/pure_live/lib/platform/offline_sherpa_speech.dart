@@ -1343,6 +1343,9 @@ Future<void> _sherpaWorkerEntry(Map<String, Object?> init) async {
       tinyModel = TinyAsrNativeModel.load(api, encoder, threads: threads);
       releases.add(tinyModel.dispose);
       languages = tinyModel.languages;
+      if (languages.isEmpty || (language != 'auto' && !languages.contains(language))) {
+        throw StateError('TinyASR bundle does not support explicit language: $language');
+      }
       final path = init['tinyLidModelPath'] as String?;
       if (language == 'auto' && languages.length > 1 && path != null) {
         final lid = TinyLidNativeModel.load(api, path, threads: threads);

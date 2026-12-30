@@ -21,12 +21,18 @@ void main() {
   late IoTranslationHttpClient client;
   late TranslationJson posted;
   late Future<void> Function(HttpResponse) respond;
+  late Completer<HttpRequest> upgrade;
+  late int requests;
 
   setUp(() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     uri = Uri.parse('http://127.0.0.1:${server.port}/v1');
     client = IoTranslationHttpClient();
+    upgrade = Completer<HttpRequest>();
+    requests = 0;
     server.listen((request) async {
+      requests++;
+      if (WebSocketTransformer.isUpgradeRequest(request)) return upgrade.complete(request);
       final response = request.response;
       if (request.method == 'GET') {
         response.statusCode = 404;
@@ -64,6 +70,45 @@ void main() {
       await response.close();
     };
   }
+
+  test('pinned SSE rejects plain HTTP before sending a request', () async {
+    frames([]);
+    final pinned = IoTranslationHttpClient(expectedTlsFingerprint: 'ab' * 32);
+    addTearDown(() => pinned.close(force: true));
+    await expectLater(
+      pinned.postJsonSse(uri, {}).drain<void>(),
+      throwsA(isA<TranslationError>().having((e) => e.kind, 'kind', TranslationErrorKind.authentication)),
+    );
+    expect(requests, 0);
+  });
+
+  test('realtime timeout closes the connection even if the upgrade arrives late', () async {
+    final provider = OpenAiCompatibleSpeechProvider(
+      realtimeWsUri: uri.replace(scheme: 'ws'),
+      connectTimeout: const Duration(seconds: 1),
+      apiKey: 'test',
+      httpClient: client,
+    );
+    const request = SpeechRequest(
+      epoch: TranslationEpoch(),
+      mode: SpeechMode.streamingAsr,
+      format: AudioFormat.pcm24kMono,
+    );
+    await expectLater(
+      provider.open(request),
+      throwsA(isA<TranslationError>().having((e) => e.kind, 'kind', TranslationErrorKind.timeout)),
+    );
+    expect(upgrade.isCompleted, isTrue);
+    try {
+      final ws = await WebSocketTransformer.upgrade(await upgrade.future);
+      addTearDown(ws.close);
+      await ws.drain<void>().timeout(const Duration(seconds: 2));
+    } on SocketException {
+      // The client already reset the pending connection.
+    } on HttpException {
+      // The client closed before the server could finish the upgrade.
+    }
+  });
 
   test('T-01 split UTF-8, multiline data, comments, mixed endings and EOF', () async {
     respond = (response) async {

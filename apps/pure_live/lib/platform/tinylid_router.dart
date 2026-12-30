@@ -120,7 +120,15 @@ final class TinyLidRouter {
     _chunks.add(buffered);
     _samples += buffered.pcm.length;
     while (_chunks.isNotEmpty && _samples > _maxReplay) {
-      _samples -= _chunks.removeFirst().pcm.length;
+      final excess = _samples - _maxReplay;
+      final head = _chunks.removeFirst();
+      if (head.pcm.length <= excess) {
+        _samples -= head.pcm.length;
+      } else {
+        final trimmed = head._tail(head.pcm.length - excess);
+        _chunks.addFirst(trimmed);
+        _samples -= head.pcm.length - trimmed.pcm.length;
+      }
     }
     if (_samples >= _minWindow) {
       final window = Float32List(_samples);

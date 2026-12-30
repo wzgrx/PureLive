@@ -479,10 +479,16 @@ final class _SpeechWebSocketDuplex implements BackpressureDuplex {
   }) async {
     final client = HttpClient()
       ..findProxy = (u) => isLoopbackUri(u) ? 'DIRECT' : HttpClient.findProxyFromEnvironment(u);
+    final future = Future<WebSocket>.sync(
+      () => WebSocket.connect(uri.toString(), headers: headers, customClient: client),
+    );
+    var connected = false;
     try {
-      final ws = await WebSocket.connect(uri.toString(), headers: headers, customClient: client).timeout(timeout);
+      final ws = await future.timeout(timeout);
       ws.pingInterval = const Duration(seconds: 20);
-      return _SpeechWebSocketDuplex(ws, cancelToken: cancelToken);
+      final duplex = _SpeechWebSocketDuplex(ws, cancelToken: cancelToken);
+      connected = true;
+      return duplex;
     } on TimeoutException {
       throw const TranslationError(TranslationErrorKind.timeout, '流式语音 WebSocket 连接超时', retryable: true);
     } on HandshakeException catch (e) {
@@ -509,7 +515,10 @@ final class _SpeechWebSocketDuplex implements BackpressureDuplex {
         retryable: true,
       );
     } finally {
-      client.close();
+      if (!connected) {
+        unawaited(future.then((lateWs) => lateWs.close(), onError: (Object _) {}));
+      }
+      client.close(force: !connected);
     }
   }
 
