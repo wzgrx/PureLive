@@ -54,7 +54,6 @@ const _browseDestinations = {
   '添加直播源': 'route.Iptv',
   '导入节目单': 'route.Iptv',
   '使用浏览器打开': 'route.WebSearch',
-  '重试': 'route.WebSearch',
   '前往登录': 'route.SettingsAccount',
   '搜索全部平台': 'route.Search',
   '手动排序': 'ui.home.manual-order',
@@ -83,6 +82,11 @@ IconData _commandIcon(String s) {
 }
 
 extension _BrowseTasks on _Frame {
+  DateTime get refreshDate {
+    final now = DateTime.now();
+    return values['date'] ?? DateTime(now.year, now.month, now.day + 1);
+  }
+
   void finishTask(String status) => update(() => values['complete'] = status);
   void taskHint(String status) => update(() => values['hint'] = status);
   Widget taskSheet(BuildContext ctx, VoidCallback close) {
@@ -102,8 +106,8 @@ extension _BrowseTasks on _Frame {
       if (b.id == 'ui.search.scope') '全部平台',
       if (b.id == 'ui.home.card-tags' && b.stage == 'scroll1') '户外旅行',
     };
-    final value =
-        values['index'] ?? (action == 'size' || action == 'limit' ? 2 : 0);
+    final int value = values['index'] ??
+        (action == 'size' ? (2 - density) * 2 : action == 'limit' ? 2 : 0);
     final clear = action == 'limit' && value == 4;
     final card = b.id == 'ui.home.card-menu';
     final schedule =
@@ -189,6 +193,10 @@ extension _BrowseTasks on _Frame {
         fire('ui.discover.custom-follow');
         return;
       }
+      if (action == 'size') {
+        personal[storageKey('density')] = 2 - value ~/ 2;
+        persist();
+      }
       finishTask(
         batch
             ? '$saveLabel · 已选 ${checks.length} 间'
@@ -248,7 +256,13 @@ extension _BrowseTasks on _Frame {
       final text = raw.split(RegExp('[=>]')).first;
       final name = text.replaceFirst(RegExp(r'[+-]$'), '');
       final v = raw.length == text.length ? '' : raw.substring(text.length + 1);
-      final tool = _browseDestinations[name];
+      final tool = name == '重试'
+          ? switch (b.id) {
+              'ui.search.web-error' => 'route.WebSearch',
+              'ui.home.login-required' => 'route.Favorite',
+              _ => 'reload',
+            }
+          : _browseDestinations[name];
       final risk = RegExp('删除|清空|移除|移出|取消关注|取消定时|取消任务').hasMatch(name);
       final String? source = _sources64.entries
           .where(
@@ -328,7 +342,9 @@ extension _BrowseTasks on _Frame {
           return;
         }
         if (name == '解析链接') {
-          taskHint('示例链接 · 哔哩哔哩房间 35627');
+          final key = fields.keys.firstWhere((k) => k.contains('链接'));
+          final room = _roomLink(values['input:$key'] ?? fields[key]!);
+          taskHint(room == null ? '请输入有效的直播间链接' : '${room.$1}房间 ${room.$2}');
           return;
         }
         if (name == '取消关注分区') {
@@ -514,9 +530,9 @@ extension _BrowseTasks on _Frame {
                   ListTile(
                     leading: const Icon(Icons.calendar_today_rounded),
                     title: const Text('刷新日期'),
-                    trailing: const Text(
-                      '12 月 15 日',
-                      style: TextStyle(
+                    trailing: Text(
+                      '${refreshDate.month} 月 ${refreshDate.day} 日',
+                      style: const TextStyle(
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -680,13 +696,20 @@ extension _BrowseTasks on _Frame {
       },
       height: 214,
     );
-    if (choice == true && mounted) finishTask('已更新分区');
+    if (choice == true && mounted) {
+      final name = widget.areaName ?? b.artwork.split('·').last.trim();
+      update(() {
+        savedAreas.remove(name);
+        values['complete'] = '已更新分区';
+      });
+      widget.onFollowedAreas?.call(Set.unmodifiable(savedAreas));
+    }
   }
 
   Widget taskDate(BuildContext ctx) {
     final tokens = PureLiveTokens64.of(ctx);
     final date = b.kind == 'calendar', schedule = b.kind == 'schedule';
-    final DateTime selected = values['date'] ?? DateTime(2026, 12, 15);
+    final DateTime selected = refreshDate;
     final DateTime month =
         values['month'] ?? DateTime(selected.year, selected.month);
     final int h = values['hours'] ?? (schedule ? 20 : 19),

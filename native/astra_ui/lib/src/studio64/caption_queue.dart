@@ -5,8 +5,8 @@ part of 'framework.dart';
 const _steps64 = <String, (String, String, String, String)>{
   'unpublished': ('暂无安装包', '当前平台尚未提供此模型，保留已安装项。', '查看设备要求', 'requirements'),
   'notInstalled': ('未安装', '安装前请确认磁盘空间和语言方向。', '下载模型', 'downloading'),
-  'downloading': ('下载中', '56.3 / 88 MB · 64%', '暂停下载', 'paused'),
-  'paused': ('已暂停', '已保留 56.3 MB，可继续下载。', '继续下载', 'downloading'),
+  'downloading': ('下载中', '正在下载模型', '暂停下载', 'paused'),
+  'paused': ('已暂停', '已保留下载进度，可继续下载。', '继续下载', 'downloading'),
   'verifying': ('校验文件', '检查清单与文件摘要，完成后才可启用。', '查看校验结果', 'waitingForResource'),
   'waitingForResource': (
     '正在等待资源',
@@ -15,7 +15,7 @@ const _steps64 = <String, (String, String, String, String)>{
     'loadingTest',
   ),
   'loadingTest': ('正在加载自检', '检查识别与翻译所需内存。', '查看自检结果', 'ready'),
-  'ready': ('已安装', '日语 → 简体中文 · 已通过本机自检。', '检查更新', 'updating'),
+  'ready': ('已安装', '已通过本机自检。', '检查更新', 'updating'),
   'updating': ('正在更新', '新版本校验完成前保留原版本。', '查看校验', 'verifying'),
   'failed': ('安装失败', '下载的文件不完整，当前版本保留。', '重新下载', 'downloading'),
 };
@@ -23,19 +23,36 @@ const _steps64 = <String, (String, String, String, String)>{
 extension _CaptionJobs on _Frame {
   Widget ccModels() {
     final tokens = tokens64;
-    final stage = phase64, now = _steps64[stage]!;
+    final modelId = modelId64;
+    final stage = readSetting64('ccModel.$modelId', phase64) as String;
+    final now = _steps64[stage]!;
+    final size = _packages64[modelId]!.$3;
+    final progress = progress64(stage);
+    final ids = _packages64.keys.toList();
+    if (b.height < 540) ids.insert(0, ids.removeAt(ids.indexOf(modelId)));
+    int count = 0;
+    double disk = 0;
+    void select(String id, String next) {
+      update(() {
+        setModel64(modelId, stage);
+        writeSetting64('ccModelId', id);
+        setModel64(id, next);
+      });
+      fire(next == 'unpublished' ? 'translation.models' : 'stage:tr_3_$next');
+    }
+
     void go(String target) {
       if (target == 'requirements') {
         fire('translation.protection--' + b.profile + '--tr_1_unsupported');
         return;
       }
-      fire('stage:tr_3_' + target);
+      select(modelId, target);
     }
 
     final fail = stage == 'failed',
         busy =
             stage == 'downloading' || stage == 'paused' || stage == 'updating';
-    final progressPct = stage == 'updating' ? 32 : 64;
+    final progressPct = (progress * 100).round();
     final rows = <Widget>[];
     Widget statusPill(String text, {bool isFail = false, bool isReady = false, bool isActive = false}) {
       final fg = isFail
@@ -73,17 +90,18 @@ extension _CaptionJobs on _Frame {
 
     final compactRow =
         b.width < 380 || MediaQuery.textScalerOf(context).scale(14) >= 18;
-    for (final i
-        in b.height < 540 ? const [2, 0, 1, 3, 4] : const [0, 1, 2, 3, 4]) {
-      final item = _packages64[i];
-      final selected = i == 2;
-      final status = selected
-          ? now.$1
-          : i < 2
-          ? '已安装'
-          : '未安装';
+    for (final id in ids) {
+      final item = _packages64[id]!;
+      final selected = id == modelId;
+      final state = selected ? stage : modelStage64(id);
+      final installed = installed64(id, state);
+      if (installed) {
+        count++;
+        disk += item.$3;
+      }
+      final status = _steps64[state]!.$1;
       final pill = !selected
-          ? statusPill(status, isReady: i < 2)
+          ? statusPill(status, isReady: installed, isFail: state == 'failed')
           : statusPill(
               status,
               isFail: fail,
@@ -93,13 +111,13 @@ extension _CaptionJobs on _Frame {
       final trailingIcon = Icon(
         selected
             ? Icons.expand_more
-            : i < 2
+            : installed
             ? Icons.check_circle_outline
             : Icons.download_outlined,
         size: 18,
         color: selected && fail
             ? tokens.danger
-            : i < 2
+            : installed
             ? tokens.success
             : tokens.accent,
       );
@@ -114,7 +132,7 @@ extension _CaptionJobs on _Frame {
             child: Padding(
               padding: const EdgeInsets.all(7),
               child: Icon(
-                i < 2 ? Icons.graphic_eq : Icons.translate_rounded,
+                id != 'hy-mt3' ? Icons.graphic_eq : Icons.translate_rounded,
                 size: 19,
                 color: selected ? tokens.accent : tokens.inkMuted,
               ),
@@ -160,17 +178,7 @@ extension _CaptionJobs on _Frame {
                     trailingIcon,
                   ],
                 ),
-          onTap: () => selected
-              ? go(now.$4)
-              : setU(
-                  'ccNote',
-                  item.$1 +
-                      ' · ' +
-                      status +
-                      ' · 预计内存 ' +
-                      item.$4.round().toString() +
-                      ' MB',
-                ),
+          onTap: () => selected ? go(now.$4) : select(id, state),
         ),
       );
       if (selected)
@@ -218,7 +226,9 @@ extension _CaptionJobs on _Frame {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    now.$2,
+                    busy
+                        ? '${now.$2} · ${(size * progress).toStringAsFixed(1)} / ${size.round()} MB'
+                        : now.$2,
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -231,7 +241,7 @@ extension _CaptionJobs on _Frame {
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
                       child: LinearProgressIndicator(
-                        value: progressPct / 100.0,
+                        value: progress,
                         minHeight: 6,
                         color: tokens.accent,
                         backgroundColor: tokens.surface,
@@ -281,11 +291,7 @@ extension _CaptionJobs on _Frame {
             ),
             ListTile(
               title: const Text('模型占用空间'),
-              subtitle: Text(
-                stage == 'ready' || stage == 'updating'
-                    ? '221 MB · 已安装 3 项'
-                    : '133 MB · 已安装 2 项',
-              ),
+              subtitle: Text('${disk.round()} MB · 已安装 $count 项'),
             ),
           ],
         ),
@@ -344,7 +350,23 @@ extension _CaptionJobs on _Frame {
         : phase64 == 'running'
         ? 0.68
         : .42;
-    void go(String step) => fire('stage:tr_4_' + step);
+    final retained = partial || (!done && phase64 != 'idle' &&
+        readSetting64('ccKeepSource', false) == true);
+    final files = [
+      if (done || retained)
+        const StudioRecordingSubtitleFile(fileName: 'sunrise.zh.srt', succeeded: true),
+      if (done || partial)
+        StudioRecordingSubtitleFile(
+          fileName: 'sunrise.bilingual.srt',
+          succeeded: done,
+          error: partial ? '译文缺失' : null,
+        ),
+    ];
+    void go(String step) {
+      writeSetting64('ccKeepSource', retained && step != 'completed');
+      fire('stage:tr_4_$step');
+    }
+
     final card = RoomSettingGroup(
       children: [
         ListTile(
@@ -381,19 +403,8 @@ extension _CaptionJobs on _Frame {
                 : partial
                 ? 304
                 : 0,
-            files: done || partial
-                ? [
-                    const StudioRecordingSubtitleFile(
-                      fileName: 'sunrise.zh.srt',
-                      succeeded: true,
-                    ),
-                    StudioRecordingSubtitleFile(
-                      fileName: 'sunrise.bilingual.srt',
-                      succeeded: done,
-                      error: partial ? '译文缺失' : null,
-                    ),
-                  ]
-                : const [],
+            files: files,
+            fallbackNotice: retained && !partial ? '原文已保留，仅重试译文' : null,
           ),
           onStartConfigure: () => go('queued'),
           onPause: () => go('paused'),
@@ -401,7 +412,8 @@ extension _CaptionJobs on _Frame {
           onRetry: () => go('queued'),
           onResume: () => go('resuming'),
           onOpenFolder: () => setU('ccNote', '预览位置 · 录制目录 / 字幕'),
-          onShareSubtitles: () => setU('ccNote', '字幕导出预览 · 仅列出成功文件'),
+          onShareSubtitles: () => setU('ccNote', '字幕导出预览 · ' +
+              files.where((f) => f.succeeded).map((f) => f.fileName).join('、')),
           onViewDetail: () => setU('logOpen', values['logOpen'] != true),
         ),
         if (values['logOpen'] == true) helpU(b.label + ' · 成片独立保留，字幕只写入伴随文件。'),
@@ -508,19 +520,17 @@ extension _CaptionJobs on _Frame {
               trailing: Text(lang64),
               onTap: nextLang,
             ),
-            ListTile(
-              title: const Text('双语 SRT'),
-              subtitle: Text(
-                done
-                    ? '386 条 · 可以查看'
-                    : partial
-                    ? '保留成功的部分'
-                    : '生成完成后可用',
+            if (files.isEmpty)
+              const ListTile(title: Text('双语 SRT'), subtitle: Text('生成完成后可用'), enabled: false),
+            for (final file in files)
+              ListTile(
+                title: Text(file.fileName.endsWith('.bilingual.srt') ? '双语 SRT' : '原文 SRT'),
+                subtitle: Text(file.error ?? file.fileName),
+                enabled: file.succeeded,
+                onTap: file.succeeded
+                    ? () => fire('translation.history--${b.profile}--tr_0_replay')
+                    : null,
               ),
-              enabled: done || partial,
-              onTap: () =>
-                  fire('translation.history--' + b.profile + '--tr_0_replay'),
-            ),
           ],
         ),
         if ({

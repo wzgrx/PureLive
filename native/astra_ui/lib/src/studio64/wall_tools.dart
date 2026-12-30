@@ -1,6 +1,46 @@
 part of 'framework.dart';
 
 extension _WallExamples64 on _Frame {
+  void toggleWallPause() {
+    final source = sources[multiCell];
+    if (source >= 0) {
+      update(() => writeSetting64(wallKey('paused'), !held(source)));
+    }
+  }
+
+  void setWallVolume(double value) =>
+      update(() => writeSetting64(wallKey('volume'), value));
+
+  Widget wallSound(BuildContext context) {
+    const gains = ['0 dB', '+3 dB', '+6 dB', '+9 dB', '+12 dB'];
+    final key = wallKey('gain');
+    final int gain = readSetting64(key, 0);
+    return Row(
+      children: [
+        Expanded(
+          child: Slider(
+            key: const ValueKey('wall-volume'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            value: wallVolume,
+            semanticFormatterCallback: (v) => '单格音量 ${(v * 100).round()}%',
+            onChanged: setWallVolume,
+          ),
+        ),
+        _ru64TabularTxt('${(wallVolume * 100).round()}%', size: 12),
+        TextButton(
+          key: const ValueKey('wall-gain'),
+          onPressed: () async {
+            final next = await shortChoice(context, '音量增益', gains, gain);
+            if (mounted && next != null) {
+              update(() => writeSetting64(key, next));
+            }
+          },
+          child: Text('增益 ${gains[gain]}', style: const TextStyle(fontSize: 12)),
+        ),
+      ],
+    );
+  }
+
   void flipWall() {
     update(() {
       final pair = sources;
@@ -131,24 +171,8 @@ extension _WallExamples64 on _Frame {
   Widget wallCommands(BuildContext ctx) {
     final k = b.kind;
     final names = b.items;
-    if (k == 'multiPick') {
-      final int selected =
-          values['switchAt'] ??
-          (b.stage == 'scroll1'
-              ? 1
-              : b.stage == 'scroll2'
-              ? 2
-              : 0);
-      return Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-            child: looseSegments(names, selected, (i) => setU('switchAt', i)),
-          ),
-          Expanded(child: chooser(ctx)),
-        ],
-      );
-    }
+    if (k == 'multiPick') return chooser(ctx);
+    final source = sources[multiCell];
     if (unit == 'multiMute')
       return scroll([
         helpU('选中画面与出声画面分别管理。'),
@@ -185,7 +209,11 @@ extension _WallExamples64 on _Frame {
       ]);
     if (k == 'wallNumber') {
       final tokens = PureLiveTokens64.of(ctx);
-      final int pct = values['percent'] ?? 30;
+      final int pct = values['percent'] ??= 30;
+      void resize(int n) {
+        values['percent'] = n;
+        fillU('自定百分比', '$n');
+      }
       return scroll([
         Row(
           children: [
@@ -206,7 +234,7 @@ extension _WallExamples64 on _Frame {
           min: 10,
           max: 45,
           divisions: 35,
-          onChanged: (v) => setU('percent', v.round()),
+          onChanged: (v) => resize(v.round()),
         ),
         Wrap(
           spacing: 6,
@@ -221,19 +249,19 @@ extension _WallExamples64 on _Frame {
                   ),
                 ),
                 selected: n == '$pct',
-                onSelected: (_) => setU('percent', int.parse(n)),
+                onSelected: (_) => resize(int.parse(n)),
               ),
           ],
         ),
-        inputU('自定百分比', '30', number: true),
+        inputU('自定百分比', '$pct', number: true),
         FilledButton(
           onPressed: () {
-            final n = int.tryParse(draft('自定百分比', '30')) ?? 0;
+            final n = int.tryParse(draft('自定百分比', '$pct')) ?? 0;
             if (n < 10 || n > 45) {
               setU('problem', '请输入 10 至 45');
               return;
             }
-            setU('percent', n);
+            resize(n);
           },
           child: const Text('应用'),
         ),
@@ -359,7 +387,14 @@ extension _WallExamples64 on _Frame {
       RoomSettingGroup(
         children: [
           for (final (i, line) in names.indexed)
-            if (line == '在此出声' || line == '出声+')
+            if (line == '出声+' && source >= 0)
+              actionU(
+                line,
+                Icons.volume_up_rounded,
+                sub: '${(wallVolume * 100).round()}%',
+                onTap: () => setWallVolume(math.min(1.0, wallVolume + .1)),
+              )
+            else if (line == '在此出声')
               actionU(
                 '在此出声',
                 Icons.volume_up_rounded,
@@ -375,9 +410,9 @@ extension _WallExamples64 on _Frame {
               )
             else if (line == '暂停')
               actionU(
-                paused ? '播放' : '暂停',
-                paused ? AstraIcons.play : Icons.pause_rounded,
-                onTap: () => update(() => paused = !paused),
+                held(source) ? '播放' : '暂停',
+                held(source) ? AstraIcons.play : Icons.pause_rounded,
+                onTap: toggleWallPause,
               )
             else if (line == '移除当前画面' || line == '关闭本格')
               actionU(
@@ -399,8 +434,10 @@ extension _WallExamples64 on _Frame {
               actionU(
                 '控件位置',
                 Icons.vertical_align_center,
-                sub: values['dockTop'] == true ? '顶部' : '底部',
-                onTap: () => setU('dockTop', values['dockTop'] != true),
+                sub: pref('controls') == 1 ? '顶部' : '底部',
+                onTap: () => mutateItem(
+                  () => personal[storageKey('controls')] = 1 - pref('controls'),
+                ),
               )
             else if (line.endsWith('+') || line.endsWith('-'))
               optionU(line, i)

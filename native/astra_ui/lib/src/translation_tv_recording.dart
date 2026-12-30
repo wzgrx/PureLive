@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'tokens/surface_scale.dart';
+
 import 'translation_tokens.dart';
 import 'words.dart' show ClientWords;
 
@@ -679,10 +681,12 @@ class RecordingSubtitleCardSection extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: pal.bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: pal.line.withValues(alpha: 0.7)),
+        shape: SurfaceScale64.squircle(
+          14,
+          side: BorderSide(color: pal.line.withValues(alpha: 0.7)),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

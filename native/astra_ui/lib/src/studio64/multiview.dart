@@ -22,10 +22,10 @@ extension _Multi64 on _Frame {
     _ => 4,
   };
   String wallKey(String type) => 'wall:$type:${sources[multiCell]}';
-  bool held(int source) => values['wall:paused:$source'] == true;
+  bool held(int source) => readSetting64('wall:paused:$source') == true;
   int get wallQuality => values[wallKey('quality')] ?? 0;
   int get wallLine => values[wallKey('line')] ?? 0;
-  double get wallVolume => values[wallKey('volume')] ?? .5;
+  double get wallVolume => values[wallKey('volume')] ?? readSetting64(wallKey('volume'), .5);
 
   void selectMode(int mode) {
     update(() {
@@ -694,8 +694,7 @@ extension _Multi64 on _Frame {
                   held(source) ? '继续单格播放' : '暂停单格播放',
                   IconButton(
                     tooltip: held(source) ? '继续单格播放' : '暂停单格播放',
-                    onPressed: () =>
-                        update(() => values[wallKey('paused')] = !held(source)),
+                    onPressed: toggleWallPause,
                     icon: Icon(
                       held(source) ? AstraIcons.play : Icons.pause_rounded,
                       size: 20,
@@ -759,15 +758,16 @@ extension _Multi64 on _Frame {
               Expanded(child: controlRow),
             ],
           ),
-          if (occupied)
+          if (occupied) ...[
             Row(
               children: [
                 Expanded(child: txt(_stories[source].$3, bold: true, size: 13)),
                 stream('quality', _quality64[wallQuality].split(' ').first),
                 stream('line', _routes64[wallLine]),
               ],
-            )
-          else
+            ),
+            wallSound(context),
+          ] else
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
@@ -783,22 +783,18 @@ extension _Multi64 on _Frame {
 
   Widget chooser(BuildContext ctx) {
     final filter = (values['roomQuery'] ?? '').toString().toLowerCase();
+    final int group = values['switchAt'] ?? switch (b.stage) {
+      'scroll1' => 1,
+      'scroll2' => 2,
+      _ => b.kind == 'multiPick' ? 0 : 2,
+    };
     final visible = [
-      for (final i in List.generate(
-        _stories.length,
-        (i) =>
-            (i +
-                ((values['switchAt'] ??
-                            (b.stage == 'scroll1'
-                                ? 1
-                                : b.stage == 'scroll2'
-                                ? 2
-                                : 0))
-                        as int) *
-                    2) %
-            _stories.length,
-      ))
-        if ((_stories[i].$3 + _stories[i].$2).toLowerCase().contains(filter)) i,
+      for (var i = 0; i < _stories.length; i++)
+        if ((group == 2 ||
+                group == 0 && (i < 4 || _subscribed.contains(i)) ||
+                group == 1 && _recent.contains(i) && i.isEven) &&
+            (_stories[i].$3 + _stories[i].$2).toLowerCase().contains(filter))
+          i,
     ];
     final tokens = PureLiveTokens64.of(ctx);
     return Material(
@@ -806,41 +802,43 @@ extension _Multi64 on _Frame {
       child: Column(
         children: [
           selectedControls(ctx),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-            child: TextField(
-              decoration: InputDecoration(
-                isDense: true,
-                prefixIcon: Icon(
-                  AstraIcons.search,
-                  size: 17,
-                  color: tokens.inkMuted,
-                ),
-                hintText: '筛选主播或房间',
-                hintStyle: TextStyle(fontSize: 13, color: tokens.inkSubtle),
-                filled: true,
-                fillColor: tokens.surfaceSecondary,
-                enabledBorder: OutlineInputBorder(
-                  borderSide: BorderSide(
-                    color: tokens.cardHairline,
-                    width: tokens.borderWidth,
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderSide: BorderSide(color: tokens.accent, width: 1.3),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              onChanged: (v) => update(() => values['roomQuery'] = v),
-            ),
-          ),
           Expanded(
             child: ListView(
               key: const ValueKey('wall-stations'),
               primary: false,
               padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
               children: [
+                looseSegments(const ['关注', '历史记录', '全部'], group,
+                    (i) => setU('switchAt', i)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+                  child: TextField(
+                    decoration: InputDecoration(
+                      isDense: true,
+                      prefixIcon: Icon(
+                        AstraIcons.search,
+                        size: 17,
+                        color: tokens.inkMuted,
+                      ),
+                      hintText: '筛选主播或房间',
+                      hintStyle: TextStyle(fontSize: 13, color: tokens.inkSubtle),
+                      filled: true,
+                      fillColor: tokens.surfaceSecondary,
+                      enabledBorder: OutlineInputBorder(
+                        borderSide: BorderSide(
+                          color: tokens.cardHairline,
+                          width: tokens.borderWidth,
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: tokens.accent, width: 1.3),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onChanged: (v) => update(() => values['roomQuery'] = v),
+                  ),
+                ),
                 if (visible.isEmpty) Center(child: txt('没有匹配的房间')),
                 for (final i in visible)
                   Padding(

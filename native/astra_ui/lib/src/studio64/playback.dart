@@ -112,9 +112,12 @@ extension _Watch on _Frame {
   bool get localChatOnly =>
       const {'site.inke', 'site.weibo', 'site.liveme'}.contains(b.id);
 
-  // Keep direct room canvases on their original fixture. Only a selected
-  // live history session can supply this transient sample key.
-  int? get _historyRoom {
+  int? get currentRoom {
+    final picked = values['activeRoom'];
+    if (picked is int && picked >= 0 && picked < _stories.length) return picked;
+    if (b.id == 'route.LivePlay' && _preferences.watch.containsKey('activeRoom')) {
+      return _preferences.watch['activeRoom'];
+    }
     final ref = widget.entrySection;
     if (b.id != 'route.LivePlay' || ref == null || !ref.startsWith('history:'))
       return null;
@@ -124,20 +127,30 @@ extension _Watch on _Frame {
         : null;
   }
 
-  bool get _historyFollowing {
-    final id = _historyRoom;
+  bool get _roomFollowing {
+    final id = currentRoom;
     return id == null ? followed : _subscribed.contains(id);
   }
 
-  String get _historyMessage => switch (_historyRoom) {
+  String get _roomMessage => switch (currentRoom) {
     2 => '这边的灯塔看得真清楚！',
     4 => '这首歌好听！',
-    _ => '好清楚的雪山！',
+    null || 0 => '好清楚的雪山！',
+    final id => _stories[id].$2,
   };
 
   List<(String, String)> get _roomDialogue {
-    final id = _historyRoom;
+    final id = currentRoom;
     if (id == null || id == 0) return _dialogue;
+    if (id != 2 && id != 4) {
+      final story = _stories[id];
+      return [..._dialogue]
+        ..[1] = ('山野来信', story.$2)
+        ..[3] = ('北纬三十度', '刚刚赶上！')
+        ..[4] = (story.$3, '欢迎来到直播间！')
+        ..[5] = ('十七', '谢谢分享！')
+        ..[9] = ('南岛', '下次什么时候开播？');
+    }
     final sea = id == 2;
     return [
       _dialogue.first,
@@ -323,7 +336,7 @@ extension _Watch on _Frame {
                 width: 0.8,
               ),
             ),
-            child: face(7, radius: radius),
+            child: face(currentRoom ?? 7, radius: radius),
           ),
           if (providerRoom)
             Positioned(
@@ -461,13 +474,17 @@ extension _Watch on _Frame {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         reverse: true,
         itemCount: local.length,
-        itemBuilder: (_, i) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Text(
-            local[local.length - 1 - i],
-            style: TextStyle(color: tokens.ink, height: 1.5),
-          ),
-        ),
+        itemBuilder: (_, i) {
+          final text = local[local.length - 1 - i];
+          if (_blocked(text)) return const SizedBox.shrink();
+          return GestureDetector(
+            onDoubleTap: () => Clipboard.setData(ClipboardData(text: text)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(text, style: TextStyle(color: tokens.ink, height: 1.5)),
+            ),
+          );
+        },
       );
     }
     if (waitingRoom || pendingLive)
@@ -551,18 +568,27 @@ extension _Watch on _Frame {
           ),
         ),
       );
-    if ((exampleRoom || b.watchSample) && featured) {
+    final filter = values['chatFilter'] ?? 0;
+    final names = readSetting64('showName', true) == true;
+    final dialogue = _roomDialogue;
+    if (filter == 1 || (exampleRoom || b.watchSample) && featured) {
+      final (author, body) = dialogue[1];
+      final message = body + '下一站准备去哪里？';
       return ListView(
         primary: false,
         padding: const EdgeInsets.all(14),
         children: [
-          LiveHighlightCard(
-            avatar: face(3, radius: 18),
-            name: '山野来信',
-            amount: '¥30',
-            time: '09:41',
-            message: '今天的云好漂亮，像一幅画。下一站准备去哪里？',
-          ),
+          if (!_blocked(message))
+            GestureDetector(
+              onDoubleTap: () => Clipboard.setData(ClipboardData(text: message)),
+              child: LiveHighlightCard(
+                avatar: names ? face(3, radius: 18) : const SizedBox.shrink(),
+                name: names ? author : '',
+                amount: '¥30',
+                time: '09:41',
+                message: message,
+              ),
+            ),
         ],
       );
     }
@@ -576,15 +602,18 @@ extension _Watch on _Frame {
             ('雪山 12 · 山野路上的每一次日落都值得期待', '这段山路走过两次。风景很美，也请注意脚下的积雪，等你下一次出发。'),
           if (unit == 'giftCombo') ('新月', '送出 星光 ×999'),
           if (unit == 'emote') ('海风', '[喜欢]  这就是我想去的地方  [鼓掌]'),
-          ..._roomDialogue,
+          ...dialogue,
+          if (filter == 3 || values['cc'] == true)
+            ('山野来信', '译文 · 我们来得正好。'),
           for (final text in local) ('本地', text),
         ].indexed)
           if ((!featured || i == 4) &&
-              ((values['gifts'] ?? p.flag('gifts')) || i != 6) &&
-              !((values['terms'] as List<String>?) ?? const <String>[]).any(
-                m.$2.contains,
-              ))
+              (filter != 2 || m.$2.startsWith('送出 ')) &&
+              (filter != 3 || m.$2.startsWith('译文 · ')) &&
+              ((values['gifts'] ?? p.flag('gifts')) || !m.$2.startsWith('送出 ')) &&
+              !_blocked(m.$2))
             GestureDetector(
+              onDoubleTap: () => Clipboard.setData(ClipboardData(text: m.$2)),
               onLongPress: () {
                 values['pickedMessage'] = m;
                 launchTool(ctx, 'message');
@@ -614,7 +643,7 @@ extension _Watch on _Frame {
                             fontFeatures: const [ui.FontFeature.tabularFigures()],
                           ),
                         ),
-                      ...room64Metadata(
+                      if (names) ...room64Metadata(
                         p,
                         badges: [
                           if (providerRoom &&
@@ -701,10 +730,11 @@ extension _Watch on _Frame {
                                     child: Text(
                                       i == 4
                                           ? '主播'
-                                          : switch (_historyRoom) {
+                                          : switch (currentRoom) {
                                               2 => '海风 12',
                                               4 => '音符 12',
-                                              _ => '雪山 12',
+                                              null || 0 => '雪山 12',
+                                              _ => '粉丝 12',
                                             },
                                       style: TextStyle(
                                         color: i == 4
@@ -730,7 +760,7 @@ extension _Watch on _Frame {
                           ),
                         ],
                       ),
-                      if (p.flag('breakLine')) const TextSpan(text: '\n'),
+                      if (names && p.flag('breakLine')) const TextSpan(text: '\n'),
                       if (unit == 'emote' && i == 0) ...[
                         WidgetSpan(
                           child: Icon(
@@ -1043,6 +1073,7 @@ extension _Watch on _Frame {
       }
     }
     if (b.id == 'route.LivePlay' && id == 'pip') {
+      _preferences.watch['activeRoom'] = currentRoom;
       fire('stage:pip');
       return;
     }
@@ -1070,6 +1101,7 @@ extension _Watch on _Frame {
       return;
     }
     if (id == 'full') {
+      if (b.id == 'route.LivePlay') _preferences.watch['activeRoom'] = currentRoom;
       fire(
         b.stage == 'full' || b.stage == 'vertical'
             ? 'stage:main'
@@ -1080,7 +1112,7 @@ extension _Watch on _Frame {
     update(() {
       if (id == 'play') paused = !paused;
       if (id == 'follow') {
-        final room = _historyRoom;
+        final room = currentRoom;
         if (room == null) {
           followed = !followed;
         } else {
@@ -1128,10 +1160,10 @@ extension _Watch on _Frame {
         !values.containsKey('videoFitIndex') &&
         !values.containsKey('mode') &&
         !values.containsKey('portraitFullscreenDisplayMode')) {
-      return photo(_historyRoom ?? 0);
+      return photo(currentRoom ?? 0);
     }
     return _fitSample64(
-      img(_stories[_historyRoom ?? 0].$1 + '.jpg'),
+      img(_stories[currentRoom ?? 0].$1 + '.jpg'),
       index: sampleFitIndex,
       portrait: portraitFitScene ? samplePortraitMode : null,
       mirrored: values['水平镜像-'] == true,
@@ -1247,7 +1279,7 @@ extension _Watch on _Frame {
             ),
           ),
         if (loading || failure) const ColoredBox(color: Color(0xCC0A0D14)),
-        if (exampleRoom && paused && show && !loading && !failure)
+        if (exampleRoom && paused && show && !lock && !loading && !failure)
           Center(
             child: Material(
               color: const Color(0xB80E121B),
@@ -1361,30 +1393,9 @@ extension _Watch on _Frame {
             !subtitle &&
             (!lock || b.id == 'route.LivePlay') &&
             !channelGuide &&
-            (!localChatOnly || local.isNotEmpty) &&
             b.id != 'translation.live' &&
-            dan &&
-            (show || hiddenWide))
-          Align(
-            alignment: Alignment(-.68, switch (values['flow']) {
-              1 => -.5,
-              2 => .48,
-              _ => -.19,
-            }),
-            child: Text(
-              localChatOnly ? local.last : _historyMessage,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize:
-                    12.0 +
-                    6.0 * (values['font'] ?? [.5, 0.0, 1.0][pref('read')]),
-                color: Colors.white.withValues(alpha: values['alpha'] ?? 1.0),
-                fontWeight: FontWeight.w600,
-                shadows: const [Shadow(blurRadius: 6)],
-              ),
-            ),
-          ),
+            dan)
+          _danOverlay(),
         if (hiddenWide ||
             lock && b.id == 'route.LivePlay' && b.width > b.height)
           Positioned(
@@ -1453,7 +1464,7 @@ extension _Watch on _Frame {
                     child: txt(
                       site
                           ? b.title + ' · ' + _stories[0].$2
-                          : _stories[_historyRoom ?? 0].$2,
+                          : _stories[currentRoom ?? 0].$2,
                       color: Colors.white,
                       size: b.tv ? 21 : 15,
                       bold: true,
@@ -1667,12 +1678,7 @@ extension _Watch on _Frame {
 
   Widget live(BuildContext ctx) {
     final station = b.id.startsWith('site.');
-    final rawPicked = values['activeRoom'];
-    final picked =
-        rawPicked is int && rawPicked >= 0 && rawPicked < _stories.length
-            ? rawPicked
-            : null;
-    final room = picked ?? _historyRoom;
+    final room = currentRoom;
     final identity = _stories[room ?? 0];
     final hostLabel =
         identity.$3 + ' · ' + identity.$4.replaceAll('万', ' 万') + '人气';
@@ -1697,6 +1703,7 @@ extension _Watch on _Frame {
       return PortraitRoom64(
         key: widget.roomKey ?? _roomKey,
         videoOnly: true,
+        fullscreen: !split && ['full', 'vertical'].contains(b.stage),
         providerVideo: station,
         title:
             (channelGuide
@@ -1748,7 +1755,7 @@ extension _Watch on _Frame {
         visible: show,
         paused: paused,
         dan: dan,
-        following: _historyFollowing,
+        following: _roomFollowing,
         vpnLabel: liveVpnLabel,
         vpnActive: liveVpnActive,
         video: GestureDetector(
@@ -1881,7 +1888,7 @@ extension _Watch on _Frame {
                               width: 0.9,
                             ),
                           ),
-                          child: face(7, radius: 22),
+                          child: face(room ?? 7, radius: 22),
                         ),
                       const SizedBox(width: 12),
                       Container(
@@ -1903,7 +1910,7 @@ extension _Watch on _Frame {
                       Text(
                         channelGuide
                             ? '自然频道 · 09:00'
-                            : _stories[0].$3 +
+                            : identity.$3 +
                                   '  ·  ' +
                                   (station ? b.title : '户外直播'),
                         style: const TextStyle(
@@ -1980,7 +1987,7 @@ extension _Watch on _Frame {
       host: channelGuide
           ? '自然频道 · IPTV'
           : station
-          ? b.title + ' · ' + _stories.first.$3
+          ? b.title + ' · ' + identity.$3
           : pendingLive
           ? identity.$3
           : hostLabel,
@@ -2007,7 +2014,7 @@ extension _Watch on _Frame {
           ? '原画 1080P60 HDR · 高帧率'
           : _quality64[values['quality'] ?? 0],
       line: _routes64[values['line'] ?? 0],
-      following: _historyFollowing,
+      following: _roomFollowing,
       paused: paused,
       dan: dan,
       vpnLabel: liveVpnLabel,

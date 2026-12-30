@@ -207,6 +207,15 @@ extension _ArchiveSamples on _Frame {
 
   void _showResult64(_ArchiveResult64 result) {
     FocusManager.instance.primaryFocus?.unfocus();
+    if (result.order != null) writeSetting64('archiveOrder', result.order);
+    if (result.collection != null) {
+      writeSetting64('archiveCollection', result.collection);
+    }
+    if (result.period != null) writeSetting64('archivePeriod', result.period);
+    if (result.cleared) {
+      replayProgress.clear();
+      _preferences.watch['replayProgressCleared'] = true;
+    }
     setU('archiveResult', result);
   }
 
@@ -288,6 +297,9 @@ extension _ArchiveSamples on _Frame {
       case 'collection':
       case 'sort':
         final order = b.kind == 'sort';
+        final int selected = readSetting64(
+          order ? 'archiveOrder' : 'archiveCollection', 0,
+        );
         return ListView(
           primary: false,
           padding: const EdgeInsets.all(8),
@@ -306,9 +318,9 @@ extension _ArchiveSamples on _Frame {
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                 minTileHeight: 46,
-                selected: i == 0,
+                selected: i == selected,
                 title: Text(label, style: const TextStyle(fontSize: 14)),
-                trailing: i == 0
+                trailing: i == selected
                     ? const Icon(Icons.check_rounded, size: 20)
                     : null,
                 onTap: () => _showResult64(
@@ -477,11 +489,13 @@ extension _ArchiveSamples on _Frame {
 
   Widget _rangeOptions64(BuildContext ctx) {
     final labels = b.items;
+    final String period = readSetting64('archivePeriod', '近 30 天');
+    final selected = labels.indexOf(period == '自定范围' ? '自定义日期' : period);
     return ListView(
       primary: false,
       padding: const EdgeInsets.all(12),
       children: [
-        _presetGrid64(ctx, labels, 3, labels.indexOf('近 30 天'), (i) {
+        _presetGrid64(ctx, labels, 3, selected, (i) {
           final label = labels[i];
           if (label.contains('自定义')) {
             fire('ui.replay.date-range');
@@ -517,8 +531,10 @@ extension _ArchiveSamples on _Frame {
   }
 
   Widget _customDates64(BuildContext ctx) {
-    final DateTime begin = values['start'] ?? DateTime.parse(b.items.first);
-    final DateTime end = values['end'] ?? DateTime.parse(b.items.last);
+    final limit = DateUtils.dateOnly(DateTime.now());
+    DateTime capped(DateTime date) => date.isAfter(limit) ? limit : date;
+    final begin = capped(values['start'] ?? DateTime.parse(b.items.first));
+    final end = capped(values['end'] ?? DateTime.parse(b.items.last));
     final bool editingEnd = values['editingEnd'] ?? false;
     String label(DateTime d) => '${d.year}/${d.month}/${d.day}';
     int days(DateTime d) =>
@@ -586,14 +602,16 @@ extension _ArchiveSamples on _Frame {
                   ? tokens.accentSoft
                   : Colors.transparent,
               child: InkWell(
-                onTap: () => select(date),
+                onTap: date.isAfter(limit) ? null : () => select(date),
                 child: Center(
                   child: Text(
                     '$n',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: endpoint ? FontWeight.w700 : FontWeight.w500,
-                      color: endpoint
+                      color: date.isAfter(limit)
+                          ? tokens.inkSubtle
+                          : endpoint
                           ? tokens.onAccent
                           : ranged
                           ? tokens.onAccentSoft
@@ -639,7 +657,7 @@ extension _ArchiveSamples on _Frame {
                         ),
                         IconButton(
                           tooltip: '下个月',
-                          onPressed: month.year >= 2100 && month.month == 12
+                          onPressed: DateUtils.isSameMonth(month, limit)
                               ? null
                               : () => step(1),
                           icon: const Icon(Icons.chevron_right),
@@ -724,7 +742,7 @@ extension _ArchiveSamples on _Frame {
                   key: ValueKey(editingEnd),
                   initialDate: editingEnd ? end : begin,
                   firstDate: DateTime(2010),
-                  lastDate: DateTime(2100),
+                  lastDate: limit,
                   onDateChanged: select,
                 ),
               ),

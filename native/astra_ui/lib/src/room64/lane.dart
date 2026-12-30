@@ -77,7 +77,7 @@ extension _RoomTools on PortraitRoom64State {
       'tune' when active => AstraIcons.tuneActive,
       'pip' when active => AstraIcons.pipActive,
       'follow' when x.following => AstraIcons.heartActive,
-      'full' when x.onScreenLock != null || x.archiveFullscreen == true =>
+      'full' when x.fullscreen || x.archiveFullscreen == true =>
         AstraIcons.fullActive,
       _ => icon,
     };
@@ -87,7 +87,7 @@ extension _RoomTools on PortraitRoom64State {
       'listen' => x.audio ? '恢复视频' : '仅音频播放',
       'pip' => '画中画',
       'follow' when x.following => '取消关注',
-      'full' when x.onScreenLock != null || x.archiveFullscreen == true =>
+      'full' when x.fullscreen || x.archiveFullscreen == true =>
         '退出全屏',
       'quality' => '画质 · ${x.quality}',
       'line' => '线路 · ${x.line}',
@@ -358,7 +358,8 @@ class _Lane extends StatelessWidget {
     final p = owner.plan, x = owner.widget;
     final queue = p.rows[z], video = z == 2 || z == 3, top = z == 2;
     final available = math.max(0.0, width - (video ? 16 : 0));
-    final slots = math.max(1, available ~/ 48);
+    final sidebar = z == 3 && x.splitDiscussion;
+    final slots = math.max(1, available ~/ 48 - (sidebar ? 1 : 0));
     final dual = video && p.dual(z, width, canExpand);
     final cap = slots * (dual ? 2 : 1);
     final more = queue.length > cap;
@@ -375,6 +376,10 @@ class _Lane extends StatelessWidget {
     final align = video ? p.getValue(p.alignKey(z)) : 0;
     var laneSafeGap = 0.0;
     Widget row(List<String> list, int rowIndex) {
+      if (sidebar && rowIndex == 0) {
+        final full = list.indexOf('full');
+        list.insert(full < 0 ? list.length : full, 'sidebar');
+      }
       final widths = {for (final a in list) a: 48.0};
       final labels = <String, String>{};
       final safeGap =
@@ -427,7 +432,9 @@ class _Lane extends StatelessWidget {
           free -= req - 48;
         }
       }
-      Widget cell(String t) => t == '+'
+      Widget cell(String t) => t == 'sidebar'
+          ? owner._sidebarButton()
+          : t == '+'
           ? _SlotAnchor64(
               owner: owner,
               id: '+',
@@ -475,6 +482,16 @@ class _Lane extends StatelessWidget {
               rowIndex: rowIndex,
               anchorGroup: align == 4 ? p.anchor(t) : null,
             );
+      if (z == 3 && align == 3 && width >= 600) {
+        const end = {'quality', 'line', 'record', 'sidebar', 'full', '+'};
+        return Row(
+          children: [
+            ...list.where((id) => !end.contains(id)).map(cell),
+            const Spacer(),
+            ...list.where(end.contains).map(cell),
+          ],
+        );
+      }
       if (align == 4) {
         List<String> group(int a) =>
             list.where((t) => p.anchor(t) == a).toList();

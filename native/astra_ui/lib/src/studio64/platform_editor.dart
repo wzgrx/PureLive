@@ -45,7 +45,6 @@ const _accountPaths64 = <String, String>{
   'kuaishou': 'KuaishouCookie',
   'xiaohongshu': '',
   'yy': 'YyCookie',
-  'cc': '',
   'twitch': 'TwitchCookie',
   'soop': 'Soop',
 };
@@ -103,6 +102,7 @@ extension _PlatformEditors on _Frame {
     }
 
     void show(String id, bool value) {
+      if (pageFrozen) return;
       if (value && hiddenRows.remove(id)) {
         visible.add(id);
       } else if (!value && visible.length > 1 && visible.remove(id)) {
@@ -157,7 +157,7 @@ extension _PlatformEditors on _Frame {
             child: Switch.adaptive(
               key: ValueKey('site-switch-$id'),
               value: shown,
-              onChanged: last ? null : (v) => show(id, v),
+              onChanged: pageFrozen || last ? null : (v) => show(id, v),
             ),
           ),
           SizedBox.square(
@@ -400,7 +400,7 @@ extension _PlatformEditors on _Frame {
       Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 752),
+          constraints: const BoxConstraints(maxWidth: 820),
           child: ReorderableListView.builder(
             key: const ValueKey('moderation-body'),
             scrollController: subpageScroll,
@@ -598,7 +598,7 @@ extension _PlatformEditors on _Frame {
           ]),
         ],
     ];
-    // At most ten rows. Measure both groups before positioning a saved
+    // At most nine rows. Measure both groups before positioning a saved
     // viewport, otherwise a lazy list extrapolates from the taller group.
     Widget pane(List<Widget> items, {bool track = true}) =>
         SingleChildScrollView(
@@ -616,7 +616,7 @@ extension _PlatformEditors on _Frame {
       Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 990),
+          constraints: const BoxConstraints(maxWidth: 820),
           child: b.width >= 680
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,

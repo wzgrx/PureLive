@@ -187,11 +187,13 @@ class _StudioWorkbenchShellState extends State<StudioWorkbenchShell> {
               .indexed
               .where(
                 (e) =>
-                    '${e.$1 + 1} ${e.$2.value.$1} ${e.$2.value.$3}'
+                    '${e.$1 + 1} ${e.$2.value.$1} ${e.$2.value.$3} ${e.$2.value.$3}.dart'
                         .toLowerCase()
                         .contains(term),
               )
               .toList();
+          final showHomeDrawer = term.isEmpty ||
+              '左侧主菜单抽屉 home menu drawer'.contains(term);
           return Dialog(
             backgroundColor: chrome.panel,
             insetPadding: const EdgeInsets.all(16),
@@ -205,7 +207,7 @@ class _StudioWorkbenchShellState extends State<StudioWorkbenchShell> {
                       children: [
                         Expanded(
                           child: Text(
-                            '浮层与编辑 · ${tools64.length} 个交互入口',
+                            '浮层与编辑 · ${tools64.length} 个交互入口 + 主菜单',
                             style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w700,
@@ -250,7 +252,7 @@ class _StudioWorkbenchShellState extends State<StudioWorkbenchShell> {
                     child: ListView(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       children: [
-                        if (term.isEmpty)
+                        if (showHomeDrawer)
                           ListTile(
                             dense: true,
                             leading: Icon(

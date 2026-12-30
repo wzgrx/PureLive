@@ -8,6 +8,40 @@ const _liveVpnOptions64 = <(String, String, String, String, bool)>[
 ];
 
 extension _DiscussionPreview64 on _Frame {
+  List<String> get _terms =>
+      values['terms'] ??= _preferences.watch['terms'] ??= <String>[];
+
+  bool _blocked(String text) => _terms.any(text.contains);
+
+  double get _danFont => 12.0 + 6.0 *
+      (values['font'] ?? readSetting64('danFont', [.5, 0.0, 1.0][pref('read')]));
+  double get _danAlpha => values['alpha'] ?? readSetting64('danAlpha', 1.0);
+
+  Widget _danOverlay({bool mini = false}) {
+    final text = localChatOnly ? local.lastOrNull : _roomMessage;
+    if (text == null || _blocked(text)) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: mini ? 0 : 50),
+        child: Align(
+          alignment: mini ? const Alignment(0, -.48) : Alignment(-.68,
+            switch (values['flow']) { 1 => -.5, 2 => .48, _ => -.19 }),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: mini ? 12 : _danFont,
+              color: Colors.white.withValues(alpha: _danAlpha),
+              fontWeight: FontWeight.w600,
+              shadows: const [Shadow(blurRadius: 6)],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget chatInspector(BuildContext ctx) {
     final tokens = PureLiveTokens64.of(ctx);
     final int selected =
@@ -19,6 +53,22 @@ extension _DiscussionPreview64 on _Frame {
             : 0);
     final sub = b.stage.startsWith('scroll') && values['inspector'] == null;
     final controls = <Widget>[];
+    double value(String label, int start) => switch (label) {
+      '字号' => _danFont,
+      '不透明度' => _danAlpha * 100,
+      _ => values[label] ?? start.toDouble(),
+    };
+    void change(String label, double v) {
+      if (label == '字号') {
+        writeSetting64('danFont', (v - 12) / 6);
+        setU('font', (v - 12) / 6);
+      } else if (label == '不透明度') {
+        writeSetting64('danAlpha', v / 100);
+        setU('alpha', v / 100);
+      } else {
+        setU(label, v);
+      }
+    }
     Widget toggle(String key, bool on) => optionU(key + (on ? '+' : '-'), 0);
     if (selected == 0) {
       if (!sub)
@@ -54,13 +104,13 @@ extension _DiscussionPreview64 on _Frame {
                       child: Text(
                         '今天的云好漂亮',
                         style: TextStyle(
-                          fontSize: values['字号'] ?? 16.0,
+                          fontSize: _danFont,
                           fontWeight: FontWeight.w700,
                           shadows: const [
                             Shadow(blurRadius: 6, color: Colors.black87),
                           ],
                           color: Colors.white.withValues(
-                            alpha: ((values['不透明度'] ?? 100.0) as num) / 100,
+                            alpha: _danAlpha,
                           ),
                         ),
                       ),
@@ -87,9 +137,9 @@ extension _DiscussionPreview64 on _Frame {
           RoomSettingGroup(
             children: [
               for (final (label, lo, hi, start, unitV) in [
-                ('字号', 10, 36, 16, ' sp'),
+                ('字号', 12, 18, 15, ' sp'),
                 ('弹幕区域', 10, 100, 60, '%'),
-                ('不透明度', 10, 100, 100, '%'),
+                ('不透明度', 0, 100, 100, '%'),
                 ('速度', 20, 220, 120, ' px/s'),
               ])
                 Padding(
@@ -110,7 +160,7 @@ extension _DiscussionPreview64 on _Frame {
                                 vertical: 2,
                               ),
                               child: Text(
-                                (values[label] ?? start).round().toString() +
+                                value(label, start).round().toString() +
                                     unitV,
                                 style: TextStyle(
                                   color: tokens.onAccentSoft,
@@ -126,11 +176,11 @@ extension _DiscussionPreview64 on _Frame {
                         ],
                       ),
                       Slider(
-                        value: values[label] ?? start.toDouble(),
+                        value: value(label, start),
                         min: lo.toDouble(),
                         max: hi.toDouble(),
                         divisions: hi - lo,
-                        onChanged: (v) => setU(label, v),
+                        onChanged: (v) => change(label, v),
                       ),
                     ],
                   ),
@@ -142,7 +192,11 @@ extension _DiscussionPreview64 on _Frame {
         note('列表与位置'),
         RoomSettingGroup(
           children: [
-            toggle('显示昵称', true),
+            SwitchListTile(
+              title: const Text('显示昵称'),
+              value: readSetting64('showName', true),
+              onChanged: (v) => update(() => writeSetting64('showName', v)),
+            ),
             toggle('连续消息合并', false),
             actionU(
               '弹幕预设',
@@ -290,21 +344,25 @@ extension _DiscussionPreview64 on _Frame {
               setU('problem', '请填写' + name);
               return;
             }
+            if (unit == 'keyword' && !_terms.contains(text)) _terms.add(text);
             setU('hint', unit == 'keyword' ? '已在本地预览中屏蔽' : '已保存到本次预览');
           },
           child: Text(unit == 'keyword' ? '屏蔽关键词' : '保存'),
         ),
       ];
     }
-    if (k == 'message')
+    if (k == 'message') {
+      final (String author, String content) =
+          values['pickedMessage'] ?? _roomDialogue[1];
       return [
         ListTile(
           leading: face(1),
-          title: txt('山野来信', bold: true),
-          subtitle: txt(_dialogue[1].$2, lines: 3),
+          title: txt(author, bold: true),
+          subtitle: txt(content, lines: 3),
         ),
         for (final a in b.items) watchLink(a),
       ];
+    }
     if (k == 'composer' || k == 'localStyle') {
       if (unit == 'miniColor') return colorOptions();
       final bool style = k == 'localStyle';
@@ -497,7 +555,7 @@ extension _DiscussionPreview64 on _Frame {
     }
     if (k == 'blocks') {
       final int idx = values['blockType'] ?? 0;
-      final words = idx == 0 ? ['剧透', '引战', '广告'] : ['游客 017', '游客 023'];
+      final words = idx == 0 ? {'剧透', '引战', '广告', ..._terms} : ['游客 017', '游客 023'];
       final Set<String> hidden = values['hidden'] ??= <String>{
         if (unit == 'toast') '广告',
       };
@@ -636,7 +694,7 @@ extension _DiscussionPreview64 on _Frame {
   bool get liveVpnActive => (values['vpnActive'] as bool?) ?? true;
 
   Widget? liveScTicker(BuildContext ctx) {
-    if (b.stage != 'super' && values['showScTicker'] != true) return null;
+    if (localChatOnly || b.stage != 'super' && values['showScTicker'] != true) return null;
     final tokens = PureLiveTokens64.of(ctx);
     return DecoratedBox(
       key: const ValueKey('studio-live-sc-ticker'),
@@ -686,7 +744,7 @@ extension _DiscussionPreview64 on _Frame {
   }
 
   Widget? liveFilterStrip(BuildContext ctx) {
-    if (Room64Scope.of(ctx) == null) return null;
+    if (localChatOnly || Room64Scope.of(ctx) == null) return null;
     final tokens = PureLiveTokens64.of(ctx);
     final int active = (values['chatFilter'] as int?) ?? 0;
     const labels = ['全部', '醒目留言', '礼物', '译文'];
@@ -722,7 +780,10 @@ extension _DiscussionPreview64 on _Frame {
                 ),
                 selectedColor: tokens.accentSoft,
                 backgroundColor: tokens.surfaceSecondary,
-                onSelected: (_) => setU('chatFilter', i),
+                onSelected: (_) => update(() {
+                  featured = false;
+                  values['chatFilter'] = i;
+                }),
               ),
             ],
           ],

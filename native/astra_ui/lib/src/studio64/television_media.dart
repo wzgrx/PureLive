@@ -38,6 +38,12 @@ const _tvTints = [
 ];
 
 extension _TvMedia on _Frame {
+  void _playTvTrack(int i) {
+    _preferences.tvTrack = i;
+    _preferences.watch['tvPaused'] = false;
+    _preferences.watch['tvSeconds'] = 0;
+  }
+
   static const _designOptions = [
     AstraIcons.heart,
     AstraIcons.hot,
@@ -281,21 +287,17 @@ extension _TvMedia on _Frame {
         : tracks || music
         ? 6
         : 8;
-    final playback = widget.visit?._preferences;
-    final int offset =
-        values['image'] ??
-        (id == 'music-player' || now || id == 'music-mini'
-            ? playback?.tvTrack
-            : id == 'video-player'
-            ? playback?.tvSegment
-            : null) ??
-        0;
+    final playback = _preferences;
+    final song = id == 'music-player' || now || id == 'music-mini';
+    final int offset = song
+        ? playback.tvTrack
+        : values['image'] ?? (id == 'video-player' ? playback.tvSegment : 0);
     final duration = (id == 'music-player')
         ? [300, 252, 228, 196, 248, 231][offset % 6]
         : 300;
     final bool minimal = values['immersive'] == true;
     final bool video = id == 'video-player';
-    final bool pause = values['pause'] == true;
+    final bool pause = (song ? playback.watch['tvPaused'] : values['pause']) == true;
     final pauseIndex = (music || video) && full ? options.indexOf('暂停') : -1;
     final firstControl = switch (id) {
       'video-recommended' => 1,
@@ -303,7 +305,7 @@ extension _TvMedia on _Frame {
       _ => pauseIndex < 0 ? 0 : pauseIndex,
     };
     final int index = values['focus-title'] ?? firstControl;
-    final int position = values['seconds'] ?? 100;
+    final int position = (song ? playback.watch['tvSeconds'] : values['seconds']) ?? 100;
     String clock(int seconds) =>
         (seconds ~/ 60).toString().padLeft(2, '0') +
         ':' +
@@ -371,13 +373,19 @@ extension _TvMedia on _Frame {
           update(() => values['removed'] = true);
         return;
       }
-      if (word == '播放全部' && music) playback?.tvTrack = 0;
+      if (word == '播放全部' && music) _playTvTrack(0);
       if (word == '切换声音') {
         update(() => values['audio'] = 1 - (values['audio'] ?? 0));
         return;
       }
       if (word == '暂停') {
-        update(() => values['pause'] = !pause);
+        update(() {
+          if (song) {
+            playback.watch['tvPaused'] = !pause;
+          } else {
+            values['pause'] = !pause;
+          }
+        });
         return;
       }
       if (word == '沉浸预览') {
@@ -402,11 +410,10 @@ extension _TvMedia on _Frame {
         final next =
             (offset + (word.startsWith('上') ? -1 : 1)) % (video ? 3 : length);
         update(() {
+          if (song) return _playTvTrack(next);
           values['image'] = next;
-          if (id == 'music-player' || id == 'music-mini')
-            playback?.tvTrack = next;
-          if (video) playback?.tvSegment = next;
-          if (full && (music || video)) {
+          if (video) {
+            playback.tvSegment = next;
             values['seconds'] = 0;
             values['pause'] = false;
           }
@@ -460,15 +467,20 @@ extension _TvMedia on _Frame {
         say('已应用当前预览 · 仅在此画布展示');
         return;
       }
-      if (word == '全屏') {
+      if (word == '全屏' && id != 'multi') {
         update(() => values['immersive'] = true);
         return;
       }
       if (word == '后退 10 秒' || word == '快进 10 秒') {
-        final secs =
-            ((values['seconds'] ?? 100) + (word.startsWith('后') ? -10 : 10))
-                .clamp(0, 300);
-        update(() => values['seconds'] = secs);
+        final secs = (position + (word.startsWith('后') ? -10 : 10))
+            .clamp(0, duration);
+        update(() {
+          if (song) {
+            playback.watch['tvSeconds'] = secs;
+          } else {
+            values['seconds'] = secs;
+          }
+        });
         return;
       }
       if (word == '全部播放') {
@@ -623,7 +635,7 @@ extension _TvMedia on _Frame {
     if (values['removed'] == true) data.remove(0);
     if (id == 'video-later' && index == 1) data.removeWhere((i) => i.isOdd);
     if (id == 'series' && index > 0)
-      data.removeWhere((i) => i % 2 != index - 1);
+      data.removeWhere((i) => i % (options.length - 1) != index - 1);
     int artIndex(int i) => id == 'music-mini'
         ? i
         : (i + start + (search ? 0 : index) + offset) % 8;
@@ -695,7 +707,7 @@ extension _TvMedia on _Frame {
       data.removeWhere((i) => !resultTitle(i).contains(query));
     void pick(int i) {
       if (role == 'one') {
-        fire('tv.route.LivePlay');
+        _openTvRoom(artIndex(i));
         return;
       }
       if (batch) {
@@ -738,8 +750,8 @@ extension _TvMedia on _Frame {
         return;
       }
       if (music) {
-        final track = _tvTunes.indexOf(resultTitle(i));
-        if (track >= 0) playback?.tvTrack = track;
+        final track = now ? i : _tvTunes.indexOf(resultTitle(i));
+        if (track >= 0) _playTvTrack(track);
         fire('ui.tv.music-player');
         return;
       }
@@ -843,7 +855,7 @@ extension _TvMedia on _Frame {
             const Spacer(),
             _tv64Badge(
               t,
-              ['列表循环', '单曲循环', '随机播放'][playback?.tvRepeat ?? 0],
+              ['列表循环', '单曲循环', '随机播放'][playback.tvRepeat],
               accent: true,
               icon: Icons.repeat_rounded,
               fontSize: 15.5 * wideType,
@@ -910,13 +922,13 @@ extension _TvMedia on _Frame {
                         if (current) ...[
                           const SizedBox(width: 12),
                           Icon(
-                            Icons.graphic_eq_rounded,
+                            pause ? Icons.pause_rounded : Icons.graphic_eq_rounded,
                             size: 21,
                             color: t.accent,
                           ),
                           const SizedBox(width: 7),
                           _tv64Txt(
-                            '播放中',
+                            pause ? '已暂停' : '播放中',
                             size: 16.5,
                             bold: true,
                             color: t.accent,
@@ -966,6 +978,7 @@ extension _TvMedia on _Frame {
               Icons.search_rounded,
               '请更换关键词',
               action: '清空条件',
+              first: !search,
               run: () => update(() => values['query'] = ''),
             )
           : LayoutBuilder(
@@ -1568,21 +1581,31 @@ extension _TvMedia on _Frame {
                                   if (isCreator)
                                     _tv64Avatar(1, radius: 54)
                                   else
-                                    AspectRatio(
-                                      aspectRatio: music ? 1 : 1.48,
-                                      child: _tv64SquircleCard(
-                                        t: t,
-                                        radius: SurfaceScale64.card,
-                                        color: t.surfaceSecondary,
-                                        borderColor: t.cardHairline,
-                                        expand: true,
-                                        child: Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            photo(6),
-                                            _tv64CinemaScrim(),
-                                          ],
-                                        ),
+                                    Flexible(
+                                      child: LayoutBuilder(
+                                        builder: (_, box) {
+                                          final ratio = music ? 1.0 : 1.48;
+                                          final height = math.min(
+                                            box.maxWidth / ratio,
+                                            box.maxHeight,
+                                          );
+                                          return SizedBox(
+                                            width: height * ratio,
+                                            height: height,
+                                            child: _tv64SquircleCard(
+                                              t: t,
+                                              color: t.surfaceSecondary,
+                                              expand: true,
+                                              child: Stack(
+                                                fit: StackFit.expand,
+                                                children: [
+                                                  photo(6),
+                                                  _tv64CinemaScrim(),
+                                                ],
+                                              ),
+                                            ),
+                                          );
+                                        },
                                       ),
                                     ),
                                   const SizedBox(height: 17),

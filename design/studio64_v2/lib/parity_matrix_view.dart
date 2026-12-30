@@ -168,7 +168,7 @@ class ParityMatrixView extends StatelessWidget {
                               chrome,
                               code: 'D',
                               label: 'Design OS 6.4',
-                              value: '${_asInt(counts['astra_ui_design64_files'])} 控件',
+                              value: '${_asInt(counts['astra_ui_design64_files'])} 文件',
                               detail:
                                   'layout64 ${_asInt(counts['astra_ui_layout64_files'])} · Shader ${_asInt(counts['shaders'])}',
                             ),
@@ -221,7 +221,7 @@ class ParityMatrixView extends StatelessWidget {
                   const SizedBox(height: 14),
                   _sectionCard(
                     chrome,
-                    title: 'B. 8 端多客户端覆盖与真实交付台账',
+                    title: 'B. ${manifest.platforms.length} 端多客户端覆盖与真实交付台账',
                     trailing: Text(
                       '${manifest.platforms.length} 端全盘核验 · 诚实区分真跑 / 构建 / CI / 未实测',
                       style: TextStyle(fontSize: 11, color: chrome.inkMuted),
@@ -239,7 +239,7 @@ class ParityMatrixView extends StatelessWidget {
                   _sectionCard(
                     chrome,
                     title:
-                        'C. 全历史 #1–#365 台账 · ${manifest.historicalClusters.length} 大高频聚类 · ${issuesOpen == 0 ? "5 项核心 Issue 已全部闭环 (#361–#365)" : "$issuesOpen 项开放 Issue"}',
+                        'C. 全历史 ${census['range'] ?? '#1–#365'} 台账 · ${manifest.historicalClusters.length} 大高频聚类 · ${manifest.issues.length} 项核心追踪 Issue',
                     trailing: Text(
                       '${census['range'] ?? '#1..#365'} 全量统计',
                       style: TextStyle(

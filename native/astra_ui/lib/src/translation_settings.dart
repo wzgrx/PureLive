@@ -1910,7 +1910,7 @@ class _CompanionPairingPanelState extends State<CompanionPairingPanel> {
                           onSubmitted: (_) => _codeFocus.requestFocus(),
                           decoration: const InputDecoration(
                             labelText: '主机地址 (HTTPS)',
-                            hintText: 'https://192.168.1.24:9420',
+                            hintText: 'https://192.168.1.24:18765',
                             border: OutlineInputBorder(),
                             isDense: true,
                           ),

@@ -169,7 +169,7 @@ extension _JournalViews on _Frame {
         Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1168),
+            constraints: const BoxConstraints(maxWidth: 820),
             child: Column(
               children: [
                 controls,
@@ -689,7 +689,7 @@ extension _JournalViews on _Frame {
               Icon(AstraIcons.heart, size: 14, color: t64.accent),
           ],
         ),
-        if (_recordsEnabled && !_journalErased)
+        if (!_journalErased)
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: _s64TabText(

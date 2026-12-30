@@ -1700,7 +1700,7 @@ class _PlatformAll35Matrix64State extends State<_PlatformAll35Matrix64> {
       id: 'weibo',
       name: '微博',
       group: 'domestic',
-      caps: ['弹幕', '回放'],
+      caps: ['本地弹幕', '回放'],
     ),
     _LiveSourceSpec(
       id: 'yy',
@@ -1718,7 +1718,7 @@ class _PlatformAll35Matrix64State extends State<_PlatformAll35Matrix64> {
       id: 'inke',
       name: '映客',
       group: 'domestic',
-      caps: ['弹幕', '礼物/SC'],
+      caps: ['本地弹幕'],
     ),
     _LiveSourceSpec(
       id: 'jdlive',
@@ -1821,7 +1821,7 @@ class _PlatformAll35Matrix64State extends State<_PlatformAll35Matrix64> {
       id: 'liveme',
       name: 'LiveMe',
       group: 'overseas',
-      caps: ['弹幕', '礼物/SC'],
+      caps: ['本地弹幕'],
     ),
     _LiveSourceSpec(
       id: 'pandalive',

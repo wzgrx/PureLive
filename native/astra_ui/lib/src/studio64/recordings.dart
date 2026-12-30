@@ -1,6 +1,6 @@
 part of 'framework.dart';
 
-const _replaySites = ['huya', 'douyu', 'bilibili', 'soop'];
+const _replaySites = ['huya', 'douyu', 'bilibili', 'soop', 'chzzk'];
 const _publicSources = ['bilibili', 'douyu', 'huya', 'kuaishou'];
 const _windows64 = ['全部日期', '今天', '近 7 天', '近 30 天', '近 90 天', '近一年', '自定范围'];
 const _maxAge64 = [730, 0, 6, 29, 89, 364];
@@ -630,7 +630,12 @@ extension _Recordings64 on _Frame {
                       (12 + i % 41) * 60 +
                       (19 + i * 2) % 47 +
                       10;
-            final resume = i % 3 == 0 ? 15 + (i % 7) * 10 : 0;
+            final videoId = '${videos || videoPosts ? 'video' : 'replay'}-$i';
+            final cleared = _preferences.watch['replayProgressCleared'] == true;
+            final double resume = replayProgress[(source, videoId)] ??
+                (cleared
+                    ? 0.0
+                    : (i % 3 == 0 ? (15 + (i % 7) * 10) / 100 : 0.0));
             final time = videos || videoPosts
                 ? _stamp64(seconds).substring(3).replaceFirst(RegExp(r'^0'), '')
                 : _stamp64(seconds);
@@ -677,7 +682,7 @@ extension _Recordings64 on _Frame {
                     Align(
                       alignment: Alignment.bottomCenter,
                       child: LinearProgressIndicator(
-                        value: resume / 100,
+                        value: resume,
                         minHeight: 3,
                         color: t64.accent,
                         backgroundColor: Colors.white24,
@@ -755,7 +760,9 @@ extension _Recordings64 on _Frame {
                 key: ValueKey('archive-card-$pos'),
                 onTap: loading
                     ? null
-                    : () => fire('route.ArchivePlayer/$index:$seconds:$resume'),
+                    : () => fire(
+                        'route.ArchivePlayer/$index:$seconds:${(resume * 100).round()}:$source:$videoId',
+                      ),
                 child: single
                     ? Row(
                         children: [
@@ -893,10 +900,12 @@ extension _Recordings64 on _Frame {
 
 // The Studio route contains only the sample identifier and the two playback
 // values needed to reproduce the card. Links and queries never leave this page.
-typedef _RecordingSelection64 = ({int index, int seconds, double resume});
+typedef _RecordingSelection64 = ({
+  int index, int seconds, double resume, (String, String)? identity,
+});
 _RecordingSelection64? _parseSelection64(String? code) {
   final fields = code?.split(':');
-  if (fields == null || fields.length != 3) return null;
+  if (fields == null || (fields.length != 3 && fields.length != 5)) return null;
   final index = int.tryParse(fields[0]),
       duration = int.tryParse(fields[1]),
       percentage = int.tryParse(fields[2]);
@@ -909,7 +918,10 @@ _RecordingSelection64? _parseSelection64(String? code) {
       percentage < 0 ||
       percentage > 100)
     return null;
-  return (index: index, seconds: duration, resume: percentage / 100);
+  return (
+    index: index, seconds: duration, resume: percentage / 100,
+    identity: fields.length == 5 ? (fields[3], fields[4]) : null,
+  );
 }
 
 String _stamp64(int sec) {
@@ -918,6 +930,9 @@ String _stamp64(int sec) {
 }
 
 extension _RecordingPlayer64 on _Frame {
+  Map<(String, String), double> get replayProgress =>
+      _preferences.watch['replayProgress'] ??= <(String, String), double>{};
+
   _RecordingSelection64? get clip64 => _parseSelection64(widget.entrySection);
   int get recordingLength => clip64?.seconds ?? 5812;
   List<int> get recordingMarks => recordingLength > 2882
@@ -949,11 +964,16 @@ extension _RecordingPlayer64 on _Frame {
       'detail.seek' => 1458,
       _ => 4000,
     };
+    final identity = clip?.identity;
     final double progress =
         values['seek'] ??
+        replayProgress[identity] ??
         (b.stage == 'seek'
             ? math.min(1.0, seed / duration)
             : clip?.resume ?? 1938 / duration);
+    if (identity != null && values['seek'] != null && values['seeking'] != true) {
+      replayProgress[identity] = progress;
+    }
     final position = (progress * duration).round();
     final chapter = recordingMarks.lastIndexWhere((s) => s <= position);
     values['scenes'] = chapter;

@@ -374,6 +374,11 @@ extension _TvOverlays on _Frame {
         ? choice
         : values['list:主画面'] as int? ?? 0;
     final second = values['list:辅画面'] as int? ?? (main == 0 ? 1 : 0);
+    final auxiliary = [
+      if (second != main) second,
+      for (int i = 0; i < _stories.length; i++)
+        if (i != main && i != second) i,
+    ];
     final count = tvScene == 'overlay-preset'
         ? const [1, 4, 5][choice]
         : (values['list:辅画面数量'] as int? ?? 0) + 1;
@@ -423,7 +428,7 @@ extension _TvOverlays on _Frame {
                       ? null
                       : Border.all(color: t.accent, width: 2.2),
                 ),
-                child: picture(i == 0 ? second : i + 1, i + 1, BoxFit.cover),
+                child: picture(auxiliary[i], i + 1, BoxFit.cover),
               ),
             ),
           ),
@@ -1250,11 +1255,11 @@ extension _TvOverlays on _Frame {
           return;
         }
         if (tvScene == 'room-list') {
-          fire('tv.route.LivePlay');
+          _openTvRoom(i);
           return;
         }
         if (tvScene == 'music-queue') {
-          widget.visit?._preferences.tvTrack = i;
+          _playTvTrack(i);
           fire('ui.tv.music-player');
           return;
         }
@@ -1298,7 +1303,7 @@ extension _TvOverlays on _Frame {
           first:
               i ==
               (tvScene == 'music-queue'
-                  ? widget.visit?._preferences.tvTrack ?? 0
+                  ? _preferences.tvTrack
                   : 0),
           wide: true,
           prefix: tvScene == 'icon-picker' && !commit
@@ -1317,8 +1322,8 @@ extension _TvOverlays on _Frame {
           value: tvScene == 'mode' && selected
               ? '当前'
               : tvScene == 'music-queue'
-              ? (i == (widget.visit?._preferences.tvTrack ?? 0)
-                    ? '播放中'
+              ? (i == _preferences.tvTrack
+                    ? (_preferences.watch['tvPaused'] == true ? '已暂停' : '播放中')
                     : _trackTimes[i])
               : folders
               ? (selected ? '已收藏' : '加入')
@@ -1334,7 +1339,7 @@ extension _TvOverlays on _Frame {
               selected ||
               (commit && !incomplete) ||
               (tvScene == 'music-queue' &&
-                  i == (widget.visit?._preferences.tvTrack ?? 0)),
+                  i == _preferences.tvTrack),
           destructive: risk,
           fixed:
               toggle ||

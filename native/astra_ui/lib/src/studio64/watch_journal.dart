@@ -177,12 +177,10 @@ extension _WatchJournal64 on _Frame {
     final orderedByTime = ids.toList()
       ..sort((a, b) => _watchMinutes[b].compareTo(_watchMinutes[a]));
     final split = b.width >= 690;
-    final status =
-        !_recordsEnabled ||
-            (_preferences.watch['starts'] == false &&
-                _preferences.watch['stops'] == false)
-        ? '已暂停记录'
-        : '本机记录';
+    final recording = _recordsEnabled &&
+        (_preferences.watch['starts'] != false ||
+            _preferences.watch['stops'] != false);
+    final status = recording ? '本机记录' : '已暂停记录';
     Widget heading(String text, String value) => Padding(
       padding: const EdgeInsets.only(top: 10, bottom: 9),
       child: Row(
@@ -445,7 +443,7 @@ extension _WatchJournal64 on _Frame {
               const SizedBox(height: 10),
               txt('还没有观看日志', bold: true),
               txt(
-                _recordsEnabled ? '下次观看时会记录新的事件' : '可在日志选项里重新开启记录',
+                recording ? '下次观看时会记录新的事件' : '可在日志选项里重新开启记录',
                 color: colors.onSurfaceVariant,
                 lines: 2,
                 size: 13,
@@ -460,7 +458,7 @@ extension _WatchJournal64 on _Frame {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                width: math.min(b.width * .43, 460),
+                width: math.min(b.width, 820) * .43,
                 child: pane(summary),
               ),
               VerticalDivider(

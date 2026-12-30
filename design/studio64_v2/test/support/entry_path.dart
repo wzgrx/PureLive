@@ -94,7 +94,8 @@ Future<void> visitEntry(
     await hit(word('全部'));
     await show(key('site-row:soop'));
     await check('entry-last', key('site-row:soop').hitTestable());
-    for (final name in ['cc', 'xiaohongshu']) {
+    expect(key('site-row:cc'), findsNothing);
+    for (final name in ['xiaohongshu']) {
       await hit(key('site-row:' + name));
       await check('entry-info-' + name, word('尚未配置账号'));
       await hit(word('返回平台列表'));

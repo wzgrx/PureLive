@@ -108,7 +108,7 @@ extension _MiniFeed on _Frame {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    widget.media ?? photo(0),
+                    sampleFilm(),
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -124,6 +124,7 @@ extension _MiniFeed on _Frame {
                         ),
                       ),
                     ),
+                    if (dan) _danOverlay(mini: true),
                     Align(
                       alignment: Alignment.topCenter,
                       child: Row(
@@ -158,7 +159,7 @@ extension _MiniFeed on _Frame {
                                       ),
                                       Expanded(
                                         child: txt(
-                                          '阿岚在路上',
+                                          _stories[currentRoom ?? 0].$3,
                                           color: Colors.white,
                                           bold: true,
                                           size: 13,

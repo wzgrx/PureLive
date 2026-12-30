@@ -372,7 +372,7 @@ extension _Workspaces on _Frame {
     final detection = values['recordPolling'] == true;
     void togglePolling() => update(() => values['recordPolling'] = !detection);
     Widget listTitle() {
-      if (files || counts[waiting] == 0) {
+      if (files || !ids.any((i) => state(i) == waiting)) {
         return _ru64SectionTitle(
           t64,
           files ? '本地录像' : '录制任务',
@@ -477,7 +477,7 @@ extension _Workspaces on _Frame {
         });
       }
 
-      final shortcut = files
+      final shortcut = ready
           ? (
               id: 'again',
               title: started(i) ? '查看任务' : '再录一次',
@@ -494,6 +494,201 @@ extension _Workspaces on _Frame {
           : error
           ? t64.danger.withValues(alpha: t64.isDark ? 0.42 : 0.30)
           : t64.cardHairline;
+      final header = LayoutBuilder(
+        builder: (context, box) => Row(
+          textDirection: mirror ? TextDirection.rtl : TextDirection.ltr,
+          children: [
+            if (showCover && box.maxWidth >= 240) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Stack(
+                  children: [
+                    Image(
+                      image: img(image + '.jpg'),
+                      width: math.min(
+                        compact ? 96 : 134,
+                        box.maxWidth * .28,
+                      ),
+                      height: coverHeight,
+                      fit: BoxFit.cover,
+                    ),
+                    Positioned(
+                      top: 5,
+                      left: 5,
+                      child: Semantics(
+                        label: _platformTitles[sourceFor(i)],
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(
+                              color: Colors.black12,
+                              width: 0.5,
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(1.5),
+                            child: mark(sourceFor(i), 15),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (running)
+                      Positioned(
+                        right: 5,
+                        bottom: 5,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: const Color(0xCC0D1119),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: Colors.white.withValues(
+                                alpha: 0.18,
+                              ),
+                              width: 0.6,
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 2,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 5.5,
+                                  height: 5.5,
+                                  decoration: BoxDecoration(
+                                    color: t64.liveDot,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 3),
+                                const Text(
+                                  'REC',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.3,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 11),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  txt(
+                    files ? clip!.title : host,
+                    bold: true,
+                    size: 15,
+                    color: t64.ink,
+                    lines: files && box.maxWidth < 360 ? 2 : 1,
+                  ),
+                  if (!files && !compact && box.maxWidth >= 435)
+                    txt(title, size: 12, color: t64.inkMuted),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: files
+                        ? txt(status, color: t64.inkMuted, size: 12.5)
+                        : _ru64StatusPill(
+                            t64,
+                            status,
+                            color: statusTone,
+                            dot: running || error || ready || bucket == waiting,
+                            glow: running,
+                            compact: true,
+                          ),
+                  ),
+                  _ru64TabularTxt(
+                    files && box.maxWidth < 320
+                        ? '$elapsed\n$size'
+                        : running && box.maxWidth >= 480
+                        ? '$detail · 原画 · 3.0 Mbps'
+                        : detail,
+                    color: error ? t64.danger : t64.inkMuted,
+                    size: 12,
+                    lines: 2,
+                  ),
+                ],
+              ),
+            ),
+            if (ready)
+              IconButton(
+                key: ValueKey('record-folder-$rowId'),
+                tooltip: '打开文件夹',
+                onPressed: () => fire('ui.record.directory'),
+                icon: const Icon(Icons.folder_open_rounded, size: 20),
+              ),
+            if (shortcut != null)
+              if (box.maxWidth >= (ready ? 470 : 435))
+                TextButton.icon(
+                  key: ValueKey('record-${shortcut.id}-$rowId'),
+                  style: TextButton.styleFrom(
+                    shape: SurfaceScale64.squircle(10),
+                  ),
+                  onPressed: shortcut.run,
+                  icon: Icon(shortcut.icon, size: 16),
+                  label: Text(shortcut.title),
+                )
+              else
+                IconButton(
+                  key: ValueKey('record-${shortcut.id}-$rowId'),
+                  tooltip: shortcut.title,
+                  onPressed: shortcut.run,
+                  icon: Icon(
+                    shortcut.icon,
+                    color: t64.accent,
+                    size: 20,
+                  ),
+                ),
+            IconButton(
+              key: ValueKey('record-action-$rowId'),
+              tooltip: ready
+                  ? '播放录像'
+                  : running
+                  ? '暂停录制'
+                  : resumable
+                  ? (holding ? '继续录制' : '开始录制')
+                  : error
+                  ? '查看原因'
+                  : '任务操作',
+              icon: Icon(
+                ready
+                    ? AstraIcons.play
+                    : running
+                    ? Icons.pause_rounded
+                    : resumable
+                    ? (holding
+                          ? Icons.play_arrow_rounded
+                          : AstraIcons.rec)
+                    : error
+                    ? Icons.info_outline
+                    : Icons.more_horiz_rounded,
+                color: running
+                    ? t64.liveDot
+                    : error
+                    ? t64.danger
+                    : resumable && !holding || ready
+                    ? t64.accent
+                    : t64.inkMuted,
+                size: 22,
+              ),
+              onPressed: running || resumable ? toggle : open,
+            ),
+          ],
+        ),
+      );
       return Padding(
         key: ValueKey('record-row-$rowId'),
         padding: EdgeInsets.only(bottom: rowGap),
@@ -506,193 +701,29 @@ extension _Workspaces on _Frame {
             onTap: open,
             child: Padding(
               padding: EdgeInsets.fromLTRB(10, rowInset, 6, rowInset),
-              child: LayoutBuilder(
-                builder: (context, box) => Row(
-                  textDirection: mirror ? TextDirection.rtl : TextDirection.ltr,
-                  children: [
-                    if (showCover && box.maxWidth >= 240) ...[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Stack(
-                          children: [
-                            Image(
-                              image: img(image + '.jpg'),
-                              width: math.min(
-                                compact ? 96 : 134,
-                                box.maxWidth * .28,
-                              ),
-                              height: coverHeight,
-                              fit: BoxFit.cover,
-                            ),
-                            Positioned(
-                              top: 5,
-                              left: 5,
-                              child: Semantics(
-                                label: _platformTitles[sourceFor(i)],
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(5),
-                                    border: Border.all(
-                                      color: Colors.black12,
-                                      width: 0.5,
-                                    ),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(1.5),
-                                    child: mark(sourceFor(i), 15),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (running)
-                              Positioned(
-                                right: 5,
-                                bottom: 5,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xCC0D1119),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.18,
-                                      ),
-                                      width: 0.6,
-                                    ),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 5,
-                                      vertical: 2,
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: 5.5,
-                                          height: 5.5,
-                                          decoration: BoxDecoration(
-                                            color: t64.liveDot,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 3),
-                                        const Text(
-                                          'REC',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: 0.3,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
+              child: Column(
+                children: [
+                  header,
+                  if (ready) ...[
+                    _ru64Divider(t64),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: txt('可独立生成双语 .srt 字幕',
+                              size: 12, color: t64.inkMuted, lines: 2),
                         ),
-                      ),
-                      const SizedBox(width: 11),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          txt(
-                            files ? clip!.title : host,
-                            bold: true,
-                            size: 15,
-                            color: t64.ink,
-                            lines: files && box.maxWidth < 360 ? 2 : 1,
-                          ),
-                          if (!files && !compact && box.maxWidth >= 435)
-                            txt(title, size: 12, color: t64.inkMuted),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: files
-                                ? txt(status, color: t64.inkMuted, size: 12.5)
-                                : _ru64StatusPill(
-                                    t64,
-                                    status,
-                                    color: statusTone,
-                                    dot: running || error || ready || bucket == waiting,
-                                    glow: running,
-                                    compact: true,
-                                  ),
-                          ),
-                          _ru64TabularTxt(
-                            files && box.maxWidth < 320
-                                ? '$elapsed\n$size'
-                                : running && box.maxWidth >= 480
-                                ? '$detail · 原画 · 3.0 Mbps'
-                                : detail,
-                            color: error ? t64.danger : t64.inkMuted,
-                            size: 12,
-                            lines: 2,
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (shortcut != null)
-                      if (box.maxWidth >= (files ? 400 : 435))
-                        TextButton.icon(
-                          key: ValueKey('record-${shortcut.id}-$rowId'),
-                          style: TextButton.styleFrom(
-                            shape: SurfaceScale64.squircle(10),
-                          ),
-                          onPressed: shortcut.run,
-                          icon: Icon(shortcut.icon, size: 16),
-                          label: Text(shortcut.title),
-                        )
-                      else
-                        IconButton(
-                          key: ValueKey('record-${shortcut.id}-$rowId'),
-                          tooltip: shortcut.title,
-                          onPressed: shortcut.run,
-                          icon: Icon(
-                            shortcut.icon,
-                            color: t64.accent,
-                            size: 20,
-                          ),
+                        TextButton(
+                          key: ValueKey('record-subtitles-$rowId'),
+                          onPressed: () {
+                            widget.onRecordingSelected?.call(clip!.id);
+                            fire('translation.recording');
+                          },
+                          child: const Text('生成字幕'),
                         ),
-                    IconButton(
-                      key: ValueKey('record-action-$rowId'),
-                      tooltip: ready
-                          ? '播放录像'
-                          : running
-                          ? '暂停录制'
-                          : resumable
-                          ? (holding ? '继续录制' : '开始录制')
-                          : error
-                          ? '查看原因'
-                          : '任务操作',
-                      icon: Icon(
-                        ready
-                            ? AstraIcons.play
-                            : running
-                            ? Icons.pause_rounded
-                            : resumable
-                            ? (holding
-                                  ? Icons.play_arrow_rounded
-                                  : AstraIcons.rec)
-                            : error
-                            ? Icons.info_outline
-                            : Icons.more_horiz_rounded,
-                        color: running
-                            ? t64.liveDot
-                            : error
-                            ? t64.danger
-                            : resumable && !holding || ready
-                            ? t64.accent
-                            : t64.inkMuted,
-                        size: 22,
-                      ),
-                      onPressed: running || resumable ? toggle : open,
+                      ],
                     ),
                   ],
-                ),
+                ],
               ),
             ),
           ),

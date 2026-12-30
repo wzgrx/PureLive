@@ -52,7 +52,38 @@ Widget? buildExtProxyVpn64(
   };
 }
 
-enum _ProxyMode64 { singboxLoopback, clashBridge, localForward }
+enum _ProxyMode64 { singboxLoopback, clashBridge, localForward, direct }
+
+final _proxySessions = Expando<_ProxySession64>();
+
+_ProxySession64 _proxySession(BuildContext context) =>
+    _proxySessions[Navigator.maybeOf(context) ?? context] ??= _ProxySession64();
+
+class _ProxySession64 {
+  final selected = ValueNotifier(_defaultProxyNodes64.first);
+  var nodes = _defaultProxyNodes64;
+  int strategy = 0;
+  _ProxyMode64? mode;
+  bool running = true;
+  final Set<String> proxiedSites = {..._overseasSites64};
+
+  List<_ProxyNode64> get ranked => nodes.toList()..sort((a, b) {
+    final order = switch (strategy) {
+      1 => a.latencyMs.compareTo(b.latencyMs),
+      2 => b.mbps.compareTo(a.mbps),
+      _ => (b.mbps - b.latencyMs).compareTo(a.mbps - a.latencyMs),
+    };
+    return order != 0 ? order : a.id.compareTo(b.id);
+  });
+}
+
+Widget _pxBody(List<Widget> children) => Align(
+  alignment: Alignment.topCenter,
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 820),
+    child: Column(children: children),
+  ),
+);
 
 final class _ProxyNode64 {
   const _ProxyNode64({
@@ -330,37 +361,24 @@ class _ProxyHubView64 extends StatefulWidget {
 }
 
 class _ProxyHubView64State extends State<_ProxyHubView64> {
-  late _ProxyMode64 _mode;
+  late final _session = _proxySession(context);
+  _ProxyMode64 get _mode => _session.mode!;
+  bool get _enabled => _mode != _ProxyMode64.direct && _session.running;
   late bool _singboxExpanded;
-  bool _singboxRunning = true;
-  int _strategyIndex = 0;
   bool _autoFailover = true;
   int _tokyoNodes = 18;
   int _sgNodes = 12;
-  late int _latencyMs;
-  late int _throughputMbps;
-  final Set<String> _proxiedSites = {..._overseasSites64};
+  Set<String> get _proxiedSites => _session.proxiedSites;
 
   void _syncFromStage(String stage) {
-    _mode = switch (stage) {
+    _session.mode = switch (stage) {
+      'direct' => _ProxyMode64.direct,
       'bridge' => _ProxyMode64.clashBridge,
       'forward' => _ProxyMode64.localForward,
-      _ => _ProxyMode64.singboxLoopback,
+      'singbox' => _ProxyMode64.singboxLoopback,
+      _ => _session.mode ?? _ProxyMode64.singboxLoopback,
     };
-    _singboxExpanded = stage == 'singbox';
-    _singboxRunning = true;
-    _latencyMs = switch (stage) {
-      'singbox' => 34,
-      'bridge' => 41,
-      'forward' => 46,
-      _ => 38,
-    };
-    _throughputMbps = switch (stage) {
-      'singbox' => 164,
-      'bridge' => 136,
-      'forward' => 118,
-      _ => 148,
-    };
+    _singboxExpanded = stage == 'singbox' || !_session.running;
   }
 
   @override
@@ -378,31 +396,24 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
   }
 
   String get _endpointLabel => switch (_mode) {
-    _ProxyMode64.singboxLoopback => '127.0.0.1:17890 · 内置 sing-box',
+    _ProxyMode64.direct => '全局直连 · 代理已关闭',
+    _ProxyMode64.singboxLoopback => _enabled
+        ? '127.0.0.1:17890 · 内置 sing-box'
+        : 'sing-box 已停止',
     _ProxyMode64.clashBridge => '127.0.0.1:9090 · Clash API 桥接',
     _ProxyMode64.localForward => '127.0.0.1:7897 · 本地 SOCKS5 转发',
   };
 
   void _selectMode(_ProxyMode64 mode) {
-    if (_mode == mode) return;
     setState(() {
-      _mode = mode;
-      _singboxExpanded = mode == _ProxyMode64.singboxLoopback && widget.spec.stage == 'singbox';
-      _latencyMs = switch (mode) {
-        _ProxyMode64.singboxLoopback => 38,
-        _ProxyMode64.clashBridge => 41,
-        _ProxyMode64.localForward => 46,
-      };
-      _throughputMbps = switch (mode) {
-        _ProxyMode64.singboxLoopback => 148,
-        _ProxyMode64.clashBridge => 136,
-        _ProxyMode64.localForward => 118,
-      };
+      _session.mode = mode;
+      _session.running = mode != _ProxyMode64.direct;
+      _singboxExpanded = mode == _ProxyMode64.singboxLoopback;
     });
     widget.onToast('已切换工作模式 · $_endpointLabel');
   }
 
-  Widget _heroStatusCard(BuildContext context) {
+  Widget _heroStatusCard(BuildContext context, _ProxyNode64 node) {
     final tokens = PureLiveTokens64.of(context);
     return _pxCard(
       context,
@@ -465,18 +476,18 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          _singboxRunning
+                          _session.running
                               ? Icons.play_circle_filled_rounded
                               : Icons.pause_circle_filled_rounded,
                           size: 18,
-                          color: _singboxRunning
+                          color: _session.running
                               ? tokens.success
                               : tokens.warning,
                         ),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            _singboxRunning
+                            _session.running
                                 ? 'sing-box 环回运行中 · 127.0.0.1:17890 · 0 TUN'
                                 : 'sing-box 本地监听已停止',
                             maxLines: 2,
@@ -504,15 +515,15 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
                         shape: SurfaceScale64.squircle(9),
                       ),
                       onPressed: () {
-                        setState(() => _singboxRunning = !_singboxRunning);
+                        setState(() => _session.running = !_session.running);
                         widget.onToast(
-                          _singboxRunning
+                          _session.running
                               ? '已启动内置 sing-box 本地监听'
                               : '已停止内置 sing-box 本地监听',
                         );
                       },
                       child: Text(
-                        _singboxRunning ? '停止服务' : '启动服务',
+                        _session.running ? '停止服务' : '启动服务',
                         style: const TextStyle(fontSize: 12),
                       ),
                     ),
@@ -574,7 +585,7 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
                 context,
                 label: '当前节点',
                 valueWidget: Text(
-                  'JP-Tokyo-02 · Reality',
+                  _enabled ? '${node.name} · ${node.protocol}' : '代理已关闭',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
@@ -586,7 +597,7 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
                 context,
                 label: '直播延迟',
                 valueWidget: NumberFlow64(
-                  text: '$_latencyMs ms',
+                  text: _enabled ? '${node.latencyMs} ms' : '--',
                   throttle: Duration.zero,
                   style: TextStyle(
                     fontSize: 16,
@@ -599,7 +610,7 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
                 context,
                 label: '实测吞吐',
                 valueWidget: NumberFlow64(
-                  text: '$_throughputMbps Mbps',
+                  text: _enabled ? '${node.mbps} Mbps' : '--',
                   throttle: Duration.zero,
                   style: TextStyle(
                     fontSize: 16,
@@ -669,6 +680,13 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
         '仅通过本机 SOCKS5 / HTTP 端口转发海外直播流，国内全直连',
         Icons.router_outlined,
       ),
+      (
+        _ProxyMode64.direct,
+        ValueKey('proxy-mode-direct'),
+        '全局直连',
+        '关闭代理，所有平台直接连接',
+        Icons.bolt_rounded,
+      ),
     ];
 
     return _pxCard(
@@ -680,6 +698,7 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
           for (final (idx, item) in items.indexed) ...[
             if (idx > 0)
               Divider(
+                indent: 50,
                 height: 1,
                 thickness: tokens.borderWidth,
                 color: tokens.hairline,
@@ -831,6 +850,7 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
             onRefreshed: () => setState(() => _tokyoNodes = _tokyoNodes == 18 ? 20 : 18),
           ),
           Divider(
+            indent: 50,
             height: 1,
             thickness: tokens.borderWidth,
             color: tokens.hairline,
@@ -843,6 +863,7 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
             onRefreshed: () => setState(() => _sgNodes = _sgNodes == 12 ? 14 : 12),
           ),
           Divider(
+            indent: 50,
             height: 1,
             thickness: tokens.borderWidth,
             color: tokens.hairline,
@@ -858,9 +879,9 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
                     style: CursorBarStyle64.capsule,
                     compact: true,
                     height: 36,
-                    selectedIndex: _strategyIndex,
+                    selectedIndex: _session.strategy,
                     onSelect: (i) {
-                      setState(() => _strategyIndex = i);
+                      setState(() => _session.strategy = i);
                       widget.onToast(
                         '选优策略 · ${const ['智能综合', '最佳延迟', '最佳速度'][i]}',
                       );
@@ -905,7 +926,7 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
     final domesticDirectCount = 18 - _domesticSites64.where(_proxiedSites.contains).length;
 
     Widget chip(String site) {
-      final viaProxy = _proxiedSites.contains(site);
+      final viaProxy = _enabled && _proxiedSites.contains(site);
       return FilterChip(
         key: ValueKey('proxy-site-$site'),
         selected: viaProxy,
@@ -931,7 +952,7 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
               : tokens.cardHairline,
           width: tokens.borderWidth,
         ),
-        onSelected: (v) {
+        onSelected: !_enabled ? null : (v) {
           setState(() {
             if (v) {
               _proxiedSites.add(site);
@@ -965,7 +986,7 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
               ),
               _pxPill(
                 context,
-                '$overseasCount 代理 · $domesticDirectCount 直连',
+                _enabled ? '$overseasCount 代理 · $domesticDirectCount 直连' : '0 代理 · 34 直连',
                 foreground: tokens.onAccentSoft,
                 background: tokens.accentSoft,
               ),
@@ -1007,12 +1028,11 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
     final tokens = PureLiveTokens64.of(context);
     return Scaffold(
       backgroundColor: tokens.canvas,
-      body: Column(
-        children: [
+      body: _pxBody([
           _pxHeader(
             context,
             title: '代理订阅与智能选优',
-            subtitle: '内置 sing-box · 零 VpnService 冲突',
+            subtitle: _endpointLabel,
             onBack: widget.onBack,
             actions: [
               TextButton.icon(
@@ -1030,7 +1050,10 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
                 final leftCol = Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _heroStatusCard(context),
+                    ValueListenableBuilder(
+                      valueListenable: _session.selected,
+                      builder: (ctx, node, _) => _heroStatusCard(ctx, node),
+                    ),
                     const SizedBox(height: 12),
                     _modeSwitcherCard(context),
                   ],
@@ -1065,8 +1088,7 @@ class _ProxyHubView64State extends State<_ProxyHubView64> {
               },
             ),
           ),
-        ],
-      ),
+      ]),
     );
   }
 }
@@ -1102,9 +1124,11 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
     ('US', '美国'),
   ];
 
-  late List<_ProxyNode64> _nodes = List.of(_defaultProxyNodes64);
+  late final _session = _proxySession(context);
+  List<_ProxyNode64> get _nodes => _session.nodes;
+  int _completed = 0;
   int _regionIndex = 0;
-  String _activeNodeId = 'jp-tokyo-02';
+  String get _activeNodeId => _session.selected.value.id;
   late int _probeStage; // 0: 连通初筛, 1: 平台解锁探测, 2: 流媒体吞吐评分
   late bool _probingActive;
   int _sweepCount = 0;
@@ -1113,7 +1137,8 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
   void _syncFromStage(String stage) {
     _probeRunId++;
     _probingActive = stage == 'probing';
-    _probeStage = _probingActive ? 1 : 2;
+    _probeStage = _probingActive ? 1 : 3;
+    _completed = _probingActive ? _nodes.length * 2 ~/ 3 : 0;
   }
 
   @override
@@ -1134,16 +1159,18 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
     final runId = ++_probeRunId;
     setState(() {
       _probingActive = true;
-      _probeStage = 0;
+      _probeStage = _completed = 0;
     });
-    await Future<void>.delayed(const Duration(milliseconds: 25));
-    if (!mounted || runId != _probeRunId) return false;
-    setState(() => _probeStage = 1);
-    await Future<void>.delayed(const Duration(milliseconds: 25));
-    if (!mounted || runId != _probeRunId) return false;
+    for (var step = 1; step <= 3 * _nodes.length; step++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      if (!mounted || runId != _probeRunId) return false;
+      setState(() {
+        _probeStage = step ~/ _nodes.length;
+        _completed = step % _nodes.length;
+      });
+    }
     setState(() {
       _sweepCount++;
-      _probeStage = 2;
       _probingActive = false;
       final updated = [
         for (final (i, n) in _nodes.indexed)
@@ -1152,13 +1179,10 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
             mbps: (n.mbps + ((_sweepCount + i).isEven ? 12 : -6)).clamp(64, 320),
           ),
       ];
-      updated.sort((a, b) {
-        final byMbps = b.mbps.compareTo(a.mbps);
-        return byMbps != 0 ? byMbps : a.latencyMs.compareTo(b.latencyMs);
-      });
-      _nodes = updated;
+      _session.nodes = updated;
+      _session.selected.value = updated.firstWhere((n) => n.id == _activeNodeId);
     });
-    widget.onToast('三阶段测速完成 · 已按流媒体吞吐重排');
+    widget.onToast('三阶段测速完成 · 已按当前策略重排');
     return true;
   }
 
@@ -1190,24 +1214,26 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
                 _pxPill(
                   context,
                   '${s.$1}.${s.$2}',
-                  icon: i < _probeStage || (!_probingActive && i <= _probeStage)
+                  icon: i < _probeStage
                       ? Icons.check_circle_rounded
-                      : (i == _probeStage
+                      : (_probingActive && i == _probeStage
                             ? Icons.radar_rounded
                             : Icons.radio_button_unchecked_rounded),
-                  foreground: i == _probeStage
+                  foreground: _probingActive && i == _probeStage
                       ? tokens.onAccentSoft
                       : (i < _probeStage ? tokens.success : tokens.inkMuted),
-                  background: i == _probeStage
+                  background: _probingActive && i == _probeStage
                       ? tokens.accentSoft
                       : tokens.surfaceSecondary,
-                  borderColor: i == _probeStage
+                  borderColor: _probingActive && i == _probeStage
                       ? tokens.accent.withValues(alpha: 0.36)
                       : tokens.cardHairline,
                 ),
               ],
             ],
           ),
+          if (!_probingActive)
+            Text(_probeStage == stages.length ? '全部完成' : '已取消'),
           if (_probingActive) ...[
             const SizedBox(height: 10),
             DecoratedBox(
@@ -1237,7 +1263,8 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          '三阶段探测进行中 (2/3) · 平台解锁探测 · 4/6 节点',
+                          '三阶段探测进行中 (${_probeStage + 1}/${stages.length}) · '
+                          '${stages[_probeStage].$2} · $_completed/${_nodes.length} 节点',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -1253,10 +1280,7 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
                           ),
                           onPressed: () {
                             _probeRunId++;
-                            setState(() {
-                              _probingActive = false;
-                              _probeStage = 2;
-                            });
+                            setState(() => _probingActive = false);
                             widget.onToast('已停止探测 · 保留当前节点排序');
                           },
                           child: const Text('停止探测', style: TextStyle(fontSize: 12)),
@@ -1265,7 +1289,7 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
                     ),
                     const SizedBox(height: 6),
                     LinearProgressIndicator(
-                      value: 0.64,
+                      value: (_probeStage + _completed / _nodes.length) / stages.length,
                       minHeight: 5,
                       color: tokens.accent,
                       backgroundColor: tokens.surface,
@@ -1303,7 +1327,7 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
         child: InkWell(
           key: ValueKey('proxy-node-${node.id}'),
           onTap: () {
-            setState(() => _activeNodeId = node.id);
+            setState(() => _session.selected.value = node);
             widget.onToast('已切换节点 · ${node.name} (${node.latencyMs}ms)');
           },
           child: Padding(
@@ -1390,14 +1414,13 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
   Widget build(BuildContext context) {
     final tokens = PureLiveTokens64.of(context);
     final selectedCode = _regions[_regionIndex].$1;
-    final visible = selectedCode == 'ALL'
-        ? _nodes
-        : _nodes.where((n) => n.regionCode == selectedCode).toList();
+    final visible = _session.ranked.where(
+      (n) => selectedCode == 'ALL' || n.regionCode == selectedCode,
+    );
 
     return Scaffold(
       backgroundColor: tokens.canvas,
-      body: Column(
-        children: [
+      body: _pxBody([
           _pxHeader(
             context,
             title: '订阅节点与三阶段直播测速',
@@ -1449,8 +1472,7 @@ class _ProxyNodesView64State extends State<_ProxyNodesView64> {
               ],
             ),
           ),
-        ],
-      ),
+      ]),
     );
   }
 }
@@ -1477,18 +1499,21 @@ class _ProxyRoomSheetView64 extends StatefulWidget {
 }
 
 class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
-  late int _activeIdx;
-  int _failedFromIdx = 0;
+  late final _session = _proxySession(context);
+  final _failed = <String>{};
+  late _ProxyNode64 _failedFrom;
   bool _overseasProxyRule = true;
   late bool _overVideoCompact;
   late bool _failoverActive;
 
   void _syncFromStage(String stage) {
     _overVideoCompact = stage == 'overvideo';
-    _failoverActive = stage == 'failover';
-    _failedFromIdx = 0;
-    _activeIdx = _failoverActive ? 1 : 0;
-    _overseasProxyRule = true;
+    _failed.clear();
+    _failedFrom = _active;
+    _overseasProxyRule = _session.mode != _ProxyMode64.direct &&
+        _session.running &&
+        _session.proxiedSites.contains('Twitch');
+    _failoverActive = stage == 'failover' && _overseasProxyRule && _switchBest();
   }
 
   @override
@@ -1505,12 +1530,30 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
     }
   }
 
-  _ProxyNode64 get _active => _defaultProxyNodes64[_activeIdx];
+  _ProxyNode64 get _active => _session.selected.value;
+
+  bool _switchBest() {
+    _failed.add(_active.id);
+    final best = _session.ranked.where((n) =>
+        !_failed.contains(n.id) && n.latencyMs > 0 && n.mbps > 0 &&
+        n.unlocks.contains('Twitch')).firstOrNull;
+    if (best == null) return false;
+    _failedFrom = _active;
+    _session.selected.value = best;
+    return true;
+  }
 
   Future<bool> _failoverBest() async {
+    if (_session.mode == _ProxyMode64.direct || !_session.running) {
+      widget.onToast('代理未启用，请先在代理中心开启节点');
+      return false;
+    }
+    if (!_switchBest()) {
+      widget.onToast('没有其他可用的 Twitch 节点');
+      return false;
+    }
     setState(() {
-      _failedFromIdx = _activeIdx;
-      _activeIdx = (_activeIdx + 1) % _defaultProxyNodes64.length;
+      _session.proxiedSites.add('Twitch');
       _overseasProxyRule = true;
       _failoverActive = true;
     });
@@ -1852,7 +1895,7 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                '原线路 ${_defaultProxyNodes64[_failedFromIdx].name} 故障 · 已切备用 ${_active.name} (${_active.latencyMs}ms)',
+                                '原线路 ${_failedFrom.name} 故障 · 已切备用 ${_active.name} (${_active.latencyMs}ms)',
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -1879,11 +1922,12 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                               ),
                               onPressed: () {
                                 setState(() {
-                                  _activeIdx = _failedFromIdx;
+                                  _failed.remove(_failedFrom.id);
+                                  _session.selected.value = _failedFrom;
                                   _failoverActive = false;
                                 });
                                 widget.onToast(
-                                  '已重试原节点 ${_defaultProxyNodes64[_failedFromIdx].name}',
+                                  '已重试原节点 ${_failedFrom.name}',
                                 );
                               },
                               child: const Text(
@@ -1935,17 +1979,23 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                   ),
                 ),
               ),
-              for (final (i, node) in _defaultProxyNodes64.take(3).indexed)
+              for (final node in _session.ranked.where((n) => n.unlocks.contains('Twitch')).take(3))
                 _choiceRow(
                   context,
                   key: ValueKey('proxy-room-node-${node.id}'),
                   title: '${node.name} · ${node.latencyMs}ms',
                   icon: Icons.vpn_lock_rounded,
                   subtitle: '${node.protocol} · ${node.mbps} Mbps',
-                  active: _overseasProxyRule && i == _activeIdx,
+                  active: _overseasProxyRule && node.id == _active.id,
                   onTap: () {
+                    if (_session.mode == _ProxyMode64.direct || !_session.running) {
+                      widget.onToast('代理未启用，请先在代理中心开启节点');
+                      return;
+                    }
                     setState(() {
-                      _activeIdx = i;
+                      _failed.remove(node.id);
+                      _session.proxiedSites.add('Twitch');
+                      _session.selected.value = node;
                       _overseasProxyRule = true;
                       _failoverActive = false;
                     });
@@ -1961,6 +2011,7 @@ class _ProxyRoomSheetView64State extends State<_ProxyRoomSheetView64> {
                 active: !_overseasProxyRule,
                 onTap: () {
                   setState(() {
+                    _session.proxiedSites.remove('Twitch');
                     _overseasProxyRule = false;
                     _failoverActive = false;
                   });
@@ -2364,7 +2415,7 @@ class _ProxyTvView64State extends State<_ProxyTvView64> {
                             _tvCard(
                               context: context,
                               key: ValueKey('proxy-tv-rail-$i'),
-                              focused: _column == 0 && _railFocus == i,
+                              focused: !_topTabFocused && _column == 0 && _railFocus == i,
                               active: _activeSubIdx == i,
                               tokens: tokens,
                               onTap: () {
@@ -2417,7 +2468,7 @@ class _ProxyTvView64State extends State<_ProxyTvView64> {
                                   _tvCard(
                                     context: context,
                                     key: ValueKey('proxy-tv-route-$i'),
-                                    focused: _column == 1 && _routingFocus == i,
+                                    focused: !_topTabFocused && _column == 1 && _routingFocus == i,
                                     active: _enabledRoutes.contains(i),
                                     tokens: tokens,
                                     onTap: () {
@@ -2542,7 +2593,7 @@ class _ProxyTvView64State extends State<_ProxyTvView64> {
                                   _tvCard(
                                     context: context,
                                     key: ValueKey('proxy-tv-node-$i'),
-                                    focused: _column == 1 && _nodeFocus == i,
+                                    focused: !_topTabFocused && _column == 1 && _nodeFocus == i,
                                     active: _activeNodeIdx == i,
                                     tokens: tokens,
                                     onTap: () {

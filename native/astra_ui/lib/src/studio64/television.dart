@@ -840,12 +840,19 @@ extension _Television on _Frame {
               ),
               const SizedBox(width: 11),
               Expanded(
-                child: _tv64Txt(
-                  'PureLive',
-                  size: 20,
-                  bold: true,
-                  color: t.ink,
-                  letterSpacing: -0.25,
+                child: _TvTarget(
+                  key: const ValueKey('tv:mode'),
+                  invoke: () => fire('ui.tv.mode'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _tv64Txt('PureLive', size: 20, bold: true),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: _tv64Txt('直播 / 视频 / 音乐', color: t.inkMuted),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -855,9 +862,9 @@ extension _Television on _Frame {
           child: ListView(
             primary: false,
             children: [
-              for (final k in tvItems)
+              for (final k in tvItems.where((x) => x != 'Settings'))
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 7),
+                  padding: const EdgeInsets.only(bottom: 5),
                   child: tvKey(
                     'tv:' + k,
                     _main64[k]!.$1,
@@ -867,10 +874,30 @@ extension _Television on _Frame {
                     wide: true,
                   ),
                 ),
+              for (final (key, title, icon, route) in _tvShortcuts)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: tvKey('tv:$key', title, icon, () => fire(route),
+                      wide: true, fixed: true),
+                ),
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 child: _tv64Divider(t),
               ),
+              if (tvItems.contains('Settings'))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: tvKey(
+                    'tv:Settings',
+                    _main64['Settings']!.$1,
+                    active == 'Settings'
+                        ? _main64['Settings']!.$3
+                        : _main64['Settings']!.$2,
+                    () => choose('Settings'),
+                    active: active == 'Settings',
+                    wide: true,
+                  ),
+                ),
               tvKey(
                 'tv-arrange',
                 '调整导航',
@@ -939,6 +966,7 @@ extension _Television on _Frame {
                             letterSpacing: -0.3,
                           ),
                         ),
+                        if (home) _tvClock(),
                         if (values['more'] ?? b.stage.startsWith('scroll'))
                           _tv64Badge(
                             t,
@@ -968,6 +996,7 @@ extension _Television on _Frame {
     String? action,
     VoidCallback? run,
     bool onVideo = false,
+    bool first = true,
   }) {
     final t = _tv64Tokens;
     final titleColor = onVideo ? Colors.white : t.ink;
@@ -996,7 +1025,7 @@ extension _Television on _Frame {
                 action!,
                 null,
                 run,
-                first: true,
+                first: first,
                 fixed: true,
                 active: true,
                 floating: onVideo,
@@ -1102,7 +1131,7 @@ extension _Television on _Frame {
     final candidates = List<int>.generate(_stories.length, (i) => i)
         .where(
           (i) =>
-              (platform == 0 || i % 5 + 1 == platform) &&
+              _tvMatchesPlatform(i, platform) &&
               (active != 'History' || filter == 0 || i % 2 + 1 == filter),
         )
         .toList();
@@ -1223,15 +1252,11 @@ extension _Television on _Frame {
                 ),
               );
             }
-            void visit() => fire(
-              areas
-                  ? 'tv.route.AreaRooms'
-                  : type == 1
-                  ? 'ui.tv.video-player'
-                  : type == 2
-                  ? 'ui.tv.favorites'
-                  : 'tv.route.LivePlay',
-            );
+            void visit() {
+              if (!areas && type == 0) return _openTvRoom(i);
+              fire(areas ? 'tv.route.AreaRooms'
+                  : type == 1 ? 'ui.tv.video-player' : 'ui.tv.favorites');
+            }
             return _TvTarget(
               key: ValueKey('result-$i-$people-$type'),
               onFocused: b.id == 'detail.tvLong'
@@ -1343,7 +1368,7 @@ extension _Television on _Frame {
     final term = values['term'] ?? (b.stage == 'people' ? '阿' : '');
     final matches = [
       for (final (i, row) in _stories.indexed)
-        if ((channel == 0 || i % 5 + 1 == channel) &&
+        if (_tvMatchesPlatform(i, channel) &&
             ('${row.$2}${row.$3}'.contains(term) ||
                 term == '户外旅行' && [0, 2, 3, 5, 6, 7].contains(i) ||
                 term == '音乐现场' && i == 4))
@@ -1372,6 +1397,7 @@ extension _Television on _Frame {
             AstraIcons.emptyFollowing,
             '换个平台，或输入其他关键词',
             action: '修改关键词',
+            first: stage != 'main' && !people,
             run: () => settingsFocus.requestFocus(),
           )
         : recent
@@ -1505,12 +1531,14 @@ extension _Television on _Frame {
 
   Widget tvLive(BuildContext ctx) {
     final t = _tv64Tokens;
+    final int room = _preferences.watch['tvRoom'] ?? 0;
+    final story = _stories[room];
     if (waitingRoom)
       return _tvKeys(
         Stack(
           fit: StackFit.expand,
           children: [
-            photo(0),
+            photo(room),
             const ColoredBox(color: Color(0xD8080C14)),
             if (b.stage == 'error')
               tvStatus(
@@ -1525,7 +1553,7 @@ extension _Television on _Frame {
               tvStatus(
                 '正在连接直播源',
                 Icons.graphic_eq_rounded,
-                _stories[0].$2,
+                story.$2,
                 onVideo: true,
               ),
             Positioned(
@@ -1549,7 +1577,7 @@ extension _Television on _Frame {
         Stack(
           fit: StackFit.expand,
           children: [
-            photo(0),
+            photo(room),
             Positioned(
               right: b.width * .05,
               top: b.height * .45,
@@ -1571,7 +1599,7 @@ extension _Television on _Frame {
         autofocus: true,
         onTap: () =>
             b.stage == 'clean' ? fire('stage:main') : update(() => show = true),
-        child: film(),
+        child: _tvRoomFilm(room),
       );
     final int quality = values['quality'] ?? 0, line = values['line'] ?? 0;
     return _tvKeys(
@@ -1580,7 +1608,7 @@ extension _Television on _Frame {
         children: [
           GestureDetector(
             onTap: () => update(() => show = false),
-            child: film(),
+            child: _tvRoomFilm(room),
           ),
           _tv64CinemaScrim(fullPlayer: true),
           if (paused)
@@ -1664,7 +1692,7 @@ extension _Television on _Frame {
                 ),
                 const Spacer(),
                 _tv64Txt(
-                  _stories[0].$2,
+                  story.$2,
                   size: 32,
                   bold: true,
                   color: Colors.white,
@@ -1680,13 +1708,13 @@ extension _Television on _Frame {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    _tv64Avatar(7, radius: 17),
+                    _tv64Avatar(room, radius: 17),
                     const SizedBox(width: 12),
                     _tv64LiveDot(t, size: 7.5),
                     const SizedBox(width: 8),
                     Flexible(
                       child: _tv64Txt(
-                        _stories[0].$3 + '   ·   ' + _stories[0].$4 + ' 人气',
+                        story.$3 + '   ·   ' + story.$4 + ' 人气',
                         size: 18,
                         bold: true,
                         color: Colors.white.withValues(alpha: 0.92),
@@ -1749,6 +1777,13 @@ extension _Television on _Frame {
                     () => fire('ui.tv.room-settings'),
                     floating: true,
                   ),
+                  for (final (route, label, icon) in const [
+                    ('proxy.tv', '代理与 VPN', Icons.vpn_lock_rounded),
+                    ('translation.companion_host', '翻译主机', Icons.devices_rounded),
+                    ('tv.issue362_caption_focus', '字幕焦点', Icons.subtitles_outlined),
+                  ])
+                    tvKey('tool:$route', label, icon, () => fire(route),
+                        floating: true, fixed: true),
                 ]),
               ],
             ),

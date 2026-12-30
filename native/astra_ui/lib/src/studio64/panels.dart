@@ -1377,7 +1377,9 @@ class _ToolContentsState extends State<_ToolContents> {
             }),
         ];
       case 'vpn':
-        final currentId = m.liveVpnNode;
+        final currentId =
+            (m.readSetting64('proxy.roomNode', m.liveVpnNode) ?? m.liveVpnNode)
+                .toString();
         final currentOpt = _liveVpnOptions64.firstWhere(
           (o) => o.$1 == currentId,
           orElse: () => _liveVpnOptions64.first,
@@ -1387,6 +1389,8 @@ class _ToolContentsState extends State<_ToolContents> {
             data['vpnNode'] = opt.$1;
             data['vpnLabel'] = opt.$3;
             data['vpnActive'] = opt.$5;
+            m.writeSetting64('proxy.roomNode', opt.$1);
+            m.writeSetting64('proxy.active', opt.$5);
           });
           if (stack.isEmpty) close();
         }
@@ -1396,12 +1400,12 @@ class _ToolContentsState extends State<_ToolContents> {
             '断流秒切最优节点',
             Icons.flash_on_rounded,
             () {
-              const proxyOrder = ['tokyo', 'hk', 'sg'];
-              final idx = proxyOrder.indexOf(currentId);
-              final nextId = proxyOrder[(idx + 1) % proxyOrder.length];
-              final nextOpt = _liveVpnOptions64.firstWhere(
-                (o) => o.$1 == nextId,
-              );
+              final healthy = _liveVpnOptions64
+                  .where((o) => o.$5 && o.$1 != currentId)
+                  .toList();
+              final nextOpt = healthy.isNotEmpty
+                  ? healthy.first
+                  : _liveVpnOptions64.first;
               selectVpn(nextOpt);
             },
             key: const ValueKey('room64-vpn-failover'),

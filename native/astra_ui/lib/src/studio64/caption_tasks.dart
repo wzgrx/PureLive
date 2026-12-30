@@ -56,7 +56,11 @@ extension _CaptionTasks on _Frame {
         guard = b.id == 'translation.protection';
     void act() {
       if (key == 'network' || key == 'limited' || permission) {
-        setU('ccNote', permission ? '已确认演示选项，未发送数据' : '等待恢复 · 预览未发起连接');
+        final attempts = (values['retry.$key'] ?? 0) + 1;
+        values['retry.$key'] = attempts;
+        setU('ccNote', permission
+            ? '本场已允许云端翻译 · 演示未发送数据'
+            : '第 $attempts 次重试 · ${key == 'limited' ? '等待限流解除' : '等待网络恢复'}（预览）');
         return;
       }
       fire(switch (key) {
@@ -127,8 +131,7 @@ extension _CaptionTasks on _Frame {
             spacing: 8,
             runSpacing: 5,
             children: [
-              if (values['ccNote'] == null)
-                FilledButton(onPressed: act, child: Text(tip.$3)),
+              FilledButton(onPressed: act, child: Text(tip.$3)),
               TextButton(
                 onPressed: () => fire('back'),
                 autofocus: b.tv,

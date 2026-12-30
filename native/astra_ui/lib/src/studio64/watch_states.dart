@@ -17,7 +17,25 @@ extension _WatchFeedback64 on _Frame {
         children: [
           for (final (i, str) in items.indexed) ...[
             if (i > 0) const SizedBox(width: 8),
-            if (str.endsWith('%'))
+            if (str.contains('音量'))
+              const Padding(
+                padding: EdgeInsets.only(right: 4),
+                child: Icon(
+                  Icons.volume_up_rounded,
+                  size: 14,
+                  color: Colors.white,
+                ),
+              )
+            else if (str.contains('亮度'))
+              const Padding(
+                padding: EdgeInsets.only(right: 4),
+                child: Icon(
+                  Icons.brightness_6_rounded,
+                  size: 14,
+                  color: Colors.white,
+                ),
+              )
+            else if (str.endsWith('%'))
               const Padding(
                 padding: EdgeInsets.only(right: 2),
                 child: RotatedBox(
@@ -47,9 +65,11 @@ extension _WatchFeedback64 on _Frame {
   );
 
   Widget chatDivider(BuildContext ctx) {
+    final maxChat = math.max(180.0, b.width * .54);
+    final minChat = math.min(266.0, maxChat);
     final double chat = (values['width'] ?? b.width * .32).clamp(
-      266.0,
-      b.width * .54,
+      minChat,
+      maxChat,
     );
     final grip = Semantics(
       label: '调节弹幕区宽度',
@@ -130,15 +150,20 @@ extension _WatchFeedback64 on _Frame {
             child: Builder(
               builder: (sheetCtx) {
                 final tokens = PureLiveTokens64.of(sheetCtx);
+                final overVideo = unit == 'verticalChat';
+                final surfaceColor = overVideo
+                    ? const Color(0xEC0D1119)
+                    : tokens.surface;
+                final borderColor = overVideo
+                    ? Colors.white.withValues(alpha: 0.14)
+                    : tokens.cardHairline;
                 return Material(
-                  color: tokens.surface.withValues(
-                    alpha: unit == 'verticalChat' ? .94 : 1.0,
-                  ),
+                  color: surfaceColor,
                   clipBehavior: Clip.antiAlias,
                   shape: SurfaceScale64.squircleCorners(
                     const BorderRadius.vertical(top: Radius.circular(22)),
                     side: BorderSide(
-                      color: tokens.cardHairline,
+                      color: borderColor,
                       width: tokens.borderWidth,
                     ),
                   ),
@@ -309,7 +334,9 @@ extension _WatchFeedback64 on _Frame {
               )
             : null,
         onVerticalDragEnd: kind == 'entry'
-            ? (_) => fire('ui.room.portrait')
+            ? (e) {
+                if ((e.primaryVelocity ?? 0) < -120) fire('ui.room.portrait');
+              }
             : null,
         onHorizontalDragUpdate: kind == 'swipe'
             ? (d) => setU(

@@ -21,6 +21,23 @@ const _channelData = [
   ('sleep_11', '窗外的城市天际线', '风景收集员', '2733', '城市'),
   ('fly_5', '山谷村落里的清晨', '林间小筑', '1602', '乡村'),
 ];
+// Preview status and date added, keyed by room rather than display position.
+const _feedMeta = {
+  'fly_2': (0, 20261202), 'eat_0': (0, 20261210), 'sleep_8': (0, 20261209),
+  'fly_9': (0, 20261119), 'eat_5': (0, 20261115), 'fly_10': (0, 20261211),
+  'fly_4': (0, 20261113), 'sleep_2': (0, 20261204), 'fly_0': (0, 20261128),
+  'fly_1': (0, 20261206), 'fly_11': (0, 20261117), 'fly_12': (0, 20261203),
+  'fly_8': (1, 20261201), 'sleep_7': (1, 20261208), 'fly_6': (1, 20261130),
+  'eat_9': (2, 20261118), 'sleep_11': (2, 20261207), 'fly_5': (2, 20261112),
+};
+
+int _audience(int i) {
+  final count = _channelData[i].$4;
+  return count.endsWith('万')
+      ? (double.parse(count.substring(0, count.length - 1)) * 10000).round()
+      : int.parse(count);
+}
+
 const _platformTitles = ['哔哩哔哩', '斗鱼', '虎牙', '抖音', '快手'];
 
 /// Transient navigation state for one visit. Never saved as a layout preference.
@@ -70,8 +87,15 @@ extension _Channels on _Frame {
       values['selection'] ??= b.stage == 'batch' ? <int>{0, 2} : <int>{};
   int get sourceIndex => values['source'] ?? -1;
   int get ordering => values['sort'] ?? 0;
-  int countFor(int group) =>
-      b.stage == 'empty' && unavailable ? 0 : const [12, 3, 8][group];
+  Iterable<int> feedFor(int group, int source) sync* {
+    if (b.stage == 'empty' && unavailable) return;
+    for (final (i, row) in _channelData.indexed) {
+      if (_feedMeta[row.$1]!.$1 == group &&
+          (source < 0 || sourceFor(i) == source)) yield i;
+    }
+  }
+
+  int countFor(int group) => feedFor(group, sourceIndex).length;
   int sourceFor(int i) => roomList && areaSource >= 0
       ? areaSource
       : popular
@@ -86,25 +110,19 @@ extension _Channels on _Frame {
   }
 
   List<int> get visibleChannels {
-    final n = following
-        ? countFor(tab)
-        : channelAreas
-        ? 16
-        : _channelData.length;
-    final offset = following
-        ? [0, 12, 4][tab]
-        : popular
-        ? tab * 3
-        : 0;
-    final shown = [
+    final n = channelAreas ? 16 : _channelData.length;
+    final offset = popular ? tab * 3 : 0;
+    final shown = following ? feedFor(tab, sourceIndex).toList() : [
       for (int j = 0; j < n; j++) (j + offset) % _channelData.length,
     ];
     if (savedTab)
       shown.removeWhere((i) => !savedAreas.contains(_channelData[i].$5));
-    if (sourceIndex >= 0 && !popular)
+    if (!following && !popular && sourceIndex >= 0)
       shown.removeWhere((i) => sourceFor(i) != sourceIndex);
     if (ordering == 1)
-      channelAreas ? shown.sort((a, b) => b.compareTo(a)) : shown.sort();
+      shown.sort((a, b) => channelAreas
+          ? (18 + b).compareTo(18 + a)
+          : _audience(b).compareTo(_audience(a)));
     if (ordering == 2)
       shown.sort(
         (a, b) => channelAreas
@@ -119,7 +137,8 @@ extension _Channels on _Frame {
           ),
         );
       } else {
-        shown.sort((a, b) => b.compareTo(a));
+        shown.sort((a, b) => _feedMeta[_channelData[b].$1]!.$2
+            .compareTo(_feedMeta[_channelData[a].$1]!.$2));
       }
     }
     return shown;
@@ -178,8 +197,12 @@ extension _Channels on _Frame {
     if (mounted && result != null) onSelect(result);
   }
 
-  void choosePlatform(BuildContext ctx) =>
-      choose(ctx, '直播平台', ['全部平台', ..._platformTitles], sourceIndex + 1, (v) {
+  void choosePlatform(BuildContext ctx) {
+    if (popular) {
+      choose(ctx, '直播平台', _platformTitles, tab, setChannelTab);
+      return;
+    }
+    choose(ctx, '直播平台', ['全部平台', ..._platformTitles], sourceIndex + 1, (v) {
         update(() {
           values['source'] = v - 1;
           if (channelAreas || searchHost) {
@@ -188,6 +211,7 @@ extension _Channels on _Frame {
           }
         });
       }, sites: true);
+  }
   void setChannelTab(int i) {
     if (channelAreas && i == 2) {
       fire('route.Iptv');
@@ -196,7 +220,7 @@ extension _Channels on _Frame {
     if (tab == i) return;
     update(() {
       tab = i;
-      values.remove('source');
+      if (!following) values.remove('source');
       values.remove('showFailure');
       values['recovered'] = true;
       picks.clear();
@@ -543,81 +567,31 @@ extension _Channels on _Frame {
                         )
                       : inlineBit(
                           'button:filter',
-                          LayoutBuilder(
-                            builder: (chipCtx, chipBox) {
-                              final tokens = PureLiveTokens64.of(chipCtx);
-                              final activeFilter = sourceIndex >= 0;
-                              final tightChip = chipBox.maxWidth < 74;
-                              final showLogo =
-                                  sourceIndex >= 0 && chipBox.maxWidth >= 64;
-                              final pillShape = SurfaceScale64.squircle(
-                                11,
-                                side: BorderSide(
-                                  color: activeFilter
-                                      ? tokens.accent.withValues(
-                                          alpha: tokens.isDark ? 0.45 : 0.36,
-                                        )
-                                      : tokens.cardHairline,
-                                  width: tokens.borderWidth,
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                TextButton.icon(
+                                  onPressed: () => choosePlatform(ctx),
+                                  icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 16),
+                                  label: txt(sourceIndex < 0
+                                      ? (narrow && !channelAreas ? '全部' : '全部平台')
+                                      : _platformTitles[sourceIndex], size: 13),
                                 ),
-                              );
-                              return InkWell(
-                                customBorder: pillShape,
-                                onTap: () => choosePlatform(chipCtx),
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(minHeight: 44),
-                                  child: Center(
-                                    widthFactor: 1,
-                                    child: DecoratedBox(
-                                      decoration: ShapeDecoration(
-                                        color: activeFilter
-                                            ? tokens.accentSoft
-                                            : tokens.surface,
-                                        shape: pillShape,
-                                      ),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: tightChip ? 5 : 9,
-                                          vertical: 5,
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            if (showLogo) ...[
-                                              mark(sourceIndex, 15),
-                                              const SizedBox(width: 5),
-                                            ],
-                                            Flexible(
-                                              child: txt(
-                                                sourceIndex < 0
-                                                    ? (narrow && !channelAreas
-                                                          ? '全部'
-                                                          : '全部平台')
-                                                    : _platformTitles[sourceIndex],
-                                                size: 12.5,
-                                                bold: true,
-                                                color: activeFilter
-                                                    ? tokens.onAccentSoft
-                                                    : tokens.ink,
-                                              ),
-                                            ),
-                                            if (!tightChip)
-                                              const SizedBox(width: 2),
-                                            Icon(
-                                              Icons.keyboard_arrow_down_rounded,
-                                              size: tightChip ? 14 : 16,
-                                              color: activeFilter
-                                                  ? tokens.onAccentSoft
-                                                  : tokens.inkMuted,
-                                            ),
-                                          ],
-                                        ),
+                                if (following)
+                                  for (int i = 0; i < _sites.length; i++)
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: ChoiceChip(
+                                        avatar: mark(i, 15),
+                                        showCheckmark: false,
+                                        selected: sourceIndex == i,
+                                        label: Text('${_platformTitles[i]} ${feedFor(tab, i).length}'),
+                                        onSelected: (v) => update(() => values['source'] = v ? i : -1),
                                       ),
                                     ),
-                                  ),
-                                ),
-                              );
-                            },
+                              ],
+                            ),
                           ),
                         ),
                 ),
@@ -700,48 +674,43 @@ extension _Channels on _Frame {
           ),
         ),
       ),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: '取消多选',
-            onPressed: () => update(() {
-              picks.clear();
-              values['select'] = false;
-            }),
-            icon: const Icon(Icons.close_rounded, size: 18),
-          ),
-          Expanded(
-            child: Text(
-              '已选 ${picks.length}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: tokens.onAccentSoft,
-                fontFeatures: const [FontFeature.tabularFigures()],
+      child: LayoutBuilder(builder: (ctx, box) {
+        void cancel() => update(() {
+          picks.clear();
+          values['select'] = false;
+        });
+        return Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (box.maxWidth >= MediaQuery.textScalerOf(ctx).scale(440))
+              Tooltip(message: '取消多选', child: TextButton.icon(
+                onPressed: cancel, icon: const Icon(Icons.close_rounded),
+                label: const Text('取消多选'),
+              ))
+            else
+              IconButton(
+                tooltip: '取消多选', onPressed: cancel,
+                icon: const Icon(Icons.close_rounded, size: 18),
               ),
+            txt('已选 ${picks.length}', bold: true, color: tokens.onAccentSoft),
+            TextButton(
+              onPressed: () => update(() {
+                if (all) {
+                  picks.removeAll(items);
+                } else {
+                  picks.addAll(items);
+                }
+              }),
+              child: Text(all ? '取消全选' : '全选'),
             ),
-          ),
-          TextButton(
-            onPressed: () => update(() {
-              if (all) {
-                picks.removeAll(items);
-              } else {
-                picks.addAll(items);
-              }
-            }),
-            child: Text(all ? '取消全选' : '全选'),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: FilledButton.tonal(
+            FilledButton.tonal(
               onPressed: picks.isEmpty ? null : () => fire('route.FollowBatch'),
               child: const Text('批量管理'),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      }),
     );
   }
 
@@ -767,11 +736,12 @@ extension _Channels on _Frame {
   }
 
   int get availableColumns {
+    final category = headerSide ? (b.width >= 600 ? 92 : 68) : 0;
     final rail = roomNavigation && sidePreferred
         ? (b.width < 550 ? 67 : 78)
         : 0;
-    if (searchHost && authorMode) return profileColumns(b.width - rail);
-    return allowedCardColumns(b.width - rail, widget.fontScale * b.scale);
+    if (searchHost && authorMode) return profileColumns(b.width - rail - category);
+    return allowedCardColumns(b.width - rail - category, widget.fontScale * b.scale);
   }
 
   Widget channelResults(BuildContext ctx, List<int> items) {
@@ -994,19 +964,11 @@ extension _Channels on _Frame {
                   width < 810
             ? 178
             : 191;
-        final auto = ((width + gap) / (min + gap)).floor().clamp(
-          1,
-          slim
-              ? 3
-              : channelAreas
-              ? 7
-              : 6,
-        );
         final maxCount = allowedCardColumns(c.maxWidth, scale);
         final n = widget.spec.id == 'detail.foldHome'
             ? math.min(maxCount, 4)
             : pref('columns') == 0
-            ? auto
+            ? ((width + gap) / (min + gap)).floor().clamp(1, maxCount)
             : pref('columns').clamp(1, maxCount);
         final tileWidth = (width - (n - 1) * gap) / n;
         final coverHeight = tileWidth * 9 / 16;
@@ -1163,6 +1125,15 @@ extension _Channels on _Frame {
                 ? TextDirection.rtl
                 : TextDirection.ltr,
             children: [
+              if (!busy && values['cover'] == false) ...[
+                mark(sourceFor(i), 15),
+                const SizedBox(width: 5),
+                if (!channelAreas)
+                  Flexible(child: txt(offline ? '未开播' : replay ? '录播' : '直播中', size: 12)),
+                if (selecting)
+                  Icon(chosen ? Icons.check_circle : Icons.circle_outlined, size: 18),
+                const SizedBox(width: 5),
+              ],
               if (avatarVisible) ...[
                 if (busy)
                   CircleAvatar(
@@ -1489,10 +1460,8 @@ extension _Channels on _Frame {
             slim
                 ? Row(
                     children: [
-                      SizedBox(
-                        width: values["cover"] == false
-                            ? 0
-                            : math.min(width * .34, 150),
+                      if (values['cover'] != false) SizedBox(
+                        width: math.min(width * .34, 150),
                         height: double.infinity,
                         child: cover,
                       ),

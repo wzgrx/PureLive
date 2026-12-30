@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show KeyDownEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../design64/async_action64.dart';
@@ -1972,6 +1972,16 @@ class _TvIssue362CaptionFocusSurface extends StatefulWidget {
 class _TvIssue362CaptionFocusSurfaceState
     extends State<_TvIssue362CaptionFocusSurface> {
   late final TvCaptionTraversalModel _model;
+  late final _rows = List.generate(_model.items.length, (_) => FocusNode());
+
+  void _focusRow(int index) {
+    _model.focusIndex(index);
+    _rows[index].requestFocus();
+  }
+
+  void _up() => _focusRow(_model.moveUp());
+  void _down() => _focusRow(_model.moveDown());
+  void _host() => widget.onNavigate('translation.companion_host');
 
   @override
   void initState() {
@@ -1985,6 +1995,9 @@ class _TvIssue362CaptionFocusSurfaceState
 
   @override
   void dispose() {
+    for (final row in _rows) {
+      row.dispose();
+    }
     _model.dispose();
     super.dispose();
   }
@@ -1998,16 +2011,12 @@ class _TvIssue362CaptionFocusSurfaceState
 
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.arrowDown): _model.moveDown,
-        const SingleActivator(LogicalKeyboardKey.arrowUp): _model.moveUp,
-        const SingleActivator(LogicalKeyboardKey.select):
-            _model.cycleActiveChoice,
-        const SingleActivator(LogicalKeyboardKey.enter):
-            _model.cycleActiveChoice,
         const SingleActivator(LogicalKeyboardKey.escape): widget.onBack,
       },
-      child: Focus(
-        autofocus: true,
+      child: Shortcuts(
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
+        },
         child: AnimatedBuilder(
           animation: _model,
           builder: (context, _) {
@@ -2071,7 +2080,7 @@ class _TvIssue362CaptionFocusSurfaceState
                             shape: SurfaceScale64.squircle(10),
                           ),
                           onPressed: _model.focusedIndex > 0
-                              ? _model.moveUp
+                              ? _up
                               : null,
                           icon: const Icon(Icons.arrow_upward_rounded, size: 17),
                           label: const Text('↑ 上移'),
@@ -2097,13 +2106,17 @@ class _TvIssue362CaptionFocusSurfaceState
                           ),
                           onPressed:
                               _model.focusedIndex < _model.items.length - 1
-                              ? _model.moveDown
+                              ? _down
                               : null,
                           icon: const Icon(
                             Icons.arrow_downward_rounded,
                             size: 17,
                           ),
                           label: const Text('↓ 下移'),
+                        ),
+                        FilledButton.tonal(
+                          onPressed: _host,
+                          child: const Text('翻译主机'),
                         ),
                       ],
                     ),
@@ -2131,13 +2144,19 @@ class _TvIssue362CaptionFocusSurfaceState
                     padding: const EdgeInsets.only(bottom: 8),
                     child: InkWell(
                       key: ValueKey('caption-row-$i'),
+                      focusNode: _rows[i],
+                      autofocus: i == _model.focusedIndex,
+                      onFocusChange: (focused) {
+                        if (!focused) return;
+                        _model.focusIndex(i);
+                        Scrollable.ensureVisible(_rows[i].context!, alignment: .5);
+                      },
                       borderRadius: BorderRadius.circular(14),
                       onTap: () {
                         if (_model.focusedIndex == i) {
                           _model.cycleActiveChoice();
-                        } else {
-                          _model.focusIndex(i);
                         }
+                        _focusRow(i);
                       },
                       child: _extTvCard(
                         t64,
@@ -2222,6 +2241,29 @@ class _TvIssue362CaptionFocusSurfaceState
               ],
             );
 
+            final focusableList = Focus(
+              skipTraversal: true,
+              onKeyEvent: (node, event) {
+                if (event is! KeyDownEvent) return KeyEventResult.ignored;
+                if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                  if (_model.focusedIndex + 1 < _model.items.length) {
+                    _down();
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                }
+                if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+                  if (_model.focusedIndex > 0) {
+                    _up();
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                }
+                return KeyEventResult.ignored;
+              },
+              child: listColumn,
+            );
+
             return _extTvScaffold(
               context: context,
               spec: widget.spec,
@@ -2229,24 +2271,25 @@ class _TvIssue362CaptionFocusSurfaceState
               issueTag: '#362(3)',
               subtitle: '索引 #0..#5 严格有序排布，消除上下按键错位跳变',
               onBack: widget.onBack,
-              body: ListView(
+              body: SingleChildScrollView(
                 primary: false,
-                children: [
-                  if (wide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(width: 340, child: consoleCard),
-                        const SizedBox(width: 18),
-                        Expanded(child: listColumn),
-                      ],
-                    )
-                  else ...[
-                    consoleCard,
-                    const SizedBox(height: 12),
-                    listColumn,
-                  ],
-                ],
+                child: wide
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(width: 340, child: consoleCard),
+                          const SizedBox(width: 18),
+                          Expanded(child: focusableList),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          consoleCard,
+                          const SizedBox(height: 12),
+                          focusableList,
+                        ],
+                      ),
               ),
             );
           },

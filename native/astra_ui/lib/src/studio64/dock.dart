@@ -240,8 +240,8 @@ extension _Dock on _Frame {
 
   Widget navigation(BuildContext context, bool side) {
     final visible = barItems
-        .take(side ? 7 : 5)
         .where((k) => !separated('nav:' + k))
+        .take(side ? 7 : 5)
         .toList();
     if (visible.isEmpty) return const SizedBox.shrink();
     final tokens = PureLiveTokens64.of(context);
@@ -252,6 +252,10 @@ extension _Dock on _Frame {
     final route = b.id == 'route.FavoriteAreas'
         ? 'FavoriteAreas'
         : sectionFamily;
+    // The squircle clamps to its painted bounds. Measure the label with
+    // the active text scaler so the outer and inner capsules stay concentric.
+    final labelHeight = labels ? MediaQuery.textScalerOf(context).scale(11) * 1.4 + 2 : 0.0;
+    final radius = math.max(44.0, 12 + 24 + labelHeight) / 2;
     Widget cell(String key) {
       final label = _dest[key]!.$1;
       final active = activePin != null && visible.contains(activePin)
@@ -261,7 +265,7 @@ extension _Dock on _Frame {
                     key == 'Areas' &&
                     !visible.contains('FavoriteAreas'));
       final cellShape = SurfaceScale64.squircle(
-        side ? 14 : 20,
+        side ? 14 : radius,
         side: active
             ? BorderSide(
                 color: tokens.accent.withValues(alpha: tokens.isDark ? 0.34 : 0.24),
@@ -387,7 +391,7 @@ extension _Dock on _Frame {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
       child: LiquidGlassSurface64(
-        borderRadius: 28,
+        borderRadius: radius + 5,
         useSquircle: true,
         blurSigma: 12,
         frost: 0.55,

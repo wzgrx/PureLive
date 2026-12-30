@@ -82,6 +82,7 @@ class PortraitRoom64 extends StatefulWidget {
     this.menuInVideo = false,
     this.tv = false,
     this.videoOnly = false,
+    this.fullscreen = false,
     this.archiveFullscreen,
     this.providerVideo = false,
     this.splitDiscussion = false,
@@ -103,6 +104,7 @@ class PortraitRoom64 extends StatefulWidget {
   final bool videoOnly, panelLeft, menuInVideo, tv, splitDiscussion;
   // Null keeps live-room chrome. Embedded replay owns a separate details
   // header and fullscreen replay moves those actions onto the video.
+  final bool fullscreen;
   final bool? archiveFullscreen;
   final bool providerVideo;
   final Widget? historyAction;
@@ -196,6 +198,17 @@ class PortraitRoom64State extends State<PortraitRoom64> {
   final _past = <RoomPlan>[], _future = <RoomPlan>[];
   String? drag;
   bool _sheet = false;
+  bool _collapsed = false;
+
+  Widget _sidebarButton() => SizedBox.square(
+    dimension: 48,
+    child: IconButton(
+      tooltip: _collapsed ? '展开侧栏' : '折叠侧栏',
+      color: Colors.white,
+      icon: Icon(_collapsed ? Icons.view_sidebar_outlined : Icons.view_sidebar),
+      onPressed: () => setState(() => _collapsed = !_collapsed),
+    ),
+  );
   double? share;
   int revision = 0;
 
@@ -839,8 +852,18 @@ class PortraitRoom64State extends State<PortraitRoom64> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (!split && h > 210) _videoTitle(w),
-                                if (h >= 96)
+                                if (!split)
+                                  if (h > 210)
+                                    _videoTitle(w)
+                                  else
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: BackButton(
+                                        color: Colors.white,
+                                        onPressed: widget.onBack,
+                                      ),
+                                    ),
+                                if (h >= (split ? 96 : 144))
                                   _Lane(
                                     this,
                                     2,
@@ -873,7 +896,7 @@ class PortraitRoom64State extends State<PortraitRoom64> {
                       icon: const Icon(AstraIcons.lock, size: 21),
                     ),
                   ),
-                if (showing && h >= 48)
+                if (showing && h >= (split ? 48 : 96))
                   Align(
                     alignment: Alignment.bottomCenter,
                     child:
@@ -929,9 +952,9 @@ class PortraitRoom64State extends State<PortraitRoom64> {
               Expanded(
                 child: Row(
                   children: [
-                    if (widget.panelLeft) rail,
+                    if (widget.panelLeft && !_collapsed) rail,
                     Expanded(child: player),
-                    if (!widget.panelLeft) rail,
+                    if (!widget.panelLeft && !_collapsed) rail,
                   ],
                 ),
               ),
@@ -974,6 +997,7 @@ class PortraitRoom64State extends State<PortraitRoom64> {
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
+                                    const ColoredBox(color: Colors.black),
                                     widget.video,
                                     if (showing && videoH >= 96)
                                       Align(
@@ -1063,7 +1087,7 @@ class PortraitRoom64State extends State<PortraitRoom64> {
   // The same header lane stays editable in fullscreen. Never duplicate
   // the audio or PiP actions if either was moved to the title.
   Widget _videoTitle(double width) {
-    final immersive = widget.onScreenLock != null;
+    final immersive = widget.fullscreen;
     final providerSplit =
         widget.providerVideo && !widget.tv && !immersive && width >= 452;
     final items = immersive || providerSplit ? plan.rows[1] : const <String>[];

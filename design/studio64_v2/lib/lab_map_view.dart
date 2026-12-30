@@ -77,7 +77,8 @@ class _StudioLabMapViewState extends State<StudioLabMapView> {
                   _SubTabButton(
                     key: const ValueKey('lab-tab-parity'),
                     chrome: chrome,
-                    label: '多端与 #1-#365 台账',
+                    label:
+                        '多端与 ${((state.atlas.parity['github_census'] as Map?)?['range'] ?? '#1-#365')} 台账',
                     selected: _subTab == 2,
                     onTap: () => setState(() => _subTab = 2),
                   ),

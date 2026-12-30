@@ -29,12 +29,60 @@ extension _CaptionLayout on SurfaceSpec64 {
 
 extension _CaptionCanvas on _Frame {
   String get phase64 => b.scene.split('.').last;
-  Map get prefs64 => values['subprefs'] ?? widget.captionLayout;
-  void setSub(String name, dynamic value) {
-    final next = {...prefs64, name: value};
-    setU('subprefs', next);
+  Map get _rawSubPrefs64 =>
+      Map<dynamic, dynamic>.from(readSetting64('subprefs', widget.captionLayout) as Map);
+
+  Map get prefs64 {
+    final prefs = _rawSubPrefs64;
+    final hasMode = prefs.containsKey('ccMode') || prefs.containsKey('cloud');
+    return {
+      ...prefs,
+      'ms': ((prefs['ms'] as int?) ?? 0).clamp(-3000, 3000),
+      if (hasMode)
+        'cloud': prefs['ccMode'] == null
+            ? prefs['cloud'] == true
+            : prefs['ccMode'] == TranslationEngineMode.cloudByok.name,
+      'origin': prefs['origin'] ?? (prefs['nativeSubs'] == false ? 2 : 0),
+      'nativeSubs': prefs['origin'] == null
+          ? prefs['nativeSubs'] ?? true
+          : prefs['origin'] != TranslationInputOrigin.speechOnly.index,
+    };
+  }
+
+  TranslationEngineMode engine64(bool ai) {
+    final prefs = _rawSubPrefs64;
+    final mode = prefs['ccMode'];
+    if (mode == 'companion' || (mode == null && prefs['cloud'] == false)) {
+      return TranslationEngineMode.companion;
+    }
+    if (mode == 'localOffline') {
+      return ai
+          ? TranslationEngineMode.localOffline
+          : TranslationEngineMode.companion;
+    }
+    if (mode == null && prefs['cloud'] == null) {
+      return ai
+          ? TranslationEngineMode.localOffline
+          : TranslationEngineMode.cloudByok;
+    }
+    return TranslationEngineMode.cloudByok;
+  }
+
+  void savePrefs64(Map next) {
+    update(() => writeSetting64('subprefs', next));
     widget.onCaptionLayout?.call(next);
   }
+
+  void setSub(String name, dynamic value) {
+    final next = {..._rawSubPrefs64, name: value};
+    if (name == 'cloud') next['ccMode'] = value ? 'cloudByok' : 'companion';
+    if (name == 'ccMode') next['cloud'] = value == 'cloudByok';
+    if (name == 'nativeSubs') next['origin'] = value ? 0 : 2;
+    if (name == 'origin') next['nativeSubs'] = value != 2;
+    savePrefs64(next);
+  }
+
+  String get sourceLang64 => prefs64['sourceLang'] ?? 'English';
 
   CaptionDisplayFormat get format64 => switch (phase64) {
     'source' => CaptionDisplayFormat.sourceOnly,
@@ -59,7 +107,7 @@ extension _CaptionCanvas on _Frame {
   String get lang64 => prefs64['lang'] ?? '简体中文';
   void nextLang() => setSub('lang', lang64 == '简体中文' ? 'English' : '简体中文');
   void changeOffset(int ms) =>
-      setSub('ms', ((prefs64['ms'] ?? 0) + ms).clamp(-5000, 5000));
+      setSub('ms', ((prefs64['ms'] ?? 0) + ms).clamp(-3000, 3000));
   Widget ccButton(
     String name,
     IconData icon,
@@ -264,7 +312,12 @@ extension _CaptionCanvas on _Frame {
             stable = phase == 'stable',
             draft = phase == 'draft';
         final en = lang64 == 'English' && !draft;
-        final cue = phase == 'replay' ? _phrases64[values['cue'] ?? 2] : null;
+        final int index = values['cue'] ?? 2;
+        final int offset = prefs64['ms'];
+        // The replay slider lands exactly at each cue's start.
+        final cueIndex = offset > 0 ? index - 1 : index;
+        if (phase == 'replay' && cueIndex < 0) return const SizedBox.shrink();
+        final cue = phase == 'replay' ? _phrases64[cueIndex] : null;
         final source =
             cue?.$2 ??
             (large
@@ -327,13 +380,13 @@ extension _CaptionCanvas on _Frame {
                 )
               : appearance64,
           caption: CaptionLineModel(
-            utteranceId: 'ridge',
+            utteranceId: cue == null ? 'ridge' : '${cue.$1}:$offset',
             phase: draft
                 ? StudioCaptionPhase.draft
                 : stable
                 ? StudioCaptionPhase.stabilized
                 : StudioCaptionPhase.committed,
-            sourceText: en ? target : source,
+            sourceText: source,
             targetText: draft
                 ? null
                 : en

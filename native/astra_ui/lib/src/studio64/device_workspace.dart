@@ -440,7 +440,7 @@ extension _DeviceWorkspaces64 on _Frame {
                 padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
                 itemCount: _stories.length,
                 separatorBuilder: (_, _) =>
-                    _ru64Divider(t64, indent: 12, endIndent: 12),
+                    _ru64Divider(t64, indent: 50),
                 itemBuilder: (_, i) {
                   final active = (values['channel'] ?? 0) == i;
                   return ListTile(
@@ -448,8 +448,8 @@ extension _DeviceWorkspaces64 on _Frame {
                     selected: active,
                     selectedTileColor: t64.accentSoft,
                     shape: SurfaceScale64.squircle(SurfaceScale64.control),
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                    leading: ClipPath(
+                      clipper: ShapeBorderClipper(shape: SurfaceScale64.squircle(8)),
                       child: SizedBox(width: 58, height: 40, child: photo(i)),
                     ),
                     title: txt(
@@ -623,10 +623,11 @@ extension _DeviceWorkspaces64 on _Frame {
     if (backup || cloud) {
       final int count = values['newBackup'] ?? 0;
       final compact = wide && b.height < 460;
-      final active = selected().isNotEmpty;
-      final localFiles = backup ? _localExamples : const <_BackupSnapshot64>[];
-      final last = localFiles.firstOrNull;
-      final canCreate = !backup || active;
+      final List<_BackupSnapshot64> snapshots = backup
+          ? _localExamples
+          : values['cloudSnapshots'] ??= <_BackupSnapshot64>[];
+      final last = snapshots.firstOrNull;
+      final canCreate = selected().isNotEmpty;
       final GlobalKey? warning = canCreate
           ? null
           : values['backupWarning'] ??= GlobalKey();
@@ -638,11 +639,7 @@ extension _DeviceWorkspaces64 on _Frame {
       void create() {
         final parts = selected();
         if (parts.isEmpty) {
-          if (cloud) {
-            update(() => message('请至少选择一项备份内容'));
-          } else {
-            revealWarning();
-          }
+          revealWarning();
           return;
         }
         previewAction(
@@ -651,14 +648,12 @@ extension _DeviceWorkspaces64 on _Frame {
           '将保存' + parts + '。登录信息、密钥和本地字幕不包含在内。',
           '创建',
           () {
-            if (backup) {
-              localFiles.insert(0, (
-                name: '本机备份 · ${count + 1}',
-                date: '刚刚',
-                detail: '预览',
-                parts: parts.split('、'),
-              ));
-            }
+            snapshots.insert(0, (
+              name: backup ? '本机备份 · ${count + 1}' : '云端备份 · ${count + 1}',
+              date: '刚刚',
+              detail: '预览',
+              parts: parts.split('、'),
+            ));
             values['newBackup'] = count + 1;
             message('已在预览中创建备份');
           },
@@ -883,7 +878,7 @@ extension _DeviceWorkspaces64 on _Frame {
         controls.add(
           _ru64SectionTitle(
             t64,
-            '备份记录 · ${localFiles.length}',
+            '备份记录 · ${snapshots.length}',
             compact: compact,
             trailing: TextButton.icon(
               key: const ValueKey('backup-dir'),
@@ -902,9 +897,9 @@ extension _DeviceWorkspaces64 on _Frame {
             context,
             compact: compact,
             children: [
-              if (localFiles.isEmpty)
+              if (snapshots.isEmpty)
                 ListTile(title: txt('此目录还没有备份', color: t64.inkMuted)),
-              for (final f in localFiles)
+              for (final f in snapshots)
                 ListTile(
                   key: ValueKey('backup-file-' + f.name),
                   leading: Icon(switch (f.parts) {
@@ -935,20 +930,24 @@ extension _DeviceWorkspaces64 on _Frame {
       } else {
         group(controls, '同步方向', transfer);
         group(controls, '备份记录', [
-          if (!history && count == 0) const ListTile(title: Text('此处还没有备份')),
-          for (final title in [
-            if (count > 0) '本机备份 · $count',
-            if (history) ...['周末看播', '关注列表'],
-          ])
+          if (!history && snapshots.isEmpty) const ListTile(title: Text('此处还没有备份')),
+          for (final file in snapshots)
+            row(
+              'restore',
+              Icons.history_rounded,
+              file.name,
+              file.date + ' · ' + file.parts.join('、'),
+              () => _reviewLocal(context, file),
+              fixed: true,
+            ),
+          for (final title in [if (history) ...['周末看播', '关注列表']])
             row(
               'restore',
               Icons.history_rounded,
               title,
               title == '关注列表'
                   ? '昨天 21:08 · 34 KB'
-                  : title == '周末看播'
-                  ? '今天 09:41 · 268 KB'
-                  : '刚刚 · 预览',
+                  : '今天 09:41 · 268 KB',
               () => previewAction(
                 context,
                 '恢复备份',
@@ -1172,8 +1171,8 @@ extension _DeviceWorkspaces64 on _Frame {
           final bool playing = values['playing'] ?? true;
           group(controls, playing ? '正在播放' : '已暂停', [
             ListTile(
-              leading: ClipRRect(
-                borderRadius: BorderRadius.circular(9),
+              leading: ClipPath(
+                clipper: ShapeBorderClipper(shape: SurfaceScale64.squircle(8)),
                 child: SizedBox(width: 58, height: 40, child: photo(channel)),
               ),
               title: txt(_stories[channel].$2, bold: true, color: t64.ink),
@@ -1440,7 +1439,7 @@ extension _DeviceWorkspaces64 on _Frame {
     }
     if (!sync &&
         values['deviceNote'] != null &&
-        (!backup || selected().isNotEmpty))
+        (!(backup || cloud) || selected().isNotEmpty))
       summary.insert(
         1,
         Semantics(

@@ -1,5 +1,24 @@
 part of 'framework.dart';
 
+(String, String)? _roomLink(String input) {
+  final text = input.trim();
+  final uri = Uri.tryParse(text.contains('://') ? text : 'https://$text');
+  if (uri == null || !{'http', 'https'}.contains(uri.scheme) ||
+      uri.userInfo.isNotEmpty) return null;
+  final pattern = switch (uri.host) {
+    'live.bilibili.com' => (0, r'^/(?:blanc/)?([1-9]\d*)/?$'),
+    'douyu.com' || 'www.douyu.com' || 'm.douyu.com' => (1, r'^/([1-9]\d*)/?$'),
+    'huya.com' || 'www.huya.com' || 'm.huya.com' => (2, r'^/([a-zA-Z0-9_]+?)/?$'),
+    'live.douyin.com' => (3, r'^/([1-9]\d*)/?$'),
+    'live.kuaishou.com' || 'www.kuaishou.com' || 'kuaishou.com' =>
+      (4, r'^/(?:u|live)/([\w-]+)/?$'),
+    _ => null,
+  };
+  if (pattern == null) return null;
+  final id = RegExp(pattern.$2).firstMatch(uri.path)?.group(1);
+  return id == null ? null : (_platformTitles[pattern.$1], id);
+}
+
 extension _Find on _Frame {
   bool get searchHost => b.id == 'route.Search';
   bool get searchRail => b.width >= 800 && b.height > 460;
@@ -18,20 +37,15 @@ extension _Find on _Frame {
 
   void runQuery(String raw) {
     final word = raw.trim();
-    final uri = Uri.tryParse(word);
-    if (uri != null &&
-        ['http', 'https'].contains(uri.scheme) &&
-        uri.host.isNotEmpty) {
-      if ([
-        'live.bilibili.com',
-        'douyu.com',
-        'huya.com',
-        'live.douyin.com',
-        'kuaishou.com',
-      ].any((host) => uri.host == host || uri.host.endsWith('.' + host))) {
-        fire('route.LivePlay');
-        return;
-      }
+    final link = _roomLink(word);
+    if (link != null) {
+      writeSetting64('live.targetRoom', {
+        'platform': link.$1,
+        'roomId': link.$2,
+        'raw': word,
+      });
+      fire('route.LivePlay');
+      return;
     }
     update(() {
       finder.text = word;
@@ -107,9 +121,6 @@ extension _Find on _Frame {
     final compactTools =
         !wide &&
         (b.width < (movedTools ? 455 : 387) || widget.fontScale > 1.05);
-    final badgesOnly = wide
-        ? b.width < 974 || widget.fontScale > 1.14
-        : b.width < 533;
     Widget facet(
       String label,
       bool selected,
@@ -117,7 +128,7 @@ extension _Find on _Frame {
       Widget? leading,
       bool platform = false,
     }) {
-      final badge = badgesOnly && platform;
+
       final condensed = !platform && compactTools;
       final title = condensed && label == '包含未开播'
           ? (movedTools && b.width < 350 ? '含未播' : '含未开播')
@@ -125,17 +136,16 @@ extension _Find on _Frame {
       final content = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (leading != null && (!badge || label != '全部') && !condensed) ...[
+          if (leading != null && !condensed) ...[
             leading,
-            if (!badge) const SizedBox(width: 5),
+            const SizedBox(width: 5),
           ],
-          if (!badge || label == '全部')
-            txt(
-              title,
-              bold: selected,
-              size: condensed || badge ? 12 : 13,
-              color: selected ? uiTokens.onAccentSoft : uiTokens.inkMuted,
-            ),
+          txt(
+            platform && label == '哔哩哔哩' ? '哔哩' : title,
+            bold: selected,
+            size: condensed ? 12 : 13,
+            color: selected ? uiTokens.onAccentSoft : uiTokens.inkMuted,
+          ),
         ],
       );
       final chipShape = SurfaceScale64.squircle(
@@ -148,7 +158,9 @@ extension _Find on _Frame {
         ),
       );
       return individual(
-        'search:' + label,
+        label == '搜索范围' ? 'button:scope'
+            : const ['综合排序', '人气优先', '主播名称', '最近添加'].contains(label)
+            ? 'button:order' : 'search:' + label,
         label,
         platform ? AstraIcons.grid : Icons.filter_list_rounded,
         onTap,
@@ -167,7 +179,6 @@ extension _Find on _Frame {
                 customBorder: chipShape,
                 child: Container(
                   height: math.max(44.0, 28 * widget.fontScale + 12),
-                  width: badge ? 41 : null,
                   padding: EdgeInsets.symmetric(
                     horizontal: condensed ? 1.5 : 3,
                     vertical: 5,
@@ -177,11 +188,7 @@ extension _Find on _Frame {
                     color: selected ? uiTokens.accentSoft : uiTokens.surface,
                     child: Padding(
                       padding: EdgeInsets.symmetric(
-                        horizontal: badge
-                            ? 0
-                            : condensed
-                            ? 5
-                            : 10,
+                        horizontal: condensed ? 5 : 10,
                       ),
                       child: Center(child: content),
                     ),
@@ -204,7 +211,7 @@ extension _Find on _Frame {
           () => switchSearch('source', i),
           leading: i < 0
               ? const Icon(AstraIcons.grid, size: 15)
-              : mark(i, badgesOnly ? 18 : 15),
+              : mark(i, 15),
           platform: true,
         ),
     ]);
@@ -293,6 +300,8 @@ extension _Find on _Frame {
           ? (author ? '输入主播昵称，或粘贴直播间链接' : '输入关键词，或粘贴直播间链接')
           : failure
           ? '$scope暂未响应，已保留搜索条件'
+          : sourceIndex < 0 && values['recovered'] == true
+          ? '搜索全平台直播'
           : '试试其他关键词，或放宽平台限制';
       return LayoutBuilder(
         builder: (ctx, box) {
@@ -367,8 +376,9 @@ extension _Find on _Frame {
                         values.remove('source');
                         values.remove('include');
                         values.remove('sort');
+                        values['people'] = false;
+                        values['recovered'] = true;
                       });
-                      runQuery('');
                     }
                   },
                   icon: Icon(
@@ -774,6 +784,12 @@ extension _Find on _Frame {
                           ? const Icon(Icons.check_rounded, size: 14)
                           : null,
                     ),
+                    facet(
+                      const ['综合排序', '人气优先', '主播名称', '最近添加'][ordering],
+                      ordering != 0,
+                      () => channelTool(context, 'sort'),
+                    ),
+                    facet('搜索范围', sourceIndex >= 0, () => fire('ui.search.scope')),
                   ],
                   [
                     if (wide)

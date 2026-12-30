@@ -1,7 +1,49 @@
 part of 'framework.dart';
 
+bool _tvMatchesPlatform(int room, int platform) =>
+    platform == 0 || room % _sites.length + 1 == platform;
+
+const _tvShortcuts = [
+  ('FavoriteAreas', '关注分区', Icons.bookmarks_outlined, 'ui.tv.followed-areas'),
+  ('IPTV', '网络电视 (IPTV)', Icons.live_tv_rounded, 'ui.tv.iptv'),
+  ('Multi', '多画面', Icons.grid_view_rounded, 'ui.tv.multi'),
+];
+
 /// Dedicated remote paths. Transient and destructive states retain fixed exits.
 extension _TvDetail on _Frame {
+  Widget _tvClock() => ExcludeFocus(
+    child: StreamBuilder<String>(
+      stream: Stream<String>.periodic(
+        const Duration(seconds: 1),
+        (_) => DateTime.now().toString().substring(0, 16),
+      ).distinct(),
+      initialData: DateTime.now().toString().substring(0, 16),
+      builder: (_, time) => _tv64Txt(time.data!, size: 19, tabular: true),
+    ),
+  );
+
+  void _openTvRoom(int index) {
+    _preferences.watch['tvRoom'] = index % _stories.length;
+    fire('tv.route.LivePlay');
+  }
+
+  Widget _tvRoomFilm(int room) {
+    if (room == 0 || widget.media != null) return film();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        photo(room),
+        if (show && dan && b.stage != 'clean')
+          Align(
+            alignment: const Alignment(-.68, -.19),
+            child: _tv64Txt('好清楚的画面！', color: Colors.white, shadows: const [
+              Shadow(blurRadius: 6),
+            ]),
+          ),
+      ],
+    );
+  }
+
   Widget tvBoundary(BuildContext ctx) {
     final t = _tv64Tokens;
     final item = b.id.substring('detail.tv'.length);
@@ -10,6 +52,7 @@ extension _TvDetail on _Frame {
     if (item == 'Load' || item == 'Edge' || item == 'Long' || item == 'Empty') {
       final filters = b.items;
       final int picked = values['picked'] ?? 0;
+      final platform = item == 'Edge' ? _tvPlatforms.indexOf(filters[picked]) : 0;
       final cols = b.profile == 'fire' ? 3 : 4;
       final waiting = item == 'Load';
       return _tvKeys(
@@ -109,9 +152,8 @@ extension _TvDetail on _Frame {
                   Expanded(
                     child: tvGrid(
                       [
-                        for (int i = 0; i < 8; i++)
-                          if (item != 'Edge' || picked == 0 || i % 5 == picked)
-                            i,
+                        for (int i = 0; i < _stories.length; i++)
+                          if (_tvMatchesPlatform(i, platform)) i,
                       ],
                       cols: cols,
                       loading: waiting,

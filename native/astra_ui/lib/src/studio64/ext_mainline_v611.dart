@@ -56,6 +56,7 @@ class _MainlineV611Host64 extends StatefulWidget {
 }
 
 class _MainlineV611Host64State extends State<_MainlineV611Host64> {
+  static const _port = 18765;
   static const _pairingCodes = <String>[
     '482 917',
     '739 405',
@@ -209,7 +210,7 @@ class _MainlineV611Host64State extends State<_MainlineV611Host64> {
       ),
     );
 
-    const modes = ['本机离线 · Hy-MT3', '云端 API · BYOK', '局域网主机 · 18765'];
+    const modes = ['本机离线 · Hy-MT3', '云端 API · BYOK', '局域网主机 · $_port'];
     final modeBar = Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -291,10 +292,10 @@ class _MainlineV611Host64State extends State<_MainlineV611Host64> {
         ? t.success
         : t.accent;
     final endpoint = isTls
-        ? 'https://192.168.1.10:18765'
+        ? 'https://192.168.1.10:$_port'
         : isLan
-        ? 'http://0.0.0.0:18765 (LAN 明文)'
-        : 'http://127.0.0.1:18765';
+        ? 'http://0.0.0.0:$_port (LAN 明文)'
+        : 'http://127.0.0.1:$_port';
     final code = _pairingCodes[_pairingCodeIdx];
     return bpCard64(
       t,
