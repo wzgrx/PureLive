@@ -666,6 +666,16 @@ class _Frame extends State<SurfaceFrame64> {
 
   late final _roomKey = GlobalKey<PortraitRoom64State>();
   ColorScheme get colors => theme.colorScheme;
+  PureLiveTokens64 get tokens64 =>
+      theme.extension<PureLiveTokens64>() ??
+      PureLiveTokens64.resolve(
+        brightness: theme.brightness,
+        accent: colors.primary,
+        oled: oled,
+        materiality: widget.materiality,
+        highContrast: widget.highContrast,
+        television: b.tv,
+      );
   late ThemeData theme;
   final local = <String>[];
   double get inset => pref('margin') == 1

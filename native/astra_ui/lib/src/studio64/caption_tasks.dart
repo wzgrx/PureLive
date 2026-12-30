@@ -70,7 +70,7 @@ extension _CaptionTasks on _Frame {
       });
     }
 
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     final accentIssue =
         permission || {'cast', 'busy', 'none', 'speed'}.contains(key);
     final badgeColor = accentIssue ? tokens.accent : tokens.danger;
@@ -227,7 +227,7 @@ extension _CaptionTasks on _Frame {
       source < 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
       () => setU('speaker', source < 0 ? selected : -1),
     );
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     Widget cell(int i) {
       final focus = i == selected, cc = i == source;
       return Material(

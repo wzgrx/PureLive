@@ -91,7 +91,7 @@ extension _CaptionCanvas on _Frame {
     Widget body, {
     bool back = true,
   }) {
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     return Material(
       color: tokens.canvas,
       child: Column(

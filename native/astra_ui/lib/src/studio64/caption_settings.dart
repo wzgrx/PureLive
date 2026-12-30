@@ -193,7 +193,7 @@ extension _CaptionPreferences on _Frame {
         ),
     ];
     if (values['newTerm'] == true) {
-      final tokens = PureLiveTokens64.of(context);
+      final tokens = tokens64;
       final int scope = values['termScope'] ?? 0;
       return ccPage(
         '新增术语',

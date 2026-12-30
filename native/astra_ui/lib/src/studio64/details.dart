@@ -646,7 +646,7 @@ extension _WatchExamples on _Frame {
                       ),
                       itemCount: hits.length,
                       itemBuilder: (context, n) {
-                        final tokens = PureLiveTokens64.of(context);
+                        final tokens = tokens64;
                         final i = hits[n],
                             s = _channelData[i],
                             pick = checked.contains(i);

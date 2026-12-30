@@ -154,7 +154,7 @@ extension _Watch on _Frame {
   }
 
   Widget stationGuide() {
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     final int day = values['guideDay'] ?? 1;
     final Set<String> reminders = values['guideReminders'] ??= <String>{};
     const shows = [
@@ -309,7 +309,7 @@ extension _Watch on _Frame {
       const {'loading', 'error'}.contains(b.stage);
   bool get exampleRoom => b.id == 'route.LivePlay' || providerRoom;
   Widget hostBadge(double radius) {
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     return SizedBox.square(
       dimension: radius * 2,
       child: Stack(
@@ -794,7 +794,7 @@ extension _Watch on _Frame {
   // A transport failure belongs to the session, not the scrollable message log.
   Widget? get chatConnection {
     if (b.stage != 'lost' || values['connected'] == true) return null;
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.surfaceSecondary,

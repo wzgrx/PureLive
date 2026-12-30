@@ -22,7 +22,7 @@ const _steps64 = <String, (String, String, String, String)>{
 
 extension _CaptionJobs on _Frame {
   Widget ccModels() {
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     final stage = phase64, now = _steps64[stage]!;
     void go(String target) {
       if (target == 'requirements') {
@@ -407,7 +407,7 @@ extension _CaptionJobs on _Frame {
         if (values['logOpen'] == true) helpU(b.label + ' · 成片独立保留，字幕只写入伴随文件。'),
       ],
     );
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     final showPreview = b.height > 500;
     final footage = DecoratedBox(
       decoration: ShapeDecoration(

@@ -738,7 +738,7 @@ extension _ArchiveSamples on _Frame {
   }
 
   Widget _sceneList64() {
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     final int active = values['season'] ?? 0;
     const chapters = ['清晨出发', '穿过云海', '日照金山', '下山路上'];
     final episodes = active == 0;

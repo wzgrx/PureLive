@@ -92,7 +92,8 @@ Future<void> visitAbout(
   });
   try {
     await tap(version);
-    expect(clipboard, 'PureLive Studio 6.4 · 设计预览');
+    expect(clipboard, startsWith('PureLive Studio 6.4 · 设计预览'));
+    expect(clipboard, contains('v6.1.1+6102'));
     await check('about-version', word('6.4 · 已复制'));
     expect(checked(), isTrue);
     await tap(toggle);

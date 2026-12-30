@@ -85,7 +85,7 @@ extension _Multi64 on _Frame {
   }
 
   Widget numberBadge(int i, bool selected) {
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     final badge = Material(
       color: selected ? tokens.accent : const Color(0xB40C1018),
       shape: SurfaceScale64.squircle(
@@ -115,6 +115,7 @@ extension _Multi64 on _Frame {
     return LongPressDraggable<int>(
       data: i,
       dragAnchorStrategy: pointerDragAnchorStrategy,
+      hitTestBehavior: HitTestBehavior.opaque,
       key: ValueKey('wall-grip-$i'),
       feedback: Material(
         color: Colors.transparent,
@@ -524,7 +525,7 @@ extension _Multi64 on _Frame {
     ),
   );
   Widget wallModes() {
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     final children = <Widget>[];
     final gutter = ((b.width - 24 - 221 * widget.fontScale) / 12).clamp(
       6.0,

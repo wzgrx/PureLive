@@ -290,7 +290,7 @@ extension _CaptionControls on _Frame {
   }
 
   Widget ccChatLines() {
-    final tokens = PureLiveTokens64.of(context);
+    final tokens = tokens64;
     final all = !featured;
     final sc = prefs64['sc'] ?? true;
     final translate = prefs64['chat'] ?? true;
