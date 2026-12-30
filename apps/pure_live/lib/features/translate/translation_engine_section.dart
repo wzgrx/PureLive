@@ -79,7 +79,7 @@ class TranslationEngineSection extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             dense: true,
             title: const Text('允许同局域网设备接入（监听 0.0.0.0:18765）'),
-            subtitle: const Text('关闭时仅监听 127.0.0.1 本机回环；强制 6 位一次性配对码鉴权'),
+            subtitle: const Text('关闭时仅监听 127.0.0.1 本机回环；局域网模式使用明文 HTTP + 6 位一次性配对码，仅限受信任家庭 Wi-Fi，公网请经 TLS 反向代理'),
             value: server.lanAccessible,
             onChanged: running || server.isBusy ? null : (enable) => server.setLanAccessible(enabled: enable),
           ),

@@ -41,6 +41,8 @@ final class DesktopCompanionServer {
   Future<void>? _stopping;
   int _generation = 0;
   HttpServer? _server;
+  bool _secure = false;
+  String _tlsFingerprint = '';
   String _code = '';
   int _expires = 0;
   String _token = '';
@@ -48,10 +50,12 @@ final class DesktopCompanionServer {
   /// Whether the listener is bound.
   bool get isRunning => _server != null;
 
-  /// Bound HTTP address, including the actual ephemeral port.
+  /// Bound HTTP/HTTPS address, including the actual ephemeral port.
   Uri? get baseUri {
     final server = _server;
-    return server == null ? null : Uri(scheme: 'http', host: server.address.address, port: server.port);
+    return server == null
+        ? null
+        : Uri(scheme: _secure ? 'https' : 'http', host: server.address.address, port: server.port);
   }
 
   /// Unconsumed pairing code, or empty after expiry.
@@ -73,24 +77,52 @@ final class DesktopCompanionServer {
     return _code;
   }
 
-  /// Binds locally unless an explicit LAN address is supplied.
-  Future<Uri> start({InternetAddress? address, int port = 18765}) {
+  /// Binds locally unless an explicit LAN address with TLS or [allowInsecureLan] is supplied.
+  Future<Uri> start({
+    InternetAddress? address,
+    int port = 18765,
+    SecurityContext? securityContext,
+    String tlsFingerprint = '',
+    bool allowInsecureLan = false,
+  }) {
     if (_server != null) return Future.syncValue(baseUri!);
+    final bindAddr = address ?? InternetAddress.loopbackIPv4;
+    if (!bindAddr.isLoopback && securityContext == null && !allowInsecureLan) {
+      throw StateError('Non-loopback Companion bind requires TLS SecurityContext or explicit allowInsecureLan: true');
+    }
     final generation = _generation;
-    return _starting ??= _bind(address, port, generation).whenComplete(() {
-      if (_generation == generation) _starting = null;
-    });
+    return _starting ??=
+        _bind(
+          bindAddr,
+          port,
+          generation,
+          securityContext: securityContext,
+          tlsFingerprint: normalizeTlsFingerprint(tlsFingerprint),
+        ).whenComplete(() {
+          if (_generation == generation) _starting = null;
+        });
   }
 
-  Future<Uri> _bind(InternetAddress? address, int port, int generation) async {
+  Future<Uri> _bind(
+    InternetAddress address,
+    int port,
+    int generation, {
+    SecurityContext? securityContext,
+    String tlsFingerprint = '',
+  }) async {
     if (_stopping != null) await _stopping;
-    final server = await HttpServer.bind(address ?? InternetAddress.loopbackIPv4, port);
+    final secure = securityContext != null;
+    final server = secure
+        ? await HttpServer.bindSecure(address, port, securityContext)
+        : await HttpServer.bind(address, port);
     if (generation != _generation) {
-      final uri = Uri(scheme: 'http', host: server.address.address, port: server.port);
+      final uri = Uri(scheme: secure ? 'https' : 'http', host: server.address.address, port: server.port);
       await server.close(force: true);
       return uri;
     }
     _server = server;
+    _secure = secure;
+    _tlsFingerprint = secure ? tlsFingerprint : '';
     rotatePairingCode();
     server.listen((req) => unawaited(_handle(req, server)));
     return baseUri!;
@@ -171,7 +203,7 @@ final class DesktopCompanionServer {
         }
         _code = '';
         _token = List.generate(32, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-        return await reply({'ok': true, 'token': _token, 'tls_fingerprint': ''});
+        return await reply({'ok': true, 'token': _token, 'tls_fingerprint': _tlsFingerprint});
       }
       final auth = req.headers[HttpHeaders.authorizationHeader];
       if (requireAuth && (_token.isEmpty || !_matches('Bearer $_token', auth?.join(',')))) return await fail(401);

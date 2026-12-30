@@ -183,13 +183,15 @@ HttpClient createPinnedHttpClient({String? expectedTlsFingerprint}) {
   final expected = expectedTlsFingerprint == null ? '' : normalizeTlsFingerprint(expectedTlsFingerprint);
   if (expected.isNotEmpty) {
     client
+      ..findProxy = ((_) => 'DIRECT')
       ..badCertificateCallback = ((cert, host, port) => certificateSha256Hex(cert) == expected)
       ..connectionFactory = (uri, proxyHost, proxyPort) async {
         if (uri.scheme.toLowerCase() != 'https') {
           throw const HandshakeException('服务端 TLS 证书指纹校验仅支持 HTTPS 连接');
         }
-        // dart:io establishes the TLS tunnel after CONNECT for proxy connections.
-        if (proxyHost != null) return await Socket.startConnect(proxyHost, proxyPort!);
+        if (proxyHost != null) {
+          throw const HandshakeException('启用 TLS 证书指纹固定时不支持经由代理隧道连接');
+        }
         final task = await SecureSocket.startConnect(
           uri.host,
           uri.port,

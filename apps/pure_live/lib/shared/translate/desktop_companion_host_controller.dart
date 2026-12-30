@@ -135,7 +135,7 @@ final class DesktopCompanionHostController {
       );
       final bindAddr = _lanAccessible ? InternetAddress.anyIPv4 : InternetAddress.loopbackIPv4;
       _server = server;
-      final uri = await server.start(address: bindAddr, port: port);
+      final uri = await server.start(address: bindAddr, port: port, allowInsecureLan: _lanAccessible);
       if (stale()) return null;
       final displayUrl = await _resolveDisplayUrl(uri, lan: _lanAccessible);
       if (stale()) return null;

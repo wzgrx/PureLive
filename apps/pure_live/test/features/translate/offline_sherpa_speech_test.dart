@@ -367,7 +367,7 @@ void main() {
     expect(ids('th'), [dolphin]);
     expect(ids('vi'), [dolphin]);
     expect(ids('fr'), [parakeetV3, dolphin]);
-    expect(ids('auto'), [senseVoice, xAsr, paraformerGeneral, parakeet, parakeetV3, dolphin]);
+    expect(ids('auto'), [senseVoice, xAsr, paraformerGeneral, parakeet, parakeetV3, dolphin, nemotron]);
     expect(
       offline.estimatedRunningRamBytesFor(sourceLanguage: 'en', includeHyMt: true),
       OfflineModelCatalog.parakeetTdt110mEnInt8.estimatedMemoryBytes +
@@ -415,7 +415,7 @@ void main() {
     ramGiB = 12;
     await offline.refresh();
     expect(ids('en'), [nemotron, parakeetV3, parakeet, senseVoice]);
-    expect(ids('auto'), [senseVoice, xAsr, paraformerGeneral, parakeet, parakeetV3, dolphin]);
+    expect(ids('auto'), [senseVoice, xAsr, paraformerGeneral, parakeet, parakeetV3, dolphin, nemotron]);
     // A manual pin is respected only when language-compatible.
     offline.setPreferredAsrModelId(parakeet);
     expect(ids('en').first, parakeet);
