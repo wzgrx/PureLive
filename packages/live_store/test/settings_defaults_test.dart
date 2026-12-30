@@ -338,6 +338,8 @@ const Map<String, Object> newInV4 = {
   'bilibiliPreferRaw': false,
   'autoPipOnLeave': false,
   'useSystemPip': false, // A07.25 c12
+  'enablePipDanmakuTranslate': true, // v6.1.1: compact translated danmaku in mini windows
+  'enablePipCaptions': true, // v6.1.1: compact anti-collision live captions in mini windows
   'floatOverlayTipShown': false, // A07.25 c9
   'floatWindowSize': 'medium', // A07.22 (V01.5; A07.8 c6's size)
   'floatWindowLandscapeScale': 1.0, // A07.22: 1 = not resized

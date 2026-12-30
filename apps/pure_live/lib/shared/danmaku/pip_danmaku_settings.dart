@@ -43,6 +43,13 @@ class PipDanmakuSettings extends ConsumerWidget {
         value: enabled,
         onChanged: (value) => set(Settings.enablePipDanmaku, value),
       ),
+      SettingSwitchRow(
+        settingKey: 'pipCaptions',
+        title: i18n('pip_captions_enable'),
+        subtitle: i18n('pip_captions_desc'),
+        value: watchSetting(ref, Settings.enablePipCaptions),
+        onChanged: (value) => set(Settings.enablePipCaptions, value),
+      ),
     ];
     if (onOpenDetails case final openDetails?) {
       if (enabled) {
@@ -82,6 +89,13 @@ class PipDanmakuSettings extends ConsumerWidget {
       final fps = watchSetting(ref, Settings.pipDanmakuFps);
       final refreshMode = watchSetting(ref, Settings.refreshRateMode);
       rows.addAll([
+        SettingSwitchRow(
+          settingKey: 'pipDanmakuTranslate',
+          title: i18n('pip_danmaku_translate'),
+          subtitle: i18n('pip_danmaku_translate_desc'),
+          value: watchSetting(ref, Settings.enablePipDanmakuTranslate),
+          onChanged: (value) => set(Settings.enablePipDanmakuTranslate, value),
+        ),
         SettingSwitchRow(
           settingKey: 'pipNoEmoji',
           title: i18n('danmaku_no_emoji'),

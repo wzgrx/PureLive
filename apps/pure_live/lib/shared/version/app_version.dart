@@ -5,7 +5,7 @@ import 'package:flutter/services.dart' as flutter show appBuildName, appBuildNum
 const String pubspecVersion = '6.1.1';
 
 /// `pubspec.yaml`'s build number.
-const int pubspecBuild = 6101;
+const int pubspecBuild = 6102;
 
 /// The installed version: the build name Flutter compiled in (3.x read it
 /// with package_info_plus).

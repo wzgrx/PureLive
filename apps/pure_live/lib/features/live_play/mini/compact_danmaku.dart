@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/logic/mini_window.dart';
@@ -15,6 +16,8 @@ import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/user_marks.dart';
+import 'package:pure_live/shared/translate/translated_danmaku_relay.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 
 /// The danmaku of the mini windows (3.x `CompactDanmakuOverlay`, U.2j-e):
 /// the "小窗弹幕" settings (size with automatic scaling, at least 10 since
@@ -39,10 +42,14 @@ class CompactDanmakuLayer extends ConsumerStatefulWidget {
 class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
   final StreamController<LiveMessage> _out = StreamController.broadcast(sync: true);
   final Queue<(LiveMessage, DateTime)> _pending = Queue();
+  TranslationHost? _translationHost;
+  TranslatedDanmakuRelay? _relay;
   StreamSubscription<LiveMessage>? _in;
   StreamSubscription<PlaybackState>? _states;
   PlaybackStatus _status = PlaybackStatus.idle;
   String _pausedBehavior = DanmakuPausedBehavior.pause;
+  bool _shown = true;
+  bool _translateEnabled = true;
   Timer? _next;
   DateTime? _last;
   Duration _gap = const Duration(milliseconds: 350);
@@ -56,6 +63,14 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
   @override
   void initState() {
     super.initState();
+    final settings = ref.read(storeProvider).settings;
+    _shown =
+        settings.get(Settings.enablePipDanmaku) &&
+        settings.get(Settings.enableDanmakuDisplay) &&
+        !settings.get(Settings.hideDanmaku);
+    _translateEnabled = settings.get(Settings.enablePipDanmakuTranslate);
+    _pausedBehavior = settings.get(Settings.danmakuPausedBehavior);
+    _translationHost = ref.read(translationHostProvider);
     _listen();
   }
 
@@ -64,7 +79,10 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.controller, widget.controller)) return;
     unawaited(_in?.cancel());
+    unawaited(_relay?.dispose());
+    _relay = null;
     unawaited(_states?.cancel());
+    _last = null;
     _drop();
     _listen();
   }
@@ -73,6 +91,8 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
   void dispose() {
     _next?.cancel();
     unawaited(_in?.cancel());
+    unawaited(_relay?.dispose());
+    _relay = null;
     unawaited(_states?.cancel());
     unawaited(_out.close());
     super.dispose();
@@ -81,7 +101,26 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
   void _listen() {
     final session = widget.controller.session;
     _status = session.state.status;
-    _in = widget.controller.flying.listen(_take);
+    final initialHost = _translationHost;
+    if (initialHost != null) {
+      unawaited(initialHost.setPlaybackPaused(paused: _status == PlaybackStatus.paused, room: widget.controller));
+    }
+    final relay = TranslatedDanmakuRelay(
+      source: widget.controller.flying,
+      roomKeyOf: () => widget.controller.room.identityKey,
+      preferencesOf: () => _translationHost?.preferences ?? const TranslationPreferences(),
+      epochSignatureOf: () {
+        final host = _translationHost;
+        return '${host?.roomAttachEpoch ?? 0}:${host?.providerConfigEpoch ?? 0}:${widget.controller.room.identityKey}';
+      },
+      resolveTranslation: (msg, {roomKey}) =>
+          _translationHost?.resolveDanmakuTranslation(msg, roomKey: roomKey) ?? Future<String?>.syncValue(null),
+      isEnabled: () => _shown && _translateEnabled && _running,
+      compactSingleLine: true,
+      maxArrivalAge: _maxAge,
+    );
+    _relay = relay;
+    _in = relay.stream.listen(_take);
     _states = session.states.listen(_onPlayback);
   }
 
@@ -90,7 +129,13 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
   void _onPlayback(PlaybackState state) {
     if (state.status == _status || !mounted) return;
     final wasRunning = _running;
+    final wasPaused = _status == PlaybackStatus.paused;
     _status = state.status;
+    final nowPaused = _status == PlaybackStatus.paused;
+    final host = _translationHost;
+    if (nowPaused != wasPaused && host != null) {
+      unawaited(host.setPlaybackPaused(paused: nowPaused, room: widget.controller));
+    }
     if (wasRunning == _running) return;
     if (!_running) _drop();
     setState(() {});
@@ -99,6 +144,7 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
   void _drop() {
     _next?.cancel();
     _pending.clear();
+    _relay?.invalidatePending();
   }
 
   void _take(LiveMessage message) {
@@ -142,10 +188,18 @@ class _CompactDanmakuLayerState extends ConsumerState<CompactDanmakuLayer> {
 
   @override
   Widget build(BuildContext context) {
+    final host = ref.watch(translationHostProvider);
+    _translationHost = host;
     final shown =
         watchSetting(ref, Settings.enablePipDanmaku) &&
         watchSetting(ref, Settings.enableDanmakuDisplay) &&
         !watchSetting(ref, Settings.hideDanmaku);
+    final translateEnabled = watchSetting(ref, Settings.enablePipDanmakuTranslate);
+    if ((!shown && _shown) || (!translateEnabled && _translateEnabled)) {
+      _drop();
+    }
+    _shown = shown;
+    _translateEnabled = translateEnabled;
     final autoScale = watchSetting(ref, Settings.pipDanmakuAutoScale);
     final fontSize = watchSetting(ref, Settings.pipDanmakuFontSize);
     final speed = watchSetting(ref, Settings.pipDanmakuSpeed);

@@ -39,7 +39,7 @@
 
 - **4.0 – 5.x 架构重塑**：从 4.0 起，网络层、34 平台适配器、弹幕、播放（统一为 `libmpv`）、录制（FFmpeg）、存储（SQLite）和全部界面彻底重写，推出 Android 手机/平板、Android 电视、Windows、Linux、macOS 与 iOS/iPadOS 全端客户端，补齐 8 平台官方登录、15 种界面语言、无级缩放小窗、多画面、公开回放、WebDAV 与局域网同步。
 - **6.0 现代原生媒体中心重塑**：全端完成 Wave 0–3 界面重构，引入 120Hz 帧预算、不压黑半屏透视抽屉、底部悬浮胶囊导航、OLED 纯黑与影院强制深色保护、合并清晰度/线路单胶囊，以及 4 分组 × 12 入口的清爽设置目录。
-- **6.1.1 实时翻译与内置代理**：Android ARM64、Windows x64 和 Linux x64 完整内置 `sing-box`、`purelive_llama`（Hy-MT3 1.8B）与 `purelive_tinyasr`（TinyASR v10 / TinyLID v10），macOS 通用包同步接入 `libpurelive_tinyasr.dylib` 与 `libpurelive_singbox.dylib`。直播支持四分区独立双语显示、桌面一级切房入口（#365）、多画面实时翻译（#363）与录播对齐起点的双语 `.srt` 导出。详见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.1 更新说明](docs/releases/6.1.1.md)。
+- **6.1.1 实时翻译与内置代理**：Android ARM64、Windows x64 和 Linux x64 完整内置 `sing-box`、`purelive_llama`（Hy-MT3 1.8B）与 `purelive_tinyasr`（TinyASR v10 / TinyLID v10），macOS 通用包同步接入 `libpurelive_tinyasr.dylib` 与 `libpurelive_singbox.dylib`。直播支持四分区独立双语显示、全形态小窗翻译弹幕与防遮挡迷你语音字幕、桌面一级切房入口（#365）、多画面实时翻译（#363）与录播对齐起点的双语 `.srt` 导出。详见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.1 更新说明](docs/releases/6.1.1.md)。
 
 > 从 5.0.0 起项目在独立仓库 [wzgrx/PureLive](https://github.com/wzgrx/PureLive) 持续维护；Android 正式版与测试版沿用与 5.8 / 5.9 / 6.0 完全一致的发布签名证书，支持老版本直接无损覆盖安装，所有关注、设置、历史和本地录像均完整保留。
 
@@ -76,8 +76,8 @@
   </tr>
   <tr>
     <td valign="top">
-      <b>多画面、小窗与后台播放</b><br>
-      1×1 / 1×2 / 2×2 / 1+3 多画面同看与独立选声；应用内外一体无级缩放小窗、系统画中画、纯音频后台播放与定时关闭。
+      <b>多画面、小窗翻译与后台播放</b><br>
+      1×1 / 1×2 / 2×2 / 1+3 多画面同看与独立选声；应用内悬浮窗、系统浮窗、系统画中画与桌面小窗全支持实时翻译弹幕与迷你字幕，兼顾纯音频后台播放与定时关闭。
     </td>
     <td valign="top">
       <b>数据在你手里，7 类凭据隔离</b><br>
@@ -354,7 +354,7 @@ docs/                   架构、维护指南、版本说明与实机媒体资�
 | **Android TV** | 共用 APK，修复 D-Pad 焦点、布局和更新镜像选择（#362） | 自动化回归通过，实体电视 [未实测] |
 | **Windows x64** | 内置 `purelive_singbox.dll`、`purelive_llama.dll`、`purelive_tinyasr.dll` 和 FFmpeg AAC 解码。通过 `WS_CLIPCHILDREN` 与带代次标记的启动帧修复冷启动白窗，新增一级切房入口（#365） | Windows 宿主机实跑，退出码 `0` |
 | **Linux x64** | 内置 `libpurelive_singbox.so`、`libpurelive_llama.so`、`libpurelive_tinyasr.so` 和 FFmpeg AAC 解码 | WSLg 实跑，退出码 `0` |
-| **macOS / iOS / iPadOS** | GitHub Actions `macos-26`（#364）构建 iOS/iPadOS IPA 和 macOS 通用包。后者按发布配置包含 ad-hoc 签名的 `libpurelive_tinyasr.dylib` 与 `libpurelive_singbox.dylib` | 待 CI 核验产物，本地 Apple 真机 [未实测] |
+| **macOS / iOS / iPadOS** | GitHub Actions `macos-26`（#364）构建 iOS/iPadOS IPA 和 macOS 通用包。后者按发布配置包含 ad-hoc 签名的 `libpurelive_tinyasr.dylib` 与 `libpurelive_singbox.dylib` | `macos-26` CI 产物构建与 `codesign --verify --deep --strict` 全绿通过，本地 Apple 真机 [未实测] |
 
 ## 反馈和参与
 

@@ -2,20 +2,24 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/desktop/desktop_window.dart';
+import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/logic/mini_window.dart';
 import 'package:pure_live/features/live_play/logic/reconnect_watch.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/features/live_play/logic/room_status.dart';
 import 'package:pure_live/features/live_play/mini/compact_danmaku.dart';
+import 'package:pure_live/features/live_play/mini/mini_caption_overlay.dart';
 import 'package:pure_live/features/live_play/player/recording_badge.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 
 /// How long the buttons stay after a tap (3.x: 3 s).
 const Duration miniButtonsTimeout = Duration(seconds: 3);
@@ -388,12 +392,33 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
         // windows place RoomRecordingBadge inside _buttonsLayer on its own
         // non-colliding top-left slot beneath the Back button so it NEVER
         // collides with bottom-left Danmaku / PiP buttons!
-        if (!_buttons)
+        if (!_buttons) ...[
           Positioned(
             left: 8,
             top: 8,
             child: IgnorePointer(child: RoomRecordingBadge(room: room.room, compact: true)),
           ),
+          StreamBuilder<PlaybackState>(
+            stream: room.session.states,
+            initialData: room.session.state,
+            builder: (context, snapshot) {
+              final playback = snapshot.data ?? room.session.state;
+              return ListenableSelector<MiniStatus>(
+                listenable: Listenable.merge([room, widget.reconnect]),
+                selector: () => miniStatusOf(
+                  stage: room.stage,
+                  playback: playback.status,
+                  reconnecting: widget.reconnect.reconnecting,
+                ),
+                builder: (context, status, _) => MiniCaptionOverlay(
+                  controller: room,
+                  suppressed:
+                      status == MiniStatus.loading || status == MiniStatus.reconnecting || status == MiniStatus.failed,
+                ),
+              );
+            },
+          ),
+        ],
         if (_buttons) ...[
           Positioned.fill(
             child: widget.onPinch == null
@@ -480,9 +505,18 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
           final centreSize = compact ? miniCompactCentreSize : miniCentreSize;
           final showBottomRow = size.height >= miniBottomRowMinHeight && size.width >= miniBottomRowMinWidth;
           final hasBottomControls = showBottomRow || _desktop || widget.resizeGrip != null;
+          final captionSuppressed =
+              status == MiniStatus.loading ||
+              status == MiniStatus.reconnecting ||
+              status == MiniStatus.failed ||
+              (centreShown && !centreBusy && size.height < 145);
+          final captionBottom = _desktop && _volumeShown
+              ? 44.0
+              : (shown && hasBottomControls ? buttonSize + 14.0 : 6.0);
           return Stack(
             fit: StackFit.expand,
             children: [
+              MiniCaptionOverlay(controller: _room, bottomInset: captionBottom, suppressed: captionSuppressed),
               // Sheet 21: smooth 68%→0% dark gradient veils behind top title
               // and bottom controls so icons/text stay legible over bright scenes.
               Positioned(
@@ -650,6 +684,7 @@ class _MiniPlayerSurfaceState extends State<MiniPlayerSurface> {
                                 );
                               },
                             ),
+                            _MiniTranslateButton(settings: _room.store.settings, size: buttonSize, onInteract: _reveal),
                             if (widget.onPip != null) ...[
                               const SizedBox(width: 6),
                               _MiniButton(
@@ -810,6 +845,7 @@ class _MiniButton extends StatelessWidget {
     this.icon,
     this.iconWidget,
     this.size = miniButtonSize,
+    this.active = false,
     super.key,
   }) : assert(icon != null || iconWidget != null, 'an icon');
 
@@ -819,28 +855,74 @@ class _MiniButton extends StatelessWidget {
   /// A picture instead of [icon] (the danmaku switch's 3.x picture).
   final Widget? iconWidget;
   final double size;
+  final bool active;
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      iconSize: size <= miniCompactButtonSize ? 16 : 18,
-      padding: EdgeInsets.zero,
-      style: IconButton.styleFrom(
-        backgroundColor: OnVideoColors.scrim,
-        foregroundColor: OnVideoColors.foreground,
-        disabledBackgroundColor: OnVideoColors.scrim,
-        disabledForegroundColor: OnVideoColors.disabled,
-        side: const BorderSide(color: OnVideoColors.borderSubtle),
-        fixedSize: Size.square(size),
-        minimumSize: Size.square(size),
+  Widget build(BuildContext context) {
+    final activeBrand = LiveColorTokens.darkTheater.brand;
+    return SizedBox.square(
+      dimension: size,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        iconSize: size <= miniCompactButtonSize ? 16 : 18,
+        padding: EdgeInsets.zero,
+        isSelected: active,
+        style: IconButton.styleFrom(
+          backgroundColor: active ? activeBrand : OnVideoColors.scrim,
+          foregroundColor: OnVideoColors.foreground,
+          disabledBackgroundColor: OnVideoColors.scrim,
+          disabledForegroundColor: OnVideoColors.disabled,
+          side: BorderSide(
+            color: active ? OnVideoColors.foreground.withValues(alpha: 0.45) : OnVideoColors.borderSubtle,
+          ),
+          fixedSize: Size.square(size),
+          minimumSize: Size.square(size),
+        ),
+        icon: iconWidget ?? Icon(icon),
       ),
-      icon: iconWidget ?? Icon(icon),
-    ),
-  );
+    );
+  }
+}
+
+/// Compact quick-toggle for mini-window translated danmaku + mini captions,
+/// shown only while app-wide live translation is enabled.
+class _MiniTranslateButton extends ConsumerWidget {
+  const new({required this.settings, required this.size, required this.onInteract});
+
+  final SettingsStore settings;
+  final double size;
+  final VoidCallback onInteract;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final host = ref.watch(translationHostProvider);
+    final translateDanmaku = watchSetting(ref, Settings.enablePipDanmakuTranslate);
+    final captions = watchSetting(ref, Settings.enablePipCaptions);
+    return ListenableBuilder(
+      listenable: host,
+      builder: (context, _) {
+        if (!host.preferences.enabled) return const SizedBox.shrink();
+        final active = translateDanmaku || captions;
+        return Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: _MiniButton(
+            key: const ValueKey('mini-translate-toggle'),
+            tooltip: i18n(active ? 'mini_window_translate_off' : 'mini_window_translate_on'),
+            icon: AppIcons.settingsLanguage,
+            size: size,
+            active: active,
+            onPressed: () {
+              onInteract();
+              final next = !active;
+              unawaited(settings.setAll({Settings.enablePipDanmakuTranslate: next, Settings.enablePipCaptions: next}));
+            },
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// The floating window's resize grip (A07.22, A07.25 c3): a quarter disc in
