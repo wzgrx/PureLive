@@ -10,8 +10,9 @@ const _moreSettings64 = <int, Map<String, String>>{
   1: {'route.Multiview': '多画面同看'},
   3: {
     'route.SettingsDanmuShield': '弹幕屏蔽',
-    'translation.service': '实时字幕与翻译',
+    'translation.settings': '实时字幕与翻译',
     'translation.pinned_settings': '实时字幕顶固预览 · Cat 1–4',
+    'translation.companion_host': '桌面 Companion 翻译主机 (18765)',
   },
   4: {'route.RecordPage': '录制中心'},
   5: {'route.SettingsAccount': '平台账号管理'},
@@ -637,22 +638,25 @@ extension _SettingsIndex64 on _Frame {
         final initial = original == null
             ? null
             : _lookupConfig64(k, original)['initial'];
-        return (values[k] ?? initial) != requirements[k];
+        return readSetting64(k, initial) != requirements[k];
       }).firstOrNull;
       final toggle = !hit && info['kind'] == 'toggle';
-      final value = values[key] ?? info['initial'];
+      final value = readSetting64(key, info['initial']);
       final checked = value == true;
-      final helper =
-          (apple ? info['appleHelp'] ?? info['help'] : info['help'])
-              ?.toString() ??
-          '';
+      final helper = adaptSettingHelp64(
+        key,
+        (apple ? info['appleHelp'] ?? info['help'] : info['help'])
+                ?.toString() ??
+            '',
+        desktop: b.desktop,
+      );
       void run() {
         if (needed != null) {
           fire(needed);
           return;
         }
         if (toggle) {
-          update(() => values[key] = !checked);
+          update(() => writeSetting64(key, !checked));
         } else {
           fire(key);
         }
@@ -683,8 +687,9 @@ extension _SettingsIndex64 on _Frame {
           ? (value ?? '').toString() + (info['unit'] ?? '').toString()
           : '';
       final alert = info['kind'] == 'confirm';
+      final customShortcut = _moreSettings64[i]?.containsKey(key) == true;
       final icon = !resultPage
-          ? _icons64[i]
+          ? moreSettingsIcon64(key, _icons64[i])
           : switch (key) {
               'setting.live_play_pickers_in_video' => Icons.tune_rounded,
               'setting.live_play_desktop_split_pickers' =>
@@ -702,7 +707,7 @@ extension _SettingsIndex64 on _Frame {
           horizontal: short ? 10 : 14,
           vertical: short ? 0 : 2,
         ),
-        leading: hit || resultPage
+        leading: hit || resultPage || customShortcut
             ? Icon(
                 icon,
                 size: 20,

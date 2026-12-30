@@ -25,6 +25,12 @@ const _tvDestinations = {
   '在线更新': 'tv.shell.VersionPage',
   '本地弹幕样式': 'ui.tv.room-danmaku',
   '通过手机配置': 'ui.tv.phone-input',
+  '电视实时字幕焦点设置': 'tv.issue362_caption_focus',
+  '局域网翻译主机 (18765)': 'translation.companion_host',
+  '离线模型与双语样式': 'translation.settings',
+  '代理订阅与分流 (sing-box)': 'proxy.tv',
+  '节点延迟测速': 'proxy.nodes',
+  '局域网桥接地址': 'proxy.hub',
 };
 const _tvTasks = <String, (IconData, String, String)>{
   'Mine': (Icons.devices_rounded, '旧版云账号已停用', '通过本机备份或局域网迁移资料。原有平台账号分别管理。'),
@@ -580,10 +586,77 @@ extension _RemoteSettings on _Frame {
       );
     }
 
+    final summaryMeta = switch (category) {
+      'appearance' => ('外观与 10ft 可读性', '深色高对比画布 · 默认字号放大 · 安全边距避让过扫描'),
+      'navigation' => ('频道与平台索引', '已启用 9 个常用平台 · 支持方向键重排与 IPTV 源同步'),
+      'playback' => ('播放与录制引擎', '硬解优先 · 独立录制画质 · 断流自动重连'),
+      'danmaku' => ('弹幕与本地互动', '大屏高可读描边 · 醒目留言过滤 · 本地体验仅本机可见'),
+      'translation' => ('双语字幕与翻译链路', '支持 Cat 1–4 离线引擎、云端 BYOK 及桌面 Companion :18765'),
+      'proxy' => ('内置 sing-box 1.13 代理', '电视遥控一键启停 · 自动分流海外直播源 · 局域网扫码导入'),
+      'accounts' => ('账号授权与多端协同', '各平台独立登录 · WebDAV 与局域网设备同步默认跳过敏感 Cookie'),
+      _ => ('系统诊断与版本状态', 'PureLive 6.4 TV · 本地日志分级筛选 · 离线检查更新演示'),
+    };
     final optionsList = ListView(
       primary: false,
       key: ValueKey(category),
-      children: [for (final (i, item) in items.indexed) row(i, item)],
+      children: [
+        for (final (i, item) in items.indexed) row(i, item),
+        if (home) ...[
+          const SizedBox(height: 10),
+          _tv64SquircleCard(
+            t: t,
+            radius: SurfaceScale64.card,
+            color: t.surface,
+            borderColor: t.cardHairline,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              child: Row(
+                children: [
+                  _tv64IconEmblem(
+                    t,
+                    _tvMenuCategories[category]?.$2 ?? Icons.tune_rounded,
+                    size: 44,
+                    iconSize: 22,
+                  ),
+                  const SizedBox(width: 15),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _tv64Txt(
+                                summaryMeta.$1,
+                                size: 17.5,
+                                bold: true,
+                                color: t.ink,
+                              ),
+                            ),
+                            _tv64Badge(
+                              t,
+                              '${items.length} 项入口',
+                              accent: true,
+                              fontSize: 13.5,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        _tv64Txt(
+                          summaryMeta.$2,
+                          size: 14.5,
+                          color: t.inkMuted,
+                          lines: 2,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
     );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

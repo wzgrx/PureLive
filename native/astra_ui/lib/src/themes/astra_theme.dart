@@ -173,6 +173,40 @@ abstract final class AstraTheme {
         subtitleTextStyle:
             type.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
       ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return tokens.inkSubtle.withValues(alpha: dark ? 0.42 : 0.48);
+          }
+          if (states.contains(WidgetState.selected)) {
+            return tokens.onAccent;
+          }
+          if (highContrast) return ink;
+          return dark ? const Color(0xFFB4BFCE) : const Color(0xFF5A6577);
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return tokens.surfaceElevated.withValues(alpha: 0.55);
+          }
+          if (states.contains(WidgetState.selected)) {
+            return tokens.accent;
+          }
+          return dark ? const Color(0xFF232A38) : const Color(0xFFE3E8F0);
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.transparent;
+          }
+          if (states.contains(WidgetState.disabled)) {
+            return tokens.hairline.withValues(alpha: 0.6);
+          }
+          if (highContrast) return ink;
+          return dark ? const Color(0xFF606D84) : const Color(0xFF8C9AB0);
+        }),
+        trackOutlineWidth: WidgetStateProperty.resolveWith((states) {
+          return states.contains(WidgetState.selected) ? 0.0 : 1.5;
+        }),
+      ),
       focusColor: television ? ink.withValues(alpha: .20) : base.focusColor,
     );
   }

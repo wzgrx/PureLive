@@ -160,7 +160,7 @@ extension _SettingsLookup64 on _Frame {
           k,
     ];
     Map spec(String id) => _lookupConfig64(id, data[id] ?? b.record);
-    dynamic current(String id) => values[id] ?? spec(id)['initial'];
+    dynamic current(String id) => readSetting64(id, spec(id)['initial']);
     final info = spec(key);
     // Display prerequisites in dependency order, including switches needed
     // by an intermediate control. Disabled children retain their value.
@@ -188,10 +188,13 @@ extension _SettingsLookup64 on _Frame {
     final ok = needs.keys.every((id) => current(id) == needs[id]);
     final kind = info['kind'];
     final title = apple ? info['appleTitle'] as String? ?? b.title : b.title;
-    final defaultHelp =
-        (apple ? info['appleHelp'] as String? : null) ??
-        info['help'] as String? ??
-        '';
+    final defaultHelp = adaptSettingHelp64(
+      key,
+      (apple ? info['appleHelp'] as String? : null) ??
+          info['help'] as String? ??
+          '',
+      desktop: b.desktop,
+    );
     final value = current(key);
     final help = switch ((key, value)) {
       ('setting.portrait_display', '完整显示') => '保留完整画面，空白处留黑边',
@@ -246,7 +249,7 @@ extension _SettingsLookup64 on _Frame {
         title: txt(data[id]['title'], lines: 2),
         value: current(id) == true,
         onChanged: enabled
-            ? (checked) => update(() => values[id] = checked)
+            ? (checked) => update(() => writeSetting64(id, checked))
             : null,
       );
     }
@@ -305,7 +308,7 @@ extension _SettingsLookup64 on _Frame {
 
     Widget result() {
       final warning = kind == 'confirm' && key != 'search.iptv_sync_sources';
-      void toggle() => update(() => values[key] = value != true);
+      void toggle() => update(() => writeSetting64(key, value != true));
       void follow() => fire(info['to']);
       final editable = ok && (kind == 'toggle' || kind == 'link');
       final item = ListTile(
@@ -430,7 +433,7 @@ extension _SettingsLookup64 on _Frame {
               leading: optionMark(key, info, option),
               selected: value == option && ok,
               selectedTileColor: t64.accentSoft.withValues(alpha: 0.72),
-              onTap: ok ? () => update(() => values[key] = option) : null,
+              onTap: ok ? () => update(() => writeSetting64(key, option)) : null,
               title: txt(
                 StudioVideoModes64.settingLabel(key, option),
                 lines: 2,
@@ -472,8 +475,9 @@ extension _SettingsLookup64 on _Frame {
                             ((info['high'] - info['low']) / info['step'])
                                 .round(),
                         onChanged: ok
-                            ? (v) =>
-                                  update(() => values[key] = quantize(v, info))
+                            ? (v) => update(
+                                () => writeSetting64(key, quantize(v, info)),
+                              )
                             : null,
                       ),
                     ),
@@ -493,7 +497,7 @@ extension _SettingsLookup64 on _Frame {
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     onPressed: ok && value != info['initial']
-                        ? () => update(() => values.remove(key))
+                        ? () => update(() => removeSetting64(key))
                         : null,
                     child: const Text('恢复默认'),
                   ),
@@ -556,7 +560,12 @@ extension _SettingsLookup64 on _Frame {
                           : '同步',
                       () {
                         for (final id in info['reset'] as List? ?? const []) {
-                          values.remove(id);
+                          removeSetting64(id.toString());
+                        }
+                        if (key == 'setting.pip_reset') {
+                          for (final id in _pipSettings64) {
+                            removeSetting64(id);
+                          }
                         }
                         values['done:' + key] = true;
                       },

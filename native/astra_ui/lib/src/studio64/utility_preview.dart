@@ -497,9 +497,36 @@ extension _UtilityPreview64 on _Frame {
         ),
       );
     }
-    if (form)
-      items.addAll(formU());
-    else {
+    if (form) {
+      if (k == 'proxy') {
+        if (advice.isNotEmpty) items.add(helpU(advice));
+        items.add(
+          _ru64Group(
+            ctx,
+            children: [
+              for (final w in formU(includeHelp: false))
+                w is Padding ? Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: w) : w,
+            ],
+          ),
+        );
+        items.add(_ru64SectionTitle(t64, '内置代理引擎'));
+        items.add(
+          _ru64Group(
+            ctx,
+            children: [
+              actionU(
+                '内置代理订阅与分流',
+                Icons.hub_outlined,
+                sub: 'sing-box 1.13 订阅导入、测速与按平台分流',
+                onTap: () => fire('proxy.hub'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        items.addAll(formU());
+      }
+    } else {
       final results = <Widget>[];
       for (final (i, r) in b.items.indexed) {
         if (search &&
@@ -509,14 +536,38 @@ extension _UtilityPreview64 on _Frame {
             k == 'pip' && r.contains('=') ||
             k == 'wall' && r.contains('=')) {
           final name = r.split('=').first,
-              initial = int.parse(r.split('=').last);
-          final int v = values[name] ?? initial;
-          final low = k == 'type' ? 10 : 0,
-              hi = k == 'type'
-                  ? 34
-                  : name == '速度'
-                  ? 160
-                  : 100;
+              initial = num.parse(r.split('=').last);
+          final storageKey = k == 'pip' ? _pipStorageKey64(name) : name;
+          final low = k == 'type'
+              ? 10.0
+              : k == 'pip' && name == '不透明度'
+              ? 10.0
+              : k == 'pip' && name == '速度'
+              ? 20.0
+              : k == 'pip' && name == '字号'
+              ? 8.0
+              : 0.0;
+          final hi = k == 'type'
+              ? 34.0
+              : k == 'pip' && name == '速度'
+              ? 400.0
+              : k == 'pip' && name == '字号'
+              ? 24.0
+              : k == 'pip' && name == '行距'
+              ? 24.0
+              : name == '速度'
+              ? 160.0
+              : 100.0;
+          final step = k == 'pip' && name == '不透明度'
+              ? 5.0
+              : k == 'pip' && name == '字号'
+              ? 0.5
+              : 1.0;
+          final num rawVal = readSetting64(storageKey, initial) as num;
+          final double v = rawVal.toDouble().clamp(low, hi);
+          final num displayVal = step < 1
+              ? (v * 2).round() / 2
+              : (low + ((v - low) / step).round() * step).round();
           results.add(
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
@@ -528,11 +579,18 @@ extension _UtilityPreview64 on _Frame {
                   ),
                   Expanded(
                     child: Slider(
-                      value: v.toDouble(),
-                      min: low.toDouble(),
-                      max: hi.toDouble(),
-                      divisions: hi - low,
-                      onChanged: (val) => setU(name, val.round()),
+                      value: v,
+                      min: low,
+                      max: hi,
+                      divisions: ((hi - low) / step).round(),
+                      onChanged: (val) => update(() {
+                        final quantized = step < 1
+                            ? (val * 2).round() / 2
+                            : (low + ((val - low) / step).round() * step)
+                                  .round();
+                        writeSetting64(storageKey, quantized);
+                        values.remove('problem');
+                      }),
                     ),
                   ),
                   DecoratedBox(
@@ -541,12 +599,12 @@ extension _UtilityPreview64 on _Frame {
                       shape: SurfaceScale64.squircle(8),
                     ),
                     child: SizedBox(
-                      width: 38,
+                      width: 56,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 3),
                         child: _ru64TabularTxt(
-                          v.toString(),
-                          size: 12.5,
+                          utilitySliderValueLabel64(k, name, displayVal),
+                          size: 11.5,
                           bold: true,
                           color: t64.onAccentSoft,
                           textAlign: TextAlign.center,
@@ -673,16 +731,22 @@ extension _UtilityPreview64 on _Frame {
               ? ['标准', '紧凑']
               : ['左上角', '右上角'];
           final int x = values[r] ?? 0;
+          final label = r.split('>').first;
           results.add(
             actionU(
-              r.split('>').first,
-              Icons.tune_rounded,
+              label,
+              utilityOptionIcon64(label),
               sub: choices[x],
               onTap: () => setU(r, (x + 1) % choices.length),
             ),
           );
-        } else
+        } else {
+          if (k == 'pip' && r == '恢复默认') {
+            results.add(optionU('小窗显示实时字幕+', i));
+            results.add(optionU('小窗弹幕实时翻译-', i));
+          }
           results.add(optionU(r, i));
+        }
       }
       items.add(
         results.isEmpty
@@ -910,7 +974,7 @@ extension _UtilityPreview64 on _Frame {
                 : ''
           : k == 'wall'
           ? ''
-          : k == 'pip' && values['小窗显示弹幕+'] == false
+          : k == 'pip' && readSetting64('setting.pip_danmaku', true) == false
           ? ''
           : '今天的雪山好美',
     );
@@ -920,7 +984,9 @@ extension _UtilityPreview64 on _Frame {
     final t64 = _ru64Tokens();
     final wall = b.kind == 'wall', pip = b.kind == 'pip';
     final right = values['显示位置>左上角'] == 1;
-    final int dim = values['遮罩强度'] ?? (unit == 'wallpaperPane' ? 65 : 70);
+    final int dim =
+        (readSetting64('遮罩强度', unit == 'wallpaperPane' ? 65 : 70) as num)
+            .round();
     return _ru64Card(
       t64,
       radius: SurfaceScale64.card,
@@ -1018,12 +1084,16 @@ extension _UtilityPreview64 on _Frame {
                   text,
                   style: TextStyle(
                     fontSize: pip
-                        ? ((values['字号'] ?? 12) as int)
+                        ? (readSetting64('setting.pip_size', 12) as num)
                               .clamp(10, 32)
                               .toDouble()
                         : 15,
                     color: Colors.white.withValues(
-                      alpha: pip ? (values['不透明度'] ?? 90) / 100 : 1.0,
+                      alpha: pip
+                          ? ((readSetting64('setting.pip_opacity', 90) as num)
+                                    .clamp(10, 100) /
+                                100)
+                          : 1.0,
                     ),
                     fontWeight: FontWeight.bold,
                     fontFeatures: _Ru64Optical._ru64Tabular,

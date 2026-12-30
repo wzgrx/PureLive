@@ -1,26 +1,51 @@
 part of 'framework.dart';
 
 const _packages64 = [
-  ('Silero VAD', '语音活动检测', 15.0, 18.0),
-  ('Zipformer INT8', '流式语音识别', 118.0, 170.0),
-  ('MarianMT · 日中', '日语 → 简体中文', 88.0, 104.0),
-  ('MarianMT · 英中', '英语 → 简体中文', 92.0, 105.0),
-  ('MarianMT · 韩中', '韩语 → 简体中文', 86.0, 102.0),
+  (
+    'Silero VAD v6.3',
+    '端点检测与静音门控 · Cat 1',
+    14.0,
+    18.0,
+  ),
+  (
+    'X-ASR 480ms',
+    '低延迟中英流式语音识别 · Cat 1',
+    126.0,
+    184.0,
+  ),
+  (
+    'Peel Listen 1',
+    '日韩高精度流式识别 · Cat 2',
+    168.0,
+    240.0,
+  ),
+  (
+    'TinyLID / TinyASR v10',
+    '多语种识别与轻量兜底 · Cat 3',
+    74.0,
+    112.0,
+  ),
+  (
+    'Hy-MT3 · Apache-2.0',
+    '多语离线神经翻译 · Cat 4',
+    210.0,
+    290.0,
+  ),
 ];
 const _peers64 = [
   CompanionHostView(
     id: 'demo',
     name: 'Studio 主机',
-    endpoint: 'https://studio.local',
-    acceleratorSummary: 'GPU · 语音和翻译',
+    endpoint: 'http://192.168.1.24:18765',
+    acceleratorSummary: 'GPU · Cat 1–4 语音与翻译',
     latencyMs: 8,
     configured: true,
   ),
   CompanionHostView(
     id: 'mini',
     name: '书房电脑',
-    endpoint: 'https://desk.local',
-    acceleratorSummary: 'CPU · 翻译',
+    endpoint: 'http://192.168.1.38:18765',
+    acceleratorSummary: 'CPU · Hy-MT3 文本翻译',
     latencyMs: 14,
   ),
 ];
@@ -57,7 +82,7 @@ extension _CaptionPreferences on _Frame {
       preferExistingSubtitles: prefs64['nativeSubs'] ?? true,
       appearance: appearance64,
       silenceGate: values['silenceGate'] ?? StudioSilenceGateLevel.standard,
-      cloudProviderSummary: '自选服务商 · 尚未配置',
+      cloudProviderSummary: '自选服务商 · 9 套语音预设 · 尚未配置',
       maskedApiKey: '未设置',
       connectionSummary: values['connection'] ?? '未连接',
       testingConnection: false,
@@ -84,9 +109,9 @@ extension _CaptionPreferences on _Frame {
       deviceRamGb: 8,
       hardwareAdmitted: ai,
       thermalStatus: ai ? '正常' : null,
-      estimatedRuntimeRamMb: ai ? 188 : 0,
-      diskCommittedMb: ai ? 133 : 0,
-      diskReservedTotalMb: ai ? 221 : 0,
+      estimatedRuntimeRamMb: ai ? 202 : 0,
+      diskCommittedMb: ai ? 140 : 0,
+      diskReservedTotalMb: ai ? 592 : 0,
       companionHosts: _peers64,
       twoColumns: b.width >= 850,
       onModeChanged: (m) => setU('ccMode', m),
@@ -134,7 +159,7 @@ extension _CaptionPreferences on _Frame {
     final lost = phase64 == 'lost' && values['rescan'] != true;
     return CompanionPairingPanel(
       hosts: lost ? const [] : _peers64,
-      initialEndpoint: lost ? 'https://studio.local' : '',
+      initialEndpoint: lost ? _peers64.first.endpoint : '',
       pairingCode: '',
       television: b.tv,
       handshakeResult:

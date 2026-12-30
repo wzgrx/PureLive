@@ -241,12 +241,16 @@ extension _CategoryView64 on _Frame {
     String title(String id) => apple
         ? config(id)['appleTitle'] ?? data[id]['title']
         : data[id]['title'];
-    String hint(String id) => apple
-        ? config(id)['appleHelp'] ?? config(id)['help'] ?? ''
-        : config(id)['help'] ?? '';
+    String hint(String id) => adaptSettingHelp64(
+      id,
+      apple
+          ? config(id)['appleHelp'] ?? config(id)['help'] ?? ''
+          : config(id)['help'] ?? '',
+      desktop: b.desktop,
+    );
     dynamic selected(String id) => id == 'search.auto_update'
         ? autoUpdatePreview
-        : values[id] ?? config(id)['initial'];
+        : readSetting64(id, config(id)['initial']);
     String bucket(String id) {
       final labels = data[id]['fields'] as List;
       if (id == 'setting.background_guide_checks' && b.profile == 'pad')
@@ -414,11 +418,13 @@ extension _CategoryView64 on _Frame {
             toggleUpdatePreview();
             return;
           }
-          update(() => values[id] = !on);
+          update(() => writeSetting64(id, !on));
         } else if (radio) {
           update(() {
             for (final k in keys) {
-              if (config(k)['field'] == cfg['field']) values[k] = k == id;
+              if (config(k)['field'] == cfg['field']) {
+                writeSetting64(k, k == id);
+              }
             }
           });
         } else if (mode == 'link') {
@@ -703,9 +709,47 @@ extension _CategoryView64 on _Frame {
             for (final e in (dedicated ? visible : groups).entries) ...[
               _s64Heading(context, e.key),
               _s64Group(context, [
-                for (final id in e.value) options[id] ?? tile(id),
+                for (final id in e.value) ...[
+                  options[id] ?? tile(id),
+                  if (b.id == 'category.danmaku' && id == 'setting.pip_danmaku')
+                    ...buildPipExtraTiles64(
+                      pipEnabled: selected('setting.pip_danmaku') == true,
+                      dedicated: dedicated,
+                      landscape: landscape,
+                      accent: t64.accent,
+                      ink: t64.ink,
+                      inkMuted: t64.inkMuted,
+                      inkSubtle: t64.inkSubtle,
+                      readValue: readSetting64,
+                      onChanged: (k, v) => update(() => writeSetting64(k, v)),
+                    ),
+                ],
               ]),
             ],
+          if (dedicated && !subpage && _moreSettings64[area] != null) ...[
+            () {
+              final tiles = buildCategoryMoreTiles64(
+                shortcuts: _moreSettings64[area]!,
+                data: data,
+                filter: filter,
+                fallbackIcon: _icons64[area],
+                dedicated: dedicated,
+                landscape: landscape,
+                accent: t64.accent,
+                ink: t64.ink,
+                inkSubtle: t64.inkSubtle,
+                onOpen: fire,
+              );
+              if (tiles.isEmpty) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _s64Heading(context, '常用入口'),
+                  _s64Group(context, tiles),
+                ],
+              );
+            }(),
+          ],
         ],
       );
     }
@@ -804,7 +848,7 @@ extension _CategoryView64 on _Frame {
       return [
         if (dedicated)
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 9, 8, 4),
+            padding: const EdgeInsets.fromLTRB(10, 10, 8, 5),
             child: txt(
               _orgNames[g],
               bold: true,
@@ -814,7 +858,7 @@ extension _CategoryView64 on _Frame {
           )
         else
           const SizedBox(height: 8),
-        ...links,
+        _s64Group(context, links),
       ];
     }
 

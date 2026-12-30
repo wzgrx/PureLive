@@ -129,6 +129,16 @@ const _tvMenuCategories = <String, (String, IconData, List<String>)>{
   ),
   'playback': ('播放与录制', AstraIcons.play, ['播放偏好', '录制设置']),
   'danmaku': ('弹幕与屏蔽', AstraIcons.dan, ['弹幕显示', '屏蔽规则', '本地互动']),
+  'translation': (
+    '实时字幕翻译',
+    Icons.subtitles_outlined,
+    ['电视实时字幕焦点设置', '局域网翻译主机 (18765)', '离线模型与双语样式'],
+  ),
+  'proxy': (
+    '代理与 VPN',
+    Icons.vpn_lock_rounded,
+    ['代理订阅与分流 (sing-box)', '节点延迟测速', '局域网桥接地址'],
+  ),
   'accounts': (
     '账号与同步',
     Icons.devices_rounded,

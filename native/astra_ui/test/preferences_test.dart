@@ -7,6 +7,23 @@ import 'package:purelive_astra_ui/purelive_astra_ui.dart';
 
 void main() {
   final rows = jsonDecode(File('test/boards.json').readAsStringSync()) as List;
+  test('dynamic color and refresh rate are mobile-only', () {
+    const devices = ['windows', 'mac', 'linux', 'ios', 'ipad', 'android', 'pad'];
+    void check(String id, String condition, List<String> supported) {
+      final entry = lookupDirectory.singleWhere((e) => e.id == id);
+      expect(entry.availability, condition);
+      expect(
+        devices.where((d) => supportsSettingPlatform(d, entry.availability)),
+        supported,
+        reason: id,
+      );
+    }
+
+    check('setting.dynamic_color', 'Android', ['android', 'pad']);
+    check('setting.refresh_rate', 'Android 或 iOS', [
+      'ios', 'ipad', 'android', 'pad',
+    ]);
+  });
   test('dependent options, exclusivity, and bounded controls', () {
     final d = PreferenceDraft();
     expect(d.read('setting.playback_line_details'), false);
@@ -116,7 +133,13 @@ void main() {
       );
       await t.pump();
       if (id.startsWith('setting.')) {
-        final bounds = t.getRect(find.byKey(ValueKey('pref-' + id)));
+        final row = find.byKey(ValueKey('pref-' + id));
+        if ((id == 'setting.dynamic_color' || id == 'setting.refresh_rate') &&
+            const {'windows', 'miniwin', 'mac', 'linux'}.contains(x['platform'])) {
+          expect(row, findsNothing);
+          return;
+        }
+        final bounds = t.getRect(row);
         expect(bounds.top, greaterThanOrEqualTo(48));
         expect(bounds.bottom, lessThanOrEqualTo(size.height + 1));
         expect(bounds.width, greaterThan(259));

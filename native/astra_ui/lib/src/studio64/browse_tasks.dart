@@ -79,7 +79,7 @@ IconData _commandIcon(String s) {
   if (RegExp('平台|分区').hasMatch(s)) return AstraIcons.grid;
   if (RegExp('导入|添加|新建').hasMatch(s)) return Icons.add_rounded;
   if (RegExp('搜索|查找').hasMatch(s)) return AstraIcons.search;
-  return Icons.tune_rounded;
+  return utilityOptionIcon64(s);
 }
 
 extension _BrowseTasks on _Frame {

@@ -28,6 +28,7 @@ import '../themes/astra_theme.dart';
 import '../tokens/surface_scale.dart';
 import '../design64/feedback_island_64.dart';
 import '../design64/interaction_64.dart';
+import 'settings_semantics.dart';
 import '../design64/liquid_glass_surface64.dart';
 import '../design64/motion_64.dart';
 import '../design64/number_flow64.dart';
@@ -292,6 +293,7 @@ class _PreviewPreferences {
   int tvRepeat = 0;
   bool autoUpdate = true;
   final Map<String, dynamic> watch = {};
+  final Map<String, dynamic> settings = <String, dynamic>{};
 }
 
 /// Local navigation state, kept only on Studio's back stack. Never exported
@@ -605,6 +607,13 @@ class _Frame extends State<SurfaceFrame64> {
     final trail = widget.visit;
     if (trail != null) {
       trail._activeBoard = widget.spec;
+      if (b.kind == 'pip') {
+        for (final key in _pipSettings64) {
+          if (_sessionSettings.containsKey(key)) {
+            values[key] = readSetting64(key);
+          }
+        }
+      }
       if (b.id == 'route.Settings' || isCategoryDirectory) {
         if (trail.category != null) values['settingsCategory'] = trail.category;
         if (trail.query != null) {
@@ -633,6 +642,26 @@ class _Frame extends State<SurfaceFrame64> {
   }
 
   late final values = <String, dynamic>{};
+  Map<String, dynamic> get _sessionSettings =>
+      widget.visit?._preferences.settings ?? values;
+
+  dynamic readSetting64(String id, [dynamic fallback]) {
+    final store = _sessionSettings;
+    if (store.containsKey(id)) return store[id];
+    if (values.containsKey(id)) return values[id];
+    return fallback;
+  }
+
+  void writeSetting64(String id, dynamic value) {
+    _sessionSettings[id] = value;
+    values[id] = value;
+  }
+
+  void removeSetting64(String id) {
+    _sessionSettings.remove(id);
+    values.remove(id);
+  }
+
   late final _roomKey = GlobalKey<PortraitRoom64State>();
   ColorScheme get colors => theme.colorScheme;
   late ThemeData theme;

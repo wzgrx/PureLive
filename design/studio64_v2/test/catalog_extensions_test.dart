@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../lib/atlas.dart';
+
 void main() {
   Map read(String name) => jsonDecode(File('assets/$name.json').readAsStringSync());
   final base = read('catalog'), ext = read('catalog_extensions');
@@ -113,6 +115,18 @@ void main() {
     // prepare.py recomputes this digest from the sorted keys before merging.
     expect(File('inventory.sha256').readAsStringSync().trim(),
         'e115479125b264c231399d7269ebcf7f4811c0f50942254f0768fcf556783b9b');
+  });
+
+  test('Settings and categories include translation and proxy entries', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final atlas = await Atlas64.load();
+    for (final id in ['route.Settings', 'category.danmaku', 'category.general']) {
+      final directory = atlas.entries[id]['directory'] as Map;
+      expect(directory.keys, containsAll([
+        'translation.settings', 'proxy.hub',
+        'translation.pinned_settings', 'translation.companion_host',
+      ]), reason: id);
+    }
   });
 
   test('extension packs, identities and surface modes are disjoint from base', () {

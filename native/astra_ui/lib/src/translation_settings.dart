@@ -1089,7 +1089,7 @@ class _TranslationSettingsPanelState extends State<TranslationSettingsPanel> {
           children: [
             _heading(
               pal,
-              '离线模型包（Silero VAD + Zipformer INT8 + MarianMT）',
+              '离线模型包（Cat 1–4 · Silero VAD v6.3 + X-ASR + Hy-MT3）',
               trailing: ClientWords.of(context, '{count} 项 · 已安装 {ready} 项',
                   args: {'count': widget.offlineModels.length, 'ready': readyCount}),
             ),

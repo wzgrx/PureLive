@@ -327,12 +327,22 @@ extension _UtilityControls64 on _Frame {
       return tile;
     }
     if (flag) {
-      final bool on = values[raw] ?? raw.endsWith('+');
+      final storageKey = b.kind == 'pip' ? _pipStorageKey64(raw) : raw;
+      final bool on = readSetting64(storageKey, raw.endsWith('+')) == true;
       return actionU(
         label,
-        Icons.tune_rounded,
-        onTap: () => setU(raw, !on),
-        trailing: Switch(value: on, onChanged: (v) => setU(raw, v)),
+        utilityOptionIcon64(label, flag: true),
+        onTap: () => update(() {
+          writeSetting64(storageKey, !on);
+          values.remove('problem');
+        }),
+        trailing: Switch(
+          value: on,
+          onChanged: (v) => update(() {
+            writeSetting64(storageKey, v);
+            values.remove('problem');
+          }),
+        ),
       );
     }
     final shortcut = {'mac', 'shortcuts'}.contains(kind);
@@ -672,13 +682,13 @@ extension _UtilityControls64 on _Frame {
       ),
     );
   }
-  List<Widget> formU() {
+  List<Widget> formU({bool includeHelp = true}) {
     final pairing = b.kind == 'pair' || unit == 'web-pair' || unit == 'sender';
     final private =
         b.kind == 'login' || b.kind == 'server' || unit == 'webdavConflict';
     final login = b.kind == 'login';
     return [
-      if (advice.isNotEmpty && unit != 'webdavConflict')
+      if (includeHelp && advice.isNotEmpty && unit != 'webdavConflict')
         helpU(advice, warn: unit == 'cookieBad'),
       if (private) helpU('本地界面预览，请使用示例内容。'),
       if (unit == 'webdavConflict') helpU('连接未通过，请检查地址与账号后再测试。', warn: true),

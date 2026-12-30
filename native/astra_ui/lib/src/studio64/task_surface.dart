@@ -940,15 +940,45 @@ extension _TaskSurface on _Frame {
             _ => 184.0 + total * 56,
           };
     final h = math.min(mainBounds.height, planned * math.max(1.0, scale));
-    final rect = mode == PanelMode64.tools
-        ? Rect.fromLTWH(
-            mainBounds.left,
-            mainBounds.top +
-                math.min(b.height * .11, (mainBounds.height - h) / 2),
-            mainBounds.width,
-            h,
-          )
-        : mainBounds;
+    final centerUtilityPicker =
+        b.utility &&
+        !b.wide &&
+        !menu &&
+        b.kind != 'mac' &&
+        b.kind != 'tray' &&
+        const {
+          'choice',
+          'sites',
+          'pick',
+          'colors',
+          'number',
+          'presets',
+          'window',
+        }.contains(b.kind);
+    final Rect rect;
+    if (centerUtilityPicker) {
+      final w = math.min(
+        math.max(240.0, available.width - 32.0),
+        compact ? 336.0 : 360.0,
+      );
+      final left = math.max(16.0, (available.width - w) / 2);
+      final ch = math.min(
+        math.max(160.0, available.height - 48.0),
+        planned * math.max(1.0, scale),
+      );
+      final top = math.max(24.0, (available.height - ch) * 0.44);
+      rect = Rect.fromLTWH(left, top, w, ch);
+    } else {
+      rect = mode == PanelMode64.tools
+          ? Rect.fromLTWH(
+              mainBounds.left,
+              mainBounds.top +
+                  math.min(b.height * .11, (mainBounds.height - h) / 2),
+              mainBounds.width,
+              h,
+            )
+          : mainBounds;
+    }
     final t64 = PureLiveTokens64.of(ctx);
     void close() => fire('back');
     final completed = values['complete'] as String?;

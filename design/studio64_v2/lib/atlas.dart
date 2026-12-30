@@ -542,7 +542,8 @@ class Atlas64 {
         if (key.startsWith('setting.') ||
             key.startsWith('search.') ||
             key.startsWith('route.') && key != 'route.Settings' ||
-            key == 'translation.service')
+            key == 'translation.service' ||
+            key == 'translation.settings')
           key: entries[key],
     };
     final directory = entries['route.Settings']['directory'] as Map;
@@ -635,6 +636,20 @@ class Atlas64 {
       baseEntries: entries,
       groups: groups,
     );
+    for (final key in const [
+      'proxy.hub',
+      'proxy.nodes',
+      'proxy.tv',
+      'translation.pinned_settings',
+      'translation.companion_host',
+      'translation.engines_v2',
+      'translation.hud_dual',
+      'translation.zones4',
+      'translation.model_governance',
+      'compliance.distribution_flavors',
+    ]) {
+      if (entries.containsKey(key)) directory[key] = entries[key];
+    }
     final mergedBoards = <SurfaceSpec64>[...baseBoards, ...ext.boards];
 
     final review = await _loadReviewMeta();

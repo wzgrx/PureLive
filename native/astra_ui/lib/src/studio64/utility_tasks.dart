@@ -152,6 +152,44 @@ extension _UtilitySpec64 on SurfaceSpec64 {
   };
 }
 
+const _pipSettings64 = {
+  '小窗显示弹幕+',
+  '跟随小窗自适应+',
+  '小窗显示实时字幕+',
+  '小窗弹幕实时翻译-',
+  '不透明度',
+  '速度',
+  '字号',
+  '行距',
+  'setting.pip_danmaku',
+  'setting.pip_captions',
+  'setting.pip_danmaku_translate',
+  'setting.pip_auto_scale',
+  'setting.pip_area',
+  'setting.pip_opacity',
+  'setting.pip_speed',
+  'setting.pip_size',
+  'setting.pip_weight',
+  'setting.pip_no_emoji',
+  'setting.pip_interval',
+  'setting.pip_auto_fps',
+  'setting.pip_fps',
+  'setting.pip_max_visible',
+  'setting.pip_original_color',
+  'setting.pip_color',
+};
+
+String _pipStorageKey64(String raw) => switch (raw) {
+  '小窗显示弹幕+' => 'setting.pip_danmaku',
+  '跟随小窗自适应+' => 'setting.pip_auto_scale',
+  '小窗显示实时字幕+' => 'setting.pip_captions',
+  '小窗弹幕实时翻译-' => 'setting.pip_danmaku_translate',
+  '不透明度' => 'setting.pip_opacity',
+  '速度' => 'setting.pip_speed',
+  '字号' => 'setting.pip_size',
+  _ => raw,
+};
+
 extension _UtilityTasks64 on _Frame {
   String get unit => b.leaf;
   String get advice {
@@ -163,7 +201,11 @@ extension _UtilityTasks64 on _Frame {
   }
 
   void setU(String key, dynamic value) => update(() {
-    values[key] = value;
+    if (b.kind == 'pip' && _pipSettings64.contains(key)) {
+      writeSetting64(key, value);
+    } else {
+      values[key] = value;
+    }
     if (key != 'problem') values.remove('problem');
   });
   String get utilityTitle {
@@ -253,7 +295,25 @@ extension _UtilityTasks64 on _Frame {
       fire('back');
       return;
     }
+    if (label == '恢复默认' && b.kind == 'pip') {
+      previewAction(
+        viewport.currentContext!,
+        '恢复小窗弹幕默认设置？',
+        '将小窗弹幕的开关、字号、透明度与实时翻译设置恢复为默认值。',
+        '恢复默认',
+        () {
+          for (final key in _pipSettings64) {
+            removeSetting64(key);
+          }
+          taskHint('已恢复小窗弹幕默认设置');
+        },
+        destructive: true,
+      );
+      return;
+    }
     final routes = <String, String>{
+      '内置代理订阅与分流': 'proxy.hub',
+      '代理订阅与节点 (sing-box)': 'proxy.hub',
       '本地导入': 'ui.iptv.path',
       '网络导入': 'ui.iptv.url',
       '粘贴文本': 'ui.iptv.text',
