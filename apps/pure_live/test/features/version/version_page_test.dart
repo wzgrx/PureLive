@@ -70,6 +70,7 @@ UpdateInfo _newer() => UpdateInfo.fromJson({
   'version': '9.0.0',
   'build_number': _offeredBuild,
   'version_desc': '## 新功能\n- **更快**的播放',
+  'android_abis': const ['arm64-v8a', 'armeabi-v7a', 'x86_64'],
   'platforms': const <String, Object?>{},
 }, platform: 'android');
 
@@ -179,7 +180,7 @@ void main() {
     final offered = android.version;
     final installed = _declaredInstalled();
     expect(android.newerThan(installed.version, installed.build), isFalse, reason: 'never ahead of this tree');
-    expect(android.androidAbis, {'arm64-v8a', 'armeabi-v7a', 'x86_64'});
+    expect(android.androidAbis, {'arm64-v8a', 'armeabi-v7a'});
     expect(android.isNewer, isFalse);
     // A platform block overrides the top level; the release is on Linux,
     // macOS and iOS too (5.4.1 brought the Apple platforms back from 3.2.10).
@@ -194,9 +195,9 @@ void main() {
       expect(releases[i - 1].date.compareTo(releases[i].date), greaterThanOrEqualTo(0));
     }
     final packages = platformPackages('android', android, releases.first.files);
-    expect([for (final (title, _) in packages) title], ['arch_arm64', 'arch_arm32', 'arch_x86_64']);
+    expect([for (final (title, _) in packages) title], ['arch_arm64', 'arch_arm32']);
     expect(packages.first.$2.name, contains('arm64-v8a'));
-    // The release is on Windows too, with the installer and the portable ZIP.
+    // The release is on Windows too, with the portable ZIP (and optional installer).
     final windowsInfo = UpdateInfo.fromJson(_versionJson(), platform: 'windows');
     expect(windowsInfo.version, offered);
     final windows = platformPackages(
@@ -204,7 +205,7 @@ void main() {
       windowsInfo,
       releases.firstWhere((release) => release.version == windowsInfo.version).files,
     );
-    expect([for (final (title, _) in windows) title], containsAll(['exe_installer', 'portable_package']));
+    expect([for (final (title, _) in windows) title], contains('portable_package'));
     // The macOS card offers the disk image of the same release.
     final macos = platformPackages('macos', windowsInfo, releases.first.files);
     expect(

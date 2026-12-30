@@ -1,5 +1,96 @@
 [
   {
+    "version": "6.1.1",
+    "build_number": 6102,
+    "title": "PureLive v6.1.1（构建 6102）",
+    "date": "2026-12-30",
+    "github": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.1",
+    "author": {
+      "name": "wzgrx",
+      "avatar": "https://avatars.githubusercontent.com/u/39661556?v=4",
+      "profile": "https://github.com/wzgrx"
+    },
+    "changelog": "# PureLive v6.1.1（构建 6102 · 全平台正式版）\n\n> 发布日期：2026-12-30 · 基于 Flutter 3.50.4 / Dart 3.14.4 / Gradle 9.9.4 / AGP 9.5.3 / Kotlin 2.5.0 / JDK 27 / Android SDK 37.2\n>\n> **6.1.1 各端构建与验证范围**\n\n| 客户端 | 6.1.1 构建与功能 | 验证范围 |\n|---|---|---|\n| **Android 手机** | `arm64-v8a` 与 `armeabi-v7a` 沿用 5.8 / 5.9 / 6.0 正式签名（#361），均内置 16 KB ELF 对齐的 `libpurelive_tinyasr.so`。ARM64 另含 `libpurelive_singbox.so`、`libpurelive_llama.so` | Redmi ARM64 实测通过 35 源巡检、30 分钟混合压测、多画面（#363）、Hy-MT3 ARM64 测试与 Twitch 实流小窗翻译弹幕/迷你字幕/快捷切换/无损回切大屏（0 异常日志）。哔哩哔哩直播语音字幕实测 18 ms，TinyLID 国内无代理直连下载并通过 SHA-256 校验 |\n| **Android 平板 / 折叠屏** | 与手机共用 APK | 宽屏 Widget 测试通过，长时间真机测试待完成 |\n| **Android TV** | 共用 APK，修复 D-Pad 焦点、布局和更新镜像选择（#362） | 自动化回归通过，实体电视 [未实测] |\n| **Windows x64** | 内置 `purelive_singbox.dll`、`purelive_llama.dll`、`purelive_tinyasr.dll` 和 FFmpeg AAC 解码。通过 `WS_CLIPCHILDREN` 与带代次标记的启动帧修复冷启动白窗，新增一级切房入口（#365） | Windows 宿主机实跑，退出码 `0` |\n| **Linux x64** | 内置 `libpurelive_singbox.so`、`libpurelive_llama.so`、`libpurelive_tinyasr.so` 和 FFmpeg AAC 解码 | WSLg 实跑，退出码 `0` |\n| **macOS / iOS / iPadOS** | GitHub Actions `macos-26`（#364）构建 iOS/iPadOS IPA 和 macOS 通用包。后者按发布配置包含 ad-hoc 签名的 `libpurelive_tinyasr.dylib` 与 `libpurelive_singbox.dylib` | `macos-26` CI 产物构建与 `codesign --verify --deep --strict` 全绿通过，本地 Apple 真机 [未实测] |\n\n---\n\n## 核心升级亮点\n\n### 1. 应用内置独立 VPN 核心（`sing-box`）与直觉化代理界面\n- **内置 `sing-box` 独立运行**：导入订阅后，关闭外部 VPN 客户端、仅打开 PureLive 即可直连 Twitch / YouTube / CHZZK / SOOP / Kick / Niconico 等海外直播间；同时完整保留「跟随系统已开 VPN」与「直连」清晰模式切换，无空白报错页。\n- **自动专家选路与直播间内直调**：按国内直连 / 全球 / 日本 / 韩国 / 台港澳东南亚 6 分流桶自动筛选最佳延迟与最佳速度节点；直播间弹幕顶栏直观展示实时延迟，点开即可半屏调整节点与模式（与统一半屏抽屉风格对齐）。\n\n### 2. 实时字幕与翻译（Cat 1–4）\n- **语音检测与识别**　内置 `Silero VAD v6.3`（MIT）检测语音。`X-ASR 480ms` 支持中英流式识别，普通话可回退至 `Paraformer`。轻量英语模型 `Peel Listen 1`（44/68 MB）支持热词。\n- **自动选语种**　`TinyLID v10`（3.7 MB）可识别 78 种语言并自动选择识别器。`TinyASR v10`（Apache-2.0）通过 `purelive_tinyasr` Rust FFI 加载 11 个语言包，每个 30–38 MB。\n- **其他识别模型**　可选 `SenseVoice Small`、`Parakeet TDT 110M / 0.6B v3`、`Nemotron 0.6B EN` 或 `Dolphin Small CTC`，可用 `CT-Transformer` 补标点。\n- **本机翻译**　Android ARM64、Windows x64 和 Linux x64 内置 `purelive_llama`，可运行 `Tencent Hy-MT3 1.8B Q4_K_M`（Apache-2.0，102 种语言），国内可从 ModelScope 直连下载权重。Android 可用 `ML Kit` 快速预览，iOS、iPadOS 和 macOS 可用 Apple 原生翻译。\n- **桌面与云端**　桌面端可通过内置 Desktop Companion 主机、本地 `llama-server` 或 Ollama 运行 `Hy-MT3 7B / 30B-A3B`。云端自备密钥（BYOK）支持 OpenCode Go（`DeepSeek 1214`）、OpenAI / Whisper 和 DeepL。\n- **实时字幕设置页重做**：设置页顶部新增**固定实时预览画布**（下滑调节字号/颜色/透明度/描边/发光时预览常驻不动），同步优化长列表滑动流畅度并在「播放与互动」与主设置入口清晰展示「实时字幕与翻译」与「代理订阅」。\n\n### 3. 四分区独立显示、全形态小窗翻译、高级字幕样式与黑话词库增强\n- **四分区独立状态**：将显示拆分为 4 个完全独立区域——① 竖屏主播语音字幕、② 竖屏聊天与醒目留言、③ 横屏顶部飘屏弹幕、④ 横屏底部主播语音字幕；每区均支持 **仅原文 / 仅译文 / 双语（译在上或原在上）** 独立配置，旋转与切屏互不串扰。\n- **全形态小窗翻译与迷你字幕**：应用内悬浮窗、Android 系统浮窗（Overlay）、Android 系统画中画（PiP）与桌面小窗全部接入**小窗单行弹幕翻译**（紧凑 `译 · 原`）与**底部防遮挡迷你语音字幕**（<240dp 自动缩为单行译文，避让控制栏与音量条），并保留独立开关与小窗快捷切换键；退回桌面切系统浮窗/PiP 时保持房间租约不断流，退出小窗后立即安全释放。\n- **高级自定义样式与黑话词库**：支持自定义字体、字号、颜色、底衬透明度、描边、发光效果与竖屏/横屏位置调节；扩充日/韩/英直播黑话词库，剥离 CHZZK `{:emote:}` 表情码、折叠 CJK/假名 BPE 多余空格（保留韩语词间空格）并增强纯音乐单字微幻觉过滤。\n\n### 4. 16 项真机全量实测暴露缺陷全部清零\n- **P0 级根治**：\n  - 修复直接切房时旧房间聊天译文跨房串味到新房间（`roomKey` + `sourceText` 双重绑定隔离）。\n  - 修复 YouTube 短 ID / 规范 `roomKey` 归一化不一致导致单场重复提交弹幕（实测重复提交由 11,206 降至 `0`）。\n  - 修复局域网 Companion 自签 HTTPS TLS SHA-256 指纹锁死握手与释放后并发竞态（实机 31 ms 握手、错令牌 401 拦截、强停服务零崩溃）。\n- **P1 / P2 级根治**：\n  - 修复录制导出 `.bilingual.srt` 沿用直播流数小时原始 PTS 的问题，精确归零对齐录制起点（`00:00:00`）。\n  - 修复录制中心冷启动未监听 `TranslationHost` 导致 `生成字幕` 按钮延迟显现，以及云端「测速」完成后设置页状态不实时刷新的问题。\n  - 修复 ML Kit 跨语种字面误判与乱码输出、同语种 `skipped` 重复提交、小红书游客态误弹横幅、IPTV M3U `Undefined` 占位分组、六间房 `s` 前缀流名、播放器回收竞态以及重连期草稿残影与 Hy-MT3 上下文回溯旧句问题。\n\n### 5. 本版集中解决的社区反馈（`#361`–`#365`）\n- **#361（Android 覆盖安装签名一致性）**：CI 与本地构建均强制锁死与 5.8 / 5.9 / 6.0 完全一致的发布签名证书（SHA-256 `1e832295a696cf8210bca063e458bad0be12dfa64939d3362ff11b8f237ff7b9`），已在红米与一加真机实测 `adb install -r` 无损覆盖升级通过。\n- **#362（Android TV 设置页 4 项问题）**：修复导航栏/平台显示页居中对齐、胶囊开关与条状滑块 D-Pad 左右键与层级导航冲突（改为确认键切换/激活）、实时字幕页首焦与上下顺序、以及国内无代理多镜像检查更新（jsDelivr CDN 实测 0.90s 返回 200）。\n- **#363（多画面实时翻译字幕）**：在 MultiView 多画面工具栏新增实时翻译开关与单路焦点语音租约仲裁，并在红米真机完成 1+3 多画面 UI 与开关实测。\n- **#364（macOS 持续更新与原生库对齐）**：升级 Apple 工作流至 `macos-26` Runner，构建并嵌入 ad-hoc 签名的 Universal `libpurelive_tinyasr.dylib` 与 `libpurelive_singbox.dylib`，补齐 `apple-publish.yml` 校验文件兼容。\n- **#365（桌面端直播间一级栏「切换直播间」入口）**：宽屏桌面直播间顶栏直接外露「切换直播间」按钮，已在 Windows x64 实机直播间目视验收通过，手机竖屏保持清爽不拥挤。\n\n---\n\n## Android `arm64-v8a` 终版量化验收摘要\n\n- **全量 35 源实机巡检**：覆盖 34 直播平台 + IPTV（48 场次真实直播间 + 165 频道 IPTV + 小红书），全程 **0 崩溃**。\n- **30 分钟单进程混合长稳压测**（YouTube 英文 10m -> 直接切 CHZZK 韩文 10m -> 虎牙中文 5m -> 回切 YouTube 英文 5m）：\n  - 单进程 `PID` 贯穿全程 30/30 采样点，**0 崩溃 / 0 ANR / 0 致命日志**；\n  - `TOTAL PSS` 内存 `3163.7 MB -> 3017.7 MB`（**净漂移 `-146.0 MB`**），电池峰值温度 **`39.7°C`**；\n  - 累计 `2,424` 次实时弹幕提交中 **重复提交 `0`**、**跨房串味 `0`**；`Parakeet 110M` ASR 解码 P50 `58 ms`、纯 ML Kit 轻量化档内存 `911–968 MB` / 字幕耗时 P50 `46 ms`。\n- **代码门禁与独立审查**：16 包全量门禁 `gate.sh --all` 全绿；Astra 6.3 `xhigh` 只读终审签发 `NO_BLOCKING_DEFECTS`。\n",
+    "files": [
+      {
+        "name": "SHA256SUMS-apple.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.1/SHA256SUMS-apple.txt"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.1/SHA256SUMS.txt"
+      },
+      {
+        "name": "PureLive-6.1.1-6102-android-arm64-v8a-release.apk",
+        "size": "221.33mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.1/PureLive-6.1.1-6102-android-arm64-v8a-release.apk",
+        "size_bytes": 232083939,
+        "sha256": "5911392c6ff8a818cdcea615026e8f5e6be345b3b0c52b32165010f91ff9257e"
+      },
+      {
+        "name": "PureLive-6.1.1-6102-android-armeabi-v7a-release.apk",
+        "size": "142.28mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.1/PureLive-6.1.1-6102-android-armeabi-v7a-release.apk",
+        "size_bytes": 149196287,
+        "sha256": "b1c8ccbb87707bee5c59ae290e9122524f64cb6bddc97059984aeacf1290aa87"
+      },
+      {
+        "name": "PureLive-6.1.1-6102-ios-trollstore.ipa",
+        "size": "68.04mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.1/PureLive-6.1.1-6102-ios-trollstore.ipa",
+        "size_bytes": 71345020,
+        "sha256": "249f5bbfde023b969a5dcc3b0b579e68fd05a9275093889453d4bc57a5ff0ed0"
+      },
+      {
+        "name": "PureLive-6.1.1-6102-ios-unsigned.ipa",
+        "size": "67.73mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.1/PureLive-6.1.1-6102-ios-unsigned.ipa",
+        "size_bytes": 71024222,
+        "sha256": "6b735a0d5c9d72848b1f71a241b7926e6a42f04b5c44589a698421426b56d249"
+      },
+      {
+        "name": "PureLive-6.1.1-6102-linux-x64.tar.gz",
+        "size": "102.79mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.1/PureLive-6.1.1-6102-linux-x64.tar.gz",
+        "size_bytes": 107778995,
+        "sha256": "4aae732a1056a829d1739a3e4cf5883b503ddad86917bad9259999937714acc4"
+      },
+      {
+        "name": "PureLive-6.1.1-6102-macos-universal.dmg",
+        "size": "183.86mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.1/PureLive-6.1.1-6102-macos-universal.dmg",
+        "size_bytes": 192794498,
+        "sha256": "2e0fd493d664c7ebb0546673f2b710cd36dd9ad7ac3aca46c1e766fc8d28fd14"
+      },
+      {
+        "name": "PureLive-6.1.1-6102-macos-universal.zip",
+        "size": "164.95mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.1/PureLive-6.1.1-6102-macos-universal.zip",
+        "size_bytes": 172962390,
+        "sha256": "e4ea125661c06d6fe36e532e51a7df387b57d92c978ec95f62632a1310ea41f6"
+      },
+      {
+        "name": "PureLive-6.1.1-6102-windows-x64-portable.zip",
+        "size": "139.87mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.1/PureLive-6.1.1-6102-windows-x64-portable.zip",
+        "size_bytes": 146665427,
+        "sha256": "a2d4f059943d92e4d9c29dded0c6f3e082619ed645f8452c21e2c8356519607c"
+      }
+    ]
+  },
+  {
     "version": "5.8.0",
     "build_number": 5152,
     "title": "Pure Live v5.8.0（构建 5152）",
