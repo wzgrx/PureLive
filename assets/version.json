@@ -1,59 +1,59 @@
 {
-  "version": "6.1.3",
-  "build_number": 6104,
-  "version_num": 601036104,
-  "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
+  "version": "6.1.4",
+  "build_number": 6105,
+  "version_num": 601046105,
+  "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
   "prerelease": false,
-  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3",
+  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a"
   ],
   "platforms": {
     "android": {
-      "version": "6.1.3",
-      "build_number": 6104,
-      "version_num": 601036104,
-      "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
+      "version": "6.1.4",
+      "build_number": 6105,
+      "version_num": 601046105,
+      "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a"
       ]
     },
     "windows": {
-      "version": "6.1.3",
-      "build_number": 6104,
-      "version_num": 601036104,
-      "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
+      "version": "6.1.4",
+      "build_number": 6105,
+      "version_num": 601046105,
+      "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "6.1.3",
-      "build_number": 6104,
-      "version_num": 601036104,
-      "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
+      "version": "6.1.4",
+      "build_number": 6105,
+      "version_num": 601046105,
+      "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4"
     },
     "macos": {
-      "version": "6.1.3",
-      "build_number": 6104,
-      "version_num": 601036104,
-      "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
+      "version": "6.1.4",
+      "build_number": 6105,
+      "version_num": 601046105,
+      "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4"
     },
     "ios": {
-      "version": "6.1.3",
-      "build_number": 6104,
-      "version_num": 601036104,
-      "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
+      "version": "6.1.4",
+      "build_number": 6105,
+      "version_num": 601046105,
+      "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4"
     }
   },
   "windows_msix_available": false

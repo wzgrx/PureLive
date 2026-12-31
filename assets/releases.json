@@ -1,5 +1,96 @@
 [
   {
+    "version": "6.1.4",
+    "build_number": 6105,
+    "title": "PureLive v6.1.4（构建 6105）",
+    "date": "2026-12-31",
+    "github": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4",
+    "author": {
+      "name": "wzgrx",
+      "avatar": "https://avatars.githubusercontent.com/u/39661556?v=4",
+      "profile": "https://github.com/wzgrx"
+    },
+    "changelog": "# PureLive v6.1.4（构建 6105 · 全平台正式版）\n\n> 发布日期：2026-12-31 · 基于 Flutter 3.50.4 / Dart 3.14.4 / Gradle 9.9.4 / AGP 9.5.3 / Kotlin 2.5.0 / JDK 27 / Android SDK 37.2 / sing-box 1.14.13\n>\n> **6.1.4 各端构建与验证范围**\n\n| 客户端 | 6.1.4 构建与功能 | 验证范围 |\n|---|---|---|\n| **Android 手机** | `arm64-v8a` 与 `armeabi-v7a` 严格沿用 5.8 / 5.9 / 6.0 正式发布签名（SHA-256 `1e832295a696cf8210bca063e458bad0be12dfa64939d3362ff11b8f237ff7b9`），落地 #379 房间列表批量移除与二次确认清空、#380 动态平台表情（SOOP `/꿀잼/` 等）与全套 Emoji 译前剥离跳过、#381 实质性直播间通知与横屏全屏醒目留言（SC）翻译补齐、#382 纯原文转写自动休眠翻译引擎与“一键仅原文”预设，内置 `sing-box` 升级至 `v1.14.13` | Redmi K90 ARM64 实测 `6.1.3 -> 6.1.4` 原签名覆盖升级（`adb install -r`）与清数据冷启动（`pm clear`，`220 ms`），实机进房验证“房间列表”批量移除/清空二次确认、“实时字幕与翻译”一键仅原文与“仅原文运行 · 翻译引擎已休眠”状态、弹幕/通知/醒目留言渲染截图验收通过，0 致命 logcat |\n| **Android 平板 / 折叠屏** | 与手机共用 APK，同步包含 #379、#380、#381、#382 与 `sing-box v1.14.13` | 宽屏分栏与横竖屏视口联动自动化回归全绿，长时间平板真机测试待完成 |\n| **Android TV** | 与手机共用 APK，修复 1080p@2x（`960x540dp`）电视批量添加房间面板误折叠来源标签问题、补齐遥控器“反选”焦点上移导航与房间列表批量移除/清空（#379），补齐 TV 弹幕抽屉通知与 SC 翻译（#381） | 1080p@2x / 1.0x–2.0x 字号 D-Pad 焦点与全量 Widget 测试全绿，实体电视 [未实测] |\n| **Windows x64** | 同步包含 #379–#382 全部改进，纯原文转写模式下桌面端无需额外下载 `Hy-MT3 1.8B` 或配置 API Key 即可直接启用实时语音/CC 原文字幕（#382），内置 `sing-box` 升级至 `v1.14.13` | GitHub Actions Release 构建与 16 包全量自动化门禁验证通过 |\n| **Linux x64** | 同步包含 #379–#382 全部改进及原生 `libpurelive_singbox.so`（`v1.14.13`）升级 | WSLg / Linux x64 16 包全量门禁、Rust `purelive_tinyasr` 与 Python 门禁全绿 |\n| **macOS / iOS / iPadOS** | GitHub Actions `macos-26` 构建 iOS/iPadOS IPA 与 macOS 通用包（内置 `sing-box v1.14.13`），同步包含 #379–#382 全部改进 | `macos-26` CI 产物构建与严格代码签名校验通过，本地 Apple 真机 [未实测] |\n\n---\n\n## 本版核心修复与改进\n\n### 1. 房间列表（轮播队列）新增批量移除、二次确认清空与 TV 1080p 批量选房修复（#379 `SCOPED_ACCEPT`）\n- **单事务批量移除与安全清空**：`SavedRoomQueue` 新增单事务原子方法 `removeMany` 与 `clear`（自动紧缩剩余房间 `position` 序号）；全端直播间切房面板“房间列表”及 Android TV 房间列表新增**批量移除**（确认按钮贴合操作语义）与带红色警示二次确认的**清空列表**，并在剩余可播房间不足 2 个时自动停止轮播计时器，补齐全部 15 种界面语言翻译。\n- **修复 TV 1080p@2x 批量选房误折叠与遥控器焦点细节**：将 `TvBatchRoomPicker` 紧凑模式判定从误伤标准 1080p@2x 电视视口（`960x540dp`）的 `height < 600` 修正为 `width < 620 || textScale > 20`，紧凑下拉按钮补充 `▾` 展开提示，并将底部“反选”按钮焦点接入 `_footerKey` 上方向键回列表链路。\n- **克制边界说明**：维持 150 间队列上限以保障高频切房与轮播响应流畅，不重复叠加与现有“关注标签”重叠的多分组列表架构。\n\n### 2. 实时弹幕翻译精准跳过纯表情/动态平台表情代码并在混合弹幕译前剥离（#380 `ACCEPTED`）\n- **动态平台表情 + Unicode UTS #51 全覆盖清洗**：`AsrTextPostProcessor.cleanChatForTranslation` 新增 `stripKnownEmoteCodes`（按长度降序匹配 + 32 项 LRU 编译正则缓存），自动汇总单条消息携带的动态 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch、YouTube 自定义表情）与平台内置 `EmoteLibrary` 词表，结合 UTS #51 Emoji（含肤色修饰符、ZWJ 序列、国旗区域指示符、键帽数字）及 `:code:` / `[表情]` 短码统一清洗。\n- **零无效请求浪费**：纯表情消息清洗后为空，直接在提交前静默跳过，不再占用离线模型线程或消耗云端 Token；“文字 + 表情”混合弹幕仅将纯净文本送入翻译引擎，消除表情符号或代码污染译文。\n\n### 3. 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381 `ACCEPTED`）\n- **通知类消息分级过滤与多模式渲染**：放行房管公告、Raid、置顶提示等实质性 `LiveMessageType.notice` 进入旁路翻译，并在 `ChatLineView` 及 `TvChatPanel` 完整支持双语、译文在上及仅译文渲染；同时严格排除高频进房欢迎流（`LiveNoticeKind.presence`）与礼物连击（`LiveMessageType.gift`），防止刷屏拖慢正常弹幕和语音字幕。\n- **横屏全屏与 TV 醒目留言统一复用旁路翻译**：修复横屏全屏 `RoomSuperChatPanel` 未接入 `translationHostProvider` 导致 SC 原文直出的遗漏，统一全端 SC 标识为 `sc-${messageId}`（共享 `buildSuperChatTranslationResolver`），与竖屏弹幕列表、独立 SC 标签页及 TV SC 抽屉零重复请求共享译文缓存。\n\n### 4. 纯原文实时转写自动休眠翻译引擎与“一键仅原文”快捷预设（#382 `SCOPED_ACCEPT`）\n- **按需休眠文本翻译引擎**：`TranslationPreferences` 与 `TranslationSessionController` 新增视口感知的纯原文需求判定（`needsAnyTextTranslation(isLandscape:)` 与控制器启动期 `initialIsLandscapeViewport` 同步）；当当前生效显示分区均设为“仅原文”时，自动卸载 `Hy-MT3 1.8B`、跳过 ML Kit 预热与云端文本翻译请求（含云端语音 `directTranslation` 关闭），桌面端/移动端无需下载离线翻译大模型或填写翻译 API Key 即可直接运行低延迟语音转写与原生 CC 原文字幕，状态栏清晰展示`仅原文运行`与`翻译引擎已休眠`。\n- **保持顶栏清爽**：拒绝将直播间单一翻译开关拆分为“转写 + 翻译”双顶栏按钮；在“实时字幕与翻译 -> 竖屏分区显示”顶栏右侧新增零额外高度占用的**一键仅原文**快捷胶囊。\n\n### 5. 严格自动化 Issue / PR 准入门禁、反巨石拆薄与依赖全量升级\n- **Issue-First 自动化治理门禁**：升级 `.github/workflows/issue-pr-governance.yml` 与 `tools/ci/check_pr_governance.py`，全部 5 类 Issue 表单强制携带 `待分类` 标签并对新开/重开未分类 Issue 自动打标；任何勾选“已获批功能实现”或“UI / UX”的 PR 必须关联同仓库已获维护者评审通过（携带 `已计划` / `已复现` / `已修复待发布` 标签）的开放 Issue，否则 CI 直接拦截，从机制上杜绝未经架构评估的功能堆砌与界面破坏。\n- **模块拆薄与依赖 100% 最新**：从 `translation_host.dart` 独立抽出 `DanmakuTranslationCoordinator` 至 `chat_translation_support.dart`（宿主单文件净减 214 行）；升级内置代理核心 `github.com/sagernet/sing-box` 至最新正式版 `v1.14.13`（`2026-12-31` 发布）并重编原生动态库，`check_latest` 全部 91 项工具链与工作区依赖 0 落后。\n",
+    "files": [
+      {
+        "name": "SHA256SUMS-apple.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.4/SHA256SUMS-apple.txt"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": "0.00mb",
+        "downloads": 1,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.4/SHA256SUMS.txt"
+      },
+      {
+        "name": "PureLive-6.1.4-6105-android-arm64-v8a-release.apk",
+        "size": "221.38mb",
+        "downloads": 28,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.4/PureLive-6.1.4-6105-android-arm64-v8a-release.apk",
+        "size_bytes": 232135791,
+        "sha256": "8f50ab7234f8a53f8177a803dc149e552e0f49d05bfe6350f309174901e1ba31"
+      },
+      {
+        "name": "PureLive-6.1.4-6105-android-armeabi-v7a-release.apk",
+        "size": "142.37mb",
+        "downloads": 4,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.4/PureLive-6.1.4-6105-android-armeabi-v7a-release.apk",
+        "size_bytes": 149280907,
+        "sha256": "d5712f10cc83d5e31818b97abbc491efcaddf1b0a275f45a12215fceeca0effa"
+      },
+      {
+        "name": "PureLive-6.1.4-6105-ios-trollstore.ipa",
+        "size": "68.07mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.4/PureLive-6.1.4-6105-ios-trollstore.ipa",
+        "size_bytes": 71381334,
+        "sha256": "22aba6a00862ffcc7cfafd7f6172d67661dc222ce1fc63abc6e34d14f31588d0"
+      },
+      {
+        "name": "PureLive-6.1.4-6105-ios-unsigned.ipa",
+        "size": "67.77mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.4/PureLive-6.1.4-6105-ios-unsigned.ipa",
+        "size_bytes": 71060543,
+        "sha256": "314948cb07dd0854e044e4d39c642a6e73f5a28253f40b8d54787e281ca56cad"
+      },
+      {
+        "name": "PureLive-6.1.4-6105-linux-x64.tar.gz",
+        "size": "102.82mb",
+        "downloads": 1,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.4/PureLive-6.1.4-6105-linux-x64.tar.gz",
+        "size_bytes": 107814458,
+        "sha256": "0471fb68871fbb00372d9cc44c4292df639f8295f3d9f4a8dfb5a26d8a70caf8"
+      },
+      {
+        "name": "PureLive-6.1.4-6105-macos-universal.dmg",
+        "size": "183.74mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.4/PureLive-6.1.4-6105-macos-universal.dmg",
+        "size_bytes": 192662193,
+        "sha256": "404fdbb0ef224bd8cb8de4e5203c29d1a4165c7147806edd38ca7a60f85ca72a"
+      },
+      {
+        "name": "PureLive-6.1.4-6105-macos-universal.zip",
+        "size": "165.02mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.4/PureLive-6.1.4-6105-macos-universal.zip",
+        "size_bytes": 173040339,
+        "sha256": "62feee0a9559d6e62a304a2f19a1046fbd108590564a86d7355bcb52576e6bb7"
+      },
+      {
+        "name": "PureLive-6.1.4-6105-windows-x64-portable.zip",
+        "size": "139.91mb",
+        "downloads": 10,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.4/PureLive-6.1.4-6105-windows-x64-portable.zip",
+        "size_bytes": 146705825,
+        "sha256": "4b29c1d98e99498a8bfff03d850793bb145ea4c8744f55bee0060a2163f8a1ff"
+      }
+    ]
+  },
+  {
     "version": "6.1.3",
     "build_number": 6104,
     "title": "PureLive v6.1.3（构建 6104）",
