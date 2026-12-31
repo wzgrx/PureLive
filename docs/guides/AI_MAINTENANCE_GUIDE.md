@@ -8,7 +8,7 @@ Maintained by `wzgrx`, **Google Neon**, and **GPT 6.3 Astra**. This manual is sp
 
 1. **One Responsibility Per Task**: Change only one bug, one platform adapter, one setting, or one tray per PR. Do not opportunistically refactor unrelated files.
 2. **File Size & Anti-Monolith Discipline**: Keep every newly created Dart file **<= 400 lines** (`> 500` lines fails `check_repo_hygiene.py --strict-size`). If an existing file is already **> 800 lines** and your change would add **> 50 net lines**, extract a focused sub-widget or helper file first — never pile more responsibilities into a 1,000+ line file.
-3. **Fact-Based Triage (Never Blindly Appease Requests)**: Before implementing an Issue or approving a PR, evaluate it against [`MAINTENANCE.md`](../../MAINTENANCE.md) (`ACCEPTED` / `SCOPED_ACCEPT` / `DEFERRED` / `DECLINED` / `REQUEST_CHANGES`). Never accept changes that break existing UI layout density, bypass destructive-action confirmation, exceed the 4-pane hardware decoder budget, risk upstream platform IP bans, leak secrets/cookies into WebDAV sync, or break `4 x 12` Settings IA / TV D-Pad focus.
+3. **Fact-Based & Evidence-Gated Triage (Never Blindly Appease or Blindly Patch)**: Before implementing an Issue or approving a PR, trace the exact code state machine and evaluate it against [`MAINTENANCE.md`](../../MAINTENANCE.md) (`ACCEPTED` / `SCOPED_ACCEPT` / `NEEDS_INFO` / `DEFERRED` / `DECLINED` / `REQUEST_CHANGES`). If a bug report's text cannot uniquely isolate one root cause (e.g., multiple plausible network, container, IPv6, proxy, or platform branches), **never write speculative code fixes** — reply honestly under `NEEDS_INFO` (`需要补充信息`) requesting redacted `Debug` AppLog (`设置 -> 通用与网络 -> 高级诊断 -> 日志管理`), exact step-by-step reproduction + room ID, screenshots/video, and network/proxy matrix. Never accept changes that break existing UI layout density, bypass destructive-action confirmation, exceed the 4-pane hardware decoder budget, risk upstream platform IP bans, leak secrets/cookies into WebDAV sync, or break `4 x 12` Settings IA / TV D-Pad focus.
 4. **Read Local README First**: Before editing any file under `packages/<pkg>/` or `apps/pure_live/`, read its `README.md` (25-45 lines) to check allowed dependencies, entrypoints, and single-package test command.
 5. **Never Invent Tokens or Strings**:
    - UI colors -> `Theme.of(context)` / `LiveColors` (`packages/live_ui`).
@@ -32,6 +32,7 @@ Maintained by `wzgrx`, **Google Neon**, and **GPT 6.3 Astra**. This manual is sp
 | Add ONNX / sherpa-onnx to `PureLive Standard` or sync API keys/cookies over WebDAV | Keep Standard 0-ONNX; store keys in `SecretStore` and obey WebDAV 7-category isolation |
 | Let tests hit real live-streaming servers or use `< 1s` flaky timers | Use mocked `LiveHttp` + redacted files in `fixtures/`; keep test timers deterministic |
 | Modify `assets/version.json`, `assets/releases.json`, or app version outside a release | Leave version manifests untouched in feature/bugfix PRs |
+| Guess or ship speculative bugfixes when an Issue lacks logs/repro and has multiple plausible causes | Trace the state machine honestly, label `需要补充信息` (`NEEDS_INFO`), and ask for `Debug` AppLog + steps + screenshot/video |
 
 ---
 

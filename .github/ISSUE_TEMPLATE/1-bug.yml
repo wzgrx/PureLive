@@ -1,14 +1,14 @@
 name: Bug 反馈 / Bug Report
 description: 反馈闪退、播放异常、弹幕/录制故障、同步失败或功能行为异常。
 title: "[Bug] "
-labels: ["bug", "triage"]
+labels: ["bug", "待分类"]
 body:
   - type: markdown
     attributes:
       value: |
-        感谢反馈问题！请尽量填写版本号和复现步骤；附上运行日志或截图能帮助我们最快定位修复（如暂时不便导出日志，也欢迎先提交核心复现步骤）。
+        感谢反馈问题！我们会先结合代码状态机做实事求是的排查；若仅凭简要描述无法唯一锁定根因，维护者不会盲猜改码（以免误伤正常功能），而是会标记为 `需要补充信息` 并请你补充运行日志、操作步骤与截图/录屏。
         - 某个直播平台打不开、无弹幕或接口失效，建议改用「直播平台支持 / 修复」模板。
-        - **隐私提醒**：贴出日志或截图前，请务必移除 Cookie、令牌、API Key、账号密码与真实 IP。
+        - **隐私提醒**：应用内置日志导出会自动脱敏常见 Cookie 与令牌，贴出日志或截图前仍请确认不含敏感账号密码或真实私网凭据。
   - type: input
     id: version
     attributes:
@@ -62,12 +62,12 @@ body:
     id: description
     attributes:
       label: 问题描述与复现步骤 / Description & Steps to Reproduce
-      description: 简述看到了什么现象、期望结果是什么，以及一步步如何复现。
+      description: 简述具体操作路径、涉及的直播平台与公开房间号、网络/代理开关状态（Wi-Fi 还是蜂窝、是否开启应用代理/订阅/系统 VPN）及实际提示原文。
       placeholder: |
-        1. 打开应用，进入……
-        2. 点击……
-        3. 实际结果：……
-        4. 期望结果：……
+        1. 网络与代理环境（如家庭 Wi-Fi 直连 / 蜂窝 / 是否开启代理或订阅）：……
+        2. 打开应用，进入……（请注明具体平台与示例公开房间号）
+        3. 点击……，实际提示文字：……
+        4. 期望结果 / 其他页面（如热门页、浏览器直连）是否正常：……
     validations:
       required: true
   - type: dropdown
@@ -84,8 +84,8 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: 运行日志或截图（可选但推荐）/ Logs or Screenshots (Optional, Encouraged)
-      description: 可直接拖拽上传截图，或粘贴脱敏日志（导出路径：设置 -> 通用与网络 -> 高级诊断 -> 日志管理）。
+      label: 运行日志、截图或录屏（强烈推荐）/ Logs, Screenshots or Screen Recording (Strongly Recommended)
+      description: 导出路径：设置 -> 通用与网络 -> 高级诊断 -> 日志管理 -> 将等级设为「调试 (Debug)」-> 复现一次问题 -> 点击右上角导出/复制日志；同时可直接拖拽上传问题画面截图或简短录屏。
       placeholder: 在此粘贴脱敏后的日志片段或拖拽截图……
     validations:
       required: false

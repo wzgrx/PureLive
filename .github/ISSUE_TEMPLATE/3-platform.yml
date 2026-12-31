@@ -1,7 +1,7 @@
 name: 直播平台支持与修复 / Platform Support & Fix
 description: 反馈某个直播平台打不开、无弹幕、搜索/分区异常，或请求新增直播平台支持。
 title: "[Platform] "
-labels: ["platform", "triage"]
+labels: ["平台失效", "待分类"]
 body:
   - type: markdown
     attributes:
