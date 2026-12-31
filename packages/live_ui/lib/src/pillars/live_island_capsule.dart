@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:live_ui/src/pillars/live_spring_physics.dart';
 import 'package:live_ui/src/theme/live_colors.dart';
+import 'package:live_ui/src/theme/text_styles.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Four-tier semantic haptic grammar synchronized with PureLive UI keyframes.
@@ -54,6 +55,7 @@ class LiveIslandCapsuleCard extends StatelessWidget {
     required this.icon,
     this.actionLabel,
     this.onAction,
+    this.focusAction = false,
     super.key,
   });
 
@@ -72,6 +74,9 @@ class LiveIslandCapsuleCard extends StatelessWidget {
   /// Callback executed when [actionLabel] is tapped.
   final VoidCallback? onAction;
 
+  /// Only the frontmost action takes focus on directional-input devices.
+  final bool focusAction;
+
   @override
   Widget build(BuildContext context) {
     final tokens = LiveColorTokens.of(context);
@@ -82,6 +87,22 @@ class LiveIslandCapsuleCard extends StatelessWidget {
       LiveIslandTone.danger => tokens.error,
       LiveIslandTone.neutral => tokens.brand,
     };
+    final action = actionLabel == null || onAction == null
+        ? null
+        : GestureDetector(
+            key: const ValueKey('live_island_undo_action'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onAction,
+            child: Container(
+              key: const ValueKey('app-toast-action'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+              decoration: BoxDecoration(color: tokens.brand, borderRadius: BorderRadius.circular(99)),
+              child: Text(
+                actionLabel!,
+                style: context.textStyles.captionStrong.copyWith(color: OnVideoColors.foreground),
+              ),
+            ),
+          );
     return Material(
       color: Colors.transparent,
       child: ConstrainedBox(
@@ -123,22 +144,9 @@ class LiveIslandCapsuleCard extends StatelessWidget {
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: tokens.ink, height: 1.3),
                   ),
                 ),
-                if (actionLabel != null && onAction != null) ...[
+                if (action != null) ...[
                   const SizedBox(width: 8),
-                  GestureDetector(
-                    key: const ValueKey('live_island_undo_action'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onAction,
-                    child: Container(
-                      key: const ValueKey('app-toast-action'),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-                      decoration: BoxDecoration(color: tokens.brand, borderRadius: BorderRadius.circular(99)),
-                      child: Text(
-                        actionLabel!,
-                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white),
-                      ),
-                    ),
-                  ),
+                  if (focusAction) _DirectionalAction(onAction: onAction!, child: action) else action,
                 ],
               ],
             ),
@@ -147,4 +155,73 @@ class LiveIslandCapsuleCard extends StatelessWidget {
       ),
     );
   }
+}
+
+// The island is a sibling of the Navigator. Directional traversal inside a
+// route cannot reach it. Lend focus to Undo and return it on movement or expiry.
+class _DirectionalAction extends StatefulWidget {
+  const new({required this.onAction, required this.child});
+
+  final VoidCallback onAction;
+  final Widget child;
+
+  @override
+  State<_DirectionalAction> createState() => _DirectionalActionState();
+}
+
+class _DirectionalActionState extends State<_DirectionalAction> {
+  final _focus = FocusNode(debugLabel: 'island action', skipTraversal: true);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.space ||
+        key == LogicalKeyboardKey.gameButtonA) {
+      if (event is KeyDownEvent) widget.onAction();
+      return KeyEventResult.handled;
+    }
+    if (event is KeyDownEvent) node.unfocus(disposition: UnfocusDisposition.previouslyFocusedChild);
+    return switch (key) {
+      LogicalKeyboardKey.arrowUp ||
+      LogicalKeyboardKey.arrowDown ||
+      LogicalKeyboardKey.arrowLeft ||
+      LogicalKeyboardKey.arrowRight => KeyEventResult.handled,
+      _ => KeyEventResult.ignored,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: _focus,
+    skipTraversal: true,
+    onKeyEvent: _key,
+    child: ListenableBuilder(
+      listenable: _focus,
+      builder: (context, child) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(99),
+          border: _focus.hasFocus ? Border.all(color: LiveTvColors.focusFrame, width: 3) : null,
+        ),
+        child: child,
+      ),
+      child: widget.child,
+    ),
+  );
 }

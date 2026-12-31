@@ -10,6 +10,7 @@ import 'package:pure_live/shared/rooms/playback_lines.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
+import 'package:pure_live/tv/widgets/tv_focus_region.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_room_card.dart';
 
@@ -179,8 +180,10 @@ class TvRoomControls extends StatelessWidget {
     required this.onDanmaku,
     required this.onFollow,
     required this.onList,
+    this.onRefresh,
     this.onSettings,
     this.firstButton,
+    this.controlsFocus,
     super.key,
   });
 
@@ -190,6 +193,9 @@ class TvRoomControls extends StatelessWidget {
   /// The node of the first button (the page focuses it when the layer
   /// opens: the room's key node holds the focus, so `autofocus` would not).
   final FocusNode? firstButton;
+
+  /// Focus container wrapping the action row for fallback reading-order entry.
+  final FocusNode? controlsFocus;
 
   /// Whether the room is followed.
   final bool followed;
@@ -206,8 +212,11 @@ class TvRoomControls extends StatelessWidget {
   /// Shows or hides danmaku.
   final VoidCallback onDanmaku;
 
-  /// Follows or unfollows.
-  final VoidCallback onFollow;
+  /// Follows or unfollows; null while follow state is loading or busy.
+  final VoidCallback? onFollow;
+
+  /// Retries or refreshes the blocked room.
+  final VoidCallback? onRefresh;
 
   /// Opens the room list.
   final VoidCallback onList;
@@ -222,8 +231,24 @@ class TvRoomControls extends StatelessWidget {
   Widget _contents(BuildContext context, PlaybackState playback, PlaybackLineChoices lines) {
     final scale = TvScale.of(context);
     final room = controller.room;
+    final playing = controller.stage == RoomStage.playing;
+    final blocked = switch (controller.stage) {
+      RoomStage.loading => false,
+      RoomStage.playing => playback.status == PlaybackStatus.error,
+      _ => true,
+    };
+    final region = controlsFocus;
+    if (region != null && region.hasFocus) {
+      // A refresh or playback transition may remove the focused action.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted || region.hasFocus || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+        tvFocusFirst(region);
+      });
+    }
     final qualities = controller.qualities;
-    final quality = qualities.isEmpty ? null : qualities[controller.qualityIndex.clamp(0, qualities.length - 1)];
+    final quality = !playing || qualities.isEmpty
+        ? null
+        : qualities[controller.qualityIndex.clamp(0, qualities.length - 1)];
     final title = room.title.trim();
     final figures = [
       for (final figure in audienceFigures(room, vipCount: controller.vipCount))
@@ -277,65 +302,80 @@ class TvRoomControls extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(vertical: scale.px(TvOverscan.focusOutset)),
             clipBehavior: Clip.none,
-            child: Row(
-              children: [
-                _gap(
-                  scale,
-                  TvButton(
-                    key: const ValueKey('tv-room-quality'),
-                    focusNode: firstButton,
-                    icon: TvIcons.quality,
-                    label: quality == null ? i18n('tv_quality') : '${i18n('tv_quality')} ${quality.quality}',
-                    onTap: qualities.isNotEmpty ? onQuality : null,
-                  ),
-                ),
-                if (playback.lineCount > 0)
+            child: Focus(
+              focusNode: controlsFocus,
+              canRequestFocus: false,
+              skipTraversal: true,
+              child: Row(
+                children: [
+                  if (blocked && onRefresh != null)
+                    _gap(
+                      scale,
+                      TvButton(
+                        key: const ValueKey('tv-room-refresh'),
+                        icon: AppIcons.refresh,
+                        label: i18n(controller.stage == RoomStage.offline ? 'refresh' : 'retry'),
+                        onTap: onRefresh,
+                      ),
+                    ),
                   _gap(
                     scale,
                     TvButton(
-                      key: const ValueKey('tv-room-line'),
-                      icon: AppIcons.switchLine,
-                      label: lines.name(playback.lineIndex),
-                      onTap: playback.lineCount > 1 ? onLine : null,
+                      key: const ValueKey('tv-room-quality'),
+                      focusNode: firstButton,
+                      icon: TvIcons.quality,
+                      label: quality == null ? i18n('tv_quality') : '${i18n('tv_quality')} ${quality.quality}',
+                      onTap: quality == null ? null : onQuality,
                     ),
                   ),
-                _gap(
-                  scale,
-                  TvButton(
-                    key: const ValueKey('tv-room-danmaku'),
-                    icon: danmakuOn ? TvIcons.danmakuOn : TvIcons.danmakuOff,
-                    label: i18n(danmakuOn ? 'tv_danmaku_on' : 'tv_danmaku_off'),
-                    selected: danmakuOn,
-                    onTap: onDanmaku,
+                  if (playing && playback.lineCount > 0)
+                    _gap(
+                      scale,
+                      TvButton(
+                        key: const ValueKey('tv-room-line'),
+                        icon: AppIcons.switchLine,
+                        label: lines.name(playback.lineIndex),
+                        onTap: playback.lineCount > 1 ? onLine : null,
+                      ),
+                    ),
+                  _gap(
+                    scale,
+                    TvButton(
+                      key: const ValueKey('tv-room-danmaku'),
+                      icon: danmakuOn ? TvIcons.danmakuOn : TvIcons.danmakuOff,
+                      label: i18n(danmakuOn ? 'tv_danmaku_on' : 'tv_danmaku_off'),
+                      selected: danmakuOn,
+                      onTap: onDanmaku,
+                    ),
                   ),
-                ),
-                _gap(
-                  scale,
-                  TvButton(
-                    key: const ValueKey('tv-room-follow'),
-                    icon: followed ? AppIcons.followedHeart : AppIcons.followHeart,
-                    label: i18n(followed ? 'followed' : 'follow'),
-                    selected: followed,
-                    onTap: onFollow,
+                  _gap(
+                    scale,
+                    TvButton(
+                      key: const ValueKey('tv-room-follow'),
+                      icon: followed ? AppIcons.followedHeart : AppIcons.followHeart,
+                      label: i18n(followed ? 'followed' : 'follow'),
+                      selected: followed,
+                      onTap: onFollow,
+                    ),
                   ),
-                ),
-                _gap(
-                  scale,
-                  TvButton(
-                    key: const ValueKey('tv-room-list'),
-                    icon: TvIcons.roomList,
-                    label: i18n('tv_room_list'),
-                    onTap: onList,
+                  _gap(
+                    scale,
+                    TvButton(
+                      key: const ValueKey('tv-room-list'),
+                      icon: TvIcons.roomList,
+                      label: i18n('tv_room_list'),
+                      onTap: onList,
+                    ),
                   ),
-                ),
-                if (onSettings != null)
-                  TvButton(
-                    key: const ValueKey('tv-room-more'),
-                    icon: TvIcons.menuSettings,
-                    label: i18n('tv_room_more_settings'),
-                    onTap: onSettings,
-                  ),
-              ],
+                  if (onSettings != null)
+                    TvButton(
+                      key: const ValueKey('tv-room-more'),
+                      icon: TvIcons.menuSettings,
+                      label: i18n('tv_room_more_settings'),
+                      onTap: onSettings,
+                    ),
+                ],
+              ),
             ),
           ),
           SizedBox(height: scale.px(8)),
@@ -345,7 +385,8 @@ class TvRoomControls extends StatelessWidget {
     );
   }
 
-  Widget _gap(TvScale scale, Widget child) => Padding(
+  Widget _gap(TvScale scale, TvButton child) => Padding(
+    key: ObjectKey(child.key),
     padding: EdgeInsets.only(right: scale.px(10)),
     child: child,
   );

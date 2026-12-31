@@ -384,8 +384,14 @@ class TvRoomDialog extends StatelessWidget {
 
 /// Unfollows [room] after asking (U.15a c9, c12: the focus on "取消", the
 /// main button "取消关注" in the error colour); completes with whether it
-/// was unfollowed.
-Future<bool> tvUnfollowRoom(BuildContext context, {required LiveStore store, required LiveRoom room}) async {
+/// was unfollowed. A playback page may invalidate the question on a room switch.
+Future<bool> tvUnfollowRoom(
+  BuildContext context, {
+  required LiveStore store,
+  required LiveRoom room,
+  Future<void>? cancel,
+  bool Function()? stillCurrent,
+}) async {
   final name = room.displayNick(platformName(room.platform));
   final confirmed = await showTvConfirm(
     context,
@@ -393,17 +399,10 @@ Future<bool> tvUnfollowRoom(BuildContext context, {required LiveStore store, req
     message: i18n('unfollow_message', args: {'name': name}),
     confirmLabel: i18n('unfollow'),
     danger: true,
+    cancel: cancel,
   );
-  if (!confirmed) return false;
-  try {
-    if (!await store.follows.remove(room)) return false;
-    AppNavigator.toast(i18n('room_unfollowed', args: {'name': name}));
-    return true;
-  } on Object catch (error, stack) {
-    log('Unfollow failed', name: 'TvRoomDialog', error: error, stackTrace: stack);
-    AppNavigator.toast(i18n('favorite_changes_save_failed'));
-    return false;
-  }
+  if (!confirmed || !context.mounted || !(stillCurrent?.call() ?? true)) return false;
+  return await unfollowRoom(context, store: store, room: room, confirmed: true, stillCurrent: stillCurrent);
 }
 
 /// Sets the tags of [room] (U.15a c11): a room not followed is followed

@@ -202,10 +202,8 @@ class LiveIslandHostState extends State<LiveIslandHost> {
   }) {
     if (!mounted) return;
     if (_queue.isNotEmpty && _queue.first.message == message && _queue.first.actionLabel == actionLabel) {
-      _queue.first.timer?.cancel();
-      _queue.first.timer = Timer(duration, () => dismiss(_queue.first.id));
-      setState(() {});
-      return;
+      // A matching label may be a new action for a different room with the same name.
+      _queue.removeAt(0).timer?.cancel();
     }
     final id = ++_seq;
     final entry = _LiveIslandEntry(
@@ -316,9 +314,11 @@ class LiveIslandHostState extends State<LiveIslandHost> {
           tone: item.tone,
           icon: item.icon,
           actionLabel: item.actionLabel,
+          focusAction: item.id == _seq && MediaQuery.navigationModeOf(context) == NavigationMode.directional,
           onAction: item.onAction == null
               ? null
               : () {
+                  if (!_queue.contains(item)) return;
                   final fn = item.onAction!;
                   dismiss(item.id);
                   fn();

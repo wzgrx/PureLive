@@ -106,9 +106,11 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
     final client = _client;
     if (_polling || _busy || client == null || !client.paired) return;
     _polling = true;
+    final previous = _status;
+    bool current() => mounted && !_busy && identical(client, _client) && identical(previous, _status);
     try {
       final status = await client.status();
-      if (mounted && identical(client, _client)) {
+      if (current()) {
         setState(() {
           final old = _status?['state'];
           final next = status['state'];
@@ -122,7 +124,7 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
         });
       }
     } on Object {
-      if (mounted && identical(client, _client)) {
+      if (current()) {
         setState(() {
           _status = null;
           _message = i18n('remote_control_failed');
@@ -163,9 +165,17 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
 
   Future<void> _command(String command, {double? value}) => _run(() async {
     final target = _status?['targetId'];
-    if (target is! String || _client == null) throw StateError('no target');
-    await _client!.command(target, command, value: value);
-    if (mounted) _status = await _client!.status();
+    final client = _client;
+    if (target is! String || client == null) throw StateError('no target');
+    try {
+      await client.command(target, command, value: value);
+    } finally {
+      // Refresh even on a stale target rejection. Never replay the command.
+      if (mounted && identical(client, _client)) {
+        final status = await client.status();
+        if (mounted && identical(client, _client)) _status = status;
+      }
+    }
   });
 
   Future<void> _scan() => _run(() async {
@@ -222,6 +232,9 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
     final state = _status?['state'];
     final fields = state is Map ? state : const <String, Object?>{};
     final available = fields['commands'] is List ? fields['commands'] as List : const <String>[];
+    final followed = fields['followed'] == true;
+    final followTarget = _status?['targetId'];
+    final followReady = fields['followReady'] == true && fields['followed'] is bool && followTarget is String;
     final volume = fields['volume'];
     final selectedVolume = _dragVolume ?? (volume is num ? volume.toDouble().clamp(0.0, 1.0) : 0.5);
     final paired = _client?.paired ?? false;
@@ -501,7 +514,17 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
                         builder: (context, constraints) {
                           final wide = constraints.maxWidth >= 520;
                           final dpad = _buildDPad(context, available);
-                          final transport = _buildMediaTransport(context, available);
+                          final transport = _buildMediaTransport(
+                            context,
+                            available,
+                            followed: followed,
+                            onFollow: followReady
+                                ? () {
+                                    if (_status?['targetId'] != followTarget) return;
+                                    unawaited(_command('follow', value: followed ? 0 : 1));
+                                  }
+                                : null,
+                          );
                           if (wide) {
                             return Row(
                               children: [
@@ -820,11 +843,16 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
   }
 
   /// Dedicated system navigation & media transport bar matching Sheet 10.
-  Widget _buildMediaTransport(BuildContext context, List<dynamic> available) {
+  Widget _buildMediaTransport(
+    BuildContext context,
+    List<dynamic> available, {
+    required bool followed,
+    required VoidCallback? onFollow,
+  }) {
     bool can(String cmd) => !_busy && available.contains(cmd);
 
     Widget keyButton(String cmd, String label, {bool primary = false}) {
-      final enabled = can(cmd);
+      final action = cmd == 'follow' ? onFollow : () => unawaited(_command(cmd));
       const shape = RoundedRectangleBorder(borderRadius: AppRadii.button);
       if (primary) {
         return FilledButton(
@@ -834,7 +862,7 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
             shape: shape,
           ),
-          onPressed: enabled ? () => unawaited(_command(cmd)) : null,
+          onPressed: can(cmd) ? action : null,
           child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
         );
       }
@@ -845,7 +873,7 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
           shape: shape,
         ),
-        onPressed: enabled ? () => unawaited(_command(cmd)) : null,
+        onPressed: can(cmd) ? action : null,
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       );
     }
@@ -883,6 +911,8 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
         row([
           keyButton('fullscreen', i18n('fullscreen')),
           keyButton('danmaku', i18n('danmaku')),
+          if (available.contains('follow'))
+            keyButton('follow', i18n(followed ? 'followed' : 'follow'), primary: followed),
           keyButton('mute', i18n('mute')),
         ]),
       ],

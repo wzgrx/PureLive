@@ -27,14 +27,12 @@ import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
-import 'package:pure_live/shared/remote/playback_target.dart';
 import 'package:pure_live/shared/rooms/auto_room_switch.dart';
 import 'package:pure_live/shared/rooms/playback_hud.dart';
 import 'package:pure_live/shared/rooms/playback_interruption.dart';
 import 'package:pure_live/shared/rooms/playback_lines.dart';
 import 'package:pure_live/shared/rooms/room_area.dart';
 import 'package:pure_live/shared/rooms/room_gain.dart';
-import 'package:pure_live/shared/rooms/room_menu.dart';
 import 'package:pure_live/shared/rooms/room_rotation_dialog.dart';
 import 'package:pure_live/shared/rooms/timed_room_rotation.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
@@ -42,6 +40,7 @@ import 'package:pure_live/shared/translate/translation_widgets.dart';
 import 'package:pure_live/shared/translate/tv_translation_dialog.dart';
 import 'package:pure_live/tv/room/tv_chat_panel.dart';
 import 'package:pure_live/tv/room/tv_danmaku_drawer.dart';
+import 'package:pure_live/tv/room/tv_room_follow_remote.dart';
 import 'package:pure_live/tv/room/tv_room_overlays.dart';
 import 'package:pure_live/tv/room/tv_room_settings_panel.dart';
 import 'package:pure_live/tv/room/tv_super_chat_panel.dart';
@@ -50,9 +49,9 @@ import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/wallpaper/tv_wallpaper_layer.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 import 'package:pure_live/tv/widgets/tv_dialogs.dart';
+import 'package:pure_live/tv/widgets/tv_focus_region.dart';
 import 'package:pure_live/tv/widgets/tv_focusable.dart';
 import 'package:pure_live/tv/widgets/tv_room_appointment.dart';
-import 'package:pure_live/tv/widgets/tv_room_dialog.dart';
 import 'package:pure_live/tv/widgets/tv_saved_queue_add.dart';
 import 'package:pure_live/tv/widgets/tv_settings_rows.dart';
 import 'package:pure_live/tv/widgets/tv_status.dart';
@@ -118,7 +117,7 @@ MpvEngineConfig tvEngineConfig(
 ///
 /// The picture fills the screen with the flying danmaku over it. The remote:
 /// - OK shows or hides the controls (quality, line, danmaku, follow,
-///   refresh, room list); on a failed or offline room OK retries;
+///   refresh, room list); on a failed or offline room OK opens controls on refresh/retry;
 /// - Up and Down switch to the previous or next room of the list the room
 ///   was opened from (presses within 300 ms add up, then one switch), the
 ///   list wraps around; a banner names the new room;
@@ -166,6 +165,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
 
   final FocusNode _keys = FocusNode(debugLabel: 'tv room keys');
   final FocusNode _firstControl = FocusNode(debugLabel: 'tv room first control');
+  final FocusNode _controlsFocus = FocusNode(debugLabel: 'tv room controls');
   final FocusNode _captureFocus = FocusNode(debugLabel: 'tv room frame capture');
   final _frameCapture = TvVideoFrameCaptureAction();
   final FocusNode _superChatFocus = FocusNode(debugLabel: 'tv room super chats');
@@ -209,6 +209,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   ValueNotifier<LiveRoom?>? _shown;
   PlaybackRemote? _remote;
   RemotePlaybackTarget? _remoteTarget;
+  late final TvRoomFollowCoordinator _follow;
 
   /// How long the controls stay without a key.
   static const Duration controlsTimeout = Duration(seconds: 6);
@@ -235,6 +236,10 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   @visibleForTesting
   MpvEngineConfig? get sessionConfig => _sessionConfig;
 
+  /// Follow coordinator for testing/diagnostics.
+  @visibleForTesting
+  TvRoomFollowCoordinator get follow => _follow;
+
   @override
   void initState() {
     super.initState();
@@ -250,6 +255,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _wallpaperReady = TvWallpaperVideo.hold();
     // Music gives the speakers to the room.
     unawaited(yieldMusicToOtherPlayback(ref));
+    _follow = TvRoomFollowCoordinator(store: ref.read(storeProvider));
     final arguments = widget.route.arguments;
     if (arguments case LiveRoomArgs(:final onRetire)) {
       onRetire?.call(_retired.future);
@@ -275,21 +281,21 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       _followsSyncSub = ref.read(storeProvider).follows.watchAll().listen(_mergeLiveFollows, onError: (Object _) {});
     }
     _remote = ref.read(appServicesProvider).remoteControl;
-    _remoteTarget = playbackRemoteTarget(
-      available: () => mounted && (ModalRoute.isCurrentOf(context) ?? true),
+    _remoteTarget = buildTvRoomRemoteTarget(
+      available: () => mounted && (ModalRoute.of(context)?.isCurrent ?? true),
       room: () => _room,
       session: () => _controller?.session,
       refresh: () async => await _controller?.load(),
       volume: (value) async => await _controller?.setVolume(value, save: true),
-      navigation: {
-        for (final key in ['previous', 'next', 'up', 'down', 'left', 'right', 'ok', 'back']) key: () => _remoteKey(key),
-        'danmaku': () async {
-          final settings = ref.read(storeProvider).settings;
-          final visible = settings.get(Settings.enableDanmakuDisplay) && !settings.get(Settings.hideDanmaku);
-          await setTvDanmakuVisible(settings, visible: !visible);
-          return true;
-        },
+      onKey: _remoteKey,
+      onToggleDanmaku: () async {
+        final settings = ref.read(storeProvider).settings;
+        final visible = settings.get(Settings.enableDanmakuDisplay) && !settings.get(Settings.hideDanmaku);
+        await setTvDanmakuVisible(settings, visible: !visible);
+        return true;
       },
+      follow: _follow,
+      onSetFollow: _setFollow,
     );
     _remote!.register(_remoteTarget!);
     _autoRoomSwitch = AutoRoomSwitch(
@@ -397,11 +403,14 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     TvWallpaperVideo.trackCleanup(previousClose);
     final site = ref.read(sitesProvider).maybeOf(room.platform);
     if (site == null) {
+      _follow.sync(null);
       _problem = i18n('platform_retired');
       return;
     }
     _problem = null;
     _shown?.value = room;
+    _follow.sync(room, newVisit: true);
+    if (_controls) _touch();
     final store = ref.read(storeProvider);
     final danmaku = ref.read(danmakuProvider);
     final config = _sessionConfig = tvEngineConfig(
@@ -448,6 +457,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   void _syncAutoRoomSwitch() {
     final controller = _controller;
     if (controller == null) return;
+    // A link can resolve to a different canonical room (e.g. a video to its channel).
+    if (_follow.sync(controller.room) && _controls) _touch();
     controller.reevaluateInterruptionRestoration();
     if (_rotation.active) _rotation.observe(controller.room, eligible: _canRotate);
     _autoRoomSwitch?.update(
@@ -792,6 +803,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _followsSyncSub = null;
     _rotation.dispose();
     if (_remoteTarget case final target?) _remote?.unregister(target);
+    _follow.dispose();
     _autoRoomSwitch?.dispose();
     liveRouteObserver.topPage.removeListener(_syncAutoRoomSwitch);
     liveRouteObserver.openPopups.removeListener(_syncAutoRoomSwitch);
@@ -812,6 +824,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     );
     _keys.dispose();
     _firstControl.dispose();
+    _controlsFocus.dispose();
     _captureFocus.dispose();
     _frameCapture.dispose();
     _superChatFocus.dispose();
@@ -822,6 +835,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   LiveRoom? get _room => _controller?.room ?? (_playlist.isEmpty ? null : _playlist[_index]);
 
   void _showControls() {
+    if (_controller == null) return;
     setState(() {
       _controls = true;
       _panel = false;
@@ -830,7 +844,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     _touch();
     _syncAutoRoomSwitch();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _controls && _firstControl.context != null) _firstControl.requestFocus();
+      if (mounted && _controls && (ModalRoute.isCurrentOf(context) ?? true)) tvFocusFirst(_controlsFocus);
     });
   }
 
@@ -843,16 +857,18 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     });
   }
 
-  void _hide() {
+  void _closeOverlays() {
     _hideControls?.cancel();
-    setState(() {
-      _controls = false;
-      _panel = false;
-      _settings = false;
-      _settingsInitialFocus = null;
-      _superChatPanel = false;
-      _chatOpen = false;
-    });
+    _controls = false;
+    _panel = false;
+    _settings = false;
+    _settingsInitialFocus = null;
+    _superChatPanel = false;
+    _chatOpen = false;
+  }
+
+  void _hide() {
+    setState(_closeOverlays);
     _keys.requestFocus();
     _syncAutoRoomSwitch();
   }
@@ -904,31 +920,25 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
   void switchTo(int index, {bool automatic = false}) {
     if (index < 0 || index >= _playlist.length) return;
     if (!automatic && _rotation.active) _stopQueueRotation();
-    final wasPanel = _panel;
+    final restoreKeys = _panel || _controls || _settings || _superChatPanel || _chatOpen;
     setState(() {
+      _closeOverlays();
       // #332: temporary software decode applies only to the current room visit.
       _temporarySoftwareDecode = false;
       _index = index;
       _open(_playlist[index], automatic: automatic);
-      _panel = false;
-      _superChatPanel = false;
       _banner = true;
     });
     _hideBanner?.cancel();
     _hideBanner = Timer(bannerTime, () {
       if (mounted) setState(() => _banner = false);
     });
-    if (wasPanel || _controls) _keys.requestFocus();
-  }
-
-  bool get _blocked {
-    final controller = _controller;
-    if (controller == null) return true;
-    return switch (controller.stage) {
-      RoomStage.failed || RoomStage.offline || RoomStage.unplayable => true,
-      RoomStage.loading => false,
-      RoomStage.playing => controller.session.state.status == PlaybackStatus.error,
-    };
+    if (restoreKeys) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_controls && !_settings && (ModalRoute.of(context)?.isCurrent ?? true)) _keys.requestFocus();
+      });
+    }
+    _syncAutoRoomSwitch();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -953,19 +963,16 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     }
     if (_controls) {
       _touch();
+      if (!_controlsFocus.hasFocus && isTvConfirmKey(key)) {
+        tvFocusFirst(_controlsFocus);
+        return KeyEventResult.handled;
+      }
       // Left, Right and OK belong to the buttons.
       return KeyEventResult.ignored;
     }
     if (isTvConfirmKey(key)) {
       if (event is KeyRepeatEvent) return KeyEventResult.handled;
-      final controller = _controller;
-      if (_blocked) {
-        if (controller != null) {
-          unawaited(controller.stage == RoomStage.offline ? controller.load() : controller.retry());
-        }
-      } else {
-        _showControls();
-      }
+      _showControls();
       return KeyEventResult.handled;
     }
     // A17.4 c3: Left opens the rooms on the left; Right, the menu key and
@@ -992,22 +999,8 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     }
     if (key == 'back') return await AppNavigator.mouseBack();
     if (_chatOpen) return false;
-    if (_panel || _settings || _controls || _superChatPanel) {
-      final focus = FocusManager.instance.primaryFocus;
-      if (key == 'ok') {
-        final context = focus?.context;
-        if (context == null) return false;
-        Actions.maybeInvoke(context, const ActivateIntent());
-        return true;
-      }
-      final direction = switch (key) {
-        'up' => TraversalDirection.up,
-        'down' => TraversalDirection.down,
-        'left' => TraversalDirection.left,
-        'right' => TraversalDirection.right,
-        _ => null,
-      };
-      return direction != null && (focus?.focusInDirection(direction) ?? false);
+    if (_panel || _settings || _controls || _superChatPanel || !_keys.hasFocus) {
+      return await dispatchTvOverlayRemoteKey(_remote, key);
     }
     switch (key) {
       case 'up':
@@ -1019,11 +1012,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       case 'right':
         _openSettings();
       case 'ok':
-        if (_blocked) {
-          await _controller?.retry();
-        } else {
-          _showControls();
-        }
+        _showControls();
       default:
         return false;
     }
@@ -1232,17 +1221,41 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
     if (mounted && _controls) _touch();
   }
 
-  Future<void> _toggleFollow({required bool followed}) async {
+  VoidCallback _followAction(LiveRoomController owner) {
+    final room = owner.room;
+    final desired = !_follow.followed;
+    return () {
+      if (!mounted || !identical(owner, _controller) || !room.hasSameIdentity(owner.room)) return;
+      unawaited(_setFollow(desired: desired));
+    };
+  }
+
+  Future<bool> _setFollow({required bool desired, bool asyncConfirm = false}) async {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
     final room = _room;
-    if (room == null) return;
-    final store = ref.read(storeProvider);
-    _hideControls?.cancel();
-    if (followed) {
-      await tvUnfollowRoom(context, store: store, room: room);
-    } else {
-      await followRoom(store, room);
-    }
-    if (mounted && _controls) _touch();
+    if (room == null) return false;
+    return await _follow.setFollowed(
+      context,
+      room: room,
+      desired: desired,
+      asyncConfirm: asyncConfirm,
+      onPauseTimeout: () => _hideControls?.cancel(),
+      onResumeTimeout: () {
+        if (!mounted || !_controls) return;
+        _touch();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_controls || _controlsFocus.hasFocus || !(ModalRoute.isCurrentOf(context) ?? true)) return;
+          tvFocusFirst(_controlsFocus);
+        });
+      },
+    );
+  }
+
+  void _refreshFromControls() {
+    final controller = _controller;
+    _hide();
+    if (controller == null) return;
+    unawaited(controller.stage == RoomStage.offline ? controller.load() : controller.retry());
   }
 
   Future<void> _switchToEmbeddedPlayback() async {
@@ -1295,7 +1308,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                       key: const ValueKey('tv-room-touch-surface'),
                       behavior: HitTestBehavior.opaque,
                       onTap: () {
-                        if (_blocked || _panel || _settings || _superChatPanel || _chatOpen) return;
+                        if (_panel || _settings || _superChatPanel || _chatOpen) return;
                         if (_controls) {
                           _hide();
                         } else {
@@ -1350,30 +1363,29 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                         right: 0,
                         bottom: 0,
                         child: ListenableBuilder(
-                          listenable: controller,
-                          builder: (context, _) => StreamBuilder<bool>(
-                            stream: ref.read(storeProvider).follows.watchContains(controller.room),
-                            builder: (context, followed) {
-                              final danmakuOn =
-                                  watchSetting(ref, Settings.enableDanmakuDisplay) &&
-                                  !watchSetting(ref, Settings.hideDanmaku);
-                              return TvRoomControls(
-                                controller: controller,
-                                followed: followed.data ?? false,
-                                danmakuOn: danmakuOn,
-                                onQuality: () => unawaited(_pickQuality()),
-                                onLine: () => unawaited(_pickLine()),
-                                onDanmaku: () {
-                                  _touch();
-                                  unawaited(setTvDanmakuVisible(ref.read(storeProvider).settings, visible: !danmakuOn));
-                                },
-                                onFollow: () => unawaited(_toggleFollow(followed: followed.data ?? false)),
-                                onList: _openPanel,
-                                onSettings: () => _openSettings(tab: TvRoomSettingsTab.tools),
-                                firstButton: _firstControl,
-                              );
-                            },
-                          ),
+                          listenable: Listenable.merge([controller, _follow]),
+                          builder: (context, _) {
+                            final danmakuOn =
+                                watchSetting(ref, Settings.enableDanmakuDisplay) &&
+                                !watchSetting(ref, Settings.hideDanmaku);
+                            return TvRoomControls(
+                              controller: controller,
+                              followed: _follow.followed,
+                              danmakuOn: danmakuOn,
+                              onQuality: () => unawaited(_pickQuality()),
+                              onLine: () => unawaited(_pickLine()),
+                              onDanmaku: () {
+                                _touch();
+                                unawaited(setTvDanmakuVisible(ref.read(storeProvider).settings, visible: !danmakuOn));
+                              },
+                              onFollow: _follow.canToggle ? _followAction(controller) : null,
+                              onRefresh: _refreshFromControls,
+                              onList: _openPanel,
+                              onSettings: () => _openSettings(tab: TvRoomSettingsTab.tools),
+                              firstButton: _firstControl,
+                              controlsFocus: _controlsFocus,
+                            );
+                          },
                         ),
                       ),
                     if (_panel)
@@ -1403,12 +1415,15 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
                         right: 0,
                         bottom: 0,
                         child: ListenableBuilder(
-                          listenable: controller,
+                          listenable: Listenable.merge([controller, _follow]),
                           builder: (context, _) => TvRoomSettingsPanel(
                             key: ValueKey('tv-room-settings-host-${_settingsTab.name}'),
                             controller: controller,
                             initialTab: _settingsTab,
                             initialFocus: _settingsInitialFocus,
+                            followed: _follow.followed,
+                            followEnabled: _follow.canToggle,
+                            onFollow: _followAction(controller),
                             onClose: _hide,
                             onChatList: watchSetting(ref, Settings.danmakuListEnabled) ? _showChatList : null,
                             chatFocus: _chatFocus,
