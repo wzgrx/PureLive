@@ -14,6 +14,7 @@ import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/danmaku/gift_words.dart';
 import 'package:pure_live/shared/images.dart';
 
+part 'danmaku_overlay_bitmaps.dart';
 part 'danmaku_overlay_lanes.dart';
 part 'danmaku_overlay_look.dart';
 part 'danmaku_overlay_painter.dart';
@@ -178,6 +179,28 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   late final _Pictures _pictures = _Pictures(_pictureCapacity);
   late final _EmoteImages _images = _EmoteImages(() => scheduleMicrotask(_imagesSettled));
 
+  /// The estimated GPU memory budget of the baked danmaku bitmaps.
+  final _BitmapBudget _bitmapBudget = _BitmapBudget(_maxBakeBytes);
+
+  /// Recorded messages waiting for their bitmap, oldest first.
+  final Queue<_Rendered> _bakeQueue = Queue();
+
+  /// Device pixels per logical pixel the bitmaps are baked at (1.0–2.0).
+  double _bakeRatio = 1;
+
+  /// How many bitmaps were baked in all, and how many bakes failed.
+  int _bakes = 0;
+  int _bakeFailures = 0;
+
+  /// How many draws went through the baked bitmap and the vector recording.
+  int _imageDraws = 0;
+  int _vectorDraws = 0;
+
+  /// A test hook replacing `Picture.toImage`; a bake that throws leaves the
+  /// message on its vector recording, as a failing rasterization does.
+  @visibleForTesting
+  Future<ui.Image> Function(ui.Picture picture, int width, int height)? debugBake;
+
   /// One display refresh and the painted interval, in microseconds: a frame
   /// does not work them out again from the refresh rate and the cap.
   double _period = Duration.microsecondsPerSecond / 60;
@@ -208,6 +231,19 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   Duration _last = Duration.zero;
   Duration? _paintedAt;
   Size? _paintedSize;
+
+  /// The last few intervals between delivered frames (microseconds), newest
+  /// last. Their median is the vsync cadence actually delivered: the partial
+  /// wait before the ticker's first callback and a dropped frame do not move
+  /// it, so the paint gate's tolerance follows the display, not the report.
+  final List<int> _frameIntervals = <int>[];
+
+  /// The vsync interval actually delivered, or null until frames came.
+  int? get _vsyncMicros {
+    if (_frameIntervals.isEmpty) return null;
+    final sorted = [..._frameIntervals]..sort();
+    return sorted[sorted.length ~/ 2];
+  }
 
   /// Lets the ticker run again while only standing danmaku are left.
   Timer? _idle;
@@ -274,6 +310,54 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   /// The text style of the last recorded message.
   @visibleForTesting
   TextStyle? get lastTextStyle => _lastStyle;
+
+  /// How many messages draw a baked bitmap now.
+  @visibleForTesting
+  int get bakedCount => _bitmapBudget.images;
+
+  /// How many bitmaps were baked in all.
+  @visibleForTesting
+  int get bakeCount => _bakes;
+
+  /// How many bakes failed (the message kept its vector recording).
+  @visibleForTesting
+  int get bakeFailureCount => _bakeFailures;
+
+  /// Estimated bytes of live baked bitmaps, evicted ones still drawn included.
+  @visibleForTesting
+  int get bakedBytes => _bitmapBudget.allocatedBytes;
+
+  /// Estimated bytes claimed by bakes in flight.
+  @visibleForTesting
+  int get reservedBakeBytes => _bitmapBudget.reservedBytes;
+
+  /// Messages waiting for their bitmap.
+  @visibleForTesting
+  int get bakeQueueLength => _bakeQueue.length;
+
+  /// How many times a frame drew a bitmap (the baked path).
+  @visibleForTesting
+  int get imageDrawCount => _imageDraws;
+
+  /// How many times a frame replayed a vector recording (the fallback path).
+  @visibleForTesting
+  int get vectorFallbackCount => _vectorDraws;
+
+  /// The bitmap [message] draws now, or null while it draws its vector
+  /// recording (or is not on screen).
+  @visibleForTesting
+  ui.Image? imageOf(LiveMessage message) {
+    for (final item in _items) {
+      if (identical(item.message, message)) return item.picture.image;
+    }
+    return null;
+  }
+
+  /// Changes the estimated bitmap budget (tests); a negative value reads as 0.
+  @visibleForTesting
+  void debugSetMaxBakeBytes(int bytes) {
+    _bitmapBudget.maxBytes = bytes < 0 ? 0 : bytes;
+  }
 
   /// The messages on screen and where they are now.
   @visibleForTesting
@@ -394,6 +478,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncRate();
+    _syncBakeRatio();
   }
 
   /// Reads the display's refresh rate and the interval the cap paints every.
@@ -414,6 +499,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       _listen();
     }
     _syncRate();
+    if (oldWidget.fps != widget.fps || oldWidget.refreshRate != widget.refreshRate) _frameIntervals.clear();
     if (_pictureCapacity != _pictures.capacity) _pictures.resize(_pictureCapacity);
     // A new look lays the lanes out differently: the index says where each
     // lane's last message is, so it is taken again for the messages that
@@ -491,6 +577,10 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     _items.clear();
     _remotes = 0;
     _pending.clear();
+    for (final rendered in _bakeQueue) {
+      rendered._queuedForBake = false;
+    }
+    _bakeQueue.clear();
     _unready = 0;
     _lanesStale = true;
     _frame.value++;
@@ -632,10 +722,21 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     _step = Duration.zero;
     _repeated = false;
     _paintedAt = null;
+    _frameIntervals.clear();
     _ticker.start();
   }
 
+  /// Remembers the interval between two delivered frames: the median of the
+  /// last few is the real cadence, unmoved by a dropped frame or by the
+  /// partial wait before the ticker's first callback (which is not a frame
+  /// interval at all and is never sampled).
+  void _sampleVsync(Duration delta) {
+    _frameIntervals.add(delta.inMicroseconds);
+    if (_frameIntervals.length > 7) _frameIntervals.removeAt(0);
+  }
+
   void _tick(Duration elapsed) {
+    final first = !_ticked;
     var delta = elapsed - _last;
     final repeated = _ticked && delta <= Duration.zero;
     _ticked = true;
@@ -657,16 +758,20 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       // still advances; held/running/visible explicitly own its pause policy.
       if (delta > Duration.zero) _step = delta;
     }
+    if (!first && delta > Duration.zero) _sampleVsync(delta);
     if (!widget.held) {
       _free += delta;
       if (widget.running) _media += delta;
     }
-    // In place: a frame that removes nothing allocates nothing.
-    var changed = false;
+    // In place: a frame that removes nothing allocates nothing. A standing
+    // message leaving changes the picture at once; a scrolling one leaving
+    // rides the next due frame, like its motion.
+    var staticChanged = false;
     var kept = 0;
     for (var i = 0; i < _items.length; i++) {
       final item = _items[i];
       if (item.gone(_clockOf(item), _size.width)) {
+        if (!item.moves) staticChanged = true;
         _forget(item);
         if (!item.local && item.fixed == null) {
           for (var j = 0; j < _laneLast.length; j++) {
@@ -676,7 +781,6 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
             }
           }
         }
-        changed = true;
         continue;
       }
       _items[kept++] = item;
@@ -695,7 +799,9 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       if (expired > 0) _dropPending((waiting) => _free - waiting.at > maxPendingAge);
     }
     _refreshPending();
-    if (!widget.held && !_size.isEmpty) changed = _enter() || changed;
+    var enteredStanding = false;
+    if (!widget.held && !_size.isEmpty) enteredStanding = _enter().standing;
+    _bakePending();
     final moving = _moving;
     // A visible view can receive fewer ticks than the display reports. Once
     // delivered ticks already meet the user's cap, do not halve them again.
@@ -706,10 +812,17 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
         delta > Duration.zero &&
         delta.inMicroseconds >= (Duration.microsecondsPerSecond / cap).floor();
     final painted = _paintedAt;
-    final due = painted == null || deliveredAtCap || (elapsed - painted).inMicroseconds >= _interval - _period / 2;
-    // Standing danmaku paint the same picture: only a message entering,
-    // expiring or leaving, or a new layout, needs a frame.
-    if (changed || _paintedSize != _size || (moving && due)) {
+    // The half-period slack follows the frames actually delivered, not the
+    // rate the display reports: a reported 60 Hz on a 120 Hz cadence must
+    // paint every other refresh, not alternate one and two.
+    final slack = _vsyncMicros?.toDouble() ?? _period;
+    final due = painted == null || deliveredAtCap || (elapsed - painted).inMicroseconds >= _interval - slack / 2;
+    // Standing danmaku paint the same picture: only a standing message
+    // entering or leaving, or a new layout, needs a frame at once. Scrolling
+    // changes ride the cap's cadence, so a busy stream cannot push the layer
+    // past it.
+    final immediate = staticChanged || enteredStanding;
+    if (immediate || _paintedSize != _size || (moving && due)) {
       _paintedAt = elapsed;
       _paintedSize = _size;
       _frame.value++;
@@ -741,6 +854,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     for (final item in _items) {
       item.picture.release();
     }
+    _bakeQueue.clear();
     _pictures.dispose();
     _images.dispose();
     _frame.dispose();
@@ -748,24 +862,27 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   }
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        if (_size != constraints.biggest) {
-          _size = constraints.biggest;
-          _lanesStale = true;
-        }
-        // A wake-up after the layout: only when nothing is ticking, else the
-        // running ticker picks the messages up itself.
-        if (_pending.isNotEmpty && !_ticker.isActive) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => _wake());
-        }
-        // The layer paints at its own rate: a boundary keeps those frames out
-        // of the picture, the chat list and the controls around it.
-        return RepaintBoundary(
-          child: CustomPaint(size: Size.infinite, painter: _DanmakuPainter(this)),
-        );
-      },
-    ),
-  );
+  Widget build(BuildContext context) {
+    _syncBakeRatio();
+    return IgnorePointer(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (_size != constraints.biggest) {
+            _size = constraints.biggest;
+            _lanesStale = true;
+          }
+          // A wake-up after the layout: only when nothing is ticking, else the
+          // running ticker picks the messages up itself.
+          if (_pending.isNotEmpty && !_ticker.isActive) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _wake());
+          }
+          // The layer paints at its own rate: a boundary keeps those frames out
+          // of the picture, the chat list and the controls around it.
+          return RepaintBoundary(
+            child: CustomPaint(size: Size.infinite, painter: _DanmakuPainter(this)),
+          );
+        },
+      ),
+    );
+  }
 }

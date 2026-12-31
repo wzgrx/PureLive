@@ -3,11 +3,13 @@ part of 'danmaku_overlay.dart';
 extension _DanmakuLanes on DanmakuOverlayState {
   /// Lets waiting messages in: the stale ones go, then at most [DanmakuOverlayState.perFrame]
   /// enter, in their order. The lanes and the counting are taken once for the
-  /// frame, not once per waiting message.
-  bool _enter() {
+  /// frame, not once per waiting message. Tells whether what entered scrolls
+  /// or stands: a standing one changes the picture once and needs its own
+  /// frame, a scrolling one rides the frame cadence.
+  ({bool moving, bool standing}) _enter() {
     // Nothing waits, or nothing that waits has its pictures yet: a busy room
     // would otherwise walk the queue every frame for nothing.
-    if (_pending.isEmpty || _unready >= _pending.length) return false;
+    if (_pending.isEmpty || _unready >= _pending.length) return (moving: false, standing: false);
     assert(_remotes == _items.where((item) => !item.local).length, 'the platform count drifted');
     // The look's geometry is the frame's, not each waiting message's: worked
     // out once, then handed to every place.
@@ -41,6 +43,8 @@ extension _DanmakuLanes on DanmakuOverlayState {
     }
     final placed = <_Waiting>{};
     var entered = 0;
+    var enteredMoving = false;
+    var enteredStanding = false;
     var lanesFull = false;
     for (final waiting in _pending) {
       if (entered >= DanmakuOverlayState.perFrame) break;
@@ -73,9 +77,15 @@ extension _DanmakuLanes on DanmakuOverlayState {
       }
       placed.add(waiting);
       entered++;
+      // The one that just entered is the last one on screen.
+      if (_items.last.moves) {
+        enteredMoving = true;
+      } else {
+        enteredStanding = true;
+      }
     }
     if (placed.isNotEmpty) _pending.removeWhere(placed.contains);
-    return entered > 0;
+    return (moving: enteredMoving, standing: enteredStanding);
   }
 
   /// [lanes], [lane] and [top] are the frame's spine (worked out once in

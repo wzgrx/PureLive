@@ -4,8 +4,10 @@ extension _DanmakuRecording on DanmakuOverlayState {
   /// [segments] in [ink], laid out once and recorded (c6): from the cache
   /// when the same content was recorded in the same look.
   _Rendered _render(List<ChatSegment> segments, _Ink ink, double emoteSize, {double opacity = 1}) {
-    final key = (_keyOf(segments), ink, emoteSize, opacity);
-    return _pictures.take(key, () => _record(segments, ink, emoteSize, opacity));
+    final key = (_keyOf(segments), ink, emoteSize, opacity, _bakeRatioKey);
+    final rendered = _pictures.take(key, () => _record(segments, ink, emoteSize, opacity));
+    _enqueueBake(rendered);
+    return rendered;
   }
 
   String _keyOf(List<ChatSegment> segments) {
@@ -345,8 +347,10 @@ extension _DanmakuRecording on DanmakuOverlayState {
     }
     final ink = _Ink.gift(look);
     final tier = waiting.gift ?? LiveGiftTier.valuable;
-    final key = (#gift, text, image == null ? '' : url, tier, ink, look.emoteSize);
-    return _pictures.take(key, () => _recordGift(text, image, ink, look.emoteSize, tier, frames));
+    final key = (#gift, text, image == null ? '' : url, tier, ink, look.emoteSize, _bakeRatioKey);
+    final rendered = _pictures.take(key, () => _recordGift(text, image, ink, look.emoteSize, tier, frames));
+    _enqueueBake(rendered);
+    return rendered;
   }
 
   _Rendered _recordGift(
@@ -612,8 +616,13 @@ final class _AnimatedSlot {
 /// A recorded message, shared by the danmaku showing it. Still pictures and
 /// the words are drawn into [picture]; the animated ones play their frames in
 /// the painter ([animatedSlots]), each on its own period.
+///
+/// A message may also be baked into a GPU bitmap ([_image]). The recording
+/// stays alongside it until [_free] disposes both: a frame still being
+/// rasterized may replay it, and a message that cannot be baked keeps drawing
+/// it for good.
 final class _Rendered {
-  new(this.picture, this.width, this.height, {this.animatedSlots = const [], this.retained = const []}) {
+  new(this._picture, this.width, this.height, {this.animatedSlots = const [], this.retained = const []}) {
     // The frames stay while this message may still be drawn (its pictures
     // are dropped from the emoticon cache far sooner, 64 pictures to 96
     // messages): a released frame would crash `drawImageRect`.
@@ -622,7 +631,9 @@ final class _Rendered {
     }
   }
 
-  final ui.Picture picture;
+  /// The vector recording; the bitmap ([_image]) draws the message once it
+  /// lands, and both are freed together.
+  ui.Picture? _picture;
   final double width;
   final double height;
 
@@ -630,16 +641,58 @@ final class _Rendered {
   final List<_AnimatedSlot> animatedSlots;
   final List<_EmoteFrames> retained;
 
+  /// The baked GPU bitmap; null while the vector [picture] draws the message.
+  ui.Image? _image;
+
+  /// The bitmap's claim on the shared budget, given back by [_free].
+  _BakeReservation? _reservation;
+
+  /// Whether the recording may still be baked: false for a message over the
+  /// size limits or after a failed bake.
+  bool _bakeable = true;
+
+  /// A bake is in flight: the [picture] stays until it is confirmed.
+  bool _baking = false;
+
+  /// The message is already waiting in the bake queue.
+  bool _queuedForBake = false;
+
   int _users = 0;
   bool _cached = true;
   bool _freed = false;
 
-  /// Frees the picture and gives the frames back, once. A later `release`
-  /// or `evict` must not dispose the picture again.
+  /// Whether the message draws its baked bitmap now.
+  bool get baked => _image != null;
+
+  /// The baked bitmap, or null while the vector recording draws it.
+  ui.Image? get image => _image;
+
+  /// The vector recording (kept for the message's lifetime).
+  ui.Picture? get picture => _picture;
+
+  /// Whether a bake may still be started for this message.
+  bool get bakeable => _bakeable;
+
+  /// Whether a bake is in flight.
+  bool get baking => _baking;
+
+  /// Whether the message was freed (its pictures must not be used again).
+  bool get freed => _freed;
+
+  /// How many danmaku draw this message now.
+  int get users => _users;
+
+  /// Frees the bitmap, the budget claim, the recording and the frames, once.
+  /// A later `release` or `evict` must not dispose them again.
   void _free() {
     if (_freed) return;
     _freed = true;
-    picture.dispose();
+    _image?.dispose();
+    _image = null;
+    _reservation?.release();
+    _reservation = null;
+    _picture?.dispose();
+    _picture = null;
     for (final frames in retained) {
       frames.release();
     }
@@ -726,6 +779,23 @@ final class _Pictures {
       victim ??= _olderMap.keys.first;
       _olderMap.remove(victim)!.evict();
     }
+  }
+
+  /// Drops baked messages nobody draws, coldest first, until [bytes] fits in
+  /// [budget]. Returns whether it fits now. Entries on screen are skipped:
+  /// the screen still draws them, so their bytes stay accounted for.
+  bool makeRoomFor(_BitmapBudget budget, int bytes) {
+    if (budget.fits(bytes)) return true;
+    for (final map in [_olderMap, _recentMap]) {
+      for (final key in map.keys.toList()) {
+        if (budget.fits(bytes)) return true;
+        final rendered = map[key];
+        if (rendered == null || rendered.users > 0 || !rendered.baked) continue;
+        map.remove(key);
+        rendered.evict();
+      }
+    }
+    return budget.fits(bytes);
   }
 
   void dispose() {

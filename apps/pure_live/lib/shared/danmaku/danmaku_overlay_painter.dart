@@ -9,6 +9,9 @@ class _DanmakuPainter extends CustomPainter {
   /// per painted frame is garbage at 60 fps.
   final Paint _emotePaint = Paint()..filterQuality = FilterQuality.low;
 
+  /// Reused across frames for baked messages: one textured quad each.
+  final Paint _imagePaint = Paint()..filterQuality = FilterQuality.low;
+
   /// The standing gifts of this frame, drawn after the ones flying: one
   /// reused list, so ordering them costs no second walk of `_items`.
   final List<_Flying> _standing = [];
@@ -42,8 +45,26 @@ class _DanmakuPainter extends CustomPainter {
     if (left >= size.width || left + picture.width <= 0) return;
     canvas
       ..save()
-      ..translate(left, item.y)
-      ..drawPicture(picture.picture);
+      ..translate(left, item.y);
+    // A baked message is one textured quad: its text and outline were
+    // rasterized once, not replayed on every frame. A message waiting for its
+    // bitmap, or one that cannot be baked, replays its vector recording.
+    // The source is the bitmap's device pixels; the destination keeps the
+    // recording's logical size, so the look does not change with the DPR.
+    final image = picture.image;
+    final recording = picture.picture;
+    if (image != null) {
+      state._imageDraws++;
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        Rect.fromLTWH(0, 0, picture.width, picture.height),
+        _imagePaint,
+      );
+    } else if (recording != null) {
+      state._vectorDraws++;
+      canvas.drawPicture(recording);
+    }
     // The animated emoticons, each playing on its own period (a still
     // message has none; the painter repaints every display frame).
     final slots = picture.animatedSlots;
