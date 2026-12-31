@@ -73,6 +73,7 @@ class TranslationDisplayZonesCard extends StatelessWidget {
 
     final landscapeCaptionMode = prefs.effectiveLandscapeCaptionDisplayMode;
     final landscapeCaptionTop = prefs.effectiveLandscapeCaptionTargetOnTop;
+    final allSourceOnly = !prefs.needsAnyTextTranslation();
 
     return Column(
       key: ValueKey('$keyPrefix-display-zones-root'),
@@ -89,6 +90,7 @@ class TranslationDisplayZonesCard extends StatelessWidget {
           badgeLabel: '竖屏状态',
           title: '竖屏分区显示',
           subtitle: '上方视频主播语音字幕与下方聊天列表独立设置',
+          trailing: _pureSourceChip(context, cs: cs, tokens: tokens, allSourceOnly: allSourceOnly),
           children: [
             _zoneBlock(
               context,
@@ -188,6 +190,44 @@ class TranslationDisplayZonesCard extends StatelessWidget {
     );
   }
 
+  Widget _pureSourceChip(
+    BuildContext context, {
+    required ColorScheme cs,
+    required LiveColorTokens tokens,
+    required bool allSourceOnly,
+  }) {
+    final theme = Theme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 96),
+      child: Material(
+        key: ValueKey('$keyPrefix-pure-source-bar'),
+        color: allSourceOnly ? cs.secondaryContainer : cs.surfaceContainerHighest.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          key: allSourceOnly ? null : ValueKey('$keyPrefix-pure-source-preset'),
+          borderRadius: BorderRadius.circular(999),
+          onTap: allSourceOnly ? null : () => onChanged(preferences.toPureSourceOnly()),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: tokens.borderSubtle),
+            ),
+            child: Text(
+              allSourceOnly ? '仅原文中' : '一键仅原文',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: allSourceOnly ? cs.onSecondaryContainer : cs.primary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _orientationCard(
     BuildContext context, {
     required ColorScheme cs,
@@ -198,6 +238,7 @@ class TranslationDisplayZonesCard extends StatelessWidget {
     required String title,
     required String subtitle,
     required List<Widget> children,
+    Widget? trailing,
   }) {
     final theme = Theme.of(context);
     return DecoratedBox(
@@ -250,6 +291,7 @@ class TranslationDisplayZonesCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (trailing != null) ...[const SizedBox(width: 6), trailing],
               ],
             ),
             ...children,

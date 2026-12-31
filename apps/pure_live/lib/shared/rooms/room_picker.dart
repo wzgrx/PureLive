@@ -190,6 +190,7 @@ class RoomPicker extends ConsumerStatefulWidget {
     this.showHiddenSelectionCount = false,
     this.shrinkWrap = false,
     this.onCancel,
+    this.confirmManyLabel,
     super.key,
   });
 
@@ -247,6 +248,9 @@ class RoomPicker extends ConsumerStatefulWidget {
   /// Optional cancel callback folded into the unified batch footer (eliminates
   /// double footers when hosted in an [AppModalDialog]).
   final VoidCallback? onCancel;
+
+  /// Optional override for the batch-confirm primary button label.
+  final String? confirmManyLabel;
 
   @override
   ConsumerState<RoomPicker> createState() => _RoomPickerState();
@@ -567,7 +571,7 @@ class _RoomPickerState extends ConsumerState<RoomPicker> {
                     if (widget.onCancel case final cancel?) DialogCancelButton(onPressed: cancel),
                     DialogActionButton(
                       key: ValueKey('${widget.keyPrefix}-confirm-many'),
-                      label: i18n('room_picker_confirm_many'),
+                      label: widget.confirmManyLabel ?? i18n('room_picker_confirm_many'),
                       onPressed: _committing || _selected.isEmpty
                           ? null
                           : () {
@@ -786,6 +790,8 @@ Future<LiveRoom?> pickStoredRoom(
 /// capped at 70 % of viewport height (BR-122).
 Future<List<LiveRoom>?> pickStoredRooms(
   BuildContext context, {
+  String? title,
+  String? confirmLabel,
   List<LiveRoom> sourceRooms = const [],
   PickerSource initialSource = PickerSource.follows,
   Set<String> excludedKeys = const {},
@@ -796,7 +802,7 @@ Future<List<LiveRoom>?> pickStoredRooms(
 }) => showAppDialog<List<LiveRoom>>(
   context: context,
   builder: (dialog) => AppModalDialog(
-    title: i18n('room_picker_batch_title'),
+    title: title ?? i18n('room_picker_batch_title'),
     wide: true,
     scrollable: false,
     contentPadding: EdgeInsets.zero,
@@ -804,6 +810,7 @@ Future<List<LiveRoom>?> pickStoredRooms(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(dialog).height * 0.7),
       child: RoomPicker(
         keyPrefix: keyPrefix,
+        confirmManyLabel: confirmLabel,
         initialSource: initialSource,
         allowedSources: allowedSources,
         sourceRooms: sourceRooms,

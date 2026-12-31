@@ -24,7 +24,9 @@ import 'package:pure_live/platform/offline_hymt_translator.dart';
 import 'package:pure_live/platform/offline_sherpa_speech.dart';
 import 'package:pure_live/platform/offline_translate.dart';
 import 'package:pure_live/platform/overlay_window.dart';
+import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
+import 'package:pure_live/shared/translate/chat_translation_support.dart';
 import 'package:pure_live/shared/translate/desktop_companion_host_controller.dart';
 import 'package:pure_live/shared/translate/translation_hardware_admission.dart';
 import 'package:pure_live/shared/translate/translation_host_helpers.dart';
@@ -54,6 +56,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     TranslationHttpClient? httpClient,
     Directory? modelRootDir,
     OfflineHyMtEngine? hyMtEngine,
+    this.emoteLibrary,
     OfflineTranslateBridge offlineBridge = const OfflineTranslateBridge(),
     String Function(Uri uri)? modelDownloadProxyResolver,
     this.onLiveSegmentThroughput,
@@ -133,6 +136,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
         _prefs.enabled &&
         _controller != null &&
         _prefs.mode == TranslationMode.localOffline &&
+        _prefs.needsAnyTextTranslation(isLandscape: _isLandscapeViewport) &&
         !_isBackgrounded &&
         _boundHyMtPath != null;
     if (_transientHyMtUses == 0 && !runtimeNeedsHyMt) {
@@ -217,7 +221,34 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _hwDecRetryTimer;
   final Stopwatch _sinceTelemetryUpdate = Stopwatch();
   final OfflineHyMtEngine _hyMtEngine;
+
+  /// Shared platform emoticon library used to strip custom emote codes before MT.
+  final EmoteLibrary? emoteLibrary;
+  bool? _isLandscapeViewport;
   int _transientHyMtUses = 0;
+
+  /// Latest viewport orientation reported by the live room player (`null` outside a room).
+  bool? get isLandscapeViewport => _isLandscapeViewport;
+
+  /// Syncs viewport orientation so pure-source sessions never run background MT.
+  void updateViewportOrientation({required bool? isLandscape}) {
+    if (_disposed || _isLandscapeViewport == isLandscape) return;
+    final prevMt = _prefs.needsAnyTextTranslation(isLandscape: _isLandscapeViewport);
+    _isLandscapeViewport = isLandscape;
+    final ctrl = _controller;
+    if (ctrl == null) return;
+    unawaited(ctrl.setViewportOrientation(isLandscape: isLandscape));
+    if (_prefs.enabled && prevMt != _prefs.needsAnyTextTranslation(isLandscape: isLandscape)) {
+      unawaited(_enqueueLifecycle(_configureActiveProviders));
+    }
+  }
+
+  String _cleanChat(String raw, [LiveMessage? msg]) => cleanLiveChatForTranslation(
+    raw,
+    message: msg,
+    emoteLibrary: emoteLibrary,
+    platform: _attachedRoom?.room.platform ?? '',
+  );
   final AppleNativeTextTranslator _appleText = const AppleNativeTextTranslator();
   late final _offlineText = OnDeviceOfflineTextTranslator(
     bridge: offline.bridge,
@@ -649,7 +680,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed) return;
     _hyMtEngine.resetCache();
     OnDeviceOfflineTextTranslator.clearCache();
-    _clearDanmakuTranslationCache();
+    _danmaku.clear();
     offline.setPreferredHyMtModelId(clean);
     await _reconcileOfflineModelSelection();
   });
@@ -662,7 +693,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     if (_disposed) return;
     if (!enabled) {
       OnDeviceOfflineTextTranslator.clearCache();
-      _clearDanmakuTranslationCache();
+      _danmaku.clear();
     }
     offline.setHyMtEnabled(enabled: enabled);
     await _reconcileOfflineModelSelection();
@@ -767,7 +798,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
         next.targetLanguage != _prefs.targetLanguage ||
         next.sourceLanguage != _prefs.sourceLanguage ||
         next.mode != _prefs.mode) {
-      _clearDanmakuTranslationCache();
+      _danmaku.clear();
     }
     if (next.glossaryRevision != _prefs.glossaryRevision || slangChanged) {
       OnDeviceOfflineTextTranslator.clearCache();
@@ -802,6 +833,8 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
               applied.inputSource != sanitized.inputSource ||
               applied.silenceGateLevel != sanitized.silenceGateLevel ||
               applied.latencyProfile != sanitized.latencyProfile ||
+              applied.needsAnyTextTranslation(isLandscape: _isLandscapeViewport) !=
+                  sanitized.needsAnyTextTranslation(isLandscape: _isLandscapeViewport) ||
               _desiredAsrKey(sanitized) != _boundAsrRuntimeKey;
           if (applied == null || applied.mode != sanitized.mode || applied.latencyProfile != sanitized.latencyProfile) {
             _lastAsrDecodeMs = null;
@@ -818,11 +851,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
             await _configureActiveProviders(prefsOverride: sanitized);
             if (_disposed || writeEpoch != _prefsWriteEpoch) return;
           }
-          final nextCtrlKey = _danmakuConfigKeyOf(sanitized);
-          if (_ctrlDanmakuConfigKey != nextCtrlKey) {
-            _ctrlDanmakuConfigKey = nextCtrlKey;
-            _clearDanmakuTranslationCache();
-          }
+          _danmaku.syncConfigKey(_danmakuConfigKeyOf(sanitized));
           _syncGuardrailTimer();
         }
         _appliedPrefs = sanitized;
@@ -879,7 +908,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   }) async {
     final savedEpoch = ++_cloudWriteEpoch;
     _cloud = selection;
-    _clearDanmakuTranslationCache();
+    _danmaku.clear();
     await store.meta.set(_cloudMetaKey, jsonEncode(selection.toJson()));
     final secrets = store.translation.secrets;
     if (apiKey != null) await secrets.writeApiKey(selection.textProviderKey, apiKey);
@@ -896,7 +925,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       await _enqueueLifecycle(() async {
         await _configureActiveProviders();
         if (!_disposed && savedEpoch == _cloudWriteEpoch) {
-          _clearDanmakuTranslationCache();
+          _danmaku.clear();
         }
       });
     }
@@ -1046,6 +1075,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
             _prefs.enabled &&
             _controller != null &&
             _prefs.mode == TranslationMode.localOffline &&
+            _prefs.needsAnyTextTranslation(isLandscape: _isLandscapeViewport) &&
             !_isBackgrounded &&
             _boundHyMtPath != null;
         if (_transientHyMtUses == 0 && !runtimeNeedsHyMt) {
@@ -1176,6 +1206,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
             _prefs.enabled &&
             _controller != null &&
             _prefs.mode == TranslationMode.localOffline &&
+            _prefs.needsAnyTextTranslation(isLandscape: _isLandscapeViewport) &&
             !_isBackgrounded &&
             _boundHyMtPath != null;
         if (_transientHyMtUses == 0 && !runtimeNeedsHyMt) {
@@ -1347,8 +1378,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   Future<void>? _clearRoomBinding() {
     final sub = _inputSub;
     _inputSub = null;
-    _pendingChatMeta.clear();
-    _clearDanmakuTranslationCache();
+    _danmaku.clear();
     _boundCtrlRoomKey = '';
     _lastAsrDecodeMs = null;
     _lastRtf = null;
@@ -1436,227 +1466,39 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     await _controller?.exitMultiViewMode();
   }
 
-  // Unified per-presentation pending metadata so overflow/expiry/cancel/error evict immediately
-  // without leaving stale 27-second pending locks or orphaned flying-danmaku waiters.
-  final _pendingChatMeta =
-      <
-        String,
-        ({
-          String cacheKey,
-          String targetLanguage,
-          String configKey,
-          int configEpoch,
-          DateTime expiresAt,
-          int submittedAtMs,
-          String sourceText,
-        })
-      >{};
-  final _inFlightPresIdByKey = <String, ({String presId, DateTime expiresAt})>{};
-  final LinkedHashMap<String, ({String text, DateTime insertedAt})> _recentRoomTextTranslations = LinkedHashMap();
-  final LinkedHashSet<String> _settledNoTranslationChat = LinkedHashSet<String>();
-  final _danmakuWaitersByKey = <String, List<Completer<String?>>>{};
-  int _danmakuConfigEpoch = 0;
-  String _ctrlDanmakuConfigKey = '';
-  static const int _maxRecentTextCache = 512;
-  static const int _maxSettledNoTranslationChat = 2048;
-  static const Duration _recentTextCacheTtl = Duration(minutes: 20);
-  static const Set<String> _terminalNoTranslationReasons = {'untranslated', 'noise', 'sameLanguage', 'skipped'};
+  late final DanmakuTranslationCoordinator _danmaku = DanmakuTranslationCoordinator(qaTrace: _qaTrace);
 
-  String _danmakuConfigKeyOf(TranslationPreferences prefs) {
-    final slangSig = prefs.builtInSlangEnabled ? prefs.enabledSlangPacks.join(',') : 'off';
-    // Regular chat & flying danmaku always execute on Tier-1 ML Kit in localOffline mode,
-    // so do not bind this key to async Hy-MT3 1.8B load/unload lifecycle transitions.
-    final modelSig = prefs.mode == TranslationMode.cloudByok
-        ? '${_cloud.textProviderKey}:${_cloud.textModel}:$_cloudWriteEpoch'
-        : (prefs.mode == TranslationMode.companion ? _companionHost : 'offline_mlkit');
-    return '${prefs.targetLanguage}|${prefs.sourceLanguage}|${prefs.glossaryRevision}|$slangSig|${prefs.mode.name}|$modelSig';
-  }
-
-  String _danmakuCacheKey(String cleanedText) => '${_danmakuConfigKeyOf(_prefs)}|$cleanedText';
-
-  String? _readRecentRoomTranslation(String cacheKey) {
-    final hit = _recentRoomTextTranslations.remove(cacheKey);
-    if (hit == null) return null;
-    if (DateTime.now().difference(hit.insertedAt) > _recentTextCacheTtl) return null;
-    _recentRoomTextTranslations[cacheKey] = hit;
-    return hit.text;
-  }
-
-  String? _activeInFlightPresId(String cacheKey, DateTime now) {
-    final entry = _inFlightPresIdByKey[cacheKey];
-    if (entry == null) return null;
-    if (!entry.expiresAt.isAfter(now)) {
-      _inFlightPresIdByKey.remove(cacheKey);
-      return null;
-    }
-    return entry.presId;
-  }
-
-  void _clearDanmakuTranslationCache() {
-    _danmakuConfigEpoch++;
-    _pendingChatMeta.clear();
-    _inFlightPresIdByKey.clear();
-    _recentRoomTextTranslations.clear();
-    _settledNoTranslationChat.clear();
-    for (final waiters in _danmakuWaitersByKey.values) {
-      for (final c in waiters) {
-        if (!c.isCompleted) c.complete(null);
-      }
-    }
-    _danmakuWaitersByKey.clear();
-  }
-
-  void _handleChatSettledWithoutTranslation(List<String> presentationIds, String reason) {
-    if (_disposed || presentationIds.isEmpty) return;
-    final now = DateTime.now();
-    final affectedKeys = <String>{};
-    final isTerminalNoTranslation = _terminalNoTranslationReasons.contains(reason);
-    for (final presId in presentationIds) {
-      final meta = _pendingChatMeta.remove(presId);
-      if (meta == null) continue;
-      if (_inFlightPresIdByKey[meta.cacheKey]?.presId == presId) {
-        _inFlightPresIdByKey.remove(meta.cacheKey);
-      }
-      if (isTerminalNoTranslation && meta.configEpoch == _danmakuConfigEpoch) {
-        _settledNoTranslationChat
-          ..remove(presId)
-          ..add(presId);
-        while (_settledNoTranslationChat.length > _maxSettledNoTranslationChat) {
-          _settledNoTranslationChat.remove(_settledNoTranslationChat.first);
-        }
-      }
-      affectedKeys.add(meta.cacheKey);
-      if (_qaTrace.isActive) {
-        _qaTrace.record({
-          'ev': 'chat_drop',
-          'tsMs': now.millisecondsSinceEpoch,
-          'presId': presId,
-          'reason': reason,
-          'source': meta.sourceText,
-        });
-      }
-    }
-    for (final cacheKey in affectedKeys) {
-      if (!_danmakuWaitersByKey.containsKey(cacheKey)) continue;
-      // Only resolve waiters to null if no other live in-flight request exists for this text.
-      String? replacementPresId;
-      DateTime? replacementExp;
-      for (final entry in _pendingChatMeta.entries) {
-        if (entry.value.cacheKey == cacheKey && entry.value.expiresAt.isAfter(now)) {
-          replacementPresId = entry.key;
-          replacementExp = entry.value.expiresAt;
-          break;
-        }
-      }
-      if (replacementPresId != null && replacementExp != null) {
-        _inFlightPresIdByKey[cacheKey] = (presId: replacementPresId, expiresAt: replacementExp);
-        continue;
-      }
-      final waiters = _danmakuWaitersByKey.remove(cacheKey);
-      if (waiters != null) {
-        final fallback = _readRecentRoomTranslation(cacheKey);
-        for (final c in waiters) {
-          if (!c.isCompleted) c.complete(fallback);
-        }
-      }
-    }
-  }
-
-  void _recordCompletedMessageTranslation(MessageTranslation item) {
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    _settledNoTranslationChat.remove(item.presentationId);
-    final meta = _pendingChatMeta.remove(item.presentationId);
-    if (meta == null) return;
-    if (_inFlightPresIdByKey[meta.cacheKey]?.presId == item.presentationId) {
-      _inFlightPresIdByKey.remove(meta.cacheKey);
-    }
-    // Reject late results from superseded language/glossary/mode transitions.
-    final matchesCurrentConfig =
-        meta.configEpoch == _danmakuConfigEpoch &&
-        meta.configKey == _danmakuConfigKeyOf(_prefs) &&
-        _ctrlDanmakuConfigKey == meta.configKey &&
-        item.targetLanguage == _prefs.targetLanguage &&
-        meta.targetLanguage == _prefs.targetLanguage;
-    if (matchesCurrentConfig && item.translatedText.isNotEmpty) {
-      _recentRoomTextTranslations.remove(meta.cacheKey);
-      _recentRoomTextTranslations[meta.cacheKey] = (text: item.translatedText, insertedAt: DateTime.now());
-      while (_recentRoomTextTranslations.length > _maxRecentTextCache) {
-        _recentRoomTextTranslations.remove(_recentRoomTextTranslations.keys.first);
-      }
-      if (_qaTrace.isActive) {
-        final lat = (nowMs - meta.submittedAtMs).clamp(0, 60000);
-        _qaTrace.record({
-          'ev': 'chat_done',
-          'tsMs': nowMs,
-          'presId': item.presentationId,
-          'source': meta.sourceText,
-          'target': item.translatedText,
-          'latencyMs': lat,
-          'fastPath': lat <= 2,
-        });
-      }
-    }
-    final waiters = _danmakuWaitersByKey.remove(meta.cacheKey);
-    if (waiters != null) {
-      final result = (matchesCurrentConfig && item.translatedText.isNotEmpty) ? item.translatedText : null;
-      for (final c in waiters) {
-        if (!c.isCompleted) c.complete(result);
-      }
-    }
-  }
+  String _danmakuConfigKeyOf(TranslationPreferences prefs) => DanmakuTranslationCoordinator.configKeyOf(
+    prefs,
+    cloud: _cloud,
+    cloudWriteEpoch: _cloudWriteEpoch,
+    companionHost: _companionHost,
+  );
 
   /// Submits one translation per presentation ID for the chat list and flying danmaku.
   void submitChatMessage(String presentationId, LiveMessage message, {String? roomKey}) {
     final ctrl = _controller;
     if (_disposed || !_prefs.enabled || ctrl == null || !ctrl.snapshot.authorization.effectiveVisibleChat) return;
-    if (message.type != LiveMessageType.chat) return;
+    if (!isTranslatableChatMessage(message)) return;
     _syncCanonicalRoomKeyIfChanged();
-    if (_boundCtrlRoomKey.isEmpty) return;
-    if (roomKey != null && roomKey != activeRoomKey) return;
-    final existing = lookupMessageTranslation(activeRoomKey, presentationId, sourceText: message.message);
-    if (existing != null) return;
-    if (_settledNoTranslationChat.contains(presentationId)) return;
-    final now = DateTime.now();
-    if (_pendingChatMeta[presentationId]?.expiresAt.isAfter(now) ?? false) return;
-    final text = AsrTextPostProcessor.cleanChatForTranslation(message.message);
+    if (_boundCtrlRoomKey.isEmpty || (roomKey != null && roomKey != activeRoomKey)) return;
+    if (lookupMessageTranslation(activeRoomKey, presentationId, sourceText: message.message, message: message) !=
+        null) {
+      return;
+    }
+    final text = _cleanChat(message.message, message);
     if (text.isEmpty) return;
-    final desiredConfigKey = _danmakuConfigKeyOf(_prefs);
-    final configSynced = _ctrlDanmakuConfigKey == desiredConfigKey;
-    final cacheKey = '$desiredConfigKey|$text';
     final batcher = ctrl.messageBatcher;
-    final expiresAt = now.add(batcher.maxPendingWait + batcher.batchTimeout);
-    final nowMs = now.millisecondsSinceEpoch;
-    if (_pendingChatMeta.length >= ctrl.messageStore.maxEntriesPerRoom) {
-      final oldestId = _pendingChatMeta.keys.first;
-      final oldestMeta = _pendingChatMeta.remove(oldestId);
-      if (oldestMeta != null && _inFlightPresIdByKey[oldestMeta.cacheKey]?.presId == oldestId) {
-        _inFlightPresIdByKey.remove(oldestMeta.cacheKey);
-      }
-    }
-    _pendingChatMeta[presentationId] = (
-      cacheKey: cacheKey,
-      targetLanguage: _prefs.targetLanguage,
-      configKey: desiredConfigKey,
-      configEpoch: _danmakuConfigEpoch,
-      expiresAt: expiresAt,
-      submittedAtMs: nowMs,
-      sourceText: text,
+    final accepted = _danmaku.tryRegisterSubmission(
+      presentationId: presentationId,
+      cleanedText: text,
+      userName: message.userName,
+      prefs: _prefs,
+      desiredConfigKey: _danmakuConfigKeyOf(_prefs),
+      maxEntriesPerRoom: ctrl.messageStore.maxEntriesPerRoom,
+      pendingTtl: batcher.maxPendingWait + batcher.batchTimeout,
     );
-    if (configSynced && _activeInFlightPresId(cacheKey, now) == null) {
-      if (_inFlightPresIdByKey.length >= ctrl.messageStore.maxEntriesPerRoom) {
-        _inFlightPresIdByKey.remove(_inFlightPresIdByKey.keys.first);
-      }
-      _inFlightPresIdByKey[cacheKey] = (presId: presentationId, expiresAt: expiresAt);
-    }
-    if (_qaTrace.isActive) {
-      _qaTrace.record({
-        'ev': 'chat_submit',
-        'tsMs': nowMs,
-        'presId': presentationId,
-        'user': message.userName,
-        'source': text,
-      });
-    }
+    if (!accepted) return;
     unawaited(
       ctrl.handleChatMessage(
         TranslatableChatMessage(kind: TranslatableChatKind.text, plainText: text, senderName: message.userName),
@@ -1668,122 +1510,61 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   /// Uses the chat list's presentation ID and returns immediately while a translation is pending.
   String? translateDanmakuLine(String presentationId, LiveMessage message) {
     if (!_prefs.enabled || _prefs.danmakuDisplayMode == TranslationDisplayMode.sourceOnly) return null;
-    final text = AsrTextPostProcessor.cleanChatForTranslation(message.message);
+    if (!isTranslatableChatMessage(message)) return null;
+    final text = _cleanChat(message.message, message);
     if (text.isEmpty) return null;
-    final desiredConfigKey = _danmakuConfigKeyOf(_prefs);
-    if (_ctrlDanmakuConfigKey != desiredConfigKey) return null;
-    final cacheKey = _danmakuCacheKey(text);
-    final cached = _readRecentRoomTranslation(cacheKey);
-    if (cached != null && cached.isNotEmpty) return cached;
-    final now = DateTime.now();
-    if (_activeInFlightPresId(cacheKey, now) == null) {
-      submitChatMessage(presentationId, message);
-    }
-    return lookupMessageTranslation(activeRoomKey, presentationId)?.translatedText;
+    return _danmaku.translateLine(
+      cleanedText: text,
+      desiredConfigKey: _danmakuConfigKeyOf(_prefs),
+      submit: () => submitChatMessage(presentationId, message),
+      lookupExisting: () => lookupMessageTranslation(activeRoomKey, presentationId)?.translatedText,
+    );
   }
 
   /// Resolves a flying danmaku translation without duplicating in-flight chat translations,
   /// returning immediately on cache/instant hits or awaiting up to [timeout] for ML Kit/cloud.
-  Future<String?> resolveDanmakuTranslation(LiveMessage message, {Duration? timeout, String? roomKey}) async {
+  Future<String?> resolveDanmakuTranslation(LiveMessage message, {Duration? timeout, String? roomKey}) {
     final ctrl = _controller;
     if (_disposed ||
         !_prefs.enabled ||
         _prefs.danmakuDisplayMode == TranslationDisplayMode.sourceOnly ||
         ctrl == null ||
         !ctrl.snapshot.authorization.effectiveVisibleChat) {
-      return null;
+      return Future<String?>.value();
     }
     _syncCanonicalRoomKeyIfChanged();
-    if (_boundCtrlRoomKey.isEmpty) return null;
-    if (roomKey != null && roomKey != activeRoomKey) return null;
+    if (_boundCtrlRoomKey.isEmpty || (roomKey != null && roomKey != activeRoomKey)) {
+      return Future<String?>.value();
+    }
+    final text = _cleanChat(message.message, message);
+    if (text.isEmpty) return Future<String?>.value();
     final effectiveTimeout =
         timeout ??
         (_prefs.mode == TranslationMode.localOffline
             ? const Duration(milliseconds: 850)
             : const Duration(milliseconds: 1600));
-    final text = AsrTextPostProcessor.cleanChatForTranslation(message.message);
-    if (text.isEmpty) return null;
-    final desiredConfigKey = _danmakuConfigKeyOf(_prefs);
-    if (_ctrlDanmakuConfigKey != desiredConfigKey) return null;
-    final sw = _qaTrace.isActive ? (Stopwatch()..start()) : null;
-    void traceResolve(String? result, {required bool timedOut}) {
-      if (!_qaTrace.isActive) return;
-      sw?.stop();
-      _qaTrace.record({
-        'ev': 'danmaku_resolve',
-        'tsMs': DateTime.now().millisecondsSinceEpoch,
-        'user': message.userName,
-        'source': text,
-        'target': result ?? '',
-        'latencyMs': sw?.elapsedMilliseconds ?? 0,
-        'timedOut': timedOut,
-        'mode': _prefs.danmakuDisplayMode.name,
-      });
-    }
-
-    final cacheKey = _danmakuCacheKey(text);
-    final recent = _readRecentRoomTranslation(cacheKey);
-    if (recent != null && recent.isNotEmpty) {
-      traceResolve(recent, timedOut: false);
-      return recent;
-    }
-    if (_prefs.mode == TranslationMode.localOffline) {
-      final instant = _offlineText.tryTranslateInstantSync(
-        text,
-        targetLanguage: _prefs.targetLanguage,
-        sourceLanguage: _prefs.sourceLanguage,
-        glossary: _prefs.glossary,
-        roomKey: activeRoomKey,
-        streamerKey: _attachedRoom?.room.nick ?? '',
-        builtInSlangEnabled: _prefs.builtInSlangEnabled,
-        enabledSlangPacks: _prefs.enabledSlangPacks,
-      );
-      if (instant != null) {
-        final out = instant.isNotEmpty ? instant : null;
-        traceResolve(out, timedOut: false);
-        return out;
-      }
-    }
-    final waiter = Completer<String?>();
-    (_danmakuWaitersByKey[cacheKey] ??= []).add(waiter);
-    final now = DateTime.now();
-    final existingPresId = _activeInFlightPresId(cacheKey, now);
-    final presId = existingPresId ?? 'fly-${message.userName.hashCode}-${cacheKey.hashCode}';
-    if (existingPresId == null) {
-      submitChatMessage(presId, message, roomKey: roomKey);
-    }
-    final immediate = lookupMessageTranslation(activeRoomKey, presId, sourceText: message.message);
-    if (immediate != null && immediate.translatedText.isNotEmpty) {
-      _danmakuWaitersByKey[cacheKey]?.remove(waiter);
-      if (_danmakuWaitersByKey[cacheKey]?.isEmpty ?? false) _danmakuWaitersByKey.remove(cacheKey);
-      traceResolve(immediate.translatedText, timedOut: false);
-      return immediate.translatedText;
-    }
-    if (!_pendingChatMeta.containsKey(presId) && _activeInFlightPresId(cacheKey, now) == null) {
-      _danmakuWaitersByKey[cacheKey]?.remove(waiter);
-      if (_danmakuWaitersByKey[cacheKey]?.isEmpty ?? false) _danmakuWaitersByKey.remove(cacheKey);
-      final cachedFallback = _readRecentRoomTranslation(cacheKey);
-      traceResolve(cachedFallback, timedOut: false);
-      return cachedFallback;
-    }
-    var timedOut = false;
-    try {
-      final resolved = await waiter.future.timeout(
-        effectiveTimeout,
-        onTimeout: () {
-          timedOut = true;
-          return _readRecentRoomTranslation(cacheKey);
-        },
-      );
-      traceResolve(resolved, timedOut: timedOut && (resolved == null || resolved.isEmpty));
-      return resolved;
-    } finally {
-      final list = _danmakuWaitersByKey[cacheKey];
-      if (list != null) {
-        list.remove(waiter);
-        if (list.isEmpty) _danmakuWaitersByKey.remove(cacheKey);
-      }
-    }
+    return _danmaku.resolveFlying(
+      message: message,
+      cleanedText: text,
+      prefs: _prefs,
+      desiredConfigKey: _danmakuConfigKeyOf(_prefs),
+      timeout: effectiveTimeout,
+      tryInstantSync: _prefs.mode == TranslationMode.localOffline
+          ? () => _offlineText.tryTranslateInstantSync(
+              text,
+              targetLanguage: _prefs.targetLanguage,
+              sourceLanguage: _prefs.sourceLanguage,
+              glossary: _prefs.glossary,
+              roomKey: activeRoomKey,
+              streamerKey: _attachedRoom?.room.nick ?? '',
+              builtInSlangEnabled: _prefs.builtInSlangEnabled,
+              enabledSlangPacks: _prefs.enabledSlangPacks,
+            )
+          : null,
+      submit: (presId) => submitChatMessage(presId, message, roomKey: roomKey),
+      lookup: (presId) =>
+          lookupMessageTranslation(activeRoomKey, presId, sourceText: message.message, message: message),
+    );
   }
 
   /// Submits a read-only SuperChat for priority sidecar translation (never mutates [superChat]).
@@ -1793,7 +1574,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _syncCanonicalRoomKeyIfChanged();
     if (_boundCtrlRoomKey.isEmpty) return;
     if (roomKey != null && roomKey != activeRoomKey) return;
-    final text = AsrTextPostProcessor.cleanChatForTranslation(superChat.message);
+    final text = _cleanChat(superChat.message);
     if (text.isEmpty) return;
     unawaited(
       ctrl.handleChatMessage(
@@ -1804,16 +1585,19 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Looks up a read-only sidecar translation for `(roomKey, presentationId)`.
-  MessageTranslation? lookupMessageTranslation(String roomKey, String presentationId, {String? sourceText}) {
+  MessageTranslation? lookupMessageTranslation(
+    String roomKey,
+    String presentationId, {
+    String? sourceText,
+    LiveMessage? message,
+  }) {
     if (!_prefs.enabled) return null;
     _syncCanonicalRoomKeyIfChanged();
     final hit = _controller?.messageStore.lookup(roomKey, presentationId);
     if (hit == null || hit.targetLanguage != _prefs.targetLanguage) return null;
     if (sourceText != null && hit.sourceText.isNotEmpty) {
-      final cleaned = AsrTextPostProcessor.cleanChatForTranslation(sourceText);
-      if (cleaned.isNotEmpty && cleaned != hit.sourceText && !cleaned.startsWith(hit.sourceText)) {
-        return null;
-      }
+      final cleaned = _cleanChat(sourceText, message);
+      if (cleaned.isNotEmpty && cleaned != hit.sourceText && !cleaned.startsWith(hit.sourceText)) return null;
     }
     return hit;
   }
@@ -1986,10 +1770,12 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     final activatedPrefs = _prefs;
+    final initialLandscape = _isLandscapeViewport;
     _lastDeviceProfile = result.$1;
 
     final ctrl = TranslationSessionController(
       initialPreferences: _sessionPreferences(activatedPrefs),
+      initialIsLandscapeViewport: initialLandscape,
       vadEvaluator: (frame) => _cloudVadSource?.takeDecision(frame) ?? _cloudVadGate?.evaluatePcmIfSupported(frame),
       resourceArbiter: _arbiter,
       budgetGuard: _sharedBudgetGuard,
@@ -1997,7 +1783,8 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       lowLatencyStabilizer: true,
       timingStats: _timings,
       onChatTiming: _scheduleTelemetryUpdate,
-      onChatSettledWithoutTranslation: _handleChatSettledWithoutTranslation,
+      onChatSettledWithoutTranslation: (ids, reason) =>
+          _danmaku.handleSettledWithoutTranslation(ids, reason, disposed: _disposed),
       instantResolver: (text, target) => _offlineText.tryTranslateInstantSync(
         text,
         targetLanguage: target,
@@ -2011,6 +1798,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       ),
     );
     _controller = ctrl;
+    _snapshot = ctrl.snapshot;
     _appliedPrefs = null;
     _stateSub = ctrl.stateStream.listen((snap) {
       _snapshot = snap;
@@ -2051,7 +1839,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       if (!_disposed) notifyListeners();
     });
     _msgSub = ctrl.messageStore.updates.listen((item) {
-      _recordCompletedMessageTranslation(item);
+      _danmaku.recordCompleted(item, prefs: _prefs, currentConfigKey: _danmakuConfigKeyOf(_prefs));
       _scheduleTelemetryUpdate();
     });
     _syncGuardrailTimer();
@@ -2062,7 +1850,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
       await _configureActiveProviders(prefsOverride: activatedPrefs);
     }
     if (!_disposed && identical(_controller, ctrl)) {
-      _ctrlDanmakuConfigKey = _danmakuConfigKeyOf(activatedPrefs);
+      _danmaku.syncedConfigKey = _danmakuConfigKeyOf(activatedPrefs);
     }
     if (_lastMultiviewState != null && !_disposed && identical(_controller, ctrl) && _prefs.enabled) {
       await _applyMultiviewState(_lastMultiviewState!);
@@ -2211,7 +1999,15 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     final candidates = _useLocalAsr(effectivePrefs.mode)
         ? offline.resolveReadyAsrCandidates(effectiveAsrLang)
         : const <ZipformerBundlePaths>[];
-    if (effectivePrefs.mode == TranslationMode.localOffline) {
+    if (!effectivePrefs.needsAnyTextTranslation(isLandscape: _isLandscapeViewport)) {
+      _boundHyMtPath = _lastOfflineWarmUpWarning = null;
+      if (_transientHyMtUses == 0) unawaited(_hyMtEngine.unload());
+      if (effectivePrefs.mode == TranslationMode.companion) {
+        final client = await buildCompanionClient(secrets: store.translation.secrets, resolveHttp: _httpForCompanion);
+        speech = client;
+        nextSpeechKey = client == null ? null : 'companion:${client.baseUri}';
+      }
+    } else if (effectivePrefs.mode == TranslationMode.localOffline) {
       text = _offlineText;
       final hy = offline.resolveHyMtConfig(effectivePrefs, effectiveAsrLang, candidates: candidates);
       _boundHyMtPath = hy?.path;
@@ -2434,11 +2230,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _boundAsrRuntimeKey = nextAsrKey;
     _activeSpeechProvider = speech;
     _activeSpeechKey = nextSpeechKey;
-    final syncedDanmakuKey = _danmakuConfigKeyOf(_prefs);
-    if (_ctrlDanmakuConfigKey != syncedDanmakuKey) {
-      _ctrlDanmakuConfigKey = syncedDanmakuKey;
-      _clearDanmakuTranslationCache();
-    }
+    _danmaku.syncConfigKey(_danmakuConfigKeyOf(_prefs));
     _syncGuardrailTimer();
   }
 
@@ -2497,9 +2289,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _teardownLiveRuntime() async {
     _runtimeEpoch++;
-    _ctrlDanmakuConfigKey = '';
-    _pendingChatMeta.clear();
-    _clearDanmakuTranslationCache();
+    _danmaku.resetRuntime();
     _providerConfigEpoch++;
     _guardrailTimer?.cancel();
     _guardrailTimer = null;
@@ -2618,7 +2408,7 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
     _telemetryTimer?.cancel();
     _guardrailTimer?.cancel();
     _hwDecRetryTimer?.cancel();
-    _clearDanmakuTranslationCache();
+    _danmaku.clear();
     if (_lifecycleBound) {
       WidgetsBinding.instance.removeObserver(this);
       _lifecycleBound = false;
@@ -2657,9 +2447,11 @@ final class TranslationHost extends ChangeNotifier with WidgetsBindingObserver {
 final Provider<TranslationHost> translationHostProvider = Provider<TranslationHost>((ref) {
   final services = ref.watch(appServicesProvider);
   final proxyHost = ref.watch(proxySubscriptionHostProvider);
+  final emoteLibrary = ref.watch(emoteLibraryProvider);
   final host = TranslationHost(
     store: services.store,
     recorder: services.recorder,
+    emoteLibrary: emoteLibrary,
     modelRootDir: Directory('${services.dataRoot.path}${Platform.pathSeparator}offline_models'),
     modelDownloadProxyResolver: (_) {
       if (proxyHost.routingMode != ProxyRoutingMode.manual || proxyHost.localRelayAlive) {

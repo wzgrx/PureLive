@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
+import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
@@ -9,6 +11,8 @@ import 'package:pure_live/features/live_play/danmaku/super_chat_stats.dart';
 import 'package:pure_live/features/live_play/logic/predictive_back.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/translate/chat_translation_support.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
 
@@ -104,6 +108,12 @@ class _TvSuperChatPanelState extends State<TvSuperChatPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final hasScope = context.findAncestorWidgetOfExactType<UncontrolledProviderScope>() != null;
+    if (!hasScope) return _buildDrawer(context, null);
+    return Consumer(builder: (context, ref, _) => _buildDrawer(context, ref.watch(translationHostProvider)));
+  }
+
+  Widget _buildDrawer(BuildContext context, TranslationHost? host) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
     final width = math.min(scale.px(380), MediaQuery.sizeOf(context).width * 0.44);
@@ -122,7 +132,7 @@ class _TvSuperChatPanelState extends State<TvSuperChatPanel> {
           scale.px(TvOverscan.vertical),
         ),
         child: ListenableBuilder(
-          listenable: widget.controller,
+          listenable: host == null ? widget.controller : Listenable.merge([widget.controller, host]),
           builder: (context, _) {
             final active = widget.controller.superChats;
             final history = widget.controller.superChatHistory;
@@ -308,10 +318,7 @@ class _TvSuperChatPanelState extends State<TvSuperChatPanel> {
                                     ),
                                     Padding(
                                       padding: EdgeInsets.all(scale.px(12)),
-                                      child: Text(
-                                        item.message,
-                                        style: scale.font(TvTextSize.body, color: palette.text, height: 1.45),
-                                      ),
+                                      child: _buildSuperChatMessageBody(scale, palette, item, host),
                                     ),
                                   ],
                                 ),
@@ -332,6 +339,35 @@ class _TvSuperChatPanelState extends State<TvSuperChatPanel> {
           },
         ),
       ),
+    );
+  }
+
+  Widget _buildSuperChatMessageBody(
+    TvScale scale,
+    TvPalette palette,
+    LiveSuperChatMessage item,
+    TranslationHost? host,
+  ) {
+    final resolver = host == null
+        ? null
+        : buildSuperChatTranslationResolver(host: host, roomKey: widget.controller.room.identityKey);
+    final translated = resolver?.call(item)?.trim() ?? '';
+    final mode = host?.preferences.chatDisplayMode ?? TranslationDisplayMode.bilingual;
+    final onTop = host?.preferences.chatTargetOnTop ?? false;
+    final mainStyle = scale.font(TvTextSize.body, color: palette.text, height: 1.45);
+    final subStyle = scale.font(TvTextSize.small, color: palette.textSecondary, height: 1.4);
+    if (translated.isEmpty || mode == TranslationDisplayMode.sourceOnly) {
+      return Text(item.message, style: mainStyle);
+    }
+    if (mode == TranslationDisplayMode.targetOnly) {
+      return Text(translated, style: mainStyle);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: onTop
+          ? [Text(translated, style: mainStyle), SizedBox(height: scale.px(4)), Text(item.message, style: subStyle)]
+          : [Text(item.message, style: mainStyle), SizedBox(height: scale.px(4)), Text(translated, style: subStyle)],
     );
   }
 }

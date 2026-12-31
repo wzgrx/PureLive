@@ -123,6 +123,10 @@ class RoomCaptionLayer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final host = ref.watch(translationHostProvider);
+    final isLandscape = layoutKey == 'landscape' || MediaQuery.orientationOf(context) == Orientation.landscape;
+    if (host.isLandscapeViewport != isLandscape) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => host.updateViewportOrientation(isLandscape: isLandscape));
+    }
     return ListenableBuilder(
       listenable: host,
       builder: (context, _) {
@@ -141,7 +145,6 @@ class RoomCaptionLayer extends ConsumerWidget {
                   ? Rect.fromLTWH(0, viewport.height - bottomObstruction, viewport.width, bottomObstruction)
                   : null,
             );
-            final isLandscape = layoutKey == 'landscape' || MediaQuery.orientationOf(context) == Orientation.landscape;
             return LiveCaptionOverlay(
               enabled: true,
               geometry: geometry,

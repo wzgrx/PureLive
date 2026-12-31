@@ -2,6 +2,7 @@
 """Check PureLive issue forms, PR descriptions and changes using only Git and the standard library."""
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -9,9 +10,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FORMS = {'1-bug.yml', '2-feature.yml', '3-platform.yml', '4-ui-ux.yml', '5-translation.yml'}
+APPROVED_ISSUE_LABELS = {'已计划', '已复现', '已修复待发布'}
+TERMINAL_DECLINED_LABELS = {'wontfix', 'invalid', 'duplicate'}
+TEMPLATE_FORBIDDEN_LABELS = TERMINAL_DECLINED_LABELS
 CANONICAL_LABELS = {
-    'bug', 'enhancement', 'documentation', 'accessibility', '待分类', '需要补充信息', '已复现',
-    '已计划', '已修复待发布', '平台失效', '翻译', '界面体验', '待原场景复验',
+    'bug', 'enhancement', 'documentation', 'accessibility', '待分类', '需要补充信息',
+    '平台失效', '翻译', '界面体验', '待原场景复验', *APPROVED_ISSUE_LABELS, *TERMINAL_DECLINED_LABELS,
 }
 BUG_IDS = {
     'preflight', 'version', 'client', 'environment', 'device', 'area', 'network_proxy',
@@ -32,6 +36,7 @@ SECRET = re.compile(
     r'SESSDATA=[A-Za-z0-9%_-]{12,}|bili_jct=[0-9a-fA-F]{16,}|ghp_[A-Za-z0-9]{20,}|'
     r'github_pat_[A-Za-z0-9_]{20,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'
 )
+ISSUE_VALUE_RX = re.compile(r'^[^:：]*[：:](.*)$')
 ISSUE_REF_RX = re.compile(
     r'(?:^|[\s(])(?:(?:Fixes|Closes|Resolves|Refs)\s+)?#\d+\b|'
     r'https?://github\.com/[^\s)]+/(?:issues|discussions)/\d+\b',
@@ -64,10 +69,14 @@ def check_templates(root: Path) -> list[str]:
         if not labels:
             errors.append(f'{name}: expected labels: [...]')
         else:
-            for item in labels[1].split(','):
-                label = item.strip().strip("'\"")
+            names = [item.strip().strip("'\"") for item in labels[1].split(',')]
+            if '待分类' not in names:
+                errors.append(f'{name}: labels must include 待分类')
+            for label in names:
                 if label not in CANONICAL_LABELS:
                     errors.append(f'{name}: unknown label {label!r}')
+                elif label in TEMPLATE_FORBIDDEN_LABELS:
+                    errors.append(f'{name}: forbidden template label {label!r}')
         if name == '1-bug.yml':
             ids = re.findall(r"""^[ \t]+id:[ \t]*['"]?(\w+)['"]?[ \t]*$""", fields.get('body', ''), re.M)
             for field in sorted(BUG_IDS.difference(ids)):
@@ -84,39 +93,76 @@ def check_templates(root: Path) -> list[str]:
     return errors
 
 
-def check_pr_body(body_text: str) -> list[str]:
-    errors = []
+def _pr_sections(body_text: str) -> dict[int, str]:
     body = re.sub(r'<!--.*?-->', '', body_text, flags=re.S)
     section_map: dict[int, str] = {}
     for chunk in re.split(r'^##[ \t]+', body, flags=re.M)[1:]:
         match = re.match(r'^([1-6])\.', chunk)
         if match:
             section_map[int(match.group(1))] = chunk
-    for number in range(1, 7):
-        if number not in section_map:
-            errors.append(f'Missing PR template section ## {number}.')
+    return section_map
 
-    checked = re.compile(r'^[ \t]*- \[[xX]\](?=\s|$)', re.M)
-    sec1 = section_map.get(1, '')
-    type_block = re.split(r'^\s*-\s*\*\*(?:关联\s*Issue|Linked\s*Issue)', sec1, maxsplit=1, flags=re.I | re.M)[0]
+
+def _section_one(sec1: str) -> tuple[list[str], str | None]:
+    row = re.search(r'^[ \t]*-[ \t]*\*\*(?:关联[ \t]*Issue|Linked[ \t]*Issue).*', sec1, re.I | re.M)
+    type_block = sec1[:row.start()] if row else sec1
     selected_types = [
         kind
         for line in type_block.splitlines()
         for kind, label in CHANGE_TYPE_OPTIONS
         if re.match(rf'^[ \t]*- \[[xX]\]\s+{re.escape(label)}', line)
     ]
+    return selected_types, row.group() if row else None
+
+
+def requires_issue_approval(body_text: str) -> bool:
+    types, _ = _section_one(_pr_sections(body_text).get(1, ''))
+    return any(kind in ('feature', 'ui') for kind in types)
+
+
+def extract_same_repo_issues(body_text: str, repo: str = 'wzgrx/PureLive') -> list[int]:
+    _, row = _section_one(_pr_sections(body_text).get(1, ''))
+    value = ISSUE_VALUE_RX.match(row or '')
+    if not value:
+        return []
+    pattern = rf'(?:^|[\s(<,，、])(?:#|https://github\.com/{re.escape(repo)}/issues/)([0-9]+)\b'
+    return list(dict.fromkeys(int(n) for n in re.findall(pattern, value[1], re.I)))
+
+
+def check_linked_issues(body_text: str, issues_data: list[dict], repo: str = 'wzgrx/PureLive') -> list[str]:
+    if not requires_issue_approval(body_text):
+        return []
+    numbers = set(extract_same_repo_issues(body_text, repo))
+    for issue in issues_data:
+        if issue.get('number') not in numbers or 'pull_request' in issue:
+            continue
+        if 'repository_url' in issue and not issue['repository_url'].lower().endswith('/' + repo.lower()):
+            continue
+        if issue.get('state') == 'closed' and issue.get('state_reason') == 'not_planned':
+            continue
+        labels = {label['name'] if isinstance(label, dict) else label for label in issue.get('labels', [])}
+        if labels & APPROVED_ISSUE_LABELS and not labels & TERMINAL_DECLINED_LABELS:
+            return []
+    return [f'Feature/UI PRs must link a non-declined {repo} issue labeled 已计划, 已复现 or 已修复待发布 in section 1.']
+
+
+def check_pr_body(body_text: str) -> list[str]:
+    errors = []
+    section_map = _pr_sections(body_text)
+    for number in range(1, 7):
+        if number not in section_map:
+            errors.append(f'Missing PR template section ## {number}.')
+
+    checked = re.compile(r'^[ \t]*- \[[xX]\](?=\s|$)', re.M)
+    selected_types, issue_line = _section_one(section_map.get(1, ''))
     if len(selected_types) != 1:
         errors.append(f'Select exactly 1 recognized change type in section 1 (found {len(selected_types)}).')
     selected_kind = selected_types[0] if len(selected_types) == 1 else ''
 
-    issue_lines = [
-        line for line in sec1.splitlines()
-        if re.search(r'^\s*-\s*\*\*(?:关联\s*Issue|Linked\s*Issue)', line, re.I)
-    ]
-    if not issue_lines:
+    if not issue_line:
         errors.append('Keep the linked issue line in section 1.')
     else:
-        sep_match = re.match(r'^\s*-\s*\*\*(?:关联\s*Issue|Linked\s*Issue)[^:：]*[：:](.*)$', issue_lines[0], re.I)
+        sep_match = ISSUE_VALUE_RX.match(issue_line)
         if not sep_match:
             errors.append('Keep the colon separator on the linked issue line in section 1.')
         else:
@@ -245,6 +291,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     parser.add_argument('--check-templates', action='store_true')
     parser.add_argument('--base')
     parser.add_argument('--pr-body-file', type=Path)
+    parser.add_argument('--linked-issues-json', type=Path)
+    parser.add_argument('--repo', default='wzgrx/PureLive')
     parser.add_argument('--allow-release-manifests', action='store_true')
     parser.add_argument('--allow-monolith-exempt', action='store_true')
     parser.add_argument('--summary-out', type=Path)
@@ -254,7 +302,16 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         if args.check_templates or not (args.base or args.pr_body_file):
             errors.extend(check_templates(args.root))
         if args.pr_body_file:
-            errors.extend(check_pr_body(args.pr_body_file.read_text(encoding='utf-8')))
+            body = args.pr_body_file.read_text(encoding='utf-8')
+            errors.extend(check_pr_body(body))
+            if args.linked_issues_json is not None:
+                issues = json.loads(args.linked_issues_json.read_text(encoding='utf-8'))
+                errors.extend(check_linked_issues(body, issues, args.repo))
+            elif requires_issue_approval(body):
+                if not extract_same_repo_issues(body, args.repo):
+                    errors.append(f'Feature/UI PRs must link a same-repo {args.repo} issue in section 1.')
+                else:
+                    warnings.append('Offline mode: pass --linked-issues-json to verify issue approval labels.')
         if args.base:
             problems, warnings, stats = check_git_diff(
                 args.root, args.base, args.allow_release_manifests, args.allow_monolith_exempt
@@ -262,7 +319,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             errors.extend(problems)
     except subprocess.CalledProcessError as exc:
         errors.append(f'Git failed: {exc.stderr.strip()}')
-    except OSError as exc:
+    except (OSError, json.JSONDecodeError) as exc:
         errors.append(str(exc))
 
     for warning in warnings:

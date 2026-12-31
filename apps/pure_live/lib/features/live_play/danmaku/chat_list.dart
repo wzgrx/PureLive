@@ -30,6 +30,7 @@ import 'package:pure_live/shared/danmaku/user_marks.dart';
 import 'package:pure_live/shared/images.dart';
 import 'package:pure_live/shared/rooms/platform_texts.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/translate/chat_translation_support.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/shared/translate/translation_widgets.dart';
 
@@ -477,16 +478,32 @@ class _ChatListState extends ConsumerState<ChatList> {
     final chatDisplayMode = translationHost.preferences.chatDisplayMode;
     String? translatedText;
     if (translationHost.preferences.enabled && chatDisplayMode != TranslationDisplayMode.sourceOnly) {
-      final presId = 'chat-${line.id}';
       final roomKey = widget.controller.room.identityKey;
-      final rawSource = line.kind == ChatLineKind.superChat ? line.superChat?.message : line.message?.message;
-      final existing = translationHost.lookupMessageTranslation(roomKey, presId, sourceText: rawSource);
-      if (existing != null) {
-        translatedText = existing.translatedText;
-      } else if (line.kind == ChatLineKind.chat && line.message != null) {
-        translationHost.submitChatMessage(presId, line.message!, roomKey: roomKey);
-      } else if (line.kind == ChatLineKind.superChat && line.superChat != null) {
-        translationHost.submitSuperChat(presId, line.superChat!, roomKey: roomKey);
+      if (line.kind == ChatLineKind.superChat && line.superChat != null) {
+        if (translationHost.preferences.translateSuperChat) {
+          final presId = superChatPresentationId(line.superChat!);
+          final existing = translationHost.lookupMessageTranslation(
+            roomKey,
+            presId,
+            sourceText: line.superChat!.message,
+          );
+          if (existing != null) {
+            translatedText = existing.translatedText;
+          } else {
+            translationHost.submitSuperChat(presId, line.superChat!, roomKey: roomKey);
+          }
+        }
+      } else if ((line.kind == ChatLineKind.chat || line.kind == ChatLineKind.notice) &&
+          line.message != null &&
+          isTranslatableChatMessage(line.message!)) {
+        final presId = 'chat-${line.id}';
+        final rawSource = line.message!.message.isNotEmpty ? line.message!.message : line.text;
+        final existing = translationHost.lookupMessageTranslation(roomKey, presId, sourceText: rawSource);
+        if (existing != null) {
+          translatedText = existing.translatedText;
+        } else {
+          translationHost.submitChatMessage(presId, line.message!, roomKey: roomKey);
+        }
       }
     }
     if (_views[line] case (final made, final message)

@@ -298,6 +298,43 @@ final class TranslationPreferences {
   /// Effective display mode for landscape speech captions (Zone 3).
   TranslationDisplayMode get effectiveLandscapeCaptionDisplayMode => landscapeDisplayMode ?? displayMode;
 
+  /// Whether portrait or windowed captions request translated text.
+  bool get needsPortraitCaptionTranslation => displayMode != TranslationDisplayMode.sourceOnly;
+
+  /// Whether landscape captions request translated text after applying inheritance.
+  bool get needsLandscapeCaptionTranslation =>
+      effectiveLandscapeCaptionDisplayMode != TranslationDisplayMode.sourceOnly;
+
+  /// Whether either caption layout requests translated text.
+  bool get needsCaptionTranslation => needsPortraitCaptionTranslation || needsLandscapeCaptionTranslation;
+
+  /// Uses both layouts until the host reports the viewport orientation.
+  bool needsCaptionTranslationFor({bool? isLandscape}) => switch (isLandscape) {
+    true => needsLandscapeCaptionTranslation,
+    false => needsPortraitCaptionTranslation,
+    null => needsCaptionTranslation,
+  };
+
+  /// Whether flying danmaku or an enabled chat channel requests translated text.
+  bool get needsChatOrDanmakuTranslation =>
+      danmakuDisplayMode != TranslationDisplayMode.sourceOnly ||
+      (chatDisplayMode != TranslationDisplayMode.sourceOnly && (translateVisibleChat || translateSuperChat));
+
+  /// Whether captions, chat, or danmaku request translation, independent of the master switch.
+  bool needsAnyTextTranslation({bool? isLandscape}) =>
+      needsCaptionTranslationFor(isLandscape: isLandscape) || needsChatOrDanmakuTranslation;
+
+  /// Whether the session is enabled with only original text requested.
+  bool isPureSourceTranscription({bool? isLandscape}) => enabled && !needsAnyTextTranslation(isLandscape: isLandscape);
+
+  /// Selects original text on every surface while preserving the master switch and channel preferences.
+  TranslationPreferences toPureSourceOnly() => copyWith(
+    displayMode: TranslationDisplayMode.sourceOnly,
+    landscapeDisplayMode: TranslationDisplayMode.sourceOnly,
+    chatDisplayMode: TranslationDisplayMode.sourceOnly,
+    danmakuDisplayMode: TranslationDisplayMode.sourceOnly,
+  );
+
   /// Effective bilingual order for landscape speech captions (Zone 3).
   bool get effectiveLandscapeCaptionTargetOnTop => landscapeCaptionTargetOnTop ?? targetOnTop;
 

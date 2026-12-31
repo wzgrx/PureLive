@@ -65,7 +65,9 @@
 PureLive 同等欢迎人类开发者与任意 AI 模型（Google Neon、GPT 6.3 Astra、DeepSeek、Qwen、Gemini、Codex 等）提交的 PR，但**全面拥抱 AI 工具绝不等于容忍未经理解与验证的“AI Slop（低质堆砌代码）”**。
 
 ### 4.1 提交前置准则
+- **自动分流**　新建或重新打开 Issue 时，工作流会读取最新标签。尚无分流、审批或终结标签的 Issue 会自动补上 `待分类`。
 - **非微小特性必先立 Issue 定边界（Issue-First）**：Bug 修复、单平台接口修复、文档与多语言润色可直接提 PR；凡新增功能、调整界面结构或修改存储/备份/同步协议，必须先在 Issue 取得 `ACCEPTED` / `SCOPED_ACCEPT` 结论，未达成共识直接抛出的大体积功能 PR 将被直接退回或关闭。
+- **CI 自动核验 Issue-First**　`feature` 或 `ui` PR 须在第 1 节的“关联 Issue”行链接至少一个本仓库 Issue。维护者须先标记 `已计划` 或 `已复现`，CI 也认可 `已修复待发布`。带 `wontfix`、`invalid`、`duplicate` 或以 `not_planned` 关闭的 Issue 不计入审批。任一关联的本仓库 Issue 读取失败时，检查失败。
 - **代码理解与诚实测试义务**：提交者必须能脱离 AI 解释清楚每一处改动的上下文与副作用，并在 PR 模板中如实填写实际跑过的单测命令与实测设备（未测端如实写“未实测”，严禁虚报）。
 
 ### 4.2 六道 PR 合并门禁（机器 CI + 维护者深度审计）

@@ -140,7 +140,7 @@ class TvLivePlayPage extends ConsumerStatefulWidget {
   ConsumerState<TvLivePlayPage> createState() => TvLivePlayPageState();
 }
 
-enum _QueueAction { toggleCurrent, start, stop, open, up, down, remove, schedule, add }
+enum _QueueAction { toggleCurrent, start, stop, open, up, down, remove, schedule, add, removeMany, clear }
 
 /// The TV room's state (tests read [index] and [controller]).
 class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
@@ -725,6 +725,10 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
             label: i18n(saved ? 'room_switch_saved_remove_current' : 'room_switch_saved_add_current'),
           ),
           TvChoice(value: _QueueAction.add, label: i18n('room_queue_pick_many')),
+          if (rooms.isNotEmpty) ...[
+            TvChoice(value: _QueueAction.removeMany, label: i18n('room_queue_remove_many')),
+            TvChoice(value: _QueueAction.clear, label: i18n('room_queue_clear')),
+          ],
           if (_rotation.active)
             TvChoice(value: _QueueAction.stop, label: i18n('room_rotation_stop'))
           else if (rooms.length > 1)
@@ -737,6 +741,20 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
       switch (selected) {
         case _QueueAction.add:
           await showTvSavedQueueAdd(context, sourceRooms: _playlist);
+        case _QueueAction.removeMany:
+          await showTvSavedQueueRemoveMany(
+            context,
+            store: ref.read(storeProvider),
+            saved: rooms,
+            onStopRotationIfUnderTwo: _rotation.active ? _stopQueueRotation : null,
+          );
+        case _QueueAction.clear:
+          await confirmTvSavedQueueClear(
+            context,
+            store: ref.read(storeProvider),
+            count: rooms.length,
+            onStopRotation: _rotation.active ? _stopQueueRotation : null,
+          );
         case _QueueAction.toggleCurrent:
           final changed = await (saved ? store.remove(current) : store.add(current));
           if (!changed && mounted) AppNavigator.toast(i18n('room_switch_saved_edit_failed'));

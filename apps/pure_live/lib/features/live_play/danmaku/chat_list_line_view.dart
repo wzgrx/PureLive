@@ -116,16 +116,67 @@ class ChatLineView extends StatelessWidget {
           ),
         );
       case ChatLineKind.notice:
+        final hasNoticeTranslation =
+            (translatedText?.isNotEmpty ?? false) && chatDisplayMode != TranslationDisplayMode.sourceOnly;
+        final noticeInk = scheme.onSecondaryContainer;
+        final noticeBody = body?.copyWith(color: noticeInk);
         return Container(
           margin: EdgeInsets.symmetric(vertical: sizing.gap(3)),
           padding: EdgeInsets.symmetric(horizontal: 8, vertical: sizing.gap(4)),
           decoration: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(6)),
           child: Row(
+            crossAxisAlignment: hasNoticeTranslation ? CrossAxisAlignment.start : CrossAxisAlignment.center,
             children: [
-              Icon(AppIcons.chatNotice, size: 16 * sizing.scaleIn(theme), color: scheme.onSecondaryContainer),
+              Padding(
+                padding: EdgeInsets.only(top: hasNoticeTranslation ? 2 : 0),
+                child: Icon(AppIcons.chatNotice, size: 16 * sizing.scaleIn(theme), color: noticeInk),
+              ),
               const SizedBox(width: 6),
               Expanded(
-                child: Text(line.text, style: body?.copyWith(color: scheme.onSecondaryContainer)),
+                child: !hasNoticeTranslation
+                    ? Text(line.text, style: noticeBody)
+                    : chatDisplayMode == TranslationDisplayMode.targetOnly
+                    ? Text.rich(
+                        TextSpan(
+                          children: [
+                            chatInline(ChatTranslationBadge(ink: noticeInk)),
+                            TextSpan(text: translatedText, style: noticeBody),
+                          ],
+                        ),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: translationOnTop
+                            ? [
+                                Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      chatInline(ChatTranslationBadge(ink: noticeInk)),
+                                      TextSpan(text: translatedText, style: noticeBody),
+                                    ],
+                                  ),
+                                ),
+                                ChatOriginalNote(
+                                  ink: noticeInk,
+                                  child: Text(
+                                    line.text,
+                                    style: noticeBody?.copyWith(
+                                      fontSize: (noticeBody.fontSize ?? 14) - 1.5,
+                                      color: noticeInk.withValues(alpha: 0.78),
+                                    ),
+                                  ),
+                                ),
+                              ]
+                            : [
+                                Text(line.text, style: noticeBody),
+                                ChatTranslationNote(
+                                  text: translatedText!,
+                                  ink: noticeInk,
+                                  fontSize: (noticeBody?.fontSize ?? 14) - 1.5,
+                                ),
+                              ],
+                      ),
               ),
             ],
           ),

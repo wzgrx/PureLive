@@ -1,6 +1,8 @@
 name: Issue & PR Governance
 
 on:
+  issues:
+    types: [opened, reopened]
   pull_request:
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
   schedule:
@@ -14,7 +16,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: governance-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: governance-${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -22,9 +24,33 @@ defaults:
     shell: bash
 
 jobs:
+  issue-triage-intake:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Add 待分类 to issues without a triage label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          triaged="$(gh api "repos/$REPO/issues/$ISSUE_NUMBER" --jq '
+            ["待分类","需要补充信息","已复现","已计划","已修复待发布","wontfix","invalid","duplicate"] as $triage
+            | any(.labels[].name; . as $name | $triage | index($name) != null)')"
+          if [[ "$triaged" == "false" ]]; then
+            gh api --method POST "repos/$REPO/issues/$ISSUE_NUMBER/labels" -f 'labels[]=待分类'
+          fi
+
   pr-governance:
     name: PR Template, Anti-Monolith & Manifest Gate
     if: ${{ github.event_name == 'pull_request' }}
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -43,7 +69,8 @@ jobs:
           body_file="$(mktemp)"
           summary_file="$(mktemp)"
           pr_json_file="$(mktemp)"
-          trap 'rm -f "$body_file" "$summary_file" "$pr_json_file"' EXIT
+          linked_json="$RUNNER_TEMP/linked_issues.json"
+          trap 'rm -f "$body_file" "$summary_file" "$pr_json_file" "$linked_json"' EXIT
 
           # Fail closed if live PR metadata cannot be fetched after 3 attempts (never fall back to stale event labels).
           fetched=0
@@ -58,6 +85,37 @@ jobs:
           python3 -c 'import json, pathlib, sys; pathlib.Path(sys.argv[2]).write_text(json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")).get("body") or "", encoding="utf-8")' "$pr_json_file" "$body_file"
           has_release_label="$(python3 -c 'import json, sys; pr = json.load(open(sys.argv[1], encoding="utf-8")); print("1" if any(l.get("name") == "release" for l in pr.get("labels", [])) else "0")' "$pr_json_file")"
 
+          python3 - "$body_file" "$REPO" "$linked_json" <<'PY'
+          import json
+          import subprocess
+          import sys
+          import time
+          from pathlib import Path
+          from tools.ci import check_pr_governance
+
+          body_file, repo, output = sys.argv[1:]
+          body = Path(body_file).read_text(encoding="utf-8")
+          required = check_pr_governance.requires_issue_approval(body)
+          issues = []
+          for number in check_pr_governance.extract_same_repo_issues(body, repo):
+              for attempt in range(4):
+                  try:
+                      data = subprocess.check_output(["gh", "api", f"repos/{repo}/issues/{number}"], text=True)
+                      issue = json.loads(data)
+                      if issue.get("number") != number:
+                          raise ValueError("Unexpected issue number")
+                      issues.append(issue)
+                      break
+                  except (subprocess.CalledProcessError, ValueError) as exc:
+                      if attempt < 3:
+                          time.sleep(attempt + 1)
+                      elif required:
+                          sys.exit(f"::error::Failed to retrieve linked issue #{number}: {exc}")
+                      else:
+                          print(f"::warning::Failed to retrieve linked issue #{number}")
+          Path(output).write_text(json.dumps(issues), encoding="utf-8")
+          PY
+
           extra_flags=()
           if [[ "$has_release_label" == "1" ]]; then
             extra_flags+=(--allow-release-manifests)
@@ -68,6 +126,7 @@ jobs:
             --check-templates \
             --base "$BASE_REF" \
             --pr-body-file "$body_file" \
+            --repo "$REPO" --linked-issues-json "$linked_json" \
             --summary-out "$summary_file" \
             "${extra_flags[@]}"
 

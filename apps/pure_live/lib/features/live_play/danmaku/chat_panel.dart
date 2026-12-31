@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_proxy/live_proxy.dart';
 import 'package:live_store/live_store.dart';
-import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
@@ -20,6 +19,7 @@ import 'package:pure_live/features/live_play/replay/room_replay_controls.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/proxy/proxy_subscription_host.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
+import 'package:pure_live/shared/translate/chat_translation_support.dart';
 import 'package:pure_live/shared/translate/translation_control_sheet.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 
@@ -288,19 +288,10 @@ class _ChatPanelState extends State<ChatPanel> with TickerProviderStateMixin {
                         platformHasSuperChats: widget.controller.site.hasSuperChats,
                         translationOnTop: host.preferences.chatTargetOnTop,
                         displayMode: host.preferences.chatDisplayMode,
-                        translationOf:
-                            host.preferences.enabled &&
-                                host.preferences.translateSuperChat &&
-                                host.preferences.chatDisplayMode != TranslationDisplayMode.sourceOnly
-                            ? (sc) {
-                                final presId = 'sc-${sc.userName}-${sc.startTime.millisecondsSinceEpoch}';
-                                final roomKey = widget.controller.room.identityKey;
-                                final hit = host.lookupMessageTranslation(roomKey, presId, sourceText: sc.message);
-                                if (hit != null) return hit.translatedText;
-                                host.submitSuperChat(presId, sc, roomKey: roomKey);
-                                return null;
-                              }
-                            : null,
+                        translationOf: buildSuperChatTranslationResolver(
+                          host: host,
+                          roomKey: widget.controller.room.identityKey,
+                        ),
                       ),
                     );
                   },

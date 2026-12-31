@@ -107,23 +107,54 @@ abstract final class AsrTextPostProcessor {
     });
   }
 
-  static final _chzzkEmote = RegExp(r'\{:[^\{\}\s]{1,48}:\}');
+  static final _knownEmotePatterns = <String, RegExp>{};
+  static final _emoji = RegExp(
+    r'[#*0-9]\uFE0F?\u20E3'
+    r'|[\u{1F1E6}-\u{1F1FF}]{2}'
+    r'|\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}'
+    r'|\p{Extended_Pictographic}(?:[\uFE0E\uFE0F\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic})*',
+    unicode: true,
+  );
 
+  static final _chzzkEmote = RegExp(r'\{:[^\{\}\s]{1,48}:\}');
+  static const _bracketEmote = r'(?:\[[^\[\]\s]{1,32}\]|【[^【】\s]{1,32}】)';
   static final _emotes = RegExp(
-    r'(?:\[[^\[\]\s]{1,32}\]|【[^【】\s]{1,32}】|:[\w+-]{1,32}:)(?:\s*(?:\[[^\[\]\s]{1,32}\]|【[^【】\s]{1,32}】|:[\w+-]{1,32}:))+'
-    r'|\b(Kappa|PogChamp|Pog|LUL|KEKW|KappaPride|monkaS|PepeHands)(?:\s+\1\b)+'
-    r'|(?:\p{Extended_Pictographic}[\uFE0F\u200D]*\s*){2,}',
+    ':[A-Za-z0-9_+-]{1,32}:'
+    '|$_bracketEmote(?:\\s*$_bracketEmote)+'
+    r'|\b(?:Kappa|PogChamp|Pog|LUL|KEKW|KappaPride|monkaS|PepeHands)\b',
     unicode: true,
   );
 
   static final _invisible = RegExp(r'[\u034F\u061C\u200B-\u200F\u2060\uFEFF\u{E0000}-\u{E007F}]+', unicode: true);
+  static final _translatableContent = RegExp(r'\p{L}|\p{N}', unicode: true);
 
-  /// Removes invisible anti-dup tags and emote runs from the translation input
-  /// without changing the original displayed message.
-  static String cleanChatForTranslation(String raw) => raw
-      .replaceAll(_invisible, '')
-      .replaceAll(_chzzkEmote, ' ')
-      .replaceAll(_emotes, ' ')
-      .trim()
-      .replaceAll(_spaces, ' ');
+  /// Replaces literal platform codes with spaces, preferring the longest match.
+  static String stripKnownEmoteCodes(String raw, Iterable<String> knownEmoteCodes) {
+    if (knownEmoteCodes.isEmpty) return raw;
+    final codes = knownEmoteCodes.where((code) => code.isNotEmpty).toSet().toList()
+      ..sort((a, b) => a.length == b.length ? a.compareTo(b) : b.length.compareTo(a.length));
+    if (codes.isEmpty) return raw;
+
+    // Reinsertion moves a cache hit to the most recently used position.
+    final key = codes.map(RegExp.escape).join('|');
+    final pattern = _knownEmotePatterns.remove(key) ?? RegExp(key);
+    _knownEmotePatterns[key] = pattern;
+    if (_knownEmotePatterns.length > 32) {
+      _knownEmotePatterns.remove(_knownEmotePatterns.keys.first);
+    }
+    return raw.replaceAll(pattern, ' ');
+  }
+
+  /// Removes emotes from translation input and returns an empty string for
+  /// messages without letters or numbers. The displayed message stays intact.
+  static String cleanChatForTranslation(String raw, {Iterable<String> knownEmoteCodes = const []}) {
+    final cleaned = stripKnownEmoteCodes(raw, knownEmoteCodes)
+        .replaceAll(_emoji, ' ')
+        .replaceAll(_chzzkEmote, ' ')
+        .replaceAll(_emotes, ' ')
+        .replaceAll(_invisible, '')
+        .trim()
+        .replaceAll(_spaces, ' ');
+    return _translatableContent.hasMatch(cleaned) ? cleaned : '';
+  }
 }

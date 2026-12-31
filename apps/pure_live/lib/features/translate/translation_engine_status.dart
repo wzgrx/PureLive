@@ -89,6 +89,7 @@ final class TranslationEngineDiagnostic {
 /// or incompatible stream protocols (never conflated with hardware/probing states).
 String? translationConfigurationIssue(TranslationHost host) {
   final prefs = host.preferences;
+  final wantTextMt = prefs.needsAnyTextTranslation(isLandscape: host.isLandscapeViewport);
   if (prefs.mode == TranslationMode.companion) {
     if (host.companionHost.isEmpty) return '请填写主机地址与配对密钥，然后探测连接。';
     if (!host.companionConnected) return '主机尚未通过健康探测，请检查地址与配对状态。';
@@ -96,7 +97,7 @@ String? translationConfigurationIssue(TranslationHost host) {
   }
   if (prefs.mode == TranslationMode.cloudByok) {
     final cloud = host.cloudSelection;
-    if ((cloud.useDeepL || cloud.textPreset.requiresApiKey) && host.maskedApiKey == '未配置') {
+    if (wantTextMt && (cloud.useDeepL || cloud.textPreset.requiresApiKey) && host.maskedApiKey == '未配置') {
       return '当前服务商尚未配置 API Key。';
     }
     if (prefs.inputSource == TranslationInputSource.speechOnly && translationNeedsSpeechSetup(host)) {
@@ -107,16 +108,16 @@ String? translationConfigurationIssue(TranslationHost host) {
     return null;
   }
   final hasHyMt = host.offline.hasInstalledHyMtModel;
-  if (!host.offline.nativeSupported && !hasHyMt) {
+  if (wantTextMt && !host.offline.nativeSupported && !hasHyMt) {
     if (host.offline.isDesktopPlatform) {
-      return '尚未下载本机离线翻译模型（Hy-MT3-1.8B），请前往离线模型管理下载，或改用局域网主机 / 云端 API。';
+      return '尚未下载本机离线翻译模型（Hy-MT3-1.8B），请前往离线模型管理下载，或切换为「仅原文」实时字幕。';
     }
     return '当前平台未启用本机离线神经翻译，请前往离线模型管理或配置局域网主机 / 云端 API。';
   }
   final target = _normalizeLangCode(prefs.targetLanguage);
   final source = _normalizeLangCode(prefs.sourceLanguage);
   final effectiveSource = _normalizeLangCode(host.activeEffectiveAsrLanguage);
-  if (host.offline.nativeSupported && !hasHyMt) {
+  if (wantTextMt && host.offline.nativeSupported && !hasHyMt) {
     if (host.offline.lastListError != null) return '查询本机 ML Kit 语言包失败：${host.offline.lastListError}';
     final installed = {...host.offline.installedLanguages, 'en'};
     if (target.isNotEmpty && !installed.contains(target)) {
@@ -248,6 +249,15 @@ TranslationEngineDiagnostic resolveTranslationEngineDiagnostic(TranslationHost h
       kind: TranslationEngineDiagnosticKind.probing,
       badge: '准备中',
       message: '正在初始化翻译引擎…',
+    );
+  }
+  final pureSource = prefs.isPureSourceTranscription(isLandscape: host.isLandscapeViewport);
+  if (pureSource) {
+    return TranslationEngineDiagnostic(
+      kind: TranslationEngineDiagnosticKind.active,
+      badge: '仅原文运行',
+      message: host.latencyMetrics.summary,
+      footnote: host.vadFallbackNotice != null ? '语音门控提示：${host.vadFallbackNotice}' : '纯原文字幕模式 · 翻译引擎已休眠（零额外翻译内存与算力占用）',
     );
   }
   final optionalMlKitTip = translationNeedsOptionalMlKitAcceleration(host)

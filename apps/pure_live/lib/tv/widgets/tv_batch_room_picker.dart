@@ -14,6 +14,8 @@ import 'package:pure_live/tv/widgets/tv_room_row.dart';
 /// TV frame, native filtering and indexed grid over shared batch selection.
 Future<List<LiveRoom>?> pickTvStoredRooms(
   BuildContext context, {
+  String? title,
+  String? confirmLabel,
   List<LiveRoom> sourceRooms = const [],
   PickerSource initialSource = PickerSource.follows,
   Set<String> excludedKeys = const {},
@@ -23,6 +25,8 @@ Future<List<LiveRoom>?> pickTvStoredRooms(
 }) => showTvDialog<List<LiveRoom>>(
   context,
   builder: (_) => _TvBatchPicker(
+    title: title,
+    confirmLabel: confirmLabel,
     sourceRooms: sourceRooms,
     excludedKeys: excludedKeys,
     maxSelected: maxSelected,
@@ -58,10 +62,14 @@ class _TvBatchPicker extends StatefulWidget {
     required this.excludedKeys,
     required this.maxSelected,
     required this.initialSource,
+    this.title,
+    this.confirmLabel,
     this.single = false,
     this.allowedSources,
     this.showHiddenSelectionCount = false,
   });
+  final String? title;
+  final String? confirmLabel;
   final bool single;
   final Set<PickerSource>? allowedSources;
   final bool showHiddenSelectionCount;
@@ -77,12 +85,14 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
   final _input = FocusNode(debugLabel: 'batch filter');
   final _confirm = FocusNode(debugLabel: 'batch confirm');
   final _selectAll = FocusNode(debugLabel: 'batch select all');
+  final _invert = FocusNode(debugLabel: 'batch invert');
   final _close = FocusNode(debugLabel: 'batch close');
   final Map<PickerSource, FocusNode> _sources = {
     for (final source in PickerSource.values) source: FocusNode(debugLabel: 'batch ${source.name}'),
   };
   final _rows = GlobalKey<TvRoomRowsState>();
   late PickerSource _source = widget.initialSource;
+  List<PickerSource> _activeSources = PickerSource.values;
   String _query = '';
   ValueChanged<String>? _queryChanged;
   @override
@@ -90,6 +100,7 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
     _input.dispose();
     _confirm.dispose();
     _selectAll.dispose();
+    _invert.dispose();
     _close.dispose();
     for (final node in _sources.values) {
       node.dispose();
@@ -118,11 +129,11 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
   KeyEventResult _footerKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     final current = FocusManager.instance.primaryFocus;
-    if (current == _selectAll && event.logicalKey == LogicalKeyboardKey.arrowDown) {
+    if ((current == _selectAll || current == _invert) && event.logicalKey == LogicalKeyboardKey.arrowDown) {
       (_confirm.canRequestFocus ? _confirm : _close).requestFocus();
       return KeyEventResult.handled;
     }
-    if ((current == _confirm || current == _selectAll || current == _close) &&
+    if ((current == _confirm || current == _selectAll || current == _invert || current == _close) &&
         event.logicalKey == LogicalKeyboardKey.arrowUp) {
       _rows.currentState?.enter();
       return KeyEventResult.handled;
@@ -130,7 +141,8 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
     return KeyEventResult.ignored;
   }
 
-  bool get _compact => MediaQuery.sizeOf(context).height < 600 || MediaQuery.textScalerOf(context).scale(16) > 20;
+  // Standard 1080p TVs @ 2.0x density are 960x540dp: check available width and large text scale, not height < 600.
+  bool get _compact => MediaQuery.sizeOf(context).width < 620 || MediaQuery.textScalerOf(context).scale(16) > 20;
   Future<void> _chooseSource(List<PickerSource> sources, ValueChanged<PickerSource> select) async {
     final source = await showTvChoice<PickerSource>(
       context,
@@ -173,7 +185,7 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
     final scale = TvScale.of(context);
     return TvDialog(
       key: ValueKey(widget.single ? 'tv-stored-room-picker' : 'tv-batch-room-dialog'),
-      title: i18n(widget.single ? 'tv_room_pick_single' : 'room_picker_batch_title'),
+      title: widget.title ?? i18n(widget.single ? 'tv_room_pick_single' : 'room_picker_batch_title'),
       size: TvDialogSize.lg,
       actions: widget.single
           ? [TvButton(focusNode: _close, label: i18n('cancel'), onTap: () => Navigator.pop(context))]
@@ -209,36 +221,39 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
               },
               sourcesBuilder: (context, current, sources, select) {
                 _source = current;
+                _activeSources = sources;
                 return Wrap(
                   spacing: scale.px(8),
                   runSpacing: scale.px(8),
                   children: [
-                    if (_compact)
-                      TvButton(
-                        focusNode: _sources[current],
-                        small: true,
-                        onKey: _sourceKey,
-                        label: i18n(switch (current) {
-                          PickerSource.follows => 'favorites_title',
-                          PickerSource.history => 'room_picker_history_short',
-                          PickerSource.source => 'room_picker_source_short',
-                        }),
-                        onTap: () => unawaited(_chooseSource(sources, select)),
-                      )
-                    else
-                      for (final source in sources)
+                    if (sources.length > 1)
+                      if (_compact)
                         TvButton(
-                          focusNode: _sources[source],
+                          focusNode: _sources[current],
                           small: true,
-                          selected: current == source,
                           onKey: _sourceKey,
-                          label: i18n(switch (source) {
-                            PickerSource.follows => 'favorites_title',
-                            PickerSource.history => 'room_picker_history_short',
-                            PickerSource.source => 'room_picker_source_short',
-                          }),
-                          onTap: () => select(source),
-                        ),
+                          label:
+                              '${i18n(switch (current) {
+                                PickerSource.follows => 'favorites_title',
+                                PickerSource.history => 'room_picker_history_short',
+                                PickerSource.source => 'room_picker_source_short',
+                              })} ▾',
+                          onTap: () => unawaited(_chooseSource(sources, select)),
+                        )
+                      else
+                        for (final source in sources)
+                          TvButton(
+                            focusNode: _sources[source],
+                            small: true,
+                            selected: current == source,
+                            onKey: _sourceKey,
+                            label: i18n(switch (source) {
+                              PickerSource.follows => 'favorites_title',
+                              PickerSource.history => 'room_picker_history_short',
+                              PickerSource.source => 'room_picker_source_short',
+                            }),
+                            onTap: () => select(source),
+                          ),
                     TvButton(
                       focusNode: _input,
                       small: true,
@@ -269,14 +284,14 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
                       TvButton(
                         key: const ValueKey('tv-batch-select-all'),
                         focusNode: _selectAll,
-                        label: i18n('room_picker_select_actions'),
+                        label: '${i18n('room_picker_select_actions')} ▾',
                         small: true,
                         onTap: () => unawaited(_chooseSelection(selectAll, invert)),
                       ),
                       TvButton(
                         key: const ValueKey('tv-batch-confirm-many'),
                         focusNode: _confirm,
-                        label: '${i18n('room_picker_confirm_short')} $count',
+                        label: '${widget.confirmLabel ?? i18n('room_picker_confirm_short')} $count',
                         small: true,
                         kind: TvButtonKind.primary,
                         onTap: confirm,
@@ -301,6 +316,7 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
                       ),
                       TvButton(
                         key: const ValueKey('tv-batch-invert'),
+                        focusNode: _invert,
                         label: i18n('room_picker_invert'),
                         small: true,
                         onTap: invert,
@@ -308,7 +324,7 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
                       TvButton(
                         key: const ValueKey('tv-batch-confirm-many'),
                         focusNode: _confirm,
-                        label: i18n('room_picker_confirm_short'),
+                        label: widget.confirmLabel ?? i18n('room_picker_confirm_short'),
                         small: true,
                         kind: TvButtonKind.primary,
                         onTap: confirm,
@@ -325,7 +341,7 @@ class _TvBatchPickerState extends State<_TvBatchPicker> {
                 keyPrefix: widget.single ? 'tv-room-row' : 'tv-batch-pick',
                 subtitleOf: (room) => '${platformName(room.platform)} · ${room.roomId}',
                 selectedKeys: selected,
-                onLeaveUp: () => _sources[_source]!.requestFocus(),
+                onLeaveUp: () => (_activeSources.length > 1 ? _sources[_source]! : _input).requestFocus(),
                 onLeaveDown: widget.single ? _close.requestFocus : _selectAll.requestFocus,
               ),
             ),

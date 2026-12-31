@@ -51,4 +51,27 @@ void main() {
       }
     },
   );
+
+  test('removeMany counts matching identities once and preserves the remaining order', () async {
+    final store = await memoryStore();
+    addTearDown(store.close);
+    final queue = store.savedRoomQueue;
+    LiveRoom room(String id) => LiveRoom(platform: SiteIds.bilibili, roomId: id);
+    await queue.addMany([room('3'), room('2'), room('1'), room('4')]);
+    expect(await queue.removeMany([room('2'), room('2'), room('4'), room('5')]), 2);
+    expect(await queue.removeMany([room('2')]), 0);
+    expect(await queue.removeMany(const []), 0);
+    expect((await queue.all()).map((entry) => entry.roomId), ['3', '1']);
+  });
+
+  test('clear returns the previous queue length and zero when already empty', () async {
+    final store = await memoryStore();
+    addTearDown(store.close);
+    final queue = store.savedRoomQueue;
+    final one = LiveRoom(platform: SiteIds.bilibili, roomId: '1');
+    await queue.addMany([one, LiveRoom(platform: SiteIds.douyu, roomId: '1')]);
+    expect(await queue.clear(), 2);
+    expect(await queue.all(), isEmpty);
+    expect(await queue.clear(), 0);
+  });
 }

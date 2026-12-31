@@ -179,6 +179,29 @@ final class SavedRoomQueueStore {
     return true;
   });
 
+  /// Removes rooms matching [targets] by identity and returns the number removed.
+  /// The remaining rooms keep their saved order.
+  Future<int> removeMany(Iterable<LiveRoom> targets) => _db.write(_tables, () async {
+    final keys = {for (final room in targets) room.identityKey};
+    if (keys.isEmpty) return 0;
+    final current = await all();
+    final kept = [
+      for (final room in current)
+        if (!keys.contains(room.identityKey)) room,
+    ];
+    final removedCount = current.length - kept.length;
+    if (removedCount > 0) await _save(kept);
+    return removedCount;
+  });
+
+  /// Empties the saved queue and returns the number of rooms removed.
+  Future<int> clear() => _db.write(_tables, () async {
+    final current = await all();
+    if (current.isEmpty) return 0;
+    await _save(const []);
+    return current.length;
+  });
+
   /// Moves [room] to [position] within the current durable list.
   Future<bool> move(LiveRoom room, int position) => _db.write(_tables, () async {
     final current = (await all()).toList();

@@ -122,6 +122,7 @@ final class TranslationSessionController {
   /// Creates a translation session controller.
   new({
     TranslationPreferences initialPreferences = const TranslationPreferences(),
+    bool? initialIsLandscapeViewport,
     this._deviceProfile = const DeviceTranslationProfile(),
     MediaResourceArbiter? resourceArbiter,
     SubtitleRenderArbiter? renderArbiter,
@@ -139,6 +140,7 @@ final class TranslationSessionController {
     void Function(List<String> presentationIds, String reason)? onChatSettledWithoutTranslation,
     this._vadEvaluator,
   }) : _prefs = initialPreferences,
+       _isLandscapeViewport = initialIsLandscapeViewport,
        resourceArbiter = resourceArbiter ?? MediaResourceArbiter(),
        renderArbiter = renderArbiter ?? SubtitleRenderArbiter(),
        transcriptStore = transcriptStore ?? CaptionTranscriptStore(),
@@ -236,6 +238,7 @@ final class TranslationSessionController {
   final StreamController<LiveCaptionEntry?> _captionController = StreamController<LiveCaptionEntry?>.broadcast();
 
   TranslationPreferences _prefs;
+  bool? _isLandscapeViewport;
   Map<String, String>? _resolvedGlossary;
   List<GlossaryEntry>? _resolvedGlossaryEntries;
   DeviceTranslationProfile _deviceProfile;
@@ -429,6 +432,20 @@ final class TranslationSessionController {
   /// Current active user preferences.
   TranslationPreferences get preferences => _prefs;
 
+  /// Current viewport orientation, or null while the host has not reported it.
+  bool? get isLandscapeViewport => _isLandscapeViewport;
+
+  /// Updates caption demand without changing the saved display preferences.
+  Future<void> setViewportOrientation({required bool? isLandscape}) async {
+    if (_disposed || _isLandscapeViewport == isLandscape) return;
+    _isLandscapeViewport = isLandscape;
+    if (_prefs.enabled) {
+      await _requestReconcile();
+    } else {
+      _emitSnapshot(_computeSnapshot());
+    }
+  }
+
   /// Currently displayed live caption entry, if any.
   LiveCaptionEntry? get activeCaption => _activeCaption;
 
@@ -497,6 +514,12 @@ final class TranslationSessionController {
     return s;
   }
 
+  TranslationDisplayMode get _requestedSpeechDisplayMode => switch (_isLandscapeViewport) {
+    true => _prefs.effectiveLandscapeCaptionDisplayMode,
+    false => _prefs.displayMode,
+    null => _prefs.needsPortraitCaptionTranslation ? _prefs.displayMode : _prefs.effectiveLandscapeCaptionDisplayMode,
+  };
+
   ({SpeechMode mode, AudioFormat format})? _negotiateSpeechPlan({
     required AudioSource source,
     required SpeechProvider provider,
@@ -504,19 +527,17 @@ final class TranslationSessionController {
     final modes = provider.capabilities.modes;
     if (modes.isEmpty) return null;
 
+    final display = _requestedSpeechDisplayMode;
+    final canTranslateDirectly =
+        display != TranslationDisplayMode.sourceOnly && modes.contains(SpeechMode.directTranslation);
     final wantsDirect =
-        modes.contains(SpeechMode.directTranslation) &&
-        (_prefs.displayMode == TranslationDisplayMode.targetOnly || _compatibleTextTranslator == null);
+        canTranslateDirectly && (display == TranslationDisplayMode.targetOnly || _compatibleTextTranslator == null);
 
     final orderedModes = <SpeechMode>[
       if (wantsDirect) SpeechMode.directTranslation,
       if (modes.contains(SpeechMode.streamingAsr)) SpeechMode.streamingAsr,
       if (modes.contains(SpeechMode.chunkedAsr)) SpeechMode.chunkedAsr,
-      for (final m in modes)
-        if (m != SpeechMode.streamingAsr &&
-            m != SpeechMode.chunkedAsr &&
-            !(wantsDirect && m == SpeechMode.directTranslation))
-          m,
+      if (canTranslateDirectly && !wantsDirect) SpeechMode.directTranslation,
     ];
 
     final srcFormats = source.capabilities.supportedFormats;

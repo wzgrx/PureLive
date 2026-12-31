@@ -885,16 +885,16 @@ extension _SessionReconcileInternal on TranslationSessionController {
             ? '当前流音频封装暂不支持离线提取（$_unsupportedAudioReason）'
             : caps.unavailableReason);
 
-    final requestedSpeechDisplay = _prefs.displayMode != TranslationDisplayMode.sourceOnly
-        ? _prefs.displayMode
-        : _prefs.effectiveLandscapeCaptionDisplayMode;
+    final requestedSpeechDisplay = _requestedSpeechDisplayMode;
     return TranslationRuntimeSnapshot(
       state: overrideState ?? state,
       reason: overrideReason ?? reason,
       epoch: timeline.epoch,
       activeMode: _prefs.mode,
       activeInputSource: _prefs.inputSource,
-      activeDisplayMode: caps.resolveDisplayMode(requestedSpeechDisplay),
+      activeDisplayMode: requestedSpeechDisplay == TranslationDisplayMode.sourceOnly
+          ? TranslationDisplayMode.sourceOnly
+          : caps.resolveDisplayMode(requestedSpeechDisplay),
       capabilities: caps,
       authorization: auth,
       activeLease: _leaseResolver.activeLease,

@@ -45,6 +45,60 @@ class TemplateTests(unittest.TestCase):
             for expected in ('blank_issues_enabled', 'triage', 'id: logs'):
                 self.assertIn(expected, errors)
 
+    def test_issue_form_triage_labels(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            forms = root / '.github/ISSUE_TEMPLATE'
+            shutil.copytree(gate.ROOT / '.github/ISSUE_TEMPLATE', forms)
+            pr = '.github/PULL_REQUEST_TEMPLATE.md'
+            shutil.copyfile(gate.ROOT / pr, root / pr)
+            text = (forms / '2-feature.yml').read_text(encoding='utf-8')
+            extra = forms / '6-extra.yml'
+            extra.write_text(text.replace(', "待分类"', ''), encoding='utf-8')
+            self.assertEqual(gate.check_templates(root), ['6-extra.yml: labels must include 待分类'])
+            extra.write_text(text.replace('"enhancement"', '"duplicate"'), encoding='utf-8')
+            self.assertIn('forbidden template label', ' '.join(gate.check_templates(root)))
+
+    def test_linked_issue_approval(self):
+        raw = (gate.ROOT / '.github/PULL_REQUEST_TEMPLATE.md').read_text(encoding='utf-8')
+        refs = '#123, https://github.com/Owner/App/issues/42 #123 other/app#9 https://github.com/other/app/issues/7'
+        approved = {'number': 42, 'labels': [{'name': '已计划'}]}
+        for option in ('已获批功能实现', 'UI / UX'):
+            body = _valid_pr_body(raw, refs, option) + '\n#99'
+            self.assertEqual(gate.extract_same_repo_issues(body, 'owner/app'), [123, 42])
+            self.assertTrue(gate.check_linked_issues(body, [approved]))
+            self.assertEqual(gate.check_linked_issues(body, [approved], 'owner/app'), [])
+            for labels in (['待分类'], ['需要补充信息'], ['已计划', 'wontfix'], ['已复现', 'invalid']):
+                self.assertTrue(gate.check_linked_issues(body, [{'number': 123, 'labels': labels}]))
+            closed = dict(approved, state='closed', state_reason='not_planned')
+            self.assertTrue(gate.check_linked_issues(body, [closed], 'owner/app'))
+            for extra in ({'pull_request': {}}, {'repository_url': 'https://api.github.com/repos/other/app'}):
+                self.assertTrue(gate.check_linked_issues(body, [approved | extra], 'owner/app'))
+        self.assertEqual(gate.check_linked_issues(_valid_pr_body(raw), []), [])
+        with tempfile.TemporaryDirectory() as temp:
+            tmp = Path(temp)
+            pr_file = tmp / 'pr.md'
+            issues_file = tmp / 'issues.json'
+            pr_file.write_text(_valid_pr_body(raw, 'Fixes #42', '已获批功能实现'), encoding='utf-8')
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(gate.main(['--pr-body-file', str(pr_file)]), 0)
+            self.assertIn('--linked-issues-json', err.getvalue())
+            issues_file.write_text('[{"number": 42, "labels": ["待分类"]}]', encoding='utf-8')
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    gate.main(['--pr-body-file', str(pr_file), '--linked-issues-json', str(issues_file)]), 1
+                )
+            issues_file.write_text('[{"number": 42, "labels": ["已计划"]}]', encoding='utf-8')
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    gate.main(['--pr-body-file', str(pr_file), '--linked-issues-json', str(issues_file)]), 0
+                )
+            pr_file.write_text(
+                _valid_pr_body(raw, 'https://github.com/other/app/issues/42', 'UI / UX'), encoding='utf-8'
+            )
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                self.assertEqual(gate.main(['--pr-body-file', str(pr_file)]), 1)
+
     def test_pr_body_strict_validation(self):
         raw = (gate.ROOT / '.github/PULL_REQUEST_TEMPLATE.md').read_text(encoding='utf-8')
         self.assertTrue(gate.check_pr_body(raw))

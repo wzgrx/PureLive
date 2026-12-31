@@ -19,6 +19,7 @@ import 'package:pure_live/shared/rooms/room_rotation_dialog.dart';
 import 'package:pure_live/shared/rooms/room_schedule_dialog.dart';
 import 'package:pure_live/shared/rooms/room_texts.dart';
 import 'package:pure_live/shared/rooms/saved_queue_add.dart';
+import 'package:pure_live/shared/rooms/saved_queue_manage.dart';
 
 /// What the panel needs from the follows: set by the app (`app/app.dart`),
 /// since a feature does not reach into another one.
@@ -456,6 +457,32 @@ class _RoomSwitchPanelState extends ConsumerState<RoomSwitchPanel> {
                     onPressed: () => unawaited(showSavedQueueAdd(context, sourceRooms: widget.source)),
                     child: Text(i18n('room_queue_pick_many')),
                   ),
+                  if (_saved.isNotEmpty) ...[
+                    TextButton(
+                      key: const ValueKey('switch-saved-remove-many'),
+                      onPressed: () => unawaited(
+                        showSavedQueueRemoveMany(
+                          context,
+                          store: ref.read(storeProvider),
+                          saved: _saved,
+                          onStopRotationIfUnderTwo: widget.rotationActive ? widget.onStopRotation : null,
+                        ),
+                      ),
+                      child: Text(i18n('room_queue_remove_many')),
+                    ),
+                    TextButton(
+                      key: const ValueKey('switch-saved-clear'),
+                      onPressed: () => unawaited(
+                        confirmSavedQueueClear(
+                          context,
+                          store: ref.read(storeProvider),
+                          count: _saved.length,
+                          onStopRotation: widget.rotationActive ? widget.onStopRotation : null,
+                        ),
+                      ),
+                      child: Text(i18n('room_queue_clear')),
+                    ),
+                  ],
                   TextButton(
                     key: const ValueKey('switch-saved-schedule'),
                     onPressed: () => unawaited(
