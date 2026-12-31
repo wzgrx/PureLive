@@ -399,11 +399,11 @@ class RoomReplayLibrary extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: Text(vodTime(parts[i].duration)),
-              onTap: archive == null || archive.busy
+              onTap: controller.archiveChanging || archive == null || archive.busy
                   ? null
                   : () {
                       onClose?.call();
-                      unawaited(archive.open(parts[i].id));
+                      unawaited(controller.openArchivePart(parts[i].id));
                     },
             ),
           const SizedBox(height: 16),

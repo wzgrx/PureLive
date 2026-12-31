@@ -11,9 +11,8 @@ extension _RoomInterruptionOps on LiveRoomController {
   Future<PlaybackInterruptionRestore?> _suspendForInterruption() async {
     if (_disposed || _interrupted) return null;
     final state = session.state;
-    final selection = _archiveSelection;
-    final part = _archive?.video?.id;
-    final position = _archive?.position ?? state.position;
+    final selection = archiveResumeSelection;
+    final position = selection == null ? state.position : selection.resumeAt ?? Duration.zero;
     final rate = _archive?.rate ?? 1.0;
     final paused = state.status == PlaybackStatus.paused || state.status == PlaybackStatus.completed;
     final reload =
@@ -26,6 +25,9 @@ extension _RoomInterruptionOps on LiveRoomController {
     final originalStage = _stage;
     final originalKey = room.identityKey;
     _interrupted = true;
+    _archiveSelection = selection;
+    _archiveOpening = false;
+    _leavingArchive = false;
     _epoch++;
     _opens++;
     _archiveGeneration++;
@@ -41,7 +43,6 @@ extension _RoomInterruptionOps on LiveRoomController {
       key: originalKey,
       stage: originalStage,
       selection: selection,
-      part: part,
       position: position,
       rate: rate,
       paused: paused,
@@ -117,7 +118,7 @@ extension _RoomInterruptionOps on LiveRoomController {
       if (!_initialized) {
         await start();
       } else if (snapshot.selection case final selection?) {
-        await playArchive(selection, partId: snapshot.part, start: snapshot.position);
+        await playArchive(selection);
       } else {
         await load(preservePause: snapshot.paused);
       }
@@ -130,8 +131,6 @@ extension _RoomInterruptionOps on LiveRoomController {
       }
       if (!current()) return;
       if (_archive case final archive?) {
-        if (snapshot.position > Duration.zero) await archive.seek(snapshot.position);
-        if (!current()) return;
         await archive.setRate(snapshot.rate);
       } else if (_room.isRecord && snapshot.position > Duration.zero) {
         await session.seek(snapshot.position);
@@ -155,6 +154,7 @@ extension _RoomInterruptionOps on LiveRoomController {
     if (_interruptionRestoring == null) return;
     _interruptionRestoring = null;
     _interruptionVolumeOverride = null;
+    _archiveOpening = false;
     _epoch++;
     _opens++;
     _archiveGeneration++;
@@ -185,7 +185,6 @@ final class _RoomInterruption {
     required this.key,
     required this.stage,
     required this.selection,
-    required this.part,
     required this.position,
     required this.rate,
     required this.paused,
@@ -201,7 +200,6 @@ final class _RoomInterruption {
   final String key;
   final RoomStage stage;
   final ArchiveSelection? selection;
-  final String? part;
   final Duration position;
   final double rate;
   final bool paused;

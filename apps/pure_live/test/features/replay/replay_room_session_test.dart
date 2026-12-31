@@ -103,6 +103,41 @@ void main() {
     expect(engine.disposed, isFalse);
   });
 
+  test('quality and progress use the protected clock once across a change of HLS input', () async {
+    await controller.start();
+    await controller.playArchive(choice());
+    for (final seconds in [120, 2, 5]) {
+      engine.emit(EnginePosition(Duration(seconds: seconds)));
+      await pumpEventQueue();
+    }
+    expect(controller.archivePosition, const Duration(seconds: 123));
+    await controller.archive!.record();
+    expect(saved, contains('"100000001":123000'));
+    await controller.selectQuality(1);
+    expect(engine.opens.last.start, const Duration(seconds: 123));
+    engine.emit(const EnginePosition(Duration(seconds: 124)));
+    await pumpEventQueue();
+    expect(controller.archivePosition, const Duration(seconds: 124));
+  });
+
+  test('restarting a completed part resets the protected clock before the next relative seek', () async {
+    await controller.start();
+    await controller.playArchive(choice());
+    engine.emit(const EnginePosition(Duration(hours: 2)));
+    await pumpEventQueue();
+    expect(controller.archivePosition, const Duration(hours: 2));
+    engine.emit(const EngineCompleted());
+    await pumpEventQueue();
+    expect(session.state.status, PlaybackStatus.completed);
+    final count = engine.opens.length;
+    await controller.togglePlayback();
+    expect(engine.opens, hasLength(count + 1));
+    engine.emit(const EnginePosition(Duration(seconds: 2)));
+    await pumpEventQueue();
+    await controller.seekArchiveBy(const Duration(seconds: 10));
+    expect(engine.seeks.last, const Duration(seconds: 12));
+  });
+
   test('disposing during late archive resolution never opens its decoder', () async {
     await controller.start();
     final pending = source.pendingQualities = Completer();

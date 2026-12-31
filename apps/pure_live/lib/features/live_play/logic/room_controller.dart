@@ -467,6 +467,8 @@ class LiveRoomController extends ChangeNotifier implements TranslationRoomBindin
   /// Resolves VOD on this runtime's existing session, never another player.
   final ArchivePlaybackController Function(ArchiveRecording recording)? archiveFactory;
   ArchiveSelection? _archiveSelection;
+  bool _archiveOpening = false;
+  bool _leavingArchive = false;
   ArchivePlaybackController? _archive;
   final ReplayPositionTracker _archiveTracker = ReplayPositionTracker();
   Future<void> _archiveRetirement = Future.value();
@@ -498,8 +500,11 @@ class LiveRoomController extends ChangeNotifier implements TranslationRoomBindin
   }, author: _archiveSelection?.recording.author ?? '');
 
   /// Stops live traffic and switches media on the same native playback owner.
-  Future<void> playArchive(ArchiveSelection selection, {String? partId, Duration? start}) =>
-      _playArchive(selection, partId: partId, start: start);
+  Future<void> playArchive(ArchiveSelection selection, {String? partId, Duration? start}) => _playArchive(
+    partId == null && start == null
+        ? selection
+        : selection.withPlayback(partId ?? selection.partId, start ?? selection.resumeAt),
+  );
 
   /// Saves the recording and restores the original room's live resolver.
   Future<void> leaveArchive() => _leaveArchive();

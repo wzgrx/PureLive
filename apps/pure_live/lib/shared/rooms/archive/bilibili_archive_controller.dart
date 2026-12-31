@@ -193,7 +193,7 @@ final class BilibiliArchiveController extends ArchivePlaybackController {
     final qn = int.tryParse(qualityId ?? '') ?? 0;
     final streams = await source.streams(selected.archive.bvid, selected.part.cid, qn: qn);
     if (!_current(g)) throw StateError('Replay replaced');
-    return _plan(streams, qn, position);
+    return _plan(streams, qn, resumePosition);
   }
 
   @override
@@ -203,7 +203,7 @@ final class BilibiliArchiveController extends ArchivePlaybackController {
     _seekDeadline?.cancel();
     final g = _generation;
     final previous = qualityId;
-    final at = position;
+    final at = resumePosition;
     final paused = session.state.status == PlaybackStatus.paused;
     final volume = session.state.volume;
     busy = true;
@@ -298,11 +298,12 @@ final class BilibiliArchiveController extends ArchivePlaybackController {
       _seekDeadline?.cancel();
       _seekDeadline = null;
     }
-    if (_ready &&
-        !busy &&
-        ((position - _lastSaved).abs() >= const Duration(seconds: 5) || state.status == PlaybackStatus.completed)) {
-      _lastSaved = position;
-      unawaited(record().catchError((Object _) {}));
+    if (_ready && !busy) {
+      final at = resumePosition;
+      if ((at - _lastSaved).abs() >= const Duration(seconds: 5) || state.status == PlaybackStatus.completed) {
+        _lastSaved = at;
+        unawaited(record().catchError((Object _) {}));
+      }
     }
     notifyListeners();
   }
@@ -314,7 +315,7 @@ final class BilibiliArchiveController extends ArchivePlaybackController {
         {PlaybackStatus.idle, PlaybackStatus.opening, PlaybackStatus.stopped}.contains(session.state.status)) {
       return;
     }
-    await progress.save(video!.id, session.state.status == PlaybackStatus.completed ? Duration.zero : position);
+    await progress.save(video!.id, session.state.status == PlaybackStatus.completed ? Duration.zero : resumePosition);
   }
 
   @override

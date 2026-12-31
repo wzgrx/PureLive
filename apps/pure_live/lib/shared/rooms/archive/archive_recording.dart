@@ -180,7 +180,7 @@ class ArchiveRecordingTile extends StatelessWidget {
 @immutable
 final class ArchiveSelection {
   /// The creator room is optional for standalone official-video catalogs.
-  const new({required this.recording, this.recordings = const [], this.room});
+  const new({required this.recording, this.recordings = const [], this.room, this.partId, this.resumeAt});
 
   /// Selected recording.
   final ArchiveRecording recording;
@@ -190,6 +190,16 @@ final class ArchiveSelection {
 
   /// Verified invoking live room, when available.
   final LiveRoom? room;
+
+  /// Optional part id to open directly (e.g. session reopen after mirror/decode toggle).
+  final String? partId;
+
+  /// Optional starting position to seek to during the initial archive open.
+  final Duration? resumeAt;
+
+  /// Keeps the recording and its catalog together with the requested part.
+  ArchiveSelection withPlayback(String? part, Duration? position) =>
+      ArchiveSelection(recording: recording, recordings: recordings, room: room, partId: part, resumeAt: position);
 
   /// Identity used only in memory when the catalog has no live-room id.
   LiveRoom get presenter =>

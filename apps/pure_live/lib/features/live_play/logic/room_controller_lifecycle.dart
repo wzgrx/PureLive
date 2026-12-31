@@ -130,6 +130,7 @@ extension _RoomLifecycleOps on LiveRoomController {
       return;
     }
     if (_archiveSelection case final selection?) {
+      if (_archiveOpening || _leavingArchive || _archive != null) return;
       await playArchive(selection);
       return;
     }
@@ -182,6 +183,7 @@ extension _RoomLifecycleOps on LiveRoomController {
     archive?.removeListener(_archiveChanged);
     archive?.dispose();
     _archiveRetirement = Future.wait<void>([
+      _archiveRetirement,
       _archiveTransition.catchError((Object _) {}),
       if (archive != null) archive.retirement,
     ]).then((_) {});

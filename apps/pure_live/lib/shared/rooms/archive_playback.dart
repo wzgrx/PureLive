@@ -8,6 +8,7 @@ import 'package:live_vod/live_vod.dart';
 /// and progress stores remain independent; live playback is never reused as VOD.
 abstract class ArchivePlaybackController extends ChangeNotifier {
   double _rate = 1;
+  bool _released = false;
 
   /// Selected speed; restricted to the native player's supported range.
   double get rate => _rate;
@@ -18,7 +19,8 @@ abstract class ArchivePlaybackController extends ChangeNotifier {
       return false;
     }
     try {
-      if (!await session.setRate(value)) return false;
+      if (_released) return false;
+      if (!await session.setRate(value) || _released) return false;
       _rate = value;
       notifyListeners();
       return true;
@@ -43,6 +45,13 @@ abstract class ArchivePlaybackController extends ChangeNotifier {
 
   /// Current input position, including a pending seek.
   Duration get position;
+
+  /// The room supplies its PTS-corrected clock for progress and input changes.
+  /// Standalone players continue to use their own input clock.
+  Duration Function()? roomClock;
+
+  /// Position to persist or carry across a rendition change.
+  Duration get resumePosition => roomClock?.call() ?? position;
 
   /// Public recording clock, which may span a segment-anchored native input.
   Duration get duration =>
@@ -98,4 +107,11 @@ abstract class ArchivePlaybackController extends ChangeNotifier {
 
   /// Toggles a supported comment timeline.
   void toggleDanmaku() {}
+
+  @override
+  void dispose() {
+    _released = true;
+    roomClock = null;
+    super.dispose();
+  }
 }
