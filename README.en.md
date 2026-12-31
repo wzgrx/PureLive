@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 6.1.2</b></a>
-  &nbsp;·&nbsp; <a href="docs/releases/6.1.2.md">Release Notes</a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 6.1.3</b></a>
+  &nbsp;·&nbsp; <a href="docs/releases/6.1.3.md">Release Notes</a>
   &nbsp;·&nbsp; <a href="#highlights">Highlights</a>
   &nbsp;·&nbsp; <a href="#screenshots--real-device-demos">Screenshots &amp; Demos</a>
   &nbsp;·&nbsp; <a href="#features">Features</a>
@@ -41,7 +41,7 @@ Pure Live is a third-party cross-platform live-stream aggregator that brings Chi
 
 - **4.0 – 5.x Ground-Up Rewrite**: Modular pure-Dart workspace packages, unified `libmpv` playback, FFmpeg recording, Drift SQLite storage, official sign-in for 8 platforms, 15 UI languages, stepless floating window, multiview, public replays, WebDAV, and LAN sync.
 - **6.0 Native Media Center Redesign**: Full Wave 0–3 cross-platform UI redesign with 120Hz frame budgets, translucent non-dimming fluid sheets, floating capsule navigation, OLED pure-black + Forced-Dark cinema protection, merged quality/line switcher, and a streamlined 4-group × 12-entry Settings IA.
-- **6.1.2 Offline Translation Overhaul & Desktop Polish** — Comprehensive fix for on-device offline translation cold-install and hardware admission (#368: lightweight `hwdec-current` probe, 5 GiB 6 GB-RAM threshold, graded admission keeping CC & text alive, Android Hy-MT3 solo fallback without ML Kit packs, isolated cold-load vs inference playground timing, and distinct status badges), anchored flying danmaku when toggling playback controls (#366), centered Forced-Dark numeric volume HUD on desktop wheel/keys/mute/boundaries (#367), fullscreen cursor auto-hide (PR #370, co-authored with `@yuddyxu`), `sqlite3 3.9.5` upgrade, and legacy tool cleanup. See the [changelog](docs/releases/CHANGELOG.md) and [6.1.2 release notes](docs/releases/6.1.2.md).
+- **6.1.3 MultiView Danmaku Fix, Container Network Fallback & Strict Triage Governance** — Fixes MultiView translated/bilingual flying danmaku disappearing mid-flight or clearing when toggling the toolbar (#374: cached `Stream` references, unified `TranslatedDanmakuRelay`, and `HardwareDecodeStatusSource` fast probe), fixes false-offline `ConnectivityResult.none` blocking LAN IPTV & live streams inside virtualized Android containers such as HarmonyOS NEXT `ZhuoYiTong` (#377: local non-loopback unicast interface fallback), adds scoped & confirmed atomic batch-unfollow in Favorites multi-select overflow and Filter/Organize across all clients (#375), codifies strict fact-based Issue/PR triage redlines (`MAINTENANCE.md`), upgrades all 91 tracked dependencies to latest (`hive_ce 2.28.2`), and purges 34 legacy 3.x fixture scripts (-40.7K dead lines). See the [changelog](docs/releases/CHANGELOG.md) and [6.1.3 release notes](docs/releases/6.1.3.md).
 
 ## Highlights
 
@@ -186,7 +186,7 @@ See [DEVELOPMENT.md](docs/guides/DEVELOPMENT.md), [RELEASE_PROCESS.md](docs/guid
 
 ## Roadmap
 
-| Client | 6.1.2 build and features | Verification |
+| Client | 6.1.3 build and features | Verification |
 |---|---|---|
 | **Android phones** | Both `arm64-v8a` and `armeabi-v7a` retain the canonical 5.8 / 5.9 / 6.0 release signature (#361) and bundle 16 KB ELF-aligned `libpurelive_tinyasr.so`; ARM64 adds `libpurelive_singbox.so` and `libpurelive_llama.so`. Includes full #368 offline translation overhaul, #366 danmaku invariance, and #367 centered volume HUD. | Redmi ARM64 passed in-place upgrade and `pm clear` cold install with SenseVoice + Hy-MT3 only (zero ML Kit packs): JP->ZH 1534 ms (+0.6 s cold load), live room directly enters `Running` with 75 ms speech captions, 0 bogus unconfigured badges, and 0 fatal logcat errors. |
 | **Android tablets and foldables** | Shared Android APK | Wide-screen widget tests passed. Extended device testing is pending. |
