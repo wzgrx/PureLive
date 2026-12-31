@@ -230,18 +230,22 @@ final class SettingsStore {
   });
 
   /// Resets registered user keys in the cache or the current DB transaction.
-  /// Unknown legacy rows and internal data stay; reset intent advances.
-  Future<void> resetAll() => _tracked(() async {
+  /// Unknown legacy rows and internal data stay. Backup restores can set
+  /// [preserveLocal] to keep device-only choices such as the watch journal.
+  Future<void> resetAll({bool preserveLocal = false}) => _tracked(() async {
     late final Map<String, Object?> epoch;
+    final resettable = Settings.all.where(
+      (setting) => setting.scope == SettingScope.synced || !preserveLocal && setting.scope == SettingScope.local,
+    );
     final user = <Setting<Object>>{
-      for (final setting in Settings.all)
-        if (setting.scope != SettingScope.internal && _values.containsKey(setting.key)) setting,
+      for (final setting in resettable)
+        if (_values.containsKey(setting.key)) setting,
     };
     await _db.write({StoreTables.settings}, () async {
       final stored = {for (final row in await _db.rows('SELECT key FROM settings')) row.read<String>('key')};
       user.addAll([
-        for (final setting in Settings.all)
-          if (setting.scope != SettingScope.internal && stored.contains(setting.key)) setting,
+        for (final setting in resettable)
+          if (stored.contains(setting.key)) setting,
       ]);
       for (final setting in user) {
         await _db.run('DELETE FROM settings WHERE key = ?', [setting.key]);

@@ -303,4 +303,87 @@ void main() {
     expect(await BackupService.readFile(file), containsPair('backupVersion', 3));
     await dir.delete(recursive: true);
   });
+
+  test('a name swap remaps each incoming tag once and preserves existing assignments', () async {
+    const local = [StoreTag(id: 'a', name: 'Alpha'), StoreTag(id: 'b', name: 'Beta', description: 'Local')];
+    await store.tags.replaceAll(local, const {
+      'douyu:1': ['a'],
+    });
+    final ids = await store.tags.mergeAll(
+      const [StoreTag(id: 'a', name: ' BETA '), StoreTag(id: 'b', name: 'alpha'), StoreTag(id: 'alias', name: 'Beta')],
+      const {
+        'douyu:1': ['a', 'alias', 'b'],
+        'douyu:2': ['b', 'a'],
+      },
+    );
+    expect(ids, {'a': 'b', 'b': 'a', 'alias': 'b'});
+    expect(await store.tags.all(), local);
+    expect(await store.tags.assignments(), {
+      'douyu:1': ['a', 'b'],
+      'douyu:2': ['a', 'b'],
+    });
+
+    const prefs = RoomListPreferencesSnapshot(
+      specialTagId: ' a ',
+      primary: RoomSwitchPreference(tagIds: ['a', 'alias', 'b'], specialFirst: true),
+      secondary: RoomSwitchPreference(tagIds: ['b', 'a'], keywords: ['news']),
+    );
+    await store.roomListPreferences.restore({'version': 1, 'preferences': prefs.toJson()}, merge: true, tagIdMap: ids);
+    final restored = await store.roomListPreferences.read();
+    expect(restored.specialTagId, 'b');
+    expect(restored.primary.tagIds, ['b', 'a']);
+    expect(restored.primary.specialFirst, isTrue);
+    expect(restored.secondary.tagIds, ['a', 'b']);
+    expect(restored.secondary.keywords, ['news']);
+  });
+
+  test('collisions reserve later source IDs and do not follow chains on repeat imports', () async {
+    final fixed = DateTime.utc(2026, 12);
+    final reserved = fixed.microsecondsSinceEpoch.toString();
+    final tags = TagStore(store.database, now: () => fixed);
+    await tags.replaceAll(const [StoreTag(id: 'a', name: 'Alpha')], const {});
+    final incoming = [
+      const StoreTag(id: 'a', name: 'Beta'),
+      const StoreTag(id: 'x', name: 'ALPHA'),
+      StoreTag(id: reserved, name: 'Gamma'),
+    ];
+    const links = {
+      'douyu:1': ['x', 'a', 'x'],
+    };
+    final ids = await tags.mergeAll(incoming, links);
+    final beta = ids['a']!;
+    expect(beta, isNot('a'));
+    expect(beta, isNot(reserved));
+    expect(ids, {'a': beta, 'x': 'a', reserved: reserved});
+    expect(await tags.mergeAll(incoming, links), ids);
+    expect(await tags.all(), hasLength(3));
+    expect(await tags.assignments(), {
+      'douyu:1': ['a', beta],
+    });
+  });
+
+  test('only assignments without a tag list resolve directly to local IDs', () async {
+    await store.tags.replaceAll(const [StoreTag(id: 'a', name: 'Alpha')], const {});
+    const links = {
+      'douyu:1': ['a', 'unknown'],
+    };
+    await store.tags.mergeAll(const [], links);
+    expect(await store.tags.assignments(), isEmpty);
+    await store.tags.mergeAll(null, links);
+    expect(await store.tags.assignments(), {
+      'douyu:1': ['a'],
+    });
+  });
+
+  test('ambiguous or nameless source tags cannot redirect references to local IDs', () async {
+    const local = [StoreTag(id: 'a', name: 'Alpha')];
+    await store.tags.replaceAll(local, const {});
+    for (final incoming in const [
+      [StoreTag(id: 'a', name: 'Beta'), StoreTag(id: 'a', name: 'Gamma')],
+      [StoreTag(id: 'a', name: ' ')],
+    ]) {
+      await expectLater(store.tags.mergeAll(incoming, const {}), throwsFormatException);
+      expect(await store.tags.all(), local);
+    }
+  });
 }

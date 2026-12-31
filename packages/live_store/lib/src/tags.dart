@@ -222,6 +222,69 @@ final class TagStore {
     }
   });
 
+  /// Matches tags by trimmed case-insensitive name, retaining local tags and
+  /// appending novel tags in file order. A null [incomingTags] means the file
+  /// contains assignments only, so its IDs refer to existing tags.
+  ///
+  /// Returns a direct mapping from each source ID to its stored ID. Look it
+  /// up exactly once, even for swaps. An ambiguous source ID rejects the merge.
+  Future<Map<String, String>> mergeAll(List<StoreTag>? incomingTags, Map<String, List<String>> incomingAssignments) =>
+      _db.write(_tables, () async {
+        final existing = await all();
+        final byName = {for (final tag in existing) tag.name.trim().toLowerCase(): tag.id};
+        final stored = {for (final tag in existing) tag.id};
+        final tags = incomingTags ?? const <StoreTag>[];
+        // A generated ID must not take an ID a later input tag can keep.
+        final reserved = {...stored, for (final tag in tags) tag.id.trim()};
+        final idMap = <String, String>{};
+        final added = <StoreTag>[];
+        for (final tag in tags) {
+          final source = tag.id.trim();
+          final name = tag.name.trim();
+          if (name.isEmpty) {
+            if (source.isNotEmpty) throw const FormatException('Missing imported tag name');
+            continue;
+          }
+          final folded = name.toLowerCase();
+          final match = byName[folded];
+          final id = match ?? (source.isEmpty || stored.contains(source) ? _newId(reserved) : source);
+          if (source.isNotEmpty && idMap.putIfAbsent(source, () => id) != id) {
+            throw const FormatException('Ambiguous imported tag ID');
+          }
+          if (match != null) continue;
+          stored.add(id);
+          reserved.add(id);
+          byName[folded] = id;
+          added.add(StoreTag(id: id, name: name, description: tag.description.trim()));
+        }
+
+        if (added.isNotEmpty) {
+          final maxPos = (await _db.rows('SELECT COALESCE(MAX(position), -1) AS p FROM tags')).single.read<int>('p');
+          var position = maxPos + 1;
+          for (final tag in added) {
+            await _db.run('INSERT INTO tags (id, position, name, description) VALUES (?, ?, ?, ?)', [
+              tag.id,
+              position++,
+              tag.name,
+              tag.description,
+            ]);
+          }
+        }
+
+        final current = await assignments();
+        for (final MapEntry(key: room, value: incomingIds) in incomingAssignments.entries) {
+          final previous = current[room] ?? const <String>[];
+          final merged = previous.toSet();
+          for (final raw in incomingIds) {
+            final source = raw.trim();
+            final id = incomingTags == null ? source : idMap[source];
+            if (id != null && stored.contains(id)) merged.add(id);
+          }
+          if (merged.length != previous.length) await _assign(room, merged.toList(), known: stored);
+        }
+        return Map.unmodifiable(idMap);
+      });
+
   /// Moves the assignments of [from] to [to] (identity migration), joining
   /// both when [to] already has tags.
   Future<void> moveRoom(String from, String to) => _db.write(_tables, () async {

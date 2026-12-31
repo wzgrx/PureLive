@@ -259,3 +259,90 @@ Map<SyncPart, int> syncPartCounts(Map<String, Object?> data) {
     if (RoomLiveOpenStore.inBackup(data) case final rules?) SyncPart.roomLiveOpen: rules.length,
   };
 }
+
+/// Local restore can also read legacy translation fields at the file root.
+/// Flat 3.x files have no independently selectable sections.
+List<SyncPart> restorePartsIn(Map<String, Object?> data) {
+  if (!syncPartsSplittable(data)) return const [];
+  final parts = syncPartsIn(data);
+  if (!parts.contains(SyncPart.settings) && TranslationStore.inBackup(data) != null) {
+    parts.insert(0, SyncPart.settings);
+  }
+  return parts;
+}
+
+/// Projects the file before parsing it for local restore. Always filter an
+/// explicit selection, even if all *visible* boxes were checked. Root-level
+/// translation fields, for example, can bypass a section-only inventory.
+Map<String, Object?> selectedRestoreData(Map<String, Object?> data, Set<SyncPart>? parts) {
+  if (parts == null) return data;
+  final sectioned = syncPartsSplittable(data);
+  final picked = sectioned ? pickSyncParts(data, parts) : _pickFlatRestore(data, parts);
+
+  // Old room assignments can be keyed by room number alone. Resolve those
+  // against the source identities before discarding unselected room lists.
+  final key = sectioned ? 'tags' : 'custom_tags_data';
+  final tags = picked[key];
+  if (tags is Map && (!parts.contains(SyncPart.follows) || !parts.contains(SyncPart.history))) {
+    final links = tags['roomTagsMap'];
+    if (links is Map && links.keys.any((id) => !'$id'.contains(':'))) {
+      final favorite = sectioned ? data['favorite'] : data;
+      final history = sectioned ? data['history'] : data;
+      final source = LegacySnapshot.fromBackup({
+        if (favorite is Map) 'favoriteRooms': favorite['favoriteRooms'],
+        if (history is Map) 'historyRooms': history['historyRooms'],
+        'custom_tags_data': {'roomTagsMap': links},
+      });
+      picked[key] = {...tags.cast<String, Object?>(), 'roomTagsMap': source.roomTags};
+    }
+  }
+  return picked;
+}
+
+// The UI takes flat files whole. Direct callers can still provide a subset,
+// so never pass the full flat file through to BackupService.restoreAll.
+Map<String, Object?> _pickFlatRestore(Map<String, Object?> data, Set<SyncPart> parts) {
+  final accounts = {
+    for (final setting in Settings.all)
+      if (setting.section == 'cookie') setting.key,
+  };
+  final accountField = RegExp(r'^[a-z0-9]+(Cookie|Accounts)$');
+  SyncPart owner(String key) {
+    if (accounts.contains(key) || accountField.hasMatch(key)) {
+      return SyncPart.accounts;
+    }
+    return switch (key) {
+      'douyuLtp0' || 'douyuDid' => SyncPart.accounts,
+      'webDavConfigs' || 'currentWebDavConfig' => SyncPart.webdav,
+      'custom_tags_data' => SyncPart.tags,
+      _ => _wholeSections[key] ?? _listsIn['favorite']?[key] ?? _listsIn['history']?[key] ?? SyncPart.settings,
+    };
+  }
+
+  const metadata = RoomListPreferencesStore.backupSection;
+  final selected = <String, Object?>{
+    for (final MapEntry(:key, :value) in data.entries)
+      if (key != metadata && (_fileKeys.contains(key) || parts.contains(owner(key)))) key: value,
+  };
+  if (data.containsKey(metadata)) {
+    final section = pickSyncParts({'backupVersion': 3, metadata: data[metadata]}, parts);
+    if (section.containsKey(metadata)) selected[metadata] = section[metadata];
+  }
+  return selected;
+}
+
+/// Freeze the caller's choice before the first await. A favorites-only
+/// restore can never acquire permission to write any other category.
+Set<SyncPart>? restoreSelection(BackupScope scope, Set<SyncPart>? parts) {
+  if (scope == BackupScope.follows) {
+    return {
+      if (parts == null || parts.contains(SyncPart.follows)) SyncPart.follows,
+      if (parts == null || parts.contains(SyncPart.areas)) SyncPart.areas,
+    };
+  }
+  return parts == null ? null : Set<SyncPart>.unmodifiable(parts);
+}
+
+/// Alert pruning affects both categories. Neither alone grants permission.
+bool replacesLiveAlertTargets(BackupScope scope, Set<SyncPart>? parts) =>
+    scope == BackupScope.all && (parts == null || parts.containsAll({SyncPart.follows, SyncPart.settings}));

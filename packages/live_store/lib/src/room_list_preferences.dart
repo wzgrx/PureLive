@@ -94,6 +94,14 @@ final class RoomSwitchPreference {
   /// Portable validated fields.
   Map<String, Object?> toJson() => {'keywords': keywords, 'tagIds': tagIds, 'specialFirst': specialFirst};
 
+  /// Returns a copy with [tagIds] rewritten through [idMap], preserving order
+  /// and deduplicating IDs that merge onto the same tag.
+  RoomSwitchPreference remapTagIds(Map<String, String> idMap) {
+    if (idMap.isEmpty || tagIds.isEmpty) return this;
+    final remapped = <String>{for (final id in tagIds) idMap[id] ?? id};
+    return RoomSwitchPreference(keywords: keywords, tagIds: List.unmodifiable(remapped), specialFirst: specialFirst);
+  }
+
   /// Stable priority score. Non-matching candidates remain eligible.
   int score(LiveRoom room, {required Set<String> tags, String? specialTagId}) {
     final text = '${room.nick}\n${room.title}'.toLowerCase();
@@ -205,6 +213,21 @@ final class RoomListPreferencesSnapshot {
     'specialTagId': specialTagId,
     'hideEmptyFavoritePlatforms': hideEmptyFavoritePlatforms,
   };
+
+  /// Returns a copy with [specialTagId], [primary], and [secondary] tag IDs
+  /// rewritten through [idMap].
+  RoomListPreferencesSnapshot remapTagIds(Map<String, String> idMap) {
+    if (idMap.isEmpty) return this;
+    final special = specialTagId;
+    return RoomListPreferencesSnapshot(
+      revision: revision,
+      orders: orders,
+      primary: primary.remapTagIds(idMap),
+      secondary: secondary.remapTagIds(idMap),
+      specialTagId: special == null ? null : idMap[special.trim()] ?? special,
+      hideEmptyFavoritePlatforms: hideEmptyFavoritePlatforms,
+    );
+  }
 }
 
 /// Preferences and added-at provenance use compatible metadata, not a schema bump.
@@ -401,10 +424,16 @@ final class RoomListPreferencesStore {
   });
 
   /// Restores provenance only for current follows, never synthetic observations.
-  Future<void> restore(Map<String, Object?> section, {bool merge = false}) => _db.write(_tables, () async {
+  /// When [tagIdMap] is supplied, incoming preference tag references
+  /// (`specialTagId`, `primary.tagIds`, `secondary.tagIds`) are remapped first.
+  Future<void> restore(
+    Map<String, Object?> section, {
+    bool merge = false,
+    Map<String, String> tagIdMap = const {},
+  }) => _db.write(_tables, () async {
     inBackup({backupSection: section});
     if (section.containsKey('preferences')) {
-      final incoming = RoomListPreferencesSnapshot.fromJson(section['preferences'], strict: true);
+      final incoming = RoomListPreferencesSnapshot.fromJson(section['preferences'], strict: true).remapTagIds(tagIdMap);
       final current = await read();
       await _save(incoming.toJson(), current.revision);
     }

@@ -166,6 +166,10 @@ final class TranslationStore {
 
   final StreamController<TranslationPreferences> _changes = StreamController<TranslationPreferences>.broadcast();
   TranslationPreferences? _cached;
+  int _writeRevision = 0;
+
+  /// Advances on writes, so an aborted restore only reloads a cache it changed.
+  int get writeRevision => _writeRevision;
 
   /// Broadcast stream emitting updated [TranslationPreferences].
   Stream<TranslationPreferences> get changes => _changes.stream;
@@ -196,6 +200,7 @@ final class TranslationStore {
     final sanitized = TranslationSyncIsolation.sanitizeTranslationSection(preferences.toPortableJson());
     final normalized = TranslationPreferences.fromPortableJson(sanitized);
     await _meta.set(metaKey, jsonEncode(normalized.toPortableJson()));
+    _writeRevision++;
     _cached = normalized;
     if (!_changes.isClosed) {
       _changes.add(normalized);

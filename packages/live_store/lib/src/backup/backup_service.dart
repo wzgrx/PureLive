@@ -155,16 +155,22 @@ final class BackupService {
   /// file has replaces the stored one. Parts the file does not have stay as
   /// they are (3.x reset them to defaults). A follows-only file is refused
   /// here, as in 3.x. One restore at a time ([StateError]).
+  /// [recognizesAppData] can recognize a file containing only application
+  /// sections that the caller validates and applies in [after].
+  /// [preserveRoomTags] also protects legacy IDs embedded in room records
+  /// when the user selects rooms but leaves tags unchecked.
   Future<void> restoreAll(
     Map<String, Object?> json, {
     Future<void> Function()? clear,
     Future<void> Function()? after,
+    bool Function(Map<String, Object?> data)? recognizesAppData,
+    bool preserveRoomTags = false,
   }) => _exclusive(() async {
     checkVersion(json);
     if (json['backupScope'] == 'favorites') {
       throw const FormatException('Favorites-only backup requires favorites restore');
     }
-    final snapshot = LegacySnapshot.fromBackup(json);
+    final snapshot = LegacySnapshot.fromBackup(json, recognizesAppData: recognizesAppData);
     final notes = RoomToolsStore.notesInBackup(json);
     final groups = RoomToolsStore.associationsInBackup(json);
     final users = RoomToolsStore.usersInBackup(json);
@@ -174,6 +180,10 @@ final class BackupService {
     final listPreferences = RoomListPreferencesStore.inBackup(json);
     final translation = TranslationStore.inBackup(json);
     await _restoreTransaction(() async {
+      if (preserveRoomTags) {
+        if (snapshot.follows case final rooms?) snapshot.follows = _keepTags(rooms, await _store.follows.all());
+        if (snapshot.history case final rooms?) snapshot.history = _keepTags(rooms, await _store.history.all());
+      }
       if (clear != null) await clear();
       await _apply(
         snapshot,
@@ -191,6 +201,11 @@ final class BackupService {
     });
   });
 
+  List<LiveRoom> _keepTags(List<LiveRoom> incoming, List<LiveRoom> local) {
+    final tags = {for (final room in local) room.identityKey: room.tagIds};
+    return [for (final room in incoming) room.copyWith(tagIds: tags[room.identityKey] ?? const [])];
+  }
+
   /// Sanitizes a WebDAV or LAN sync payload against the 7-category translation isolation policy.
   static Map<String, Object?> sanitizeTranslationTransfer(
     Map<String, Object?> payload, {
@@ -203,12 +218,14 @@ final class BackupService {
   );
 
   Future<T> _restoreTransaction<T>(Future<T> Function() action) async {
+    final translationRevision = _store.translation.writeRevision;
     try {
       return await _store.database.transaction(action);
     } on Object {
       // All restore modes share the rollback boundary and cached state.
       await _store.settings.reload();
       await _store.secrets.reload();
+      if (_store.translation.writeRevision != translationRevision) await _store.translation.reload();
       rethrow;
     }
   }
@@ -233,7 +250,7 @@ final class BackupService {
     if (roomNotes != null) await store.roomTools.replaceNotes(roomNotes);
     if (roomAssociations != null) await store.roomTools.replaceAssociations(roomAssociations);
     if (markedUsers != null) await store.roomTools.replaceMarkedUsers(markedUsers);
-    await store.settings.setAll(snapshot.settings);
+    if (snapshot.settings.isNotEmpty) await store.settings.setAll(snapshot.settings);
     if (snapshot.follows case final rooms?) await store.follows.replaceAll(rooms);
     if (snapshot.followAreas case final areas?) await store.followAreas.replaceAll(areas);
     if (snapshot.history case final rooms?) await store.history.replaceAll(rooms);
@@ -261,8 +278,9 @@ final class BackupService {
 
   /// Restores only the followed rooms and areas the file has; everything
   /// else stays (3.x `restoreFavoriteSettings`). Accepts full and
-  /// follows-only files.
-  Future<void> restoreFollows(Map<String, Object?> json) => _exclusive(() async {
+  /// follows-only files. [before] runs inside the transaction after parsing,
+  /// so a stale preview can be rejected before any replacements.
+  Future<void> restoreFollows(Map<String, Object?> json, {Future<void> Function()? before}) => _exclusive(() async {
     checkVersion(json);
     final version = json['backupVersion'];
     if (version != null && (version is! int || version < 1)) throw const FormatException('Invalid backup version');
@@ -283,12 +301,17 @@ final class BackupService {
       final raw = json[RoomListPreferencesStore.backupSection];
       if (raw is! Map) throw const FormatException('Invalid follow metadata');
       // Follows-only restore imports dates, never unrelated sorting/preferences.
-      listMetadata = RoomListPreferencesStore.inBackup({
-        RoomListPreferencesStore.backupSection: {'version': raw['version'], 'followAddedAt': raw['followAddedAt']},
-      });
+      if (raw.containsKey('followAddedAt')) {
+        listMetadata = RoomListPreferencesStore.inBackup({
+          RoomListPreferencesStore.backupSection: {'version': raw['version'], 'followAddedAt': raw['followAddedAt']},
+        });
+      }
     }
     await _restoreTransaction(() async {
-      if (snapshot.follows case final rooms?) await _store.follows.replaceAll(rooms);
+      if (before != null) await before();
+      if (snapshot.follows case final rooms?) {
+        await _store.follows.replaceAll(_keepTags(rooms, await _store.follows.all()));
+      }
       if (snapshot.followAreas case final areas?) await _store.followAreas.replaceAll(areas);
       if (listMetadata != null) await _store.roomListPreferences.restore(listMetadata);
     });
