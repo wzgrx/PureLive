@@ -104,6 +104,27 @@ final class FollowStore {
     return await count() != before;
   });
 
+  /// Unfollows matching [rooms] and compacts the remaining order. Returns the number removed.
+  Future<int> removeAll(Iterable<LiveRoom> rooms) => _db.write(_membershipTables, () async {
+    final keys = {for (final room in rooms) room.identityKey};
+    if (keys.isEmpty) return 0;
+    final removed = await _db.rows(
+      'DELETE FROM follows WHERE identity IN (SELECT value FROM json_each(?)) RETURNING identity',
+      [jsonEncode(keys.toList())],
+    );
+    if (removed.isEmpty) return 0;
+    await _db.run('DELETE FROM meta WHERE key IN (SELECT ? || value FROM json_each(?))', [
+      addedAtPrefix,
+      jsonEncode([for (final row in removed) row.read<String>('identity')]),
+    ]);
+    await _db.run(
+      'UPDATE follows SET position = ranked.pos FROM '
+      '(SELECT identity, ROW_NUMBER() OVER (ORDER BY position, rowid) - 1 AS pos FROM follows) AS ranked '
+      'WHERE follows.identity = ranked.identity AND follows.position != ranked.pos',
+    );
+    return removed.length;
+  });
+
   /// Applies refreshed [rooms] to the followed ones with
   /// [LiveRoom.mergeFrom]: an empty or placeholder name, title or cover
   /// keeps the stored one (UPGRADES X-2). Rooms not followed are ignored.

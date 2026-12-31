@@ -25,6 +25,36 @@ void main() {
       expect(await store.follows.count(), 0);
     });
 
+    test('batch unfollow preserves order and clears tags, alerts and timestamps only for removed follows', () async {
+      final rooms = [
+        for (final id in ['1', '4', '3', '2', '5']) LiveRoom(platform: 'huya', roomId: id),
+      ];
+      final keys = [for (final room in rooms) room.identityKey];
+      final tag = (await store.tags.add('Games'))!;
+      for (final room in rooms.take(4)) {
+        await store.follows.add(room);
+      }
+      for (final room in rooms) {
+        await store.tags.setTagsOf(room, [tag.id]);
+      }
+      await store.settings.set(Settings.liveAlertRoomKeys, keys);
+
+      final targets = [rooms[2], rooms[0], rooms[2], rooms[4]];
+      expect(await store.unfollowRooms(targets), 2);
+      expect([for (final room in await store.follows.all()) room.roomId], ['4', '2']);
+      final rows = await store.database.rows('SELECT position FROM follows ORDER BY position');
+      expect([for (final row in rows) row.read<int>('position')], [0, 1]);
+      final retained = [keys[1], keys[3], keys[4]];
+      expect(await store.tags.assignments(), {
+        for (final key in retained) key: [tag.id],
+      });
+      expect(store.settings.get(Settings.liveAlertRoomKeys), retained);
+      const prefix = FollowStore.addedAtPrefix;
+      final timestamps = await store.meta.entries(prefix);
+      expect(timestamps.keys, unorderedEquals(['$prefix${keys[1]}', '$prefix${keys[3]}']));
+      expect(await store.unfollowRooms(targets), 0);
+    });
+
     test('identity ignores case where the platform does (M2.1, 11-8)', () async {
       await store.follows.add(LiveRoom(platform: 'twitch', roomId: 'Shroud'));
       expect(await store.follows.add(LiveRoom(platform: 'twitch', roomId: 'shroud')), isFalse);

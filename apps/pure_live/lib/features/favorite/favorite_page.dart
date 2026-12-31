@@ -12,6 +12,7 @@ import 'package:pure_live/features/favorite/favorite_controller.dart';
 import 'package:pure_live/features/favorite/favorite_refresh_scope.dart';
 import 'package:pure_live/features/favorite/favorite_refresh_tools.dart';
 import 'package:pure_live/features/favorite/favorite_rules.dart';
+import 'package:pure_live/features/favorite/favorite_selection_bar.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
@@ -20,6 +21,7 @@ import 'package:pure_live/shared/navigation/home_menu.dart';
 import 'package:pure_live/shared/navigation/home_menu_button.dart';
 import 'package:pure_live/shared/navigation/page_back_handlers.dart';
 import 'package:pure_live/shared/rooms/follow_batch_page.dart';
+import 'package:pure_live/shared/rooms/follow_batch_unfollow.dart';
 import 'package:pure_live/shared/rooms/paging.dart';
 import 'package:pure_live/shared/rooms/platform_picker.dart';
 import 'package:pure_live/shared/rooms/room_cards.dart';
@@ -367,81 +369,34 @@ class _FavoritePageState extends ConsumerState<FavoritePage> with TickerProvider
     AppNavigator.toast(i18n('favorite_bulk_tags_done', args: {'count': '$changed'}));
   }
 
-  Widget _selectionBar() => Focus(
+  Future<void> _bulkUnfollow() async {
+    final selected = [
+      for (final room in _controller.rooms)
+        if (_selected.contains(room.identityKey)) room,
+    ];
+    if (selected.isEmpty) return;
+    try {
+      final removed = await confirmAndUnfollowBatch(context, store: ref.read(storeProvider), rooms: selected);
+      if (!mounted || removed == null) return;
+      setState(() {
+        _selecting = false;
+        _selected.clear();
+      });
+      AppNavigator.toast(i18n('favorite_bulk_unfollow_done', args: {'count': '$removed'}));
+    } on Object {
+      if (mounted) AppNavigator.toast(i18n('favorite_changes_save_failed'));
+    }
+  }
+
+  Widget _selectionBar() => FavoriteSelectionBar(
     focusNode: _selectionFocus,
-    child: Padding(
-      padding: EdgeInsets.only(bottom: GlassBarInset.of(context) + 8),
-      child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final cancel = IconButton(
-                key: const ValueKey('favorite-select-cancel'),
-                tooltip: i18n('cancel'),
-                onPressed: _toggleSelection,
-                icon: const Icon(AppIcons.close),
-              );
-              final count = Text(
-                i18n('favorite_selected_count', args: {'count': '${_selected.length}'}),
-                key: const ValueKey('favorite-selected-count'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              );
-              final all = TextButton(
-                key: const ValueKey('favorite-select-all'),
-                onPressed: _selectShown,
-                child: Text(i18n('favorite_select_shown')),
-              );
-              final remove = TextButton(
-                key: const ValueKey('favorite-bulk-remove-tags'),
-                onPressed: _selected.isEmpty || _controller.tags.isEmpty
-                    ? null
-                    : () => unawaited(_bulkTags(remove: true)),
-                child: Text(i18n('favorite_bulk_remove_tags')),
-              );
-              final add = FilledButton(
-                key: const ValueKey('favorite-bulk-add-tags'),
-                onPressed: _selected.isEmpty ? null : () => unawaited(_bulkTags()),
-                child: Text(i18n('favorite_bulk_add_tags')),
-              );
-              if (constraints.maxWidth >= MediaQuery.textScalerOf(context).scale(560)) {
-                return Row(
-                  children: [
-                    cancel,
-                    Expanded(child: count),
-                    all,
-                    remove,
-                    const SizedBox(width: 8),
-                    add,
-                  ],
-                );
-              }
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      cancel,
-                      Expanded(child: count),
-                      all,
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Expanded(child: remove),
-                      const SizedBox(width: 8),
-                      Expanded(child: add),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    ),
+    selectedCount: _selected.length,
+    hasTags: _controller.tags.isNotEmpty,
+    onCancel: _toggleSelection,
+    onSelectShown: _selectShown,
+    onRemoveTags: () => unawaited(_bulkTags(remove: true)),
+    onAddTags: () => unawaited(_bulkTags()),
+    onUnfollowSelected: () => unawaited(_bulkUnfollow()),
   );
   @override
   Widget build(BuildContext context) => PopScope(

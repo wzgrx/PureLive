@@ -1305,5 +1305,49 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.runAsync(services.close);
     });
+
+    testWidgets('Issue #375: secondary overflow batch unfollow requires confirmation and clears selected follows', (
+      tester,
+    ) async {
+      final (services, _, _) = await pumpPage(
+        tester,
+        follows: [
+          room('douyu', '1', nick: '甲', status: LiveStatus.live),
+          room('douyu', '2', nick: '乙', status: LiveStatus.live),
+          room('douyu', '3', nick: '丙', status: LiveStatus.live),
+        ],
+        details: {
+          '1': room('douyu', '1', nick: '甲', status: LiveStatus.live),
+          '2': room('douyu', '2', nick: '乙', status: LiveStatus.live),
+          '3': room('douyu', '3', nick: '丙', status: LiveStatus.live),
+        },
+      );
+      await tester.tap(find.byKey(const ValueKey('favorite-select-rooms')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('favorite-selection-douyu:1')));
+      await tester.tap(find.byKey(const ValueKey('favorite-selection-douyu:3')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('favorite-bulk-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('favorite-bulk-unfollow')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('favorite-bulk-unfollow-dialog')), findsOneWidget);
+
+      await tester.tap(find.text(i18n('cancel')).last);
+      await tester.pumpAndSettle();
+      expect((await tester.runAsync(services.store.follows.all))!.map((r) => r.roomId), ['1', '2', '3']);
+
+      await tester.tap(find.byKey(const ValueKey('favorite-bulk-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('favorite-bulk-unfollow')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('favorite-bulk-unfollow-confirm')));
+      await tester.pumpAndSettle();
+
+      expect((await tester.runAsync(services.store.follows.all))!.map((r) => r.roomId), ['2']);
+      expect(find.byKey(const ValueKey('favorite-bulk-more')), findsNothing);
+      await tester.runAsync(services.close);
+    });
   });
 }

@@ -34,13 +34,48 @@ NetworkKind networkKindOf(List<ConnectivityResult> results) {
   return NetworkKind.other;
 }
 
+/// Whether [address] can indicate a connection beyond the local link.
+bool isUsableUnicastAddress(InternetAddress address) {
+  if (address.isLoopback || address.isLinkLocal || address.isMulticast) return false;
+  final bytes = address.rawAddress;
+  if (bytes.length == 4) {
+    return bytes[0] != 0 && bytes[0] != 127 && !(bytes[0] == 169 && bytes[1] == 254);
+  }
+  if (bytes.length == 16) {
+    return bytes.any((byte) => byte != 0) && !(bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80);
+  }
+  return false;
+}
+
+Future<Iterable<InternetAddress>> _listSystemAddresses() async => [
+  for (final device in await NetworkInterface.list()) ...device.addresses,
+];
+
+/// Checks interfaces when the plugin reports no transport, which can happen
+/// even with a working connection in virtualized Android containers.
+Future<NetworkKind> resolveNetworkKind(
+  List<ConnectivityResult> results, {
+  Future<Iterable<InternetAddress>> Function()? listAddresses,
+}) async {
+  final kind = networkKindOf(results);
+  if (kind != NetworkKind.none) return kind;
+
+  try {
+    final addresses = await (listAddresses ?? _listSystemAddresses)();
+    return addresses.any(isUsableUnicastAddress) ? NetworkKind.other : NetworkKind.none;
+  } on Object {
+    // A failed interface query should not block requests.
+    return NetworkKind.other;
+  }
+}
+
 /// The network now (connectivity_plus). Desktops answer [NetworkKind.other]
 /// without asking, and a failing plugin does too (3.x: no preflight on
 /// desktops, fail open).
 Future<NetworkKind> readNetworkKind() async {
   if (!Platform.isAndroid && !Platform.isIOS) return NetworkKind.other;
   try {
-    return networkKindOf(await Connectivity().checkConnectivity());
+    return await resolveNetworkKind(await Connectivity().checkConnectivity());
   } on Object {
     return NetworkKind.other;
   }
@@ -54,7 +89,7 @@ final Provider<NetworkProbe> networkProbeProvider = Provider<NetworkProbe>((ref)
 /// connection comes back (docs/A-界面设计/A02-组件/A02.1-通用组件 "离线"); tests replace it.
 final Provider<Stream<NetworkKind>> networkChangesProvider = Provider<Stream<NetworkKind>>((ref) {
   if (!Platform.isAndroid && !Platform.isIOS) return const Stream.empty();
-  return Connectivity().onConnectivityChanged.map(networkKindOf).handleError((Object _) {});
+  return Connectivity().onConnectivityChanged.asyncMap(resolveNetworkKind).handleError((Object _) {});
 });
 
 /// A request was not sent because the device is offline (3.x

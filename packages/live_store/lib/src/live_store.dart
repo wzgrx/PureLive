@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:live_core/live_core.dart';
 import 'package:live_store/src/accounts.dart';
 import 'package:live_store/src/block_lists.dart';
 import 'package:live_store/src/database.dart';
@@ -281,6 +282,34 @@ final class LiveStore {
 
   /// Portable live translation preferences and device-local sealed credentials.
   late final TranslationStore translation;
+
+  /// Unfollows [rooms] and clears tags and alerts only for the follows removed.
+  Future<int> unfollowRooms(Iterable<LiveRoom> rooms) async {
+    final targets = {for (final room in rooms) room.identityKey: room};
+    if (targets.isEmpty) return 0;
+    try {
+      return await database.transaction(() async {
+        final matched = await database.rows(
+          'SELECT identity FROM follows WHERE identity IN (SELECT value FROM json_each(?))',
+          [jsonEncode(targets.keys.toList())],
+        );
+        if (matched.isEmpty) return 0;
+        final keys = {for (final row in matched) row.read<String>('identity')};
+        final removed = await follows.removeAll(targets.values);
+        if (removed == 0) return 0;
+        await tags.clearRooms(keys);
+        final alerts = settings.get(Settings.liveAlertRoomKeys);
+        if (alerts.any(keys.contains)) {
+          await settings.set(Settings.liveAlertRoomKeys, alerts.where((key) => !keys.contains(key)).toList());
+        }
+        return removed;
+      });
+    } on Object {
+      // Settings publishes its cached value before the outer transaction commits.
+      await settings.reload();
+      rethrow;
+    }
+  }
 
   /// Closes the database.
   Future<void> close() async {

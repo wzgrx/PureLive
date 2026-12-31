@@ -6,6 +6,7 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/rooms/follow_batch_unfollow.dart';
 import 'package:pure_live/shared/rooms/room_card_size_dialog.dart';
 import 'package:pure_live/shared/rooms/room_list_tags_dialog.dart';
 import 'package:pure_live/shared/rooms/room_picker.dart';
@@ -387,8 +388,10 @@ Future<void> _organize(
         'room_list_special_remove',
       ])
         (value: key, label: i18n(key), description: null),
-      if (surface == RoomListSurface.favorites)
+      if (surface == RoomListSurface.favorites) ...[
         (value: 'room_list_manual_save', label: i18n('room_list_manual_save'), description: null),
+        (value: 'favorite_bulk_unfollow', label: i18n('favorite_bulk_unfollow'), description: null),
+      ],
     ], message: error ?? i18n('favorite_selected_count', args: {'count': '${picked.length}'}));
     if (!context.mounted || !current() || action == null) return;
     try {
@@ -397,6 +400,10 @@ Future<void> _organize(
         if (await _showManualOrder(context, store, picked, current, tv)) {
           appliedNotice = i18n('save_success');
         }
+      } else if (action == 'favorite_bulk_unfollow') {
+        final removed = await confirmAndUnfollowBatch(context, store: store, rooms: picked, nativeTv: tv);
+        if (!context.mounted || !current() || removed == null) continue;
+        appliedNotice = i18n('favorite_bulk_unfollow_done', args: {'count': '$removed'});
       } else {
         final remove = action == 'room_list_tag_remove' || action == 'room_list_special_remove';
         final followed = {for (final room in await store.follows.all()) room.identityKey};

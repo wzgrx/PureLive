@@ -9,6 +9,8 @@ final class _CellDanmaku {
   DanmakuMessageFilter filter;
   final messages = StreamController<LiveMessage>.broadcast(sync: true);
   final retractions = StreamController<LiveRetraction>.broadcast(sync: true);
+  late final Stream<LiveMessage> messagesStream = messages.stream;
+  late final Stream<LiveRetraction> retractionsStream = retractions.stream;
   late final gifts = GiftFlights(clock: owner._now, emit: emit, streamer: () => cell.room?.nick ?? '');
   final Set<Future<void>> _closing = {};
   DanmakuConnection? _connection;

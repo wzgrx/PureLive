@@ -76,6 +76,38 @@ void main() {
     expect(networkKindOf(const [ConnectivityResult.vpn]), NetworkKind.other);
   });
 
+  test('a missing transport stays offline only when no usable interface address exists', () async {
+    const none = [ConnectivityResult.none];
+    Future<NetworkKind> resolve(List<InternetAddress> addresses) =>
+        resolveNetworkKind(none, listAddresses: () async => addresses);
+
+    const excludedV4 = ['0.0.0.0', '0.1.2.3', '127.0.0.1', '169.254.1.2', '224.0.0.1'];
+    const excludedV6 = ['::', '::1', 'fe80::1', 'febf::1', 'ff02::1'];
+    final addresses = [...excludedV4, ...excludedV6].map(InternetAddress.new).toList();
+    expect(addresses.where(isUsableUnicastAddress), isEmpty);
+    expect(await resolve(addresses), NetworkKind.none);
+    expect(await resolveNetworkKind(none, listAddresses: () async => const []), NetworkKind.none);
+    final ipv4 = InternetAddress('192.168.1.2');
+    final ipv6 = InternetAddress('fd00::1');
+    expect(isUsableUnicastAddress(ipv4), isTrue);
+    expect(isUsableUnicastAddress(ipv6), isTrue);
+    expect(await resolve([InternetAddress.loopbackIPv4, ipv4]), NetworkKind.other);
+    expect(await resolve([ipv6]), NetworkKind.other);
+  });
+
+  test('interface errors fail open and active transports skip the lookup', () async {
+    var calls = 0;
+    Future<Iterable<InternetAddress>> list() async {
+      calls++;
+      throw const SocketException('unavailable');
+    }
+
+    expect(await resolveNetworkKind(const [ConnectivityResult.mobile], listAddresses: list), NetworkKind.mobile);
+    expect(await resolveNetworkKind(const [ConnectivityResult.wifi], listAddresses: list), NetworkKind.other);
+    expect(calls, 0);
+    expect(await resolveNetworkKind(const [ConnectivityResult.none], listAddresses: list), NetworkKind.other);
+  });
+
   test('a list refresh checks the network first: offline asks nothing, mobile data shows the notice', () async {
     currentStrings = await loadStrings();
     var asked = 0;

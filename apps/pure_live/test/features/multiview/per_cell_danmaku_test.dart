@@ -1,12 +1,19 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_danmaku/live_danmaku.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_translate/live_translate.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_controller.dart';
 import 'package:pure_live/features/multiview/logic/multiview_session.dart';
+import 'package:pure_live/features/multiview/widgets/cell_danmaku.dart';
+import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/rooms/playback_interruption.dart';
+import 'package:pure_live/shared/translate/translation_host.dart';
 
 import '../../support.dart';
 import '../live_play/live_play_support.dart' show FakeEngine, fakeSession;
@@ -56,6 +63,19 @@ class _Connection implements DanmakuConnection {
 
 void main() {
   setUpAll(loadStrings);
+  test('repeated reads return identical cell and selected-room streams', () async {
+    final store = await memoryStore();
+    final controller = multiviewController(store, RoomsSite());
+    addTearDown(() async {
+      controller.dispose();
+      await controller.retirement;
+      await store.close();
+    });
+    expect(identical(controller.flyingFor(0), controller.flyingFor(0)), isTrue);
+    expect(identical(controller.retractionsFor(0), controller.retractionsFor(0)), isTrue);
+    expect(identical(controller.flying, controller.flying), isTrue);
+    expect(identical(controller.retractions, controller.retractions), isTrue);
+  });
   test('all-cell scope delivers independent streams and one-cell disable never closes another room', () async {
     final store = await memoryStore();
     final connections = <_Connection>[];
@@ -264,5 +284,67 @@ void main() {
     restored.dispose();
     await restored.retirement;
     await store.close();
+  });
+
+  testWidgets('Issue #374: MultiviewCellDanmaku preserves translated stream across host and toolbar rebuilds', (
+    tester,
+  ) async {
+    final services = (await tester.runAsync(testServices))!;
+    addTearDown(() => tester.runAsync(services.close));
+    final conn = _Connection();
+    final controller = MultiviewController(
+      siteOf: (_) => RoomsSite(),
+      newSession: () => fakeSession(FakeEngine()),
+      danmakuFor: (_) => conn,
+      danmakuSupports: (_) => true,
+      store: services.store,
+    );
+    final host = (await tester.runAsync(() async {
+      final h = TranslationHost(store: services.store, observeLifecycle: false);
+      await h.ready;
+      await h.updatePreferences(
+        h.preferences.copyWith(enabled: true, danmakuDisplayMode: TranslationDisplayMode.bilingual),
+      );
+      return h;
+    }))!;
+    try {
+      unawaited(controller.start());
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      controller.setDanmakuEnabled(enabled: true);
+      unawaited(controller.assign(0, pickRoom('a')));
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      final tick = ValueNotifier<int>(0);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appServicesProvider.overrideWithValue(services), translationHostProvider.overrideWithValue(host)],
+          child: MaterialApp(
+            home: ValueListenableBuilder<int>(
+              valueListenable: tick,
+              builder: (_, _, _) => MultiviewCellDanmaku(controller: controller, index: 0, translateCell: true),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final first = tester.widget<StyledDanmakuOverlay>(find.byType(StyledDanmakuOverlay)).messages;
+      host.debugSetActiveCaptionForTest(null);
+      tick.value++;
+      await tester.pump();
+      final second = tester.widget<StyledDanmakuOverlay>(find.byType(StyledDanmakuOverlay)).messages;
+      expect(identical(first, second), isTrue);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      host.dispose();
+      controller.dispose();
+      await conn.input.close();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(seconds: 5));
+    }
   });
 }

@@ -368,6 +368,8 @@ class MultiviewController extends ChangeNotifier {
   final List<StreamSubscription<Object?>> _subscriptions = [];
   final StreamController<LiveMessage> _flying = StreamController.broadcast(sync: true);
   final StreamController<LiveRetraction> _retractions = StreamController.broadcast(sync: true);
+  late final Stream<LiveMessage> _flyingStream = _flying.stream;
+  late final Stream<LiveRetraction> _retractionsStream = _retractions.stream;
 
   int _nextCellId = 0;
   MultiviewLayout _layout;
@@ -480,10 +482,10 @@ class MultiviewController extends ChangeNotifier {
   bool danmakuVisibleIn(int index) => index >= 0 && index < _cells.length && _danmakuTargetFor(_cells[index]) != null;
 
   /// Stable per-cell messages, never a broadcast fan-out to other cells.
-  Stream<LiveMessage> flyingFor(int index) => _cells[index]._chat.messages.stream;
+  Stream<LiveMessage> flyingFor(int index) => _cells[index]._chat.messagesStream;
 
   /// Retractions are scoped to their original room/connection too.
-  Stream<LiveRetraction> retractionsFor(int index) => _cells[index]._chat.retractions.stream;
+  Stream<LiveRetraction> retractionsFor(int index) => _cells[index]._chat.retractionsStream;
 
   /// Chooses the network/visibility scope without changing audio focus.
   void setDanmakuScope(MultiviewDanmakuScope scope) => _setDanmakuScope(scope);
@@ -505,10 +507,10 @@ class MultiviewController extends ChangeNotifier {
   List<LiveRoom?> get savedRooms => _savedRooms;
 
   /// Chat messages for the flying layer, as they pass the filters.
-  Stream<LiveMessage> get flying => _flying.stream;
+  Stream<LiveMessage> get flying => _flyingStream;
 
   /// Messages the platform took back.
-  Stream<LiveRetraction> get retractions => _retractions.stream;
+  Stream<LiveRetraction> get retractions => _retractionsStream;
 
   void _notify() {
     if (!_disposed) {

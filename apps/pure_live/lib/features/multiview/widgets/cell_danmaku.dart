@@ -16,6 +16,7 @@ import 'package:pure_live/shared/danmaku/danmaku_settings.dart';
 import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/danmaku/styled_danmaku_overlay.dart';
 import 'package:pure_live/shared/danmaku/user_marks.dart';
+import 'package:pure_live/shared/translate/translated_danmaku_relay.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 
 /// The same clipped, filtered, marked-user and emoticon renderer on all clients.
@@ -38,17 +39,14 @@ class MultiviewCellDanmaku extends ConsumerStatefulWidget {
 }
 
 class _MultiviewCellDanmakuState extends ConsumerState<MultiviewCellDanmaku> {
-  StreamController<LiveMessage>? _translatedCtrl;
-  Stream<LiveMessage>? _translatedStream;
+  TranslatedDanmakuRelay? _translatedRelay;
   Stream<LiveMessage>? _boundSource;
-  StreamSubscription<LiveMessage>? _boundSub;
   String? _boundRoomKey;
   TranslationHost? _host;
 
   @override
   void dispose() {
-    unawaited(_boundSub?.cancel());
-    unawaited(_translatedCtrl?.close());
+    unawaited(_translatedRelay?.dispose());
     super.dispose();
   }
 
@@ -58,80 +56,24 @@ class _MultiviewCellDanmakuState extends ConsumerState<MultiviewCellDanmaku> {
     if (!widget.translateCell || !prefs.enabled || prefs.danmakuDisplayMode == TranslationDisplayMode.sourceOnly) {
       return raw;
     }
-    if (_translatedCtrl == null ||
-        _translatedStream == null ||
-        !identical(_boundSource, raw) ||
-        _boundRoomKey != roomKey) {
-      unawaited(_boundSub?.cancel());
-      unawaited(_translatedCtrl?.close());
-      final ctrl = StreamController<LiveMessage>.broadcast();
-      _translatedCtrl = ctrl;
-      _translatedStream = ctrl.stream;
+    if (_translatedRelay == null || _boundSource != raw || _boundRoomKey != roomKey) {
+      unawaited(_translatedRelay?.dispose());
       _boundSource = raw;
       _boundRoomKey = roomKey;
-      _boundSub = raw.listen((msg) {
-        if (ctrl.isClosed) return;
-        final currentHost = _host;
-        final p = currentHost?.preferences;
-        if (currentHost == null ||
-            p == null ||
-            !widget.translateCell ||
-            !p.enabled ||
-            p.danmakuDisplayMode == TranslationDisplayMode.sourceOnly ||
-            msg.type != LiveMessageType.chat ||
-            msg.isLocal ||
-            msg.gift != null ||
-            msg.message.trim().isEmpty) {
-          ctrl.add(msg);
-          return;
-        }
-        unawaited(() async {
-          final translated = await currentHost.resolveDanmakuTranslation(msg, roomKey: roomKey);
-          if (ctrl.isClosed) return;
-          final latest = currentHost.preferences;
-          if (translated != null &&
-              translated.isNotEmpty &&
-              latest.enabled &&
-              latest.danmakuDisplayMode != TranslationDisplayMode.sourceOnly) {
-            final text = switch (latest.danmakuDisplayMode) {
-              TranslationDisplayMode.sourceOnly => msg.message,
-              TranslationDisplayMode.targetOnly => translated,
-              TranslationDisplayMode.bilingual =>
-                latest.effectiveDanmakuTargetOnTop ? '$translated\n${msg.message}' : '${msg.message}\n$translated',
-            };
-            ctrl.add(
-              LiveMessage(
-                type: msg.type,
-                userName: msg.userName,
-                userId: msg.userId,
-                message: text,
-                color: msg.color,
-                data: msg.data,
-                userLevel: msg.userLevel,
-                fansLevel: msg.fansLevel,
-                userLevelValue: msg.userLevelValue,
-                fansLevelValue: msg.fansLevelValue,
-                suspectedAutomated: msg.suspectedAutomated,
-                fansName: msg.fansName,
-                fansColors: msg.fansColors,
-                isLocal: msg.isLocal,
-                messageId: msg.messageId,
-                sentAt: msg.sentAt,
-                style: msg.style,
-                replayed: msg.replayed,
-                lateLiveDelivery: msg.lateLiveDelivery,
-                emotes: msg.emotes,
-                sourceRoomId: msg.sourceRoomId,
-                nameColor: msg.nameColor,
-              ),
-            );
-          } else {
-            ctrl.add(msg);
-          }
-        }());
-      });
+      _translatedRelay = TranslatedDanmakuRelay(
+        source: raw,
+        roomKeyOf: () => _boundRoomKey ?? '',
+        preferencesOf: () => _host?.preferences ?? const TranslationPreferences(),
+        epochSignatureOf: () {
+          final currentHost = _host;
+          return '${currentHost?.roomAttachEpoch ?? 0}:${currentHost?.providerConfigEpoch ?? 0}:${_boundRoomKey ?? ''}';
+        },
+        isEnabled: () => mounted && widget.translateCell,
+        resolveTranslation: (msg, {roomKey}) =>
+            _host?.resolveDanmakuTranslation(msg, roomKey: roomKey) ?? Future<String?>.syncValue(null),
+      );
     }
-    return _translatedStream!;
+    return _translatedRelay!.stream;
   }
 
   @override

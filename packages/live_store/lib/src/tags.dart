@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:live_core/live_core.dart';
 import 'package:live_store/src/database.dart';
 import 'package:meta/meta.dart';
@@ -158,6 +160,16 @@ final class TagStore {
   /// Sets the tags of [room]; unknown ids are dropped (3.x `setRoomTags`).
   Future<void> setTagsOf(LiveRoom room, List<String> tagIds) =>
       _db.write(_tables, () => _assign(room.identityKey, tagIds));
+
+  /// Clears all tag assignments for [roomIdentities] without deleting the tags.
+  Future<void> clearRooms(Iterable<String> roomIdentities) async {
+    final keys = roomIdentities.toList();
+    if (keys.isEmpty) return;
+    await _db.write(
+      _tables,
+      () => _db.run('DELETE FROM room_tags WHERE room IN (SELECT value FROM json_each(?))', [jsonEncode(keys)]),
+    );
+  }
 
   /// Adds or removes tags on the selected followed identities in one atomic
   /// operation. Existing assignments and unselected rooms keep their order.

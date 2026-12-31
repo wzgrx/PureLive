@@ -303,6 +303,8 @@ class LiveRoomController extends ChangeNotifier implements TranslationRoomBindin
   final BlockedCount blocked = BlockedCount();
   final StreamController<LiveMessage> _flying = StreamController.broadcast(sync: true);
   final StreamController<LiveRetraction> _retractions = StreamController.broadcast(sync: true);
+  late final Stream<LiveMessage> _flyingStream = _flying.stream;
+  late final Stream<LiveRetraction> _retractionsStream = _retractions.stream;
   final List<StreamSubscription<Object?>> _subscriptions = [];
   LiveQualityDiscoveryScope _qualityScope = LiveQualityDiscoveryScope();
   Timer? _refreshTimer;
@@ -546,10 +548,10 @@ class LiveRoomController extends ChangeNotifier implements TranslationRoomBindin
   void markSuperChatsRead() => _markSuperChatsRead();
 
   /// Chat messages for the flying layer, as they pass the filters.
-  Stream<LiveMessage> get flying => _flying.stream;
+  Stream<LiveMessage> get flying => _flyingStream;
 
   /// Messages the platform took back (the flying layer removes them).
-  Stream<LiveRetraction> get retractions => _retractions.stream;
+  Stream<LiveRetraction> get retractions => _retractionsStream;
 
   /// What "now" is (tests fix it).
   DateTime now() => _now();

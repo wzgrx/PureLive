@@ -936,7 +936,7 @@ class _RoomPlayerState extends ConsumerState<RoomPlayer> {
     if (!prefs.enabled || prefs.danmakuDisplayMode == TranslationDisplayMode.sourceOnly) {
       return _room.flying;
     }
-    if (_translatedFlyingRelay == null || !identical(_translatedFlyingSource, _room.flying)) {
+    if (_translatedFlyingRelay == null || _translatedFlyingSource != _room.flying) {
       unawaited(_translatedFlyingRelay?.dispose());
       _translatedFlyingSource = _room.flying;
       _translatedFlyingRelay = TranslatedDanmakuRelay(
