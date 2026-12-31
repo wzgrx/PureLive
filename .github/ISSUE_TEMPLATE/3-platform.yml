@@ -6,10 +6,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        直播平台接口变化频繁。提交**平台故障**时，附带直播间链接、应用提示原文或脱敏日志可大幅加快定位；提交**新增平台请求**时，请填写平台官网与公开直播间链接。
-        - 建议一个 Issue 聚焦一个平台。
-        - 海外平台请先确认本地网络/代理可正常打开平台官网。
-        - **隐私提醒**：切勿贴出 Cookie、令牌或账号信息。
+        直播平台接口与风控策略变化频繁。提交**平台故障**时，附上公开示例直播间链接、界面报错原文及 `Debug` 日志中的 `[HTTP Error]` 摘要可大幅加快定位；提交**新增平台请求**时，请提供平台官网与公开在播房间链接（注意：不接入高风控私有加密或违规源）。
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: 提交前自检 / Pre-flight Checklist
+      options:
+        - label: 我已检索现有开放与已关闭的 Issues，且本单仅聚焦**一个**直播平台
+          required: true
   - type: dropdown
     id: kind
     attributes:
@@ -17,15 +21,14 @@ body:
       options:
         - 现有平台失效修复（播放 / 弹幕 / 搜索 / 分区 / 登录 / 录制）
         - 请求新增直播平台支持
-        - 平台画质 / 线路 / 礼物 / 特性增强
+        - 现有平台画质 / 线路 / 礼物 / 特性增强
     validations:
       required: true
   - type: input
     id: platform_name
     attributes:
       label: 平台名称 / Platform Name
-      description: 例如：哔哩哔哩、斗鱼、虎牙、抖音、Twitch、YouTube Live、CHZZK、IPTV 或想新增的平台名。
-      placeholder: 斗鱼 / Twitch / 新平台名称
+      placeholder: 例如：哔哩哔哩 / 斗鱼 / 虎牙 / 抖音 / Twitch / YouTube Live / CHZZK / 新平台名
     validations:
       required: true
   - type: dropdown
@@ -37,34 +40,38 @@ body:
         - 直播间打不开或播放失败
         - 画质 / 线路缺失或异常
         - 无弹幕或弹幕频繁断开
-        - 搜索 / 分区 / 推荐空白
+        - 搜索 / 分区 / 热门空白
         - 关注开播状态不更新
-        - 登录失败或登录态失效
+        - 登录失败或 Cookie 登录态失效
         - 礼物 / 醒目留言异常
         - 录制或回放异常
-        - 新增平台（全部基础能力）
+        - 新增平台（基础浏览 + 播放 + 弹幕）
     validations:
       required: true
   - type: input
     id: sample_url
     attributes:
-      label: 示例直播间或官网链接 / Sample Room or Site URL
-      description: 出问题的公开直播间链接，或拟新增平台的公开直播间链接。
+      label: 示例公开直播间或官网链接 / Sample Public Room or Site URL
       placeholder: https://live.bilibili.com/6
     validations:
       required: true
   - type: input
-    id: version
+    id: version_client
     attributes:
-      label: 应用版本（故障反馈时填写）/ App Version
-      placeholder: 6.1.0 (6100)
+      label: 应用版本与使用端 / App Version & Client Platform
+      placeholder: 例如：6.1.3 (6104) · Android 手机 / Windows x64
     validations:
-      required: false
+      required: true
   - type: textarea
-    id: details
+    id: control_and_details
     attributes:
-      label: 现象、报错原文与补充信息 / Details, Error Message & Logs
-      description: 应用内提示了什么文字？官网浏览器同一网络下是否正常？欢迎附脱敏日志或截图。
+      label: 对照自检、报错原文与 Debug 日志 / Control Check, Exact Error & Debug Logs
+      description: 请说明登录态（未登录游客 / 已登录账号）、代理开关状态、同网络下系统浏览器打开官网是否正常，以及 `设置 -> 通用与网络 -> 高级诊断 -> 日志管理`（Debug 等级）导出的 `[HTTP Error]` 或 `playback-failure` 记录。
+      value: |
+        - 登录态与代理状态（游客/已登录；直连/内置订阅/外部代理）：
+        - 同设备同网络下浏览器打开该直播间官网是否正常播放：
+        - 应用内实际报错文字：
+        - 脱敏 Debug 日志或截图：
     validations:
       required: true
   - type: checkboxes
@@ -72,5 +79,5 @@ body:
     attributes:
       label: 隐私确认 / Privacy Check
       options:
-        - label: 我已确认未包含 Cookie、令牌、账号密码等敏感信息
+        - label: 我已确认未包含真实 Cookie、令牌、API Key 或账号密码等敏感信息
           required: true

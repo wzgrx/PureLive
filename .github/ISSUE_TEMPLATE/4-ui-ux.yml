@@ -1,25 +1,36 @@
 name: UI / UX 与无障碍优化 / UI, UX & Accessibility
-description: 反馈界面错位、遮挡、文字截断、暗色/亮色对比度、大字号适配、交互手感或遥控器焦点问题。
+description: 反馈界面错位、遮挡、文字截断、暗色/亮色对比度、2x 大字号适配、交互手感或 TV 遥控器焦点问题。
 title: "[UI/UX] "
-labels: ["ui-ux", "triage"]
+labels: ["界面体验", "待分类"]
 body:
   - type: markdown
     attributes:
       value: |
-        感谢帮助打磨 PureLive 的界面与交互！PureLive 遵循 [8 项设计支柱](https://github.com/wzgrx/PureLive/blob/master/docs/architecture/DESIGN_PILLARS.md)（半屏透视抽屉、穿云浮岛与 58dp 顶栏净空、120Hz 流畅度、2x 大字号防遮挡、OLED/Forced-Dark 一致性等）。
-        - 附上问题页面截图或录屏能极大帮助复现。
+        感谢帮助打磨 PureLive 的跨端界面体验！所有界面改动均严格遵循 [8 项设计支柱](https://github.com/wzgrx/PureLive/blob/master/docs/architecture/DESIGN_PILLARS.md)（单壳自适应抽屉、视频层零模糊/零 3D 形变、全屏与多画面强制深色零泛白、360dp 窄屏与 2.0x 大字号防遮挡、高危操作二次确认等）。
+        - 界面与焦点类问题请务必附上**截图或简短录屏**，以便精确核对像素与状态。
   - type: dropdown
     id: client
     attributes:
       label: 端与屏幕形态 / Client & Form Factor
       options:
         - Android 手机（竖屏）
-        - Android 手机（横屏 / 抖音竖屏全屏）
-        - Android 平板 / 折叠屏
-        - Android TV / 盒子（720p / 1080p）
-        - Windows / Linux / macOS 桌面端
+        - Android 手机（横屏全屏 / 竖屏全屏）
+        - Android 平板 / 折叠屏（展开态 / 分屏态）
+        - Android TV / 盒子（720p / 1080p / 4K 遥控器导航）
+        - Windows / Linux / macOS 桌面端（常规窗口 / 全屏 / 小窗）
         - iPhone / iPad
-        - 全端通用建议
+    validations:
+      required: true
+  - type: dropdown
+    id: theme_scale
+    attributes:
+      label: 主题模式与字体缩放比例 / Theme Mode & Font Scale
+      options:
+        - 系统默认字号 (1.0x) · 深色 / OLED 纯黑模式
+        - 系统默认字号 (1.0x) · 浅色模式
+        - 大字号 / 老年模式 (1.25x – 2.0x) · 深色模式
+        - 大字号 / 老年模式 (1.25x – 2.0x) · 浅色模式
+        - 直播间全屏 / 多画面（强制深色影院态）
     validations:
       required: true
   - type: dropdown
@@ -27,32 +38,32 @@ body:
     attributes:
       label: 问题或建议类型 / Category
       options:
-        - 布局错位 / 遮挡 / 溢出裁切
-        - 大字号（1.5x–2x）或窄屏适配
-        - 主题 / OLED 纯黑 / 全屏泛白对比度
-        - 交互流程 / 手势 / 快捷槽 / 菜单可达性
-        - 动画流畅度 / 120Hz 掉帧 / 视觉闪烁
-        - 无障碍朗读 / TV 遥控器焦点 / 键盘快捷键
+        - 布局错位 / 元素挤压遮挡 / 溢出裁切 (Overflow)
+        - 大字号（1.5x–2x）或 360dp 窄屏截断
+        - 主题配色 / OLED 纯黑 / 全屏泛白或对比度不足
+        - 交互层级 / 手势冲突 / 半屏抽屉与返回键链路
+        - 动画掉帧 / 120Hz 滑动卡顿 / 视觉跳动闪烁
+        - TalkBack 无障碍朗读 / Android TV 遥控器焦点丢失 / 桌面快捷键
     validations:
       required: true
   - type: input
     id: page
     attributes:
-      label: 所在页面与版本 / Screen & App Version
-      placeholder: 例如：直播间竖屏全屏底栏 / 关注页紧凑模式（6.1.0）
+      label: 所在页面、应用版本与屏幕分辨率 / Screen, App Version & Resolution
+      placeholder: 例如：直播间竖屏底栏（6.1.3+6104 · 1200x2608）
     validations:
       required: true
   - type: textarea
     id: details
     attributes:
-      label: 当前表现与改进建议 / Current Behavior & Suggested Improvement
-      description: 描述目前觉得别扭、遮挡或难用的地方，以及期望调整成什么样子。
+      label: 当前现象、复现路径与期望改进 / Current Behavior, Steps & Suggested Improvement
+      description: 说明如何进入该界面状态、哪里遮挡或别扭，以及在不增加顶栏/浮层拥挤度的前提下期望如何优化。
     validations:
       required: true
   - type: textarea
     id: screenshots
     attributes:
-      label: 截图或示意图（可选但强烈推荐）/ Screenshots or Mockups
-      description: 可直接拖拽图片到此处。
+      label: 问题截图或操作录屏（强烈推荐）/ Screenshots or Screen Recording
+      description: 请直接将截图或录屏拖拽上传至此处。
     validations:
-      required: false
+      required: true

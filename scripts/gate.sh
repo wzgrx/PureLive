@@ -121,7 +121,8 @@ is_flutter_pkg() {
 }
 
 # 3. Repository-wide structural & hygiene gates (always fast)
-step "repo hygiene" python3 tools/ci/check_repo_hygiene.py
+step "repo hygiene" python3 tools/ci/check_repo_hygiene.py --strict-size
+step "issue & pr governance" python3 tools/ci/check_pr_governance.py --check-templates
 step "dependency direction" python3 tools/gate/check_deps.py
 step "fixture privacy" python3 tools/gate/check_fixtures.py
 step "ui structure" python3 tools/gate/check_ui_structure.py

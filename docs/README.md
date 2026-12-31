@@ -17,6 +17,7 @@
 | Document | Purpose |
 |---|---|
 | [AI_MAINTENANCE_GUIDE.md](guides/AI_MAINTENANCE_GUIDE.md) | Foolproof maintenance manual & 4 exact recipes (`ADD_NEW_PLATFORM`, `ADD_NEW_SETTING`, `ADD_NEW_UI_TRAY`, `ADD_NEW_TRANSLATION_PROVIDER`) |
+| [ISSUE_PR_TRIAGE_PLAYBOOK.md](guides/ISSUE_PR_TRIAGE_PLAYBOOK.md) | Full Issue 5-verdict triage state machine, 4-step bug forensics & anti-blind-fix evidence gate, 5-gate feature rubric, 6-gate PR review SOP, and reply templates |
 | [DEVELOPMENT.md](guides/DEVELOPMENT.md) | Local setup, toolchain versions (`toolchain.env`), single-package tests, and gate workflow |
 | [RELEASE_PROCESS.md](guides/RELEASE_PROCESS.md) | Multi-platform build, device verification, checksum generation, and GitHub Release process |
 | [EXHAUSTIVE_REAL_QA_PROTOCOL.md](testing/EXHAUSTIVE_REAL_QA_PROTOCOL.md) | Weak-model-proof exhaustive combinatorial QA protocol (12-factor IPOG-C covering array, hard numeric gates & tamper-evident receipt verifier) |

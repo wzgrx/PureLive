@@ -1,14 +1,14 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: 社区讨论与问答 / Community Discussions
+  - name: 社区讨论与使用问答 / Community Discussions (Q&A)
     url: https://github.com/wzgrx/PureLive/discussions
-    about: 使用交流、使用技巧分享、开放性话题探讨。
-  - name: 最新版本下载 / Latest Releases
+    about: 日常使用咨询、技巧交流、非故障类开放探讨请发至 Discussions（勿提交空白 Issue）。
+  - name: 最新正式版下载 / Latest Releases
     url: https://github.com/wzgrx/PureLive/releases
-    about: 查看最新版更新说明并下载 Android / Windows / Linux / macOS / iOS 安装包。
-  - name: 贡献指南与维护方针 / Contributing & Maintenance Policy
-    url: https://github.com/wzgrx/PureLive/blob/master/CONTRIBUTING.md
-    about: 全面开放功能需求、Bug 反馈与 PR 贡献（欢迎人类及 DeepSeek 等任意 AI 协助）。
+    about: 提交 Bug 前请先核对是否已在最新正式版复现（支持 Android / Windows / Linux / macOS / iOS）。
+  - name: Issue 与 PR 评审执行手册 / Triage & PR Review Playbook
+    url: https://github.com/wzgrx/PureLive/blob/master/docs/guides/ISSUE_PR_TRIAGE_PLAYBOOK.md
+    about: 了解五级实事求是裁决标准、Bug 证据门禁（禁盲猜改码）与 PR 六道质量红线。
   - name: 安全漏洞私下报告 / Report a Security Vulnerability
     url: https://github.com/wzgrx/PureLive/security/advisories/new
-    about: Cookie 泄露、密钥外泄、更新劫持等安全问题请私下提交，详见 SECURITY.md。
+    about: Cookie 泄露、密钥外泄、备份越权、更新通道安全问题请私下报告，详见 SECURITY.md。

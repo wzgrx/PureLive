@@ -1,28 +1,30 @@
 name: 多语言与实时翻译反馈 / Localization & Live Translation
-description: 界面 15 国语言纠错/润色，或实时字幕/弹幕翻译、离线模型与双语导出相关反馈。
+description: 界面 15 国语言纠错/润色，或实时语音字幕、弹幕翻译、本机离线模型与双语 SRT 导出反馈。
 title: "[Translation] "
-labels: ["translation", "triage"]
+labels: ["翻译", "待分类"]
 body:
   - type: markdown
     attributes:
       value: |
-        欢迎改进 PureLive 的界面多语言本地化（15 种语言）或反馈实时字幕/翻译体验！You can write in Chinese, English, or your native language.
+        欢迎改进 PureLive 的 15 国界面语言翻译，或反馈实时语音字幕与弹幕翻译体验！You may write in Chinese, English, or your native language.
   - type: dropdown
     id: scope
     attributes:
       label: 反馈类别 / Feedback Scope
       options:
-        - 界面多语言纠错 / 润色（i18n UI strings）
-        - 实时字幕 / 语音翻译体验（ASR / MT / Companion）
-        - 弹幕 / 醒目留言翻译
-        - 录播双语 SRT 导出
+        - 界面多语言文案纠错 / 润色（i18n UI strings）
+        - 本机离线语音转写与离线翻译（SenseVoice / TinyASR / Paraformer + Hy-MT3 / ML Kit / Apple Translation）
+        - 桌面局域网 Companion 协同推理或本地 llama-server / Ollama
+        - 云端自备密钥（BYOK）语音/文本翻译
+        - 弹幕 / 醒目留言 / 小窗翻译显示与黑话术语表
+        - 录制双语 SRT 字幕导出
         - 新增界面语言支持
     validations:
       required: true
   - type: dropdown
     id: language
     attributes:
-      label: 涉及语言 / Language
+      label: 涉及语种（源语言 -> 目标语言，或界面语言）/ Language
       options:
         - 简体中文 (zh)
         - 繁體中文 (zh_Hant)
@@ -39,23 +41,24 @@ body:
         - ไทย (th)
         - Bahasa Indonesia (id)
         - Türkçe (tr)
-        - 其他语言 / Other
+        - 其他跨语种组合（请在下方注明）
     validations:
       required: true
   - type: input
-    id: version
+    id: env_engine
     attributes:
-      label: 应用版本 / App Version
-      placeholder: 6.1.0 (6100)
+      label: 应用版本、设备机型（含内存）与所选模型档位 / Version, Device RAM & Selected Models
+      description: 实时字幕/离线模型问题必填，并请注明实时字幕面板顶部状态条显示的徽章文字（如“本机离线 · 运行中”、“软解模式”、“硬件受限”或“待配置”）。
+      placeholder: 例如：6.1.3 (6104) · Redmi 12GB RAM · SenseVoice + Hy-MT3 1.8B · 状态条显示“运行中”
     validations:
-      required: false
+      required: true
   - type: textarea
     id: items
     attributes:
-      label: 具体内容 / Details
-      description: 界面文字纠错可直接填写下表；实时翻译问题请写明直播源语言、目标语言、翻译引擎及复现现象。
+      label: 具体现象或词条修改对照 / Details or String Diff Table
+      description: 界面文案纠错可填写表格；实时翻译异常请注明测试平台/房间号、复现步骤与导出的脱敏 Debug 日志。
       value: |
-        | 页面或场景 / Where | 当前内容 / Current | 建议修改或期望 / Suggested | 说明 / Notes |
+        | 页面或场景 / Where | 当前内容或现象 / Current | 期望修改或正确译文 / Expected | 补充说明 / Notes |
         |---|---|---|---|
         |  |  |  |  |
     validations:
@@ -63,7 +66,7 @@ body:
   - type: textarea
     id: screenshots
     attributes:
-      label: 截图或字幕片段（可选）/ Screenshots or Caption Samples (Optional)
-      description: 文字截断或字幕错位时，附截图非常有帮助。
+      label: 截图、录屏或脱敏日志（可选但推荐）/ Screenshots, Video or Redacted Logs
+      description: 字幕溢出、不同步或离线状态异常时，请拖拽上传截图/录屏及 `设置 -> 通用与网络 -> 高级诊断 -> 日志管理` Debug 日志。
     validations:
       required: false

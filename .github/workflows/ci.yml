@@ -60,7 +60,8 @@ jobs:
       - name: Repository hygiene & structure gates
         run: |
           set -euo pipefail
-          python3 tools/ci/check_repo_hygiene.py
+          python3 tools/ci/check_repo_hygiene.py --strict-size
+          python3 tools/ci/check_pr_governance.py --check-templates
           python3 tools/gate/check_deps.py
           python3 tools/gate/check_fixtures.py
           python3 tools/gate/check_ui_structure.py

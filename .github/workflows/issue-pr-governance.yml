@@ -1,0 +1,188 @@
+name: Issue & PR Governance
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  schedule:
+    # Daily 04:15 UTC sweep for NEEDS_INFO (需要补充信息) issues inactive >= 14 days
+    - cron: '15 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: governance-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pr-governance:
+    name: PR Template, Anti-Monolith & Manifest Gate
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run repository hygiene & PR governance gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: origin/${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          body_file="$(mktemp)"
+          summary_file="$(mktemp)"
+          pr_json_file="$(mktemp)"
+          trap 'rm -f "$body_file" "$summary_file" "$pr_json_file"' EXIT
+
+          # Fail closed if live PR metadata cannot be fetched after 3 attempts (never fall back to stale event labels).
+          fetched=0
+          for attempt in 1 2 3; do
+            if gh api "repos/$REPO/pulls/$PR_NUMBER" > "$pr_json_file"; then
+              fetched=1
+              break
+            fi
+            sleep "$attempt"
+          done
+          [[ "$fetched" == "1" ]] || { echo "::error::Failed to retrieve live PR #$PR_NUMBER metadata" >&2; exit 1; }
+          python3 -c 'import json, pathlib, sys; pathlib.Path(sys.argv[2]).write_text(json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")).get("body") or "", encoding="utf-8")' "$pr_json_file" "$body_file"
+          has_release_label="$(python3 -c 'import json, sys; pr = json.load(open(sys.argv[1], encoding="utf-8")); print("1" if any(l.get("name") == "release" for l in pr.get("labels", [])) else "0")' "$pr_json_file")"
+
+          extra_flags=()
+          if [[ "$has_release_label" == "1" ]]; then
+            extra_flags+=(--allow-release-manifests)
+          fi
+
+          python3 tools/ci/check_repo_hygiene.py --strict-size
+          python3 tools/ci/check_pr_governance.py \
+            --check-templates \
+            --base "$BASE_REF" \
+            --pr-body-file "$body_file" \
+            --summary-out "$summary_file" \
+            "${extra_flags[@]}"
+
+          if [[ -s "$summary_file" && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+            cat "$summary_file" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  needs-info-lifecycle:
+    name: Archive Stale NEEDS_INFO Issues (14d SLA)
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check open issues labeled 需要补充信息
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime as dt
+          import json
+          import os
+          import subprocess
+          import sys
+          import urllib.parse
+
+          repo = os.environ["REPO"]
+          label = "需要补充信息"
+          encoded_label = urllib.parse.quote(label, safe="")
+          cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=14)
+          pages_raw = subprocess.check_output(
+              [
+                  "gh", "api", "--paginate", "--slurp",
+                  f"repos/{repo}/issues?state=open&labels={encoded_label}&sort=updated&direction=asc&per_page=100",
+              ],
+              text=True,
+          )
+          issues = [
+              item
+              for page in json.loads(pages_raw)
+              for item in page
+              if "pull_request" not in item
+          ]
+          closed = 0
+          failures = 0
+          note = (
+              "本 Issue 自标记 **`需要补充信息`（`NEEDS_INFO`）** 起已超过 **14 天** 未收到进一步脱敏 `Debug` 运行日志、"
+              "具体复现步骤或截图/录屏证据。\n\n"
+              "按仓库 [`ISSUE_PR_TRIAGE_PLAYBOOK.md`](https://github.com/wzgrx/PureLive/blob/master/docs/guides/ISSUE_PR_TRIAGE_PLAYBOOK.md) "
+              "“不靠猜测盲改代码、防止误伤正常功能”的原则，本单先行自动归档关闭。若问题在最新正式版仍可复现，"
+              "欢迎随时在本单下补充 `设置 -> 通用与网络 -> 高级诊断 -> 日志管理`（`调试 Debug` 等级）导出的日志与复现信息，我们会第一时间重新开启跟进。"
+          )
+
+          def parse_ts(value: str) -> dt.datetime:
+              return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+          for item in issues:
+              if parse_ts(item["updated_at"]) > cutoff:
+                  continue
+              num = str(item["number"])
+              did_close = False
+              try:
+                  fresh = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/issues/{num}"], text=True))
+                  fresh_labels = {lbl.get("name") for lbl in fresh.get("labels", [])}
+                  if fresh.get("state") != "open" or label not in fresh_labels or parse_ts(fresh["updated_at"]) > cutoff:
+                      print(f"Skipped issue #{num}: active or label removed before close")
+                      continue
+
+                  subprocess.check_output(
+                      [
+                          "gh", "api", "--method", "PATCH", f"repos/{repo}/issues/{num}",
+                          "-f", "state=closed", "-f", "state_reason=not_planned",
+                      ],
+                      text=True,
+                  )
+                  did_close = True
+
+                  after = json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/issues/{num}"], text=True))
+                  after_labels = {lbl.get("name") for lbl in after.get("labels", [])}
+                  recent_comments = json.loads(
+                      subprocess.check_output(
+                          [
+                              "gh", "api", "--paginate", "--slurp",
+                              f"repos/{repo}/issues/{num}/comments?since={cutoff.strftime('%Y-%m-%dT%H:%M:%SZ')}&per_page=100",
+                          ],
+                          text=True,
+                      )
+                  )
+                  human_replied = (after.get("body") != fresh.get("body")) or any(
+                      (c.get("user") or {}).get("type") != "Bot"
+                      and parse_ts(c.get("updated_at") or c["created_at"]) > cutoff
+                      for page in recent_comments
+                      for c in page
+                  )
+                  if label not in after_labels or human_replied:
+                      subprocess.check_output(
+                          ["gh", "api", "--method", "PATCH", f"repos/{repo}/issues/{num}", "-f", "state=open"],
+                          text=True,
+                      )
+                      did_close = False
+                      print(f"Reopened issue #{num}: new or edited evidence arrived during close")
+                      continue
+
+                  subprocess.check_call(["gh", "issue", "comment", num, "--repo", repo, "--body", note])
+                  did_close = False
+                  print(f"Archived stale NEEDS_INFO issue #{num} (last updated {fresh['updated_at']})")
+                  closed += 1
+              except Exception as exc:
+                  if did_close:
+                      subprocess.run(["gh", "api", "--method", "PATCH", f"repos/{repo}/issues/{num}", "-f", "state=open"], check=False)
+                  failures += 1
+                  print(f"Failed processing issue #{num}: {exc}", file=sys.stderr)
+
+          print(f"needs-info-lifecycle: checked={len(issues)}, archived={closed}, failures={failures}")
+          if failures:
+              sys.exit(1)
+          PY

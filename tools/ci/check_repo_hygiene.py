@@ -36,6 +36,7 @@ REQUIRED_FILES = [
     'MAINTENANCE.md',
     'SECURITY.md',
     'scripts/gate.sh',
+    'tools/ci/check_pr_governance.py',
     'docs/README.md',
     'docs/architecture/ARCHITECTURE.md',
     'docs/architecture/DESIGN_PILLARS.md',
@@ -43,6 +44,7 @@ REQUIRED_FILES = [
     'docs/architecture/MODULE_MAP.md',
     'docs/guides/AI_MAINTENANCE_GUIDE.md',
     'docs/guides/DEVELOPMENT.md',
+    'docs/guides/ISSUE_PR_TRIAGE_PLAYBOOK.md',
     'docs/guides/RELEASE_PROCESS.md',
     'docs/releases/CHANGELOG.md',
     'docs/releases/6.0.0.md',
@@ -55,6 +57,7 @@ REQUIRED_FILES = [
     '.github/ISSUE_TEMPLATE/5-translation.yml',
     '.github/PULL_REQUEST_TEMPLATE.md',
     '.github/workflows/ci.yml',
+    '.github/workflows/issue-pr-governance.yml',
     '.github/workflows/release.yml',
     '.github/workflows/apple.yml',
 ]

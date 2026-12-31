@@ -2,7 +2,7 @@
 
 欢迎参与纯粹直播（PureLive）的共建！本项目由 `wzgrx`、**Google Neon** 与 **GPT 6.3 Astra** 联合维护；无论是提建议、报 Bug、修平台接口、改界面、补翻译，还是借助 DeepSeek / Qwen / Gemini / Codex 等任意 AI 协助提交代码，这里都为你准备了清晰的路径。
 
-先浏览 [维护方针](MAINTENANCE.md) 与 [文档总索引](docs/README.md)。
+先浏览 [维护方针](MAINTENANCE.md)、[Issue 与 PR 评审执行手册](docs/guides/ISSUE_PR_TRIAGE_PLAYBOOK.md) 与 [文档总索引](docs/README.md)。
 
 ## 1. 提交 Issue 选对模板
 
@@ -25,13 +25,14 @@
    - 使用 AI（含 DeepSeek 等）协助开发时，直接让 AI 遵循 [AI 维护指南](docs/guides/AI_MAINTENANCE_GUIDE.md) 中的 4 套标准菜谱与红黑榜。
 2. **保持改动精简聚焦（严禁巨石堆砌）**：
    - 单个 PR 只解决**一个**清晰问题或一个独立功能点，切勿在同一 PR 中捆绑多项无关改动；
-   - 新建业务 Dart 文件目标控制在 `<= 400` 行以内（`> 500` 行将被 `check_repo_hygiene.py --strict-size` 硬拦截）；修改已超过 `800` 行的存量文件且预计净增 `> 50` 行时，**必须先拆出独立子组件或逻辑文件**，严禁继续往大文件堆码；
-   - 涉及重大界面结构调整、突破跨端交互惯例或改动同步/存储协议的功能，建议先开 Issue 对齐设计边界再写代码；
+   - 新建业务 Dart 文件目标控制在 `<= 400` 行以内（`> 500` 行将被 `check_pr_governance.py` / `check_repo_hygiene.py --strict-size` 硬拦截）；修改已超过 `800` 行的存量文件且净增 `> 50` 行时，**CI 将直接拦截，必须先拆出独立子组件或逻辑文件**，严禁继续往大文件堆码；
+   - **非微小特性先立 Issue 定边界（Issue-First）**：凡新增功能、重大界面结构调整或改动存储/备份/同步协议，**必须先开 Issue 取得 `ACCEPTED` / `SCOPED_ACCEPT` 设计确认后再写 PR**；借助 AI 辅助开发时，提交者必须完全理解所交代码并清除冗余样板（No AI slop）；
    - 遵守 [架构文档](docs/architecture/ARCHITECTURE.md) 依赖方向与 [设计支柱](docs/architecture/DESIGN_PILLARS.md)（8 项 UI 规则）。
 3. **本地开发与测试**：
    - 环境配置详见 [本地开发指南](docs/guides/DEVELOPMENT.md)（统一工具链见 `toolchain.env`）；
-   - 先跑受影响包的单测，推送前跑全量门禁：
+   - 先跑受影响包的单测，推送前跑 PR 治理校验与全量门禁：
      ```bash
+     python3 tools/ci/check_pr_governance.py --base origin/master
      bash scripts/gate.sh --all
      ```
 4. **多语言与规范**：
