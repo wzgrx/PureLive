@@ -179,6 +179,11 @@ def check_legacy_cleanup(root: Path) -> list[str]:
     for rel in LEGACY_DOCS_PATHS:
         if (root / rel).exists():
             errors.append(f'legacy docs artifact still exists: {rel}')
+    fixtures_dir = root / 'fixtures'
+    if fixtures_dir.is_dir():
+        for dead in sorted(fixtures_dir.rglob('legacy_expected*')):
+            if dead.is_file():
+                errors.append(f'obsolete 3.x fixture generator script still exists: {dead.relative_to(root).as_posix()}')
     return errors
 
 
@@ -191,6 +196,12 @@ def governed_markdown_files(root: Path) -> list[Path]:
     docs_dir = root / 'docs'
     if docs_dir.is_dir():
         files.extend(sorted(docs_dir.rglob('*.md')))
+    fixtures_dir = root / 'fixtures'
+    if fixtures_dir.is_dir():
+        files.extend(sorted(fixtures_dir.rglob('*.md')))
+    for patch_doc in sorted(root.glob('third_party/*/PURELIVE_PATCH.md')):
+        if patch_doc.is_file():
+            files.append(patch_doc)
     for pkg_readme in sorted(root.glob('packages/*/README.md')) + sorted(root.glob('apps/*/README.md')):
         if pkg_readme.is_file():
             files.append(pkg_readme)

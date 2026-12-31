@@ -7,14 +7,15 @@ Maintained by `wzgrx`, **Google Neon**, and **GPT 6.3 Astra**. This manual is sp
 ## 1. Five Golden Rules (Read Before Every Edit)
 
 1. **One Responsibility Per Task**: Change only one bug, one platform adapter, one setting, or one tray per PR. Do not opportunistically refactor unrelated files.
-2. **File Size Discipline**: Keep every newly created file **<= 400 lines** (split sub-widgets or helpers early; never create 1,000-line monoliths).
-3. **Read Local README First**: Before editing any file under `packages/<pkg>/` or `apps/pure_live/`, read its `README.md` (25-45 lines) to check allowed dependencies, entrypoints, and single-package test command.
-4. **Never Invent Tokens or Strings**:
+2. **File Size & Anti-Monolith Discipline**: Keep every newly created Dart file **<= 400 lines** (`> 500` lines fails `check_repo_hygiene.py --strict-size`). If an existing file is already **> 800 lines** and your change would add **> 50 net lines**, extract a focused sub-widget or helper file first — never pile more responsibilities into a 1,000+ line file.
+3. **Fact-Based Triage (Never Blindly Appease Requests)**: Before implementing an Issue or approving a PR, evaluate it against [`MAINTENANCE.md`](../../MAINTENANCE.md) (`ACCEPTED` / `SCOPED_ACCEPT` / `DEFERRED` / `DECLINED` / `REQUEST_CHANGES`). Never accept changes that break existing UI layout density, bypass destructive-action confirmation, exceed the 4-pane hardware decoder budget, risk upstream platform IP bans, leak secrets/cookies into WebDAV sync, or break `4 x 12` Settings IA / TV D-Pad focus.
+4. **Read Local README First**: Before editing any file under `packages/<pkg>/` or `apps/pure_live/`, read its `README.md` (25-45 lines) to check allowed dependencies, entrypoints, and single-package test command.
+5. **Never Invent Tokens or Strings**:
    - UI colors -> `Theme.of(context)` / `LiveColors` (`packages/live_ui`).
    - UI icons -> `AppIcons` (`packages/live_ui`).
    - UI text styles -> `live_ui` 5 typography roles + `w400` / `w600` only.
    - User-visible text -> add keys to `apps/pure_live/assets/translations/zh.json` and `en.json` (alphabetically sorted, 4-space indent).
-5. **Verify Immediately with Narrow-to-Wide Tests**: Run the single package's unit test first, then run `bash scripts/gate.sh --quick` or `bash scripts/gate.sh --all`.
+6. **Verify Immediately with Narrow-to-Wide Tests**: Run the single package's unit test first, then run `bash scripts/gate.sh --quick` or `bash scripts/gate.sh --all`.
 
 ---
 

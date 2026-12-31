@@ -17,16 +17,31 @@
 4. **UI / UX 与无障碍优化**：欢迎针对手机、平板、桌面端、Android TV 及大字号/焦点导航提出界面布局与交互改进建议。
 5. **多语言国际化与实时翻译**：欢迎修正 15 种界面语言的翻译问题，或反馈字幕与实时翻译体验。
 
-## 二、开放包容的贡献与 AI 辅助原则
+## 二、实事求是的严格评审与反馈机制（绝不盲目迎合）
+
+“全面开放受理”代表任何想法与 PR 都可以自由提出；**“严格工程裁决”则代表我们绝不无脑迎合不切实际的要求、绝不照单全收功能堆砌，也绝不为迁就单一诉求而破坏既有功能稳定性、UI 布局密度与跨端操作逻辑。**
+
+所有 Issue 与 Pull Request 均按客观事实进入以下四类明确结论之一，并附具体技术或体验依据公开回复：
+
+1. **`ACCEPTED`（确认采纳 / 准予合入）**：Bug 根因确凿，或新特性具备高频真实收益，且不破坏现有布局、焦点链、性能预算与数据隔离。
+2. **`SCOPED_ACCEPT`（收敛边界采纳）**：核心痛点成立，但原方案存在界面拥挤、误触风险或过度设计——仅采纳并实现最克制、安全的最小闭环（例如放入二级菜单并加二次确认），明确拒绝会污染全局界面的冗余入口。
+3. **`DEFERRED`（暂缓观察）**：受制于上游引擎/系统底层能力尚未就绪或缺乏真机持续验证条件，在客观前置条件成熟前不作排期与空头承诺。
+4. **`DECLINED` / `REQUEST_CHANGES`（客观拒绝关闭 / 退回修改）**：凡触碰以下任一**工程与体验红线**的提议或 PR，维护者将实事求是地说明技术原因并直接拒绝或要求拆分重写：
+   - **硬件解码与系统沙箱硬边界**：如突破同屏 4 画面硬件视频解码上限（5+ 画面视频墙）、要求突破操作系统录屏/窗口安全限制，或要求适配上游 Flutter 引擎及 6 套 C++/Rust/Go FFI 原生核心（`libmpv`、`sing-box`、`llama.cpp`、`tinyasr`、`sherpa_onnx`、`ffmpeg_kit`）严重断代且无测试硬件的系统平台。
+   - **直播平台风控与封禁风险**：如多路高频并发轮询开播状态、自动连续重试拉流换台等极易触发各直播平台风控限流或 IP 封禁的机制。
+   - **破坏既有 UI 布局、信息架构与防误触设计**：如打破 `4 组 × 12 项` 设置架构、违反 [DESIGN_PILLARS.md](docs/architecture/DESIGN_PILLARS.md)、在浏览页/窄屏底栏/视频浮层堆砌常驻按钮导致文字挤压遮挡、高危批量操作缺少二次确认，或破坏 Android TV 遥控器焦点流转。
+   - **违反安全隔离与巨石文件红线（针对 PR）**：任何越权导出/回写 Cookie、账号口令、代理订阅或密钥的逻辑；单 PR 捆绑多项无关改动；新建业务 Dart 文件突破 `<= 400` 行目标（`> 500` 行门禁硬拦截），或在 `> 800` 行存量文件上继续堆砌 `> 50` 行而不拆分子模块；以及存在竞态缺陷或未通过离线单测与 `bash scripts/gate.sh --all` 的提交。
+
+## 三、开放包容的贡献与 AI 辅助原则
 
 - **人类开发者与任意 AI 辅助 PR 均同等欢迎**：无论你是手写代码，还是借助 **Google Neon、GPT 6.3 Astra、DeepSeek、Qwen、Gemini、Codex 或其他任何 AI 模型** 协助开发，我们都热烈欢迎你的贡献。
-- **不设任何 AI 模型门槛**：项目**不要求**特定模型品牌、版本或推理档位。PR 能否合入**只看工程结果**：
-  - 问题定位是否准确、改动是否聚焦最小范围；
+- **不设任何 AI 模型门槛，但严守统一工程质量门禁**：项目**不要求**特定模型品牌、版本或推理档位。PR 能否合入**只看工程结果**：
+  - 问题定位是否准确、改动是否聚焦单一职责且遵守文件体量红线；
   - 是否符合架构分层（[ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md)）与设计支柱（[DESIGN_PILLARS.md](docs/architecture/DESIGN_PILLARS.md)）；
-  - 是否包含必要的单测/回归测试，并通过 `bash scripts/gate.sh --all` 与 CI 门禁。
+  - 是否包含确定性离线单测/回归测试，并通过 `bash scripts/gate.sh --all` 与 CI 门禁。
 - **为弱上下文/中小模型提供专门护栏**：仓库内置了 [AI 维护指南](docs/guides/AI_MAINTENANCE_GUIDE.md)、[模块地图](docs/architecture/MODULE_MAP.md) 与每个包 25–45 行的一页 `README.md`，确保各类 AI 与新手开发者都能低门槛、零踩坑地参与维护。
 
-## 三、隐私与安全红线
+## 四、隐私与安全红线
 
 - 任何公开 Issue、PR、日志与截图中均**严禁**包含真实 Cookie、令牌、API Key、账号密码或个人敏感信息。
 - 安全漏洞请遵循 [SECURITY.md](SECURITY.md) 通过 GitHub Security Advisories 私下报告。
@@ -35,7 +50,7 @@
 
 ### English Summary
 
-- **All contribution types are open**: Feature requests (ideas welcome — no PR required upfront), bug reports, live platform fixes/new platforms, UI/UX & accessibility suggestions, and localization/translation improvements are all openly accepted.
+- **Open intake, strict fact-based triage**: Anyone may submit feature ideas, bug reports, platform fixes, UI/UX feedback, localization improvements, or PRs. However, maintainers **never blindly appease feature creep or merge changes that degrade existing UI density, interaction logic, hardware limits, API rate-limit safety, or data isolation**. Every issue and PR receives an objective, evidence-backed decision: `ACCEPTED`, `SCOPED_ACCEPT`, `DEFERRED`, or `DECLINED` / `REQUEST_CHANGES`.
 - **Maintainers**: `wzgrx` (Owner), **Google Neon** (Architecture, UI/UX & Real-Device QA), and **GPT 6.3 Astra** (Core Engineering, Concurrent Audit & Final Gate).
-- **No AI model gatekeeping**: Contributions written by humans or assisted by **any AI model (including Google Neon, GPT 6.3 Astra, DeepSeek, Qwen, Gemini, Codex, etc.)** are equally welcome. PRs are reviewed strictly on code quality, architectural adherence, tests, and passing `scripts/gate.sh` / CI checks.
+- **No AI model gatekeeping, strict engineering bar**: Contributions written by humans or assisted by **any AI model (including Google Neon, GPT 6.3 Astra, DeepSeek, Qwen, Gemini, Codex, etc.)** are equally welcome and judged strictly on single-responsibility scope, file-size limits (`<= 400` lines target / `<= 500` strict gate; extract sub-modules before growing `> 800`-line files by `> 50` lines), architectural & UI pillar adherence, secret isolation, deterministic offline tests, and passing `scripts/gate.sh --all` / CI checks.
 - **Privacy & security**: Never post cookies, tokens, API keys, or credentials in issues or PRs. Report security vulnerabilities privately per [SECURITY.md](SECURITY.md).

@@ -1,6 +1,6 @@
 # 平台样本
 
-真实接口的录制样本，用作新旧对照的验收标准。脱敏和门禁规则见 [ENGINEERING.md](../docs/specs/ENGINEERING.md) 第 3 节“安全”和 `tools/gate/check_fixtures.py`；每个平台录了哪些样本、为什么录，见 [E 组](../docs/E-直播平台/README.md)各平台任务的说明和记录。
+真实接口的录制样本，用作平台协议与弹幕解析器的离线验收基准。脱敏和门禁规则见 [AI_MAINTENANCE_GUIDE.md](../docs/guides/AI_MAINTENANCE_GUIDE.md)、[ARCHITECTURE.md](../docs/architecture/ARCHITECTURE.md) 和 `tools/gate/check_fixtures.py`。
 
 ## 目录
 
@@ -40,6 +40,6 @@ flutter test test/fixtures_expected/douyu_test.dart                             
 
 `expected.json` 第一次生成后要人工审核再提交。之后它的每次变化都要在提交说明里讲清楚，是平台接口变了还是解析器改了。
 
-## 自己补的期望值
+## 历史冻结期望值
 
-归档时的旧版对照工具只覆盖了前五个平台（哔哩哔哩、斗鱼、虎牙、抖音、快手），3.x 也已经不能构建。其余平台重构时，`expected.json` 由该平台目录下的 `legacy_expected.dart`（Twitch 是 `legacy_expected.py`）生成：它把 v3 对应的解析代码原样搬进一个独立程序，只把网络、设置、日志换成读样本或桩。每个 `expected.json` 的 `generator` 字段写明了来源；生成方法见 [E 组](../docs/E-直播平台/README.md)各平台任务的记录。
+归档时的 3.x 对照样本在迁入 `packages/live_core` 与 `packages/live_danmaku` 离线单测时已全部审核冻结为静态 `expected.json`（早期一次性迁移脚本已清理，历史记录保留于 `v4-archive` 标签）；后续平台协议演进直接在对应测试与 `expected.json` 中显式更新并说明原因。

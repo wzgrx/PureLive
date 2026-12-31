@@ -22,9 +22,10 @@ PureLive is a cross-platform live stream aggregator (Android Phone/Tablet/TV, Wi
 - Release workflow: [`docs/guides/RELEASE_PROCESS.md`](docs/guides/RELEASE_PROCESS.md)
 - Open contribution & maintenance policy: [`MAINTENANCE.md`](MAINTENANCE.md) & [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
-## 3. Hard Architecture & Code Rules
+## 3. Hard Architecture, Code & Triage Rules
 
-- **Single responsibility & small files**: Keep each PR focused on one issue/feature and keep newly written Dart files **<= 400 lines**.
+- **Fact-based, anti-sycophancy Issue & PR triage**: Never blindly appease impossible, unsafe, or UI-degrading requests (`MAINTENANCE.md`). Classify every issue/PR explicitly as `ACCEPTED`, `SCOPED_ACCEPT`, `DEFERRED`, or `DECLINED` / `REQUEST_CHANGES` with concrete technical evidence. Firmly decline proposals that breach the 4-pane hardware decoder ceiling, trigger platform API rate-limit/IP-ban risks (e.g., multi-pane retry polling storms), demand unsupported OS ports lacking Flutter 3.50.4 + 6-core native FFI parity, clutter existing toolbars/overlays, bypass destructive-action confirmation, or break TV D-Pad focus.
+- **Single responsibility & anti-monolith limits**: Keep each PR focused on **one** issue/feature. Keep newly written Dart files **<= 400 lines** (`<= 500` strict gate in `tools/ci/check_repo_hygiene.py --strict-size`), and before adding `> 50` net lines to any existing `> 800`-line file, extract a dedicated sub-widget or helper module first.
 - **Pure-Dart boundary**: `packages/{live_net,live_core,live_danmaku,live_media,live_record,live_store,live_iptv,live_vod,live_cast,live_translate,live_proxy}` MUST NEVER import Flutter (`tools/gate/check_deps.py`).
 - **Design-system isolation**: `packages/live_ui` must not depend on other `live_*` packages. App features may only import another feature's `<f>/<f>_page.dart`, and `features/*/logic/` may not import `package:flutter/material.dart` (`tools/gate/check_ui_structure.py`).
 - **UI token discipline**: Never write raw `Color(0x...)`, `Colors.*`, `Icons.*`, `fontSize: <num>`, or `FontWeight.bold` in app pages/shared UI/`live_ui`. Use `live_ui` tokens, `AppIcons`, and 5 text roles (`w400`/`w600`).

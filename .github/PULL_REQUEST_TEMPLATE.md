@@ -23,9 +23,10 @@
 
 ## 5. 简洁与规范自检 / Contributor Self-Check
 
-- [ ] 遵守单职责原则，新建 Dart 文件保持简洁易维护（建议 `<= 400` 行）
+- [ ] 遵守单职责原则（单 PR 仅解决一个聚焦问题），新建业务 Dart 文件 `<= 400` 行（`> 500` 行门禁拦截）；若修改 `> 800` 行存量文件且净增 `> 50` 行，已先拆出独立子模块
+- [ ] 不破坏既有功能、界面布局密度、防误触二次确认及 TV 遥控器焦点流转（符合 [MAINTENANCE.md](../MAINTENANCE.md) 评审红线）
 - [ ] 遵守包依赖方向（纯 Dart 包不引入 Flutter；`live_ui` 不依赖其他 `live_*`）
 - [ ] 如有 UI 变更，遵守 [DESIGN_PILLARS.md](../docs/architecture/DESIGN_PILLARS.md)（无裸色/裸图标/裸字号、视频层无 3D 形变与模糊、全屏无亮色泄漏）
 - [ ] 用户可见文字已同步更新 `zh.json` 与 `en.json`（按字母排序、4 空格缩进）
-- [ ] 无真实 Cookie、令牌、API Key、签名文件或未脱敏 IP 泄漏
+- [ ] 严守隐私与备份安全隔离：无真实 Cookie、令牌、API Key、签名文件或未脱敏 IP 泄漏，且未向 WebDAV/同步流越权暴露凭据或忽略用户勾选分类
 - [ ] 未在非发布 PR 中擅自修改应用版本号、`assets/version.json` 或 `assets/releases.json`

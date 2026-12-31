@@ -7,6 +7,7 @@ body:
     attributes:
       value: |
         欢迎提出任何新功能建议！无论是一个小体验改进还是完整新特性，只需讲清楚**使用场景**和**期望体验**即可，不需要提前准备好 PR。
+        - **实事求是的评审预期**：我们会认真评估每一条建议，但**不会照单全收**。若提议触及硬件解码上限（如超过 4 画面同屏）、易触发直播平台风控封禁、要求引擎/FFI 断代系统的原生移植，或会破坏现有界面布局简洁度与防误触操作逻辑，维护者会客观说明技术原因并收敛边界（`SCOPED_ACCEPT`）或直接婉拒关闭（`DECLINED`），详见 [MAINTENANCE.md](https://github.com/wzgrx/PureLive/blob/master/MAINTENANCE.md)。
         - 如果你愿意参与测试或提交 PR（支持人类开发或 DeepSeek 等任意 AI 辅助），欢迎在下方勾选告诉我们。
   - type: textarea
     id: use_case
