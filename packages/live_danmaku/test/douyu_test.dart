@@ -808,12 +808,14 @@ void main() {
   });
 
   group('connection', () {
-    test('opens the one endpoint, is ready at once, then sends loginreq and joingroup', () async {
+    test('opens the first endpoint, is ready at once, then sends loginreq and joingroup', () async {
       final connector = _Connector();
       final connection = DouyuDanmakuConnection(connector: connector.call);
       final events = _record(connection);
       await connection.connect(_args);
-      expect(connector.endpoints, [Uri.parse('wss://danmuproxy.douyu.com:8506')]);
+      expect(DouyuDanmakuProtocol.endpoints, hasLength(6));
+      expect(DouyuDanmakuProtocol.endpoints.last, DouyuDanmakuProtocol.endpoint);
+      expect(connector.endpoints, [Uri.parse('wss://danmuproxy.douyu.com:8501')]);
       expect(connector.headers.single, isEmpty);
       expect(connector.protocols.single, isNull);
       expect(events, [const DanmakuReady()]);
@@ -951,7 +953,7 @@ void main() {
       await connection.close();
     });
 
-    test('a dropped socket reconnects after 2 s, joins again and is ready again', () async {
+    test('a dropped socket fails over to the next endpoint after 1 s, joins again and is ready again', () async {
       final delays = <Duration>[];
       final connector = _Connector();
       final connection = DouyuDanmakuConnection(connector: connector.call);
@@ -963,8 +965,8 @@ void main() {
       });
       // The reconnect timer comes first; later ones are LiveSocket's bounded
       // teardown waits (2 s shutdown timeout) when the new socket opens.
-      expect(delays.first, const Duration(seconds: 2), reason: 'one endpoint: 1 s × (1 round + 1)');
-      expect(connector.endpoints, [DouyuDanmakuProtocol.endpoint, DouyuDanmakuProtocol.endpoint]);
+      expect(delays.first, const Duration(seconds: 1), reason: 'six endpoints: 1 s × (0 rounds + 1)');
+      expect(connector.endpoints, DouyuDanmakuProtocol.endpoints.take(2).toList());
       expect(connector.channels.first.closed, isTrue);
       expect(connector.channels.last.sent, DouyuDanmakuProtocol.joinPackets(_roomId));
       expect(events, [
@@ -975,7 +977,33 @@ void main() {
       await connection.close();
     });
 
-    test('reconnects wait 2, 3, 4, 5, 6, 6, 6, 6 s, then give up', () async {
+    test('falls back to a working port when earlier endpoints fail', () async {
+      final delays = <Duration>[];
+      final requested = <Uri>[];
+      final channels = <_FakeChannel>[];
+      final working = DouyuDanmakuProtocol.endpoint;
+      final connection = DouyuDanmakuConnection(
+        connector: (endpoint, {required headers, required protocols, required route, required connectTimeout}) async {
+          requested.add(endpoint);
+          if (endpoint != working) throw const SocketException('unreachable');
+          final channel = _FakeChannel();
+          channels.add(channel);
+          return channel;
+        },
+      );
+      final events = _record(connection);
+      await _fastBackoff(delays, () async {
+        await connection.connect(_args);
+        await _until(() => connection.isConnected);
+      });
+      expect(requested, DouyuDanmakuProtocol.endpoints);
+      expect(delays, List.filled(DouyuDanmakuProtocol.endpoints.length - 1, const Duration(seconds: 1)));
+      expect(channels.single.sent, DouyuDanmakuProtocol.joinPackets(_roomId));
+      expect(events, [const DanmakuReconnecting(DanmakuInterruption.disconnected), const DanmakuReady()]);
+      await connection.close();
+    });
+
+    test('reconnects across all endpoints waiting 1, 1, 1, 1, 1, 2, 2, 2 s, then gives up', () async {
       final delays = <Duration>[];
       final connector = _Connector(fail: true);
       final connection = DouyuDanmakuConnection(connector: connector.call);
@@ -985,9 +1013,11 @@ void main() {
         await _until(() => events.whereType<DanmakuClosed>().isNotEmpty);
       });
       expect(delays, [
-        for (final seconds in [2, 3, 4, 5, 6, 6, 6, 6]) Duration(seconds: seconds),
+        for (final seconds in [1, 1, 1, 1, 1, 2, 2, 2]) Duration(seconds: seconds),
       ]);
-      expect(connector.endpoints, hasLength(9));
+      expect(connector.endpoints, [
+        for (var i = 0; i < 9; i++) DouyuDanmakuProtocol.endpoints[i % DouyuDanmakuProtocol.endpoints.length],
+      ]);
       expect(events.first, const DanmakuReconnecting(DanmakuInterruption.disconnected));
       expect(
         events.last,
@@ -1128,7 +1158,7 @@ void main() {
       final events = _record(connection);
       await connection.connect(_args);
       await _until(() => _messages(events).length == _recordedCount);
-      expect(requested, [DouyuDanmakuProtocol.endpoint]);
+      expect(requested, [DouyuDanmakuProtocol.endpoints.first]);
       expect(received, DouyuDanmakuProtocol.joinPackets(_roomId));
       expect(_messages(events).map(_project), [for (final message in _recordedMessages) message..remove('frame')]);
       connection.heartbeat();
