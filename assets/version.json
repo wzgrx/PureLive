@@ -1,59 +1,59 @@
 {
-  "version": "6.1.2",
-  "build_number": 6103,
-  "version_num": 601026103,
-  "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
+  "version": "6.1.3",
+  "build_number": 6104,
+  "version_num": 601036104,
+  "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
   "prerelease": false,
-  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2",
+  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a"
   ],
   "platforms": {
     "android": {
-      "version": "6.1.2",
-      "build_number": 6103,
-      "version_num": 601026103,
-      "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
+      "version": "6.1.3",
+      "build_number": 6104,
+      "version_num": 601036104,
+      "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a"
       ]
     },
     "windows": {
-      "version": "6.1.2",
-      "build_number": 6103,
-      "version_num": 601026103,
-      "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
+      "version": "6.1.3",
+      "build_number": 6104,
+      "version_num": 601036104,
+      "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "6.1.2",
-      "build_number": 6103,
-      "version_num": 601026103,
-      "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
+      "version": "6.1.3",
+      "build_number": 6104,
+      "version_num": 601036104,
+      "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3"
     },
     "macos": {
-      "version": "6.1.2",
-      "build_number": 6103,
-      "version_num": 601026103,
-      "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
+      "version": "6.1.3",
+      "build_number": 6104,
+      "version_num": 601036104,
+      "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3"
     },
     "ios": {
-      "version": "6.1.2",
-      "build_number": 6103,
-      "version_num": 601026103,
-      "version_desc": "- 彻底根治本机离线翻译冷装与运行态误报（#368）：校准 6 GB 机型内存门槛（5 GiB）、切换轻量化 `hwdec-current` 硬解探针与统一代次锁、起播初期 `1.5s/3s/6s` 快速复检、分级准入保留原生 CC 与文字翻译、Android 零 ML Kit 语种包由 Hy-MT3 独立驱动（含 `auto -> en`）、试译台独立拆分首次模型加载与推理耗时并精细化状态徽章。\n- 修复显隐播放控制栏导致飞行弹幕被往下挤（#366），全端顶部弹幕轨道锚定零跳动。\n- 新增桌面端音量调节居中深色毛玻璃数字 HUD（#367），滚轮/方向键/静音与 `0%/100%` 边界直接清晰反馈且不弹出上下控制栏。\n- 集成社区 PR #370（`@yuddyxu`）：桌面端非内嵌全屏隐藏控栏时同步自动隐藏鼠标光标。\n- 依赖全量升级至当前最新稳定版（含 `sqlite3 ^3.9.5`），清理废弃旧工具并加入卫生门禁护栏；通过 16 包全量门禁、Astra 6.3 xhigh 两轮分片终审及 Redmi 冷装/Windows/Linux 实机验收。",
+      "version": "6.1.3",
+      "build_number": 6104,
+      "version_num": 601036104,
+      "version_desc": "- 彻底修复多画面“仅译文 / 双语”弹幕飞到一半消失与点开底栏瞬间清屏（#374）：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定弹幕流引用，多画面弹幕层迁移至 `TranslatedDanmakuRelay` 并升级轻量 `HardwareDecodeStatusSource` 探针。\n- 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致热门、分区与局域网直播源加载失败（#377）：新增零外部流量的本机非回环/非链路本地单播网卡地址兜底检测，真飞行模式仍准确判离线。\n- 关注页收敛落地安全防误触“批量取消关注”（#375）：在关注页多选底栏右侧“更多”二级菜单及全端（含 Android TV）“筛选并整理”面板提供独立危险操作项，强制二次确认并通过单事务原子清理关注、紧缩顺序及清除残留标签与开播提醒键。\n- 正式确立实事求是的四级 Issue / PR 严格评审规范（`MAINTENANCE.md` / `CONTRIBUTING.md`），升级 `hive_ce` 至 `^2.28.2`（91 项依赖全部最新），彻底清理 34 个早期 3.x 死脚本（净减 40,711 行）并纳入卫生门禁护栏。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.2"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3"
     }
   },
   "windows_msix_available": false

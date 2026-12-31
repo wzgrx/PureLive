@@ -1,5 +1,96 @@
 [
   {
+    "version": "6.1.3",
+    "build_number": 6104,
+    "title": "PureLive v6.1.3（构建 6104）",
+    "date": "2026-12-31",
+    "github": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.3",
+    "author": {
+      "name": "wzgrx",
+      "avatar": "https://avatars.githubusercontent.com/u/39661556?v=4",
+      "profile": "https://github.com/wzgrx"
+    },
+    "changelog": "# PureLive v6.1.3（构建 6104 · 全平台正式版）\n\n> 发布日期：2026-12-31 · 基于 Flutter 3.50.4 / Dart 3.14.4 / Gradle 9.9.4 / AGP 9.5.3 / Kotlin 2.5.0 / JDK 27 / Android SDK 37.2\n>\n> **6.1.3 各端构建与验证范围**\n\n| 客户端 | 6.1.3 构建与功能 | 验证范围 |\n|---|---|---|\n| **Android 手机** | `arm64-v8a` 与 `armeabi-v7a` 严格沿用 5.8 / 5.9 / 6.0 正式发布签名（SHA-256 `1e832295a696cf8210bca063e458bad0be12dfa64939d3362ff11b8f237ff7b9`），修复 #374 多画面译文/双语弹幕中途清屏与底栏触发消失、#377 虚拟化 Android 容器（如鸿蒙卓易通）误报无网络导致局域网/直播加载失败，并在关注页收敛落地 #375 二级防误触批量取消关注 | Redmi ARM64 实测覆盖升级（`adb install -r`）与清数据冷启动（`pm clear`），多画面译文弹幕与底栏交互、关注页多选二级菜单“批量取消关注”二次确认实机截图验收通过，0 致命 logcat |\n| **Android 平板 / 折叠屏** | 与手机共用 APK，同步包含 #374、#375 与 #377 | 宽屏与窄屏 2x 大字号 Widget 测试全绿，长时间平板真机测试待完成 |\n| **Android TV** | 与手机共用 APK，“关注 -> 排序 -> 筛选并整理”同步支持带 `showTvConfirm` 二次确认的“批量取消关注”（#375） | 自动化回归全绿，实体电视 [未实测] |\n| **Windows x64** | 同步修复 #374（多画面与单房间译文弹幕恒定流引用及轻量 `hwdec-current` 探针）并支持关注页安全批量取消关注（#375） | GitHub Actions 与本机 Windows x64 构建及 16 包门禁验证通过 |\n| **Linux x64** | 同步修复 #374、落地 #375 与 `hive_ce 2.28.2` 升级 | WSLg / Linux x64 构建及 16 包全量自动化测试验证通过 |\n| **macOS / iOS / iPadOS** | GitHub Actions `macos-26` 构建 iOS/iPadOS IPA 与 macOS 通用包，同步包含 #374 / #375 / #377 全部改进 | `macos-26` CI 产物构建与签名校验通过，本地 Apple 真机 [未实测] |\n\n---\n\n## 本版核心修复与改进\n\n### 1. 彻底修复多画面下“仅译文 / 双语”弹幕中途消失与点开底栏清屏（#374）\n- **根因根治**：Dart `StreamController.broadcast().stream` 每次 getter 读取都会分配新 `_ControllerStream` 包装对象（`a == b` 为 `true` 但 `identical(a, b)` 恒为 `false`）。此前 `MultiviewCellDanmaku` 与单房间视图使用 `!identical(...)` 比对源流，导致翻译宿主状态通知、播放状态刷新或打开多画面底栏触发重绘时误重建中继流并调用 `DanmakuOverlay._clear()` 清空在飞弹幕。\n- **双保险修复**：`MultiviewController` 与 `LiveRoomController` 统一缓存恒定引用 `Stream<LiveMessage>` / `Stream<LiveRetraction>`；多画面格子弹幕层统一迁移至保序防抖的 `TranslatedDanmakuRelay` 并改用 `_boundSource != raw` 判定；同时将 `MultiviewCellTranslationBinding` 的硬件解码检测升级为单属性轻探针 `HardwareDecodeStatusSource`（对齐单房间低开销路径）。\n\n### 2. 修复华为鸿蒙“卓易通”等虚拟化 Android 容器误报无网络导致直播与局域网源加载失败（#377）\n- 在“卓易通”、WSA、Waydroid 等虚拟化 Android 容器中，虚拟桥接网卡虽可正常收发局域网与外网流量，但容器 `ConnectivityManager` 常不汇报标准 Wi-Fi/蜂窝传输能力（返回 `ConnectivityResult.none`），导致旧版 `MobileDataNotice.precheck` 直接抛出离线异常拦截热门、分区及 IPTV 局域网源请求。\n- `network.dart` 新增零外部流量的本机网卡单播地址兜底检测（`resolveNetworkKind` + `NetworkInterface.list`）：当插件上报 `none` 时自动检查是否存在非回环、非链路本地（排除 `127.0.0.0/8`、`169.254.0.0/16`、`fe80::/10`）的有效单播 IPv4/IPv6 地址——真飞行模式下依然准确判离线，虚拟化容器内自动放行局域网与互联网请求。\n\n### 3. 关注页收敛落地防误触“批量取消关注”（#375 `SCOPED_ACCEPT`）\n- **克制入口设计（零窄屏拥挤、零浏览页污染）**：拒绝在热门/分区/历史等浏览页铺设常驻批量取消按钮；仅在**关注页多选底栏右侧 `更多` 二级菜单**（独立抽出 `FavoriteSelectionBar`，拆薄 `favorite_page.dart`）以及全端（含 Android TV）**“筛选并整理”面板**新增危险操作项“批量取消关注”，与“移除标签”、“取消特别关注”严格物理隔离，补齐全部 15 种界面语言翻译。\n- **强制二次确认与单事务原子清理**：点击后强制弹出红色警示确认框（展示精确房间数，默认聚焦“取消”）；确认后通过 `LiveStore.unfollowRooms` 单事务原子删除所选关注、紧缩保留剩余关注顺序，并同步清理已取关房间的标签映射（`room_tags`）与单房间开播提醒键（`liveAlertRoomKeys`）。\n\n### 4. 确立实事求是的严格 Issue / PR 评审规范、依赖全量升级与历史死文件清理\n- **反盲目迎合评审机制**：在 `MAINTENANCE.md`、`CONTRIBUTING.md`、`AGENTS.md`、`docs/guides/AI_MAINTENANCE_GUIDE.md` 与 Issue/PR 模板中正式确立四级分流裁决规范（`ACCEPTED` / `SCOPED_ACCEPT` / `DEFERRED` / `DECLINED` 与 `REQUEST_CHANGES`），明确 4 画面硬解上限、平台风控防封禁、UI 布局密度、破坏性操作二次确认、WebDAV 凭据零信任隔离与反巨石文件（新建 `<= 400` 行、`> 800` 行存量文件净增 `> 50` 行须先拆分子模块）硬红线。\n- **依赖 100% 最新与仓库深度瘦身**：升级 `hive_ce` 至 `^2.28.2`（`check_latest` 全部 91 项依赖与工具链 0 落后）；彻底删除 `fixtures/` 下 34 个早期 3.x 一次性迁移死脚本 `legacy_expected.*`（净减 40,711 行冗余代码），修复 `fixtures/` 与 `third_party/*/PURELIVE_PATCH.md` 遗留文档引用并纳入 `tools/ci/check_repo_hygiene.py` 永久护栏；16 包全量 `scripts/gate.sh --all`、Rust `purelive_tinyasr`（36 + 2 项）与 Python 门禁测试（128 + 19 项）全绿，Astra 6.3 `xhigh` 分片终审签发 `ALL_SHARDS_NO_BLOCKING_DEFECTS`。\n",
+    "files": [
+      {
+        "name": "SHA256SUMS-apple.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.3/SHA256SUMS-apple.txt"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.3/SHA256SUMS.txt"
+      },
+      {
+        "name": "PureLive-6.1.3-6104-android-arm64-v8a-release.apk",
+        "size": "221.33mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.3/PureLive-6.1.3-6104-android-arm64-v8a-release.apk",
+        "size_bytes": 232085099,
+        "sha256": "a4abe30dd2631ff5384f23af9104510d87e782f7dbe258d9513967cdeb89eb5c"
+      },
+      {
+        "name": "PureLive-6.1.3-6104-android-armeabi-v7a-release.apk",
+        "size": "142.32mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.3/PureLive-6.1.3-6104-android-armeabi-v7a-release.apk",
+        "size_bytes": 149230215,
+        "sha256": "d85e89ce7af56ab70c4aade22590199252c4f6ee58a56e24a85033496e9847b0"
+      },
+      {
+        "name": "PureLive-6.1.3-6104-ios-trollstore.ipa",
+        "size": "68.06mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.3/PureLive-6.1.3-6104-ios-trollstore.ipa",
+        "size_bytes": 71362504,
+        "sha256": "d7cab134a624367f4a5501533ef70472afe98bdd33466d55822d9648d14f290f"
+      },
+      {
+        "name": "PureLive-6.1.3-6104-ios-unsigned.ipa",
+        "size": "67.75mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.3/PureLive-6.1.3-6104-ios-unsigned.ipa",
+        "size_bytes": 71041706,
+        "sha256": "b21c6775f69874406b3ea5e1a9d19124bd0137946f9a056d75ff894265a2581e"
+      },
+      {
+        "name": "PureLive-6.1.3-6104-linux-x64.tar.gz",
+        "size": "102.79mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.3/PureLive-6.1.3-6104-linux-x64.tar.gz",
+        "size_bytes": 107785560,
+        "sha256": "657a4b9d1278caa0cd498f0b001f6d8ea411ce43f5f26ef95603e71877a1f177"
+      },
+      {
+        "name": "PureLive-6.1.3-6104-macos-universal.dmg",
+        "size": "185.17mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.3/PureLive-6.1.3-6104-macos-universal.dmg",
+        "size_bytes": 194170023,
+        "sha256": "ca621eb91b73144897981c4ec7917a3699c214aff21a38c641deee2429b71f6d"
+      },
+      {
+        "name": "PureLive-6.1.3-6104-macos-universal.zip",
+        "size": "164.98mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.3/PureLive-6.1.3-6104-macos-universal.zip",
+        "size_bytes": 172998686,
+        "sha256": "ddf6ef6c87654c3b3313a11eefd12607a608f7bba4253e66ee3288f0b4123b62"
+      },
+      {
+        "name": "PureLive-6.1.3-6104-windows-x64-portable.zip",
+        "size": "139.88mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.3/PureLive-6.1.3-6104-windows-x64-portable.zip",
+        "size_bytes": 146676370,
+        "sha256": "68e25794a9593deb75006e9982e0324efb2bc7af1626a350c2051cf098c87ed7"
+      }
+    ]
+  },
+  {
     "version": "6.1.2",
     "build_number": 6103,
     "title": "PureLive v6.1.2（构建 6103）",
