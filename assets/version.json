@@ -1,59 +1,59 @@
 {
-  "version": "6.1.5",
-  "build_number": 6106,
-  "version_num": 601056106,
-  "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
+  "version": "6.1.6",
+  "build_number": 6107,
+  "version_num": 601066107,
+  "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
   "prerelease": false,
-  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5",
+  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a"
   ],
   "platforms": {
     "android": {
-      "version": "6.1.5",
-      "build_number": 6106,
-      "version_num": 601056106,
-      "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
+      "version": "6.1.6",
+      "build_number": 6107,
+      "version_num": 601066107,
+      "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a"
       ]
     },
     "windows": {
-      "version": "6.1.5",
-      "build_number": 6106,
-      "version_num": 601056106,
-      "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
+      "version": "6.1.6",
+      "build_number": 6107,
+      "version_num": 601066107,
+      "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "6.1.5",
-      "build_number": 6106,
-      "version_num": 601056106,
-      "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
+      "version": "6.1.6",
+      "build_number": 6107,
+      "version_num": 601066107,
+      "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6"
     },
     "macos": {
-      "version": "6.1.5",
-      "build_number": 6106,
-      "version_num": 601056106,
-      "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
+      "version": "6.1.6",
+      "build_number": 6107,
+      "version_num": 601066107,
+      "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6"
     },
     "ios": {
-      "version": "6.1.5",
-      "build_number": 6106,
-      "version_num": 601056106,
-      "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
+      "version": "6.1.6",
+      "build_number": 6107,
+      "version_num": 601066107,
+      "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6"
     }
   },
   "windows_msix_available": false
