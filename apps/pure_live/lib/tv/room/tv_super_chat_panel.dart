@@ -6,11 +6,11 @@ import 'package:live_core/live_core.dart';
 import 'package:live_translate/live_translate.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:pure_live/features/live_play/danmaku/chat_list.dart';
-import 'package:pure_live/features/live_play/danmaku/super_chat_stats.dart';
 import 'package:pure_live/features/live_play/logic/predictive_back.dart';
+import 'package:pure_live/features/live_play/logic/room_chat.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
 import 'package:pure_live/i18n/i18n.dart';
+import 'package:pure_live/shared/danmaku/gift_words.dart';
 import 'package:pure_live/shared/translate/chat_translation_support.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/tv/tv_theme.dart';
@@ -104,7 +104,8 @@ class _TvSuperChatPanelState extends State<TvSuperChatPanel> {
     return KeyEventResult.handled;
   }
 
-  String _priceLabel(LiveSuperChatMessage item) => superChatPrice(item).trim().replaceFirst('￥', '¥');
+  String _priceLabel(LiveSuperChatMessage item) =>
+      superChatPriceLabel(item.price, item.unit, item.priceText, unitText: giftUnitText).trim().replaceFirst('￥', '¥');
 
   @override
   Widget build(BuildContext context) {
@@ -143,7 +144,7 @@ class _TvSuperChatPanelState extends State<TvSuperChatPanel> {
             final hasHistory = past.isNotEmpty;
             final showHistory = _showHistory && hasHistory;
             final items = showHistory ? history.reversed.toList() : active;
-            final stats = showHistory ? computeSuperChatStats(history, active) : null;
+            final stats = showHistory ? widget.controller.superChatStats : null;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

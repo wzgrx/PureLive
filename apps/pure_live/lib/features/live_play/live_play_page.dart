@@ -523,7 +523,7 @@ class _LivePlayPageState extends ConsumerState<LivePlayPage> with SingleTickerPr
       args.onProgress?.call(
         runtime.controller.archiveSelection?.recording.id ?? args.selection.recording.id,
         video is BilibiliArchivePart ? video.part.page : null,
-        archive?.position ?? Duration.zero,
+        runtime.controller.archivePosition,
       );
     }
     if (runtime != null) exitBarriers.add(runtime.retirement);

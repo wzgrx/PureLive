@@ -1,5 +1,11 @@
 part of 'room_controller.dart';
 
+/// The lengths offered (3.x `RoomTimerDialog`).
+const List<int> sleepTimerPresets = [15, 30, 45, 60, 90, 120, 240, 480];
+
+/// The longest sleep timer in minutes (365 days, 3.x).
+const int sleepTimerMaxMinutes = 525600;
+
 extension _RoomPlaybackOps on LiveRoomController {
   /// How far apart two starts of the same broadcast may be: some platforms
   /// count back from the time on air (SOOP's `BTIME`, Kugou's list).
@@ -12,15 +18,24 @@ extension _RoomPlaybackOps on LiveRoomController {
       await _restoreInterruptedMedia(pending);
       return;
     }
-    _interruptionNeedsReload = false;
-    _armRefresh();
-    if (_archive case final archive?) {
+    if (isArchive) {
+      if (_archiveOpening || _leavingArchive) return;
+      final selection = archiveResumeSelection;
+      if (selection == null) return;
+      if (_interruptionNeedsReload) {
+        _interruptionNeedsReload = false;
+        await playArchive(selection);
+        return;
+      }
+      final archive = _archive;
+      if (archive == null || archive.busy) return;
       final paused = session.state.status == PlaybackStatus.paused;
-      final at = archive.position;
-      await archive.open(archive.video?.id ?? _archiveSelection!.recording.id, start: at);
-      if (paused && !_disposed) await session.pause();
+      await openArchivePart(selection.partId ?? selection.recording.id, start: selection.resumeAt);
+      if (paused && !_disposed && identical(archive, _archive) && !archiveChanging) await session.pause();
       return;
     }
+    _interruptionNeedsReload = false;
+    _armRefresh();
     final epoch = ++_epoch;
     // G03.1: only the first load is the room's entry.
     if (_startupEpoch == null) {
@@ -376,16 +391,13 @@ extension _RoomPlaybackOps on LiveRoomController {
       return;
     }
     if (_interruptionNeedsReload) {
-      if (_archiveSelection case final selection?) {
-        await playArchive(selection);
-      } else {
-        await load();
-      }
+      await load();
       return;
     }
     final archive = _archive;
+    if (isArchive && (archiveChanging || archive?.busy == true)) return;
     if (archive != null && session.state.status == PlaybackStatus.completed) {
-      await archive.open(archive.video?.id ?? _archiveSelection!.recording.id, start: Duration.zero);
+      await openArchivePart(archive.video?.id ?? _archiveSelection!.recording.id, start: Duration.zero);
     } else if (_room.isRecord && session.state.status == PlaybackStatus.completed) {
       await session.seek(Duration.zero);
       await session.resume();
@@ -530,6 +542,7 @@ extension _RoomPlaybackOps on LiveRoomController {
   }
 
   Future<void> _selectQuality(int index) async {
+    if (_disposed || isArchive && archiveChanging) return;
     if (_archive case final archive?) {
       if (index >= 0 && index < _qualities.length && !archive.busy) {
         await archive.selectQuality('${_qualities[index].id}');

@@ -214,7 +214,7 @@ final class DouyuVodController extends ArchivePlaybackController {
     qualities = offered;
     qualityId = selected.id;
     notifyListeners();
-    return _plan(selected, position);
+    return _plan(selected, resumePosition);
   }
 
   Future<void> _loadSegments(DouyuVodVideo video, int generation, CancelToken cancel) async {
@@ -236,7 +236,7 @@ final class DouyuVodController extends ArchivePlaybackController {
     _seekDeadline?.cancel();
     final generation = _generation;
     final paused = session.state.status == PlaybackStatus.paused;
-    final position = this.position;
+    final position = resumePosition;
     final volume = session.state.volume;
     final previous = qualityId;
     qualityId = id;
@@ -317,7 +317,7 @@ final class DouyuVodController extends ArchivePlaybackController {
   @override
   void toggleDanmaku() {
     danmakuVisible = !danmakuVisible;
-    _timeline?.seek(position);
+    _timeline?.seek(resumePosition);
     notifyListeners();
   }
 
@@ -334,9 +334,10 @@ final class DouyuVodController extends ArchivePlaybackController {
       _seekDeadline = null;
     }
     if (_ready && !busy) {
-      _timeline?.update(position, playing: state.status == PlaybackStatus.playing);
-      if ((position - _lastSaved).abs() >= const Duration(seconds: 5) || state.status == PlaybackStatus.completed) {
-        _lastSaved = position;
+      final at = resumePosition;
+      _timeline?.update(at, playing: state.status == PlaybackStatus.playing);
+      if ((at - _lastSaved).abs() >= const Duration(seconds: 5) || state.status == PlaybackStatus.completed) {
+        _lastSaved = at;
         unawaited(record());
       }
     }
@@ -351,7 +352,7 @@ final class DouyuVodController extends ArchivePlaybackController {
     if (!_ready || selected == null) return;
     final state = session.state;
     if ({PlaybackStatus.opening, PlaybackStatus.idle, PlaybackStatus.stopped}.contains(state.status)) return;
-    await progress.save(selected, position, completed: state.status == PlaybackStatus.completed);
+    await progress.save(selected, resumePosition, completed: state.status == PlaybackStatus.completed);
   }
 
   @override

@@ -1,14 +1,18 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_core/live_core.dart';
 import 'package:live_vod/live_vod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/services.dart';
+import 'package:pure_live/app/ui_mode.dart';
 import 'package:pure_live/features/live_play/live_play_page.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
+import 'package:pure_live/tv/room/tv_live_play_page.dart';
 
 /// Compatibility entry for the existing live-room shell in replay mode.
-class ArchivePlayerPage extends StatelessWidget {
+class ArchivePlayerPage extends ConsumerWidget {
   /// Public metadata only; platform controllers resolve media independently.
   const new({
     required this.videoId,
@@ -46,7 +50,7 @@ class ArchivePlayerPage extends StatelessWidget {
   /// Known part position for the catalog.
   final void Function(String id, int? part, Duration position)? onProgress;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final id = videoId.trim();
     final video = bilibiliVideo ?? archiveVideo ?? DouyuVodVideo(id: id, title: i18n('replay_title'));
     final selected =
@@ -75,15 +79,15 @@ class ArchivePlayerPage extends StatelessWidget {
               ? video.duration
               : (video as DouyuVodVideo).duration,
         );
-    return LivePlayPage(
-      route: RouteArgs(
-        RoutePath.kLivePlay,
-        arguments: ArchiveRoomArguments(
-          selection: ArchiveSelection(recording: selected, recordings: recordings, room: room),
-          onRetire: onRetire,
-          onProgress: onProgress,
-        ),
+    final route = RouteArgs(
+      RoutePath.kLivePlay,
+      arguments: ArchiveRoomArguments(
+        selection: ArchiveSelection(recording: selected, recordings: recordings, room: room),
+        onRetire: onRetire,
+        onProgress: onProgress,
       ),
     );
+    final useTv = showsTvInterface(ref.read(storeProvider).settings, television: ref.read(televisionDeviceProvider));
+    return useTv ? TvLivePlayPage(route: route) : LivePlayPage(route: route);
   }
 }

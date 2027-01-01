@@ -50,6 +50,13 @@ class TvRoomStatus extends StatelessWidget {
           failureText(playback.error),
           i18n('tv_ok_retry'),
         ),
+        PlaybackStatus.completed when controller.isArchive => (
+          false,
+          AppIcons.play,
+          i18n('live_play_replay_ended'),
+          null,
+          i18n('tv_video_play'),
+        ),
         _ => (false, null, null, null, null),
       },
     };

@@ -30,12 +30,6 @@ void showSleepTimer(BuildContext context, LiveRoomController controller) {
   );
 }
 
-/// The lengths offered (3.x `RoomTimerDialog`).
-const List<int> sleepTimerPresets = [15, 30, 45, 60, 90, 120, 240, 480];
-
-/// The longest sleep timer in minutes (365 days, 3.x).
-const int sleepTimerMaxMinutes = 525600;
-
 /// "定时关闭" (docs/A-界面设计/A07-直播间界面/A07.12-直播间子弹窗统一 c1, c11): the switch, the preset lengths
 /// and a length of one's own. Changes apply at once (N2): the switch starts
 /// or stops the timer, a preset starts it, "开始" starts the typed length;

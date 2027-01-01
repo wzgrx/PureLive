@@ -21,6 +21,7 @@ final class ReplayPositionTracker {
   final Duration seekAckTolerance;
 
   String? _partId;
+  ({int session, int source})? _input;
   bool _hasSample = false;
   Duration _ptsOffset = Duration.zero;
   Duration _lastRaw = Duration.zero;
@@ -40,6 +41,7 @@ final class ReplayPositionTracker {
   /// Resets all tracking state (new recording, part switch, or leaving archive).
   void reset([String? partId]) {
     _partId = partId;
+    _input = null;
     _hasSample = false;
     _ptsOffset = Duration.zero;
     _lastRaw = Duration.zero;
@@ -65,6 +67,7 @@ final class ReplayPositionTracker {
     required Duration duration,
     required PlaybackStatus status,
     String? partId,
+    ({int session, int source})? input,
     bool busy = false,
   }) {
     if (partId != null && _partId != null && partId != _partId) {
@@ -76,6 +79,12 @@ final class ReplayPositionTracker {
     if (busy || status == PlaybackStatus.opening || status == PlaybackStatus.idle) {
       return position;
     }
+    // A replacement rendition starts at the protected time. Do not apply the
+    // previous input's PTS offset to that same time a second time.
+    if (_input != null && input != _input && _ptsOffset != Duration.zero) {
+      beginSeek(position, duration: duration);
+    }
+    _input = input;
 
     if (_pendingSeek case final target?) {
       if (status == PlaybackStatus.completed || (raw - target).abs() <= seekAckTolerance) {
@@ -140,46 +149,82 @@ final class ReplayPositionTracker {
 
 /// Public replay timeline helpers exposed on [LiveRoomController] (#360).
 extension RoomArchiveTimelineOps on LiveRoomController {
+  /// The old input is not a valid seek target during an archive handoff.
+  bool get archiveChanging => _archiveOpening || _leavingArchive || _interrupted || _archive == null;
+
+  /// A second reopen can arrive before the first resolver has produced a video.
+  /// Keep its requested part and start together, including an explicit zero.
+  ArchiveSelection? get archiveResumeSelection {
+    final selection = _archiveSelection;
+    if (selection == null || _leavingArchive) return null;
+    final id = _archive?.video?.id;
+    if (archiveChanging || id == null) return selection;
+    if (_archive?.error != null && selection.partId != null && selection.partId != id) return selection;
+    final position = archivePosition;
+    final duration = _archive!.duration;
+    final ended = session.state.status == PlaybackStatus.completed || duration > Duration.zero && position >= duration;
+    return selection.withPlayback(id, ended ? Duration.zero : position);
+  }
+
   /// Monotonically protected position of the active replay, resilient to
   /// unannounced HLS PTS resets.
   Duration get archivePosition {
     final archive = _archive;
-    if (archive == null) return Duration.zero;
-    return _archiveTracker.observe(
-      rawPosition: archive.position,
-      duration: archive.duration,
-      status: archive.session.state.status,
-      partId: archive.video?.id,
-      busy: archive.busy,
-    );
+    if (archive == null || _archiveOpening) return _archiveSelection?.resumeAt ?? Duration.zero;
+    return _observeArchive(archive);
   }
+
+  Duration _observeArchive(ArchivePlaybackController archive) => _archiveTracker.observe(
+    rawPosition: archive.position,
+    duration: archive.duration,
+    status: archive.session.state.status,
+    partId: archive.video?.id,
+    input: archive.session.inputGeneration,
+    busy: archive.busy,
+  );
 
   /// Seeks the active replay to [target], clearing any accumulated PTS offset
   /// and anchoring the tracker to the requested destination.
   Future<void> seekArchive(Duration target) async {
     final archive = _archive;
-    if (archive == null || archive.busy) return;
+    if (_disposed || archiveChanging || archive == null || archive.busy) return;
     final bounded = _archiveTracker.beginSeek(target, duration: archive.duration);
+    final pending = archive.seek(bounded);
     _notify();
-    await archive.seek(bounded);
+    await pending;
   }
 
   /// Steps the active replay by [delta] (e.g. `+10s` / `-10s`) relative to the
   /// protected [archivePosition], never relative to a corrupted reset PTS.
   Future<void> seekArchiveBy(Duration delta) => seekArchive(archivePosition + delta);
+
+  /// Reuses the current archive and rate for a part switch, refresh or restart.
+  Future<void> openArchivePart(String id, {Duration? start}) async {
+    final archive = _archive;
+    final selection = _archiveSelection;
+    if (_disposed || archiveChanging || archive == null || selection == null || archive.busy) return;
+    final generation = _archiveGeneration;
+    _archiveSelection = selection.withPlayback(id, start);
+    _archiveOpening = true;
+    _notify();
+    try {
+      await archive.open(id, start: start);
+    } finally {
+      if (!_disposed && generation == _archiveGeneration && identical(archive, _archive)) {
+        _archiveOpening = false;
+        _archiveTracker.reset(archive.video?.id);
+        if (start != null && start > Duration.zero) _archiveTracker.beginSeek(start);
+        _archiveChanged();
+      }
+    }
+  }
 }
 
 extension _RoomArchiveOps on LiveRoomController {
   void _handleArchiveChanged() {
-    if (_disposed || _interrupted || _archive == null) return;
+    if (_disposed || archiveChanging) return;
     final archive = _archive!;
-    _archiveTracker.observe(
-      rawPosition: archive.position,
-      duration: archive.duration,
-      status: archive.session.state.status,
-      partId: archive.video?.id,
-      busy: archive.busy,
-    );
+    _observeArchive(archive);
     _failure = archive.error;
     _stage = archive.error != null
         ? RoomStage.unplayable
@@ -201,7 +246,6 @@ extension _RoomArchiveOps on LiveRoomController {
   Future<void> _releaseArchive() async {
     final archive = _archive;
     _archive = null;
-    _archiveTracker.reset();
     archive?.removeListener(_archiveChanged);
     // Dispose fences the archive's own URL resolver synchronously, before any
     // stream-cancellation await can let a late source through.
@@ -209,6 +253,7 @@ extension _RoomArchiveOps on LiveRoomController {
       archive.dispose();
       _archiveRetirement = archive.retirement;
     }
+    _archiveTracker.reset();
     final messages = _archiveMessages;
     final clears = _archiveClears;
     _archiveMessages = null;
@@ -220,11 +265,14 @@ extension _RoomArchiveOps on LiveRoomController {
     ]);
   }
 
-  Future<void> _playArchive(ArchiveSelection selection, {String? partId, Duration? start}) {
-    if (_interrupted) return Future.value();
+  Future<void> _playArchive(ArchiveSelection selection) {
+    if (_disposed || _interrupted || _leavingArchive) return Future.value();
     _watchJournal.end(WatchStopReason.closed);
     final generation = ++_archiveGeneration;
+    final partId = selection.partId ?? selection.recording.id;
+    final start = selection.resumeAt;
     _archiveSelection = selection;
+    _archiveOpening = true;
     _filter.shapeOf = chatTextShaper(emotes, selection.recording.platform);
     _opens++;
     _epoch++;
@@ -236,7 +284,9 @@ extension _RoomArchiveOps on LiveRoomController {
     return _archiveTransition = _archiveTransition.catchError((Object _) {}).then((_) async {
       if (_disposed || generation != _archiveGeneration) return;
       await _syncDanmaku();
+      if (_disposed || generation != _archiveGeneration) return;
       await _releaseArchive();
+      if (_disposed || generation != _archiveGeneration) return;
       await session.stop();
       if (_disposed || generation != _archiveGeneration) return;
       chat.clear();
@@ -246,10 +296,11 @@ extension _RoomArchiveOps on LiveRoomController {
       final factory = archiveFactory;
       if (factory == null) throw StateError('Replay factory unavailable');
       final archive = factory(selection.recording)..addListener(_archiveChanged);
+      archive.roomClock = () => _observeArchive(archive);
       _archive = archive;
-      _archiveTracker.reset(partId ?? selection.recording.id);
+      _archiveTracker.reset(partId);
       if (start != null && start > Duration.zero) {
-        _archiveTracker.beginSeek(start, duration: selection.recording.duration);
+        _archiveTracker.beginSeek(start);
       }
       _setChat(archive.supportsDanmaku ? ChatConnection.connected : ChatConnection.unsupported);
       _archiveMessages = archive.messages.listen(_onMessage);
@@ -258,7 +309,11 @@ extension _RoomArchiveOps on LiveRoomController {
         chat.clear();
         _retractions.add(event);
       });
-      await archive.open(partId ?? selection.recording.id, start: start);
+      try {
+        await archive.open(partId, start: start);
+      } finally {
+        if (generation == _archiveGeneration) _archiveOpening = false;
+      }
       if (_disposed || generation != _archiveGeneration) return;
       if (_audioOnly) await session.setAudioOnly(enabled: true);
       _archiveChanged();
@@ -266,17 +321,23 @@ extension _RoomArchiveOps on LiveRoomController {
   }
 
   Future<void> _leaveArchive() async {
-    if (!isArchive || _disposed) return;
+    if (!isArchive || _disposed || _leavingArchive || _interrupted) return;
     _watchJournal.end(WatchStopReason.closed);
     final generation = ++_archiveGeneration;
+    _leavingArchive = true;
+    _archiveOpening = false;
+    _notify();
     await _archiveTransition.catchError((Object _) {});
     if (_disposed || generation != _archiveGeneration) return;
     await _releaseArchive();
+    if (_disposed || generation != _archiveGeneration) return;
     await session.stop();
     if (_disposed || generation != _archiveGeneration) return;
     _archiveSelection = null;
+    _leavingArchive = false;
     _filter.shapeOf = chatTextShaper(emotes, _room.platform);
     await session.setRate(1);
+    if (_disposed || generation != _archiveGeneration) return;
     chat.clear();
     _retractions.add(const LiveRetraction.all());
     _armRefresh();

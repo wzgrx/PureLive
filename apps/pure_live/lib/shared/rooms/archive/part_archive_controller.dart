@@ -185,7 +185,7 @@ class PartArchiveController<P extends ArchiveVideo, Q extends ArchiveQuality> ex
     segments = offered;
     qualities = qualitiesOf(part);
     notifyListeners();
-    return _plan(q, position);
+    return _plan(q, _pending ?? resumePosition);
   }
 
   Future<void> _confirmVariant(int generation, {required bool segmented}) async {
@@ -247,7 +247,7 @@ class PartArchiveController<P extends ArchiveVideo, Q extends ArchiveQuality> ex
     if (_disposed || busy || !_ready || id == qualityId || qualities.every((q) => q.id != id)) return;
     final g = _generation;
     final previous = qualityId;
-    final at = position;
+    final at = resumePosition;
     final paused = session.state.status == PlaybackStatus.paused;
     final volume = session.state.volume;
     _seekSerial++;
@@ -341,11 +341,12 @@ class PartArchiveController<P extends ArchiveVideo, Q extends ArchiveQuality> ex
       _seekDeadline?.cancel();
       _seekDeadline = null;
     }
-    if (_ready &&
-        !busy &&
-        ((position - _lastSaved).abs() >= const Duration(seconds: 5) || state.status == PlaybackStatus.completed)) {
-      _lastSaved = position;
-      unawaited(record().catchError((Object _) {}));
+    if (_ready && !busy) {
+      final at = resumePosition;
+      if ((at - _lastSaved).abs() >= const Duration(seconds: 5) || state.status == PlaybackStatus.completed) {
+        _lastSaved = at;
+        unawaited(record().catchError((Object _) {}));
+      }
     }
     notifyListeners();
   }
@@ -364,7 +365,7 @@ class PartArchiveController<P extends ArchiveVideo, Q extends ArchiveQuality> ex
         }.contains(session.state.status)) {
       return;
     }
-    await progress.save(part.id, session.state.status == PlaybackStatus.completed ? Duration.zero : position);
+    await progress.save(part.id, session.state.status == PlaybackStatus.completed ? Duration.zero : resumePosition);
   }
 
   @override

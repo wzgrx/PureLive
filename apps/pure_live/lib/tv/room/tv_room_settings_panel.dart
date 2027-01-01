@@ -64,6 +64,7 @@ class TvRoomSettingsPanel extends StatefulWidget {
     this.onCaptureFrame,
     this.onCaptureFocus,
     this.onLiveTranslation,
+    this.onLeaveArchive,
     super.key,
   });
 
@@ -136,6 +137,9 @@ class TvRoomSettingsPanel extends StatefulWidget {
   /// Opens the single-focus Android TV real-time translation D-Pad dialog.
   final VoidCallback? onLiveTranslation;
 
+  /// Returns to live playback while viewing an archive from a live room.
+  final VoidCallback? onLeaveArchive;
+
   /// Standardized Forced-Dark TV room drawer width (380dp on 960×540 canvas).
   static const double width = 380;
 
@@ -179,16 +183,22 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
     super.dispose();
   }
 
-  Widget _content() {
+  Widget _content(TvRoomSettingsTab tab) {
     final controller = widget.controller;
-    return switch (_tab) {
-      TvRoomSettingsTab.danmaku => TvDanmakuDrawerBody(controller: controller),
+    return switch (tab) {
+      TvRoomSettingsTab.danmaku => TvDanmakuDrawerBody(controller: controller, isVod: controller.isArchive),
       TvRoomSettingsTab.shield => const TvDanmakuBlockBody(),
       TvRoomSettingsTab.record => TvRecordDrawerBody(room: () => controller.room),
       TvRoomSettingsTab.tools => SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (controller.isArchive && controller.canReturnToLive && widget.onLeaveArchive != null)
+              TvOptionRow(
+                key: const ValueKey('tv-room-tools-return-live'),
+                label: i18n('archive_return_live'),
+                onTap: widget.onLeaveArchive,
+              ),
             if (widget.onFollow != null)
               ExcludeFocus(
                 excluding: !widget.followEnabled,
@@ -292,8 +302,10 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
   Widget build(BuildContext context) {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
+    final isArchive = widget.controller.isArchive;
     final hasTools =
         widget.onFollow != null ||
+        (isArchive && widget.controller.canReturnToLive && widget.onLeaveArchive != null) ||
         widget.onRoomQueue != null ||
         widget.onSleepTimer != null ||
         widget.onLiveRewind != null ||
@@ -307,8 +319,9 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
         widget.onCaptureFrame != null;
     final tabs = [
       for (final tab in TvRoomSettingsTab.values)
-        if (tab != TvRoomSettingsTab.tools || hasTools) tab,
+        if ((tab != TvRoomSettingsTab.record || !isArchive) && (tab != TvRoomSettingsTab.tools || hasTools)) tab,
     ];
+    final currentTab = tabs.contains(_tab) ? _tab : tabs.first;
     final drawerWidth = math.min(scale.px(TvRoomSettingsPanel.width), MediaQuery.sizeOf(context).width * 0.44);
     return Focus(
       canRequestFocus: false,
@@ -337,7 +350,7 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
                 key: _tabs,
                 small: true,
                 tabs: [for (final tab in tabs) TvTab(id: tab.name, label: i18n(tab.labelKey))],
-                selected: tabs.indexOf(_tab),
+                selected: tabs.indexOf(currentTab),
                 onSelect: (index) => setState(() => _tab = tabs[index]),
                 onDown: () => tvFocusFirst(_bodyFocus),
               ),
@@ -349,7 +362,10 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
                   skipTraversal: true,
                   child: Material(
                     type: MaterialType.transparency,
-                    child: KeyedSubtree(key: ValueKey('tv-room-settings-${_tab.name}'), child: _content()),
+                    child: KeyedSubtree(
+                      key: ValueKey('tv-room-settings-${currentTab.name}'),
+                      child: _content(currentTab),
+                    ),
                   ),
                 ),
               ),

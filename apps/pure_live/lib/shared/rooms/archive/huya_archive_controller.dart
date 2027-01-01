@@ -231,7 +231,7 @@ final class HuyaArchiveController extends ArchivePlaybackController {
     qualities = offered;
     qualityId = selected.id;
     notifyListeners();
-    return await _plan(selected, position);
+    return await _plan(selected, _pending ?? resumePosition);
   }
 
   @override
@@ -242,7 +242,7 @@ final class HuyaArchiveController extends ArchivePlaybackController {
     final previous = qualityId;
     qualityId = id;
     final generation = _generation;
-    final at = position;
+    final at = resumePosition;
     final paused = session.state.status == PlaybackStatus.paused;
     final volume = session.state.volume;
     busy = true;
@@ -387,11 +387,12 @@ final class HuyaArchiveController extends ArchivePlaybackController {
       _failedSeekTarget = null;
       error = null;
     }
-    if (_ready &&
-        _pending == null &&
-        ((position - _lastSaved).inSeconds.abs() >= 5 || state.status == PlaybackStatus.completed)) {
-      _lastSaved = position;
-      unawaited(record().catchError((Object _) {}));
+    if (_ready && _pending == null) {
+      final at = resumePosition;
+      if ((at - _lastSaved).abs() >= const Duration(seconds: 5) || state.status == PlaybackStatus.completed) {
+        _lastSaved = at;
+        unawaited(record().catchError((Object _) {}));
+      }
     }
     notifyListeners();
   }
@@ -403,7 +404,7 @@ final class HuyaArchiveController extends ArchivePlaybackController {
         {PlaybackStatus.idle, PlaybackStatus.opening, PlaybackStatus.stopped}.contains(session.state.status)) {
       return;
     }
-    await progress.save(video.id, session.state.status == PlaybackStatus.completed ? Duration.zero : position);
+    await progress.save(video.id, session.state.status == PlaybackStatus.completed ? Duration.zero : resumePosition);
   }
 
   @override
