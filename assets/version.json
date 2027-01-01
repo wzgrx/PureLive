@@ -1,59 +1,59 @@
 {
-  "version": "6.1.4",
-  "build_number": 6105,
-  "version_num": 601046105,
-  "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
+  "version": "6.1.5",
+  "build_number": 6106,
+  "version_num": 601056106,
+  "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
   "prerelease": false,
-  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4",
+  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a"
   ],
   "platforms": {
     "android": {
-      "version": "6.1.4",
-      "build_number": 6105,
-      "version_num": 601046105,
-      "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
+      "version": "6.1.5",
+      "build_number": 6106,
+      "version_num": 601056106,
+      "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a"
       ]
     },
     "windows": {
-      "version": "6.1.4",
-      "build_number": 6105,
-      "version_num": 601046105,
-      "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
+      "version": "6.1.5",
+      "build_number": 6106,
+      "version_num": 601056106,
+      "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "6.1.4",
-      "build_number": 6105,
-      "version_num": 601046105,
-      "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
+      "version": "6.1.5",
+      "build_number": 6106,
+      "version_num": 601056106,
+      "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5"
     },
     "macos": {
-      "version": "6.1.4",
-      "build_number": 6105,
-      "version_num": 601046105,
-      "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
+      "version": "6.1.5",
+      "build_number": 6106,
+      "version_num": 601056106,
+      "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5"
     },
     "ios": {
-      "version": "6.1.4",
-      "build_number": 6105,
-      "version_num": 601046105,
-      "version_desc": "- 房间列表（轮播队列）新增批量移除与二次确认清空（#379）：`SavedRoomQueue` 新增单事务 `removeMany`/`clear` 并在剩余可播房间不足 2 个时自动停用轮播；修复 Android TV 1080p@2x（`960x540dp`）批量选房面板误折叠来源标签问题并补齐遥控器“反选”上移焦点（15 语种同步）。\n- 实时弹幕翻译精准跳过纯表情并在混合弹幕译前剥离动态平台表情代码（#380）：汇总 `LiveMessage.emotes`（如 SOOP `/꿀잼/`、CHZZK、Twitch 等）与 `EmoteLibrary` 词表及 UTS #51 全套 Emoji 序列，零无效翻译请求浪费。\n- 补齐直播间实质性通知消息与横屏全屏醒目留言（SC）翻译（#381）：支持房管公告/系统提示多模式译文渲染（严格过滤高频进房欢迎与礼物刷屏），横屏全屏与 TV 醒目留言面板共享 `sc-${messageId}` 译文缓存零重复请求。\n- 纯原文实时转写自动休眠翻译引擎（#382）：生效分区均为“仅原文”时自动卸载 `Hy-MT3 1.8B` 并停止一切离线/云端文本翻译调用，无需配置翻译大模型或 API Key 即可直接启用实时语音/CC 原文字幕，并在分区卡片顶部提供“一键仅原文”快捷入口。\n- 启用 Issue-First 自动化 PR 准入门禁（`feature`/`ui` PR 须关联已获 `已计划`/`已复现` 批准的同仓 Issue），拆薄 `translation_host.dart`（净减 214 行），升级内置 `sing-box` 核心至 `v1.14.13`（91 项依赖全部最新）。",
+      "version": "6.1.5",
+      "build_number": 6106,
+      "version_num": 601056106,
+      "version_desc": "- 彻底解决高密度弹幕饿死主播实时语音字幕翻译问题（#388）：落地四层“主播语音绝对优先”抢占调度（`speechFinal > speechPreview > superChat > chat`），含批处理自动礼让与零延迟唤醒、Android ML Kit 原生单槽优先级插队队列、`Hy-MT3 1.8B` 最高车道与原生 `cancelFlagPtr` 协作抢占。\n- 斗鱼弹幕多端口自动故障转移（#385 / PR #386，感谢 `@limitcool`）：扩展为 `8502 -> 8503 -> 8504 -> 8505 -> 8501 -> 8506` 六端口容错序列，告别 `8506` 单端口不通卡死。\n- 桌面端多画面全屏 / 沉浸模式鼠标指针 3 秒闲置自动隐藏（#387 `SCOPED_ACCEPT`）：移动或点击即唤醒，零新增界面开关。\n- 精选合入并深度加固社区 PR（感谢 `@Grayon`）：Android TV 未开播房间关注与手机局域网遥控注册（PR #371）、16 分类备份分项勾选增量合并与六项覆盖恢复数据安全保护（PR #372）、直播间与 TV 内嵌公开录像回放及 SurfaceView 画质增强复用与时间轴/退出自愈保护（PR #373）。\n- 封堵 PR 自动化治理门禁（`check_pr_governance.py`）800 行巨石跨越与 `Trivial` 绕过边界，升级 Issue/PR 模板与分流手册，消除两项 CI 定时竞态抖动，91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.4"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.5"
     }
   },
   "windows_msix_available": false
