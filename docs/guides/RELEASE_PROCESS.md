@@ -65,12 +65,26 @@ Before promoting a pre-release to Latest:
 - **Android TV**: Verify 720p/1080p D-pad focus rings, 5% overscan safe margin, TV Settings, and Forced-Dark cinema overlay.
 - **Desktop (Windows / Linux / macOS)**: Verify cold launch, custom title bar / menu bar, dual-pane settings, single room + MultiView playback, and clean shutdown.
 
-## 4. Tagging & Publishing
+## 4. Pre-Tag Open Issues & PRs Re-Check Gate (Mandatory)
 
-1. Push the release commit and tag `v<X.Y.Z>` (or `v<X.Y.Z>+<BUILD>`):
+Right before creating and pushing a `v*` release tag, maintainers and AI agents **MUST** re-query the live GitHub backlog to ensure no new issues, follow-up comments, or pull requests arrived while coding, testing, or reviewing:
+
+```bash
+gh issue list --repo wzgrx/PureLive --state open --limit 50 --json number,title,labels,updatedAt,comments
+gh pr list --repo wzgrx/PureLive --state open --limit 50 --json number,title,updatedAt
+```
+
+- **Hard Stop Rule**: If **any** actionable open Issue, unanswered user reply, or open PR exists (excluding items explicitly parked on `需要补充信息` awaiting external user logs where source code cannot uniquely isolate the root cause), **DO NOT push the release tag yet**.
+- Triage, fix/integrate (or formally decline if out-of-scope), re-run verification gates, and fold all actionable items into the **same** release tag so cloud CI minutes and review quota are never wasted on back-to-back micro-releases.
+
+## 5. Tagging, Publishing & CDN Purge
+
+1. Only after Section 4 confirms zero unhandled open Issues / PRs, push the release commit and tag `v<X.Y.Z>`:
    ```bash
-   git tag v6.1.0
-   git push origin v6.1.0
+   git push origin master
+   git tag v6.1.7
+   git push origin v6.1.7
    ```
-2. `.github/workflows/release.yml` builds Android (`arm64-v8a` / `armeabi-v7a`), Windows (`x64`), and Linux (`x64`), computes unified `SHA256SUMS.txt`, and publishes them to the GitHub Release using `docs/releases/<X.Y.Z>.md`.
-3. `.github/workflows/apple.yml` builds macOS & iOS packages and attaches or uploads verified artifacts.
+2. `.github/workflows/release.yml` builds Android (`arm64-v8a` / `armeabi-v7a`), Windows (`x64` Inno Setup `setup.exe` + `portable.zip`), and Linux (`x64`), computes unified `SHA256SUMS.txt`, and publishes them to the GitHub Release using `docs/releases/<X.Y.Z>.md`.
+3. `.github/workflows/apple.yml` builds macOS & iOS packages and uploads verified artifacts + `SHA256SUMS-apple.txt`.
+4. After all 11 release assets are published, sync `assets/version.json` and `assets/releases.json` onto `master`; `.github/workflows/purge-update-cdn.yml` automatically flushes jsDelivr Cloudflare & Fastly edge caches so existing clients detect the update immediately.

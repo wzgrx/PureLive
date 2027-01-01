@@ -114,10 +114,12 @@ class _VariableSlidingSegmentState<T> extends State<_VariableSlidingSegment<T>> 
             for (var i = 0; i < widget.options.length; i++)
               KeyedSubtree(
                 key: _itemKeys[i],
-                child: GestureDetector(
+                child: _FocusableSegmentCell(
                   key: widget.options[i].key,
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
+                  label: widget.options[i].label,
+                  selected: i == widget.activeIdx,
+                  borderRadius: BorderRadius.circular(widget.thumbRadius),
+                  onActivate: () {
                     if (i != widget.activeIdx) {
                       LiveHaptics.tick(context);
                       widget.onChanged(widget.options[i].value);

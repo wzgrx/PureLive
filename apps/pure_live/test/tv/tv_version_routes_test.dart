@@ -512,7 +512,14 @@ void main() {
       );
       final position = tester.state<ScrollableState>(scroll).position;
       expect(position.maxScrollExtent, greaterThan(position.viewportDimension));
-      await _press(tester, LogicalKeyboardKey.arrowLeft);
+      final logCard = find.byKey(const ValueKey('version-keyboard-scroll'));
+      if (hasUrl) {
+        final open = find.byKey(const ValueKey('version-open-release'));
+        expect(_focused(tester, open), isTrue);
+        // Issue #396: Down moves linearly from Open Release Page into the Update Log card.
+        await _press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(_focused(tester, logCard), isTrue);
       final initial = position.pixels;
       for (var i = 0; i < 5; i++) {
         await _press(tester, LogicalKeyboardKey.arrowDown);
@@ -525,7 +532,11 @@ void main() {
       final lower = position.pixels;
       await _press(tester, LogicalKeyboardKey.arrowUp);
       expect(position.pixels, lessThan(lower));
-      await _press(tester, LogicalKeyboardKey.arrowRight);
+      for (var step = 0; step < 100 && position.pixels > position.minScrollExtent; step++) {
+        await _press(tester, LogicalKeyboardKey.arrowUp);
+      }
+      expect(position.pixels, position.minScrollExtent);
+      await _press(tester, LogicalKeyboardKey.arrowUp);
       final refresh = find.byKey(const ValueKey('version-refresh'));
       if (!_focused(tester, refresh)) await _press(tester, LogicalKeyboardKey.arrowUp);
       expect(_focused(tester, refresh), isTrue);
@@ -547,7 +558,9 @@ void main() {
       expect(find.byKey(const ValueKey('version-keyboard-scroll')), findsOneWidget);
       final restored = tester.state<ScrollableState>(scroll).position;
       expect(restored.pixels, inInclusiveRange(restored.minScrollExtent, restored.maxScrollExtent));
-      await _press(tester, LogicalKeyboardKey.arrowLeft);
+      await _press(tester, LogicalKeyboardKey.arrowDown);
+      if (hasUrl) await _press(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focused(tester, find.byKey(const ValueKey('version-keyboard-scroll'))), isTrue);
       final before = restored.pixels;
       await _press(
         tester,

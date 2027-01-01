@@ -197,29 +197,35 @@ class TranslationDisplayZonesCard extends StatelessWidget {
     required bool allSourceOnly,
   }) {
     final theme = Theme.of(context);
+    final tv = SettingsRowStyle.tvOf(context);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 96),
-      child: Material(
-        key: ValueKey('$keyPrefix-pure-source-bar'),
-        color: allSourceOnly ? cs.secondaryContainer : cs.surfaceContainerHighest.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          key: allSourceOnly ? null : ValueKey('$keyPrefix-pure-source-preset'),
+      child: FocusRing(
+        borderRadius: AppRadii.pill,
+        gap: -1,
+        color: tv ? TvColors.focusRing : null,
+        child: Material(
+          key: ValueKey('$keyPrefix-pure-source-bar'),
+          color: allSourceOnly ? cs.secondaryContainer : cs.surfaceContainerHighest.withValues(alpha: 0.65),
           borderRadius: BorderRadius.circular(999),
-          onTap: allSourceOnly ? null : () => onChanged(preferences.toPureSourceOnly()),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: tokens.borderSubtle),
-            ),
-            child: Text(
-              allSourceOnly ? '仅原文中' : '一键仅原文',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: allSourceOnly ? cs.onSecondaryContainer : cs.primary,
+          child: InkWell(
+            key: allSourceOnly ? null : ValueKey('$keyPrefix-pure-source-preset'),
+            borderRadius: BorderRadius.circular(999),
+            onTap: allSourceOnly ? null : () => onChanged(preferences.toPureSourceOnly()),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: tokens.borderSubtle),
+              ),
+              child: Text(
+                allSourceOnly ? '仅原文中' : '一键仅原文',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: allSourceOnly ? cs.onSecondaryContainer : cs.primary,
+                ),
               ),
             ),
           ),
@@ -441,29 +447,35 @@ class TranslationDisplayZonesCard extends StatelessWidget {
   }) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return Material(
-      color: selected ? cs.primaryContainer : cs.surfaceContainerHighest.withValues(alpha: 0.45),
+    final tv = SettingsRowStyle.tvOf(context);
+    return FocusRing(
       borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        key: key,
+      gap: -1,
+      color: tv ? TvColors.focusRing : null,
+      child: Material(
+        color: selected ? cs.primaryContainer : cs.surfaceContainerHighest.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: selected ? cs.primary.withValues(alpha: 0.65) : cs.outlineVariant.withValues(alpha: 0.4),
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: selected ? cs.primary.withValues(alpha: 0.65) : cs.outlineVariant.withValues(alpha: 0.4),
+              ),
             ),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-              color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+              ),
             ),
           ),
         ),

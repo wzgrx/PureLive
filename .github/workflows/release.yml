@@ -226,11 +226,46 @@ jobs:
           flutter pub get --enforce-lockfile
           pwsh -NoProfile -File tools\ffmpeg_kit\fetch.ps1 windows
 
-      - name: Build & pack Windows x64 portable archive
+      - name: Install pinned Inno Setup 7.1.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expectedInno = (Select-String -Path toolchain.env -Pattern '^INNO_SETUP_VERSION=(.+)$').Matches[0].Groups[1].Value
+          $candidates = @(
+            "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if ($iscc) {
+            & $iscc /Q "/DExpectedInnoVersion=$expectedInno" "tools\toolchain\inno-version.iss"
+            if ($LASTEXITCODE -ne 0) { $iscc = $null }
+          }
+          if (-not $iscc) {
+            $installer = Join-Path $env:RUNNER_TEMP "innosetup-$expectedInno-x64.exe"
+            Invoke-WebRequest -Uri "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe" -OutFile $installer
+            $actualSha = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+            $expectedSha = '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0'
+            if ($actualSha -ne $expectedSha) {
+              throw "Inno Setup SHA-256 mismatch: expected $expectedSha, got $actualSha"
+            }
+            $proc = Start-Process -FilePath $installer -ArgumentList '/SP-','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER' -Wait -PassThru
+            if ($proc.ExitCode -ne 0) {
+              throw "Inno Setup silent installation failed with exit code $($proc.ExitCode)"
+            }
+            $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw 'ISCC.exe not found after installation' }
+          & $iscc /Q "/DExpectedInnoVersion=$expectedInno" "tools\toolchain\inno-version.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Installed Inno Setup does not match toolchain.env ($expectedInno)" }
+          echo "PURELIVE_ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - name: Build & pack Windows x64 portable archive & Inno Setup installer
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $prefix = "${{ needs.metadata.outputs.prefix }}"
+          $version = "${{ needs.metadata.outputs.version }}"
+          $build = "${{ needs.metadata.outputs.build }}"
           Push-Location apps\pure_live
           try {
             flutter build windows --release
@@ -246,6 +281,12 @@ jobs:
             Where-Object { $_.Name -ne 'UserData' -and $_.Extension -ne '.log' } |
             Copy-Item -Destination $stage -Recurse
           Compress-Archive -Path "$stage\*" -DestinationPath "dist\windows\$prefix-windows-x64-portable.zip" -Force
+          $outDir = (Resolve-Path dist\windows).Path
+          & $env:PURELIVE_ISCC "/DSourceDir=$stage" "/DAppVersion=$version" "/DArtifactVersion=$version-$build" "/DOutputDir=$outDir" "apps\pure_live\windows\packaging\exe\pure_live.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup packaging failed ($LASTEXITCODE)" }
+          if (-not (Test-Path "dist\windows\$prefix-windows-x64-setup.exe" -PathType Leaf)) {
+            throw "Missing dist\windows\$prefix-windows-x64-setup.exe"
+          }
           Get-ChildItem dist\windows
 
       - uses: actions/upload-artifact@v7

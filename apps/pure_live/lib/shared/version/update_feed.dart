@@ -10,6 +10,8 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/shared/version/app_version.dart';
 
+part 'update_feed_client.dart';
+
 /// The repository the update files are read from (3.x `AppConfig`). From
 /// 5.0.0 the app lives in its own repository; the old fork (`wzgrx/pure_live`)
 /// keeps its update files pointing here, so 3.x and 4.x still find 5.x.
@@ -195,16 +197,22 @@ final class ReleaseFile {
   /// Reads one entry of `files` (or GitHub's `assets`).
   factory fromJson(Map<String, Object?> json) {
     final present = json.containsKey('size_bytes') || json.containsKey('sha256');
-    final bytes = _exactPositiveInt(json['size_bytes']);
-    final digest = _sha256(json['sha256']);
+    final digestField = json['digest'];
+    final githubHash = !present && digestField is String && digestField.toLowerCase().startsWith('sha256:')
+        ? digestField.substring('sha256:'.length)
+        : null;
+    final bytes = _exactPositiveInt(githubHash != null ? json['size'] : json['size_bytes']);
+    final digest = _sha256(githubHash ?? json['sha256']);
+    // GitHub's asset URL points to its API. The browser URL identifies the package.
+    final url = present ? json['url'] ?? json['browser_download_url'] : json['browser_download_url'] ?? json['url'];
     return ReleaseFile(
       name: _string(json['name']),
       size: _size(json['size']),
       downloads: _int(json['downloads'] ?? json['downloadCount']) ?? 0,
-      url: _string(json['url'] ?? json['browser_download_url']),
+      url: _string(url),
       sizeBytes: bytes,
       sha256: digest,
-      integrityMalformed: present && (bytes == null || digest == null),
+      integrityMalformed: (present || githubHash != null) && (bytes == null || digest == null),
     );
   }
 
@@ -497,283 +505,6 @@ List<Uri> boundedDownloadSources(Iterable<Uri> sources, {required Uri canonical,
   if (allowed.contains(canonical) && !selected.contains(canonical)) selected[limit - 1] = canonical;
   return List.unmodifiable(selected);
 }
-
-/// The update platform key of this device (3.x `_currentPlatformKey`).
-String currentUpdatePlatform() {
-  if (Platform.isWindows) return 'windows';
-  if (Platform.isAndroid) return 'android';
-  if (Platform.isMacOS) return 'macos';
-  if (Platform.isIOS) return 'ios';
-  if (Platform.isLinux) return 'linux';
-  return 'default';
-}
-
-/// Reads update files from official GitHub raw URLs and verified mirrors.
-class UpdateFeed {
-  /// When [githubOrigin] is true, only official GitHub raw URLs are queried.
-  /// When false, live-verified mirrors are raced alongside the official origin.
-  /// `sourceUrls` injects deterministic offline source races in tests. [now]
-  /// bypasses stale CDN caches.
-  new(
-    this.http, {
-    required this.githubOrigin,
-    String? platform,
-    DateTime Function()? now,
-    this.originGrace = const Duration(seconds: 2),
-    this._sourceUrls,
-  }) : platform = platform ?? currentUpdatePlatform(),
-       _now = now ?? DateTime.now;
-
-  /// Transport.
-  final LiveHttp http;
-
-  /// Whether to bypass mirrors and query only official GitHub raw URLs.
-  final bool githubOrigin;
-
-  /// The `platforms` key of `version.json`.
-  final String platform;
-
-  /// Bounded grace window given to `raw.githubusercontent.com` after the first
-  /// valid fallback CDN mirror responds.
-  final Duration originGrace;
-
-  final DateTime Function() _now;
-  final List<Uri> Function(String path)? _sourceUrls;
-  UpdateSnapshot? _lastSnapshot;
-  int _generation = 0;
-  bool _active = true;
-  final Set<CancelToken> _requests = {};
-
-  /// Whether this feed still owns the selected source policy.
-  bool get isActive => _active;
-
-  /// Retires a replaced feed without closing the app's shared transport.
-  void deactivate() {
-    _active = false;
-    _generation++;
-    for (final cancel in _requests.toList()) {
-      cancel.cancel();
-    }
-  }
-
-  static const Map<String, String> _headers = {
-    'user-agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
-        'Chrome/151.0.0.0 Safari/537.36',
-    'accept': 'application/json,text/plain,*/*',
-  };
-
-  List<Uri> _sources(String path) {
-    final stamp = '${_now().millisecondsSinceEpoch}';
-    final urls =
-        _sourceUrls?.call(path) ?? (githubOrigin ? [updateRepository.raw(path)] : updateRepository.cdnMirrors(path));
-    return [
-      for (final url in urls) url.replace(queryParameters: {...url.queryParameters, 'ts': stamp}),
-    ];
-  }
-
-  /// Best valid version observed before all sources finish or [timeout].
-  /// Official GitHub (`raw.githubusercontent.com`) always takes authoritative
-  /// precedence over fallback mirrors when it responds with valid HTTP 200
-  /// metadata, preventing a compromised mirror from overriding GitHub with a
-  /// higher spoofed version. When GitHub is unreachable (e.g. mainland China
-  /// without VPN), once the first valid fallback CDN mirror responds we allow
-  /// at most [originGrace] for official GitHub to overtake it before returning
-  /// the best verified CDN result promptly instead of stalling the full
-  /// [timeout]. When every reachable source reports a version older than or
-  /// equal to the installed app, the highest valid metadata is still returned
-  /// so the UI reports "already up to date".
-  Future<UpdateInfo?> latest({Duration timeout = const Duration(seconds: 10)}) async {
-    if (!isActive) return null;
-    final sources = _sources('assets/version.json');
-    if (sources.isEmpty) return null;
-    final tokens = [for (final _ in sources) CancelToken()];
-    _requests.addAll(tokens);
-    final finished = Completer<void>();
-    var pending = sources.length;
-    final hasOrigin = sources.any((s) => s.host.toLowerCase() == 'raw.githubusercontent.com');
-    UpdateInfo? originEligible;
-    UpdateInfo? originOlder;
-    UpdateInfo? mirrorEligible;
-    UpdateInfo? mirrorOlder;
-    var accepting = true;
-    Timer? graceTimer;
-    late final Timer timer;
-
-    void finish() {
-      accepting = false;
-      timer.cancel();
-      graceTimer?.cancel();
-      graceTimer = null;
-      if (!finished.isCompleted) finished.complete();
-    }
-
-    timer = Timer(timeout, finish);
-
-    void armOriginGraceIfNeeded() {
-      if (!accepting || !hasOrigin || graceTimer != null) return;
-      final clamped = originGrace < Duration.zero ? Duration.zero : originGrace;
-      graceTimer = Timer(clamped, finish);
-    }
-
-    for (final (index, source) in sources.indexed) {
-      final isOrigin = source.host.toLowerCase() == 'raw.githubusercontent.com';
-      unawaited(() async {
-        try {
-          final response = await http.send(
-            LiveRequest(site: 'update', url: source, headers: _headers, timeout: timeout, cancel: tokens[index]),
-          );
-          if (!isActive || !accepting || response.status != 200) return;
-          final json = response.json;
-          if (json is! Map<String, Object?>) return;
-          final info = UpdateInfo.fromJson(json, platform: platform);
-          if (info.isNewer && !info.isInstallableUpdate) return;
-          if (info.olderThan(appVersion, appBuild)) {
-            if (isOrigin) {
-              if (originOlder == null || info.newerThan(originOlder!.version, originOlder!.buildNumber)) {
-                originOlder = info;
-              }
-              finish();
-            } else {
-              if (mirrorOlder == null || info.newerThan(mirrorOlder!.version, mirrorOlder!.buildNumber)) {
-                mirrorOlder = info;
-              }
-              armOriginGraceIfNeeded();
-            }
-            return;
-          }
-          if (isOrigin) {
-            if (originEligible == null || info.newerThan(originEligible!.version, originEligible!.buildNumber)) {
-              originEligible = info;
-            }
-            // Authoritative origin answered with an eligible snapshot: no mirror can override it.
-            finish();
-          } else {
-            if (mirrorEligible == null || info.newerThan(mirrorEligible!.version, mirrorEligible!.buildNumber)) {
-              mirrorEligible = info;
-            }
-            armOriginGraceIfNeeded();
-          }
-        } on Object {
-          // Another mirror may still supply valid metadata.
-        } finally {
-          if (--pending == 0) finish();
-        }
-      }());
-    }
-    await finished.future;
-    finish();
-    for (final token in tokens) {
-      token.cancel();
-    }
-    _requests.removeAll(tokens);
-    if (!isActive) return null;
-    if (originEligible != null || originOlder != null) return originEligible ?? originOlder;
-    return mirrorEligible ?? mirrorOlder;
-  }
-
-  /// Every release, newest first; null when no source answered. A targeted
-  /// [matching] check ignores empty/stale histories until matching assets
-  /// arrive; the unfiltered history browser retains its original behavior.
-  Future<List<ReleaseInfo>?> releases({Duration timeout = const Duration(seconds: 15), UpdateInfo? matching}) async {
-    if (!isActive) return null;
-    final result = await raceFirst<List<ReleaseInfo>>(_sources('assets/releases.json'), (url, cancel) async {
-      if (!isActive) return null;
-      _requests.add(cancel);
-      try {
-        final response = await http.send(
-          LiveRequest(site: 'update', url: url, headers: _headers, timeout: timeout, cancel: cancel),
-        );
-        if (!isActive || response.status != 200) return null;
-        final releases = parseReleases(response.json);
-        if (matching != null && !_hasPlatformPackages(matching, filesForUpdate(matching, releases))) return null;
-        return releases;
-      } finally {
-        _requests.remove(cancel);
-      }
-    }, timeout: timeout);
-    return isActive ? result : null;
-  }
-
-  bool _hasPlatformPackages(UpdateInfo info, List<ReleaseFile> files) => switch (platform) {
-    'android' =>
-      info.androidAbis.isNotEmpty &&
-          info.androidAbis.every(
-            (abi) => switch (abi) {
-              'arm64-v8a' => PackageKind.androidArm64.pick(files) != null,
-              'armeabi-v7a' => PackageKind.androidArm32.pick(files) != null,
-              'x86_64' => PackageKind.androidX64.pick(files) != null,
-              _ => false,
-            },
-          ),
-    'windows' => PackageKind.windowsSetup.pick(files) != null || PackageKind.windowsPortable.pick(files) != null,
-    'linux' => PackageKind.linuxTarball.pick(files) != null,
-    'macos' => PackageKind.macosDmg.pick(files) != null || PackageKind.macosZip.pick(files) != null,
-    'ios' => files.any((file) => file.name.endsWith('.ipa')),
-    _ => files.isNotEmpty,
-  };
-
-  /// Resolves a version and its exact assets as one immutable result.
-  /// At most the existing 10-second version and 15-second history budgets
-  /// are used. The last valid in-memory result survives offline/stale checks,
-  /// but is explicitly marked last-known rather than newly confirmed.
-  Future<UpdateSnapshot?> check() async {
-    if (!isActive) return null;
-    final generation = ++_generation;
-    UpdateInfo? info;
-    try {
-      info = await latest();
-    } on Object {
-      info = null;
-    }
-    if (!isActive) return null;
-    final previous = _lastSnapshot;
-    if (info == null ||
-        (info.isNewer && !info.isInstallableUpdate) ||
-        (previous != null && previous.info.newerThan(info.version, info.buildNumber))) {
-      return previous?.asLastKnown();
-    }
-    var files = const <ReleaseFile>[];
-    if (info.isNewer) {
-      try {
-        files = filesForUpdate(info, await releases(matching: info) ?? const []);
-      } on Object {
-        // The release page remains usable when matching packages are absent.
-      }
-    }
-    if (!isActive) return null;
-    final current = _lastSnapshot;
-    if (current != null && current.info.newerThan(info.version, info.buildNumber)) return current.asLastKnown();
-    if (files.isEmpty &&
-        current != null &&
-        current.info.sameVersion(info.version) &&
-        current.info.buildNumber == info.buildNumber &&
-        current.files.isNotEmpty) {
-      return current.asLastKnown();
-    }
-    final snapshot = UpdateSnapshot(info: info, files: files);
-    if (generation == _generation ||
-        current == null ||
-        info.newerThan(current.info.version, current.info.buildNumber)) {
-      _lastSnapshot = snapshot;
-    }
-    return snapshot;
-  }
-}
-
-/// The update feed of the pages (tests replace it).
-final Provider<UpdateFeed> updateFeedProvider = Provider<UpdateFeed>((ref) {
-  final services = ref.watch(appServicesProvider);
-  final origin = ref.watch(
-    settingProvider(Settings.useGitHubOriginForUpdates).select((value) {
-      final selected = value.value;
-      return selected is bool ? selected : services.store.settings.get(Settings.useGitHubOriginForUpdates);
-    }),
-  );
-  final feed = UpdateFeed(services.http, githubOrigin: origin);
-  ref.onDispose(feed.deactivate);
-  return feed;
-});
 
 // JSON integers are bounded to the exact range shared by native and web Dart.
 int? _exactPositiveInt(Object? value) => switch (value) {

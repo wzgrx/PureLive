@@ -74,14 +74,13 @@ class TranslationEngineSection extends StatelessWidget {
               ),
             ],
           ),
-          SwitchListTile(
+          SettingsSwitchRow(
             key: const ValueKey('desktop-companion-lan-toggle'),
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            title: const Text('允许同局域网设备接入（监听 0.0.0.0:18765）'),
-            subtitle: const Text('关闭时仅监听 127.0.0.1 本机回环；局域网模式使用明文 HTTP + 6 位一次性配对码，仅限受信任家庭 Wi-Fi，公网请经 TLS 反向代理'),
+            title: '允许同局域网设备接入（监听 0.0.0.0:18765）',
+            subtitle: '关闭时仅监听 127.0.0.1 本机回环；局域网模式使用明文 HTTP + 6 位一次性配对码，仅限受信任家庭 Wi-Fi，公网请经 TLS 反向代理',
+            enabled: !running && !server.isBusy,
             value: server.lanAccessible,
-            onChanged: running || server.isBusy ? null : (enable) => server.setLanAccessible(enabled: enable),
+            onChanged: (enable) => server.setLanAccessible(enabled: enable),
           ),
           if (running) ...[
             Container(
@@ -169,15 +168,15 @@ class TranslationEngineSection extends StatelessWidget {
               value: host.companionHost.isEmpty ? '未配置' : host.companionHost,
               onTap: () => unawaited(showCompanionPairingSheet(context, host)),
             ),
-            ListTile(
+            SettingsLinkRow(
               key: const ValueKey('settings-translate-companion-probe'),
-              leading: const Icon(AppIcons.lanAddress),
-              title: const Text('探测主机健康状态'),
-              subtitle: Text(host.connectionSummary),
-              trailing: FilledButton.tonal(
-                onPressed: host.testingConnection ? null : () => unawaited(host.testConnection()),
-                child: Text(host.testingConnection ? '探测中…' : '探测'),
-              ),
+              icon: AppIcons.lanAddress,
+              title: '探测主机健康状态',
+              subtitle: host.connectionSummary,
+              busy: host.testingConnection,
+              chevron: false,
+              value: host.testingConnection ? '探测中…' : '探测',
+              onTap: host.testingConnection ? null : () => unawaited(host.testConnection()),
             ),
             if (host.offline.isDesktopPlatform) _desktopCompanionServerCard(context),
           ],
@@ -213,22 +212,32 @@ class TranslationEngineSection extends StatelessWidget {
             value: host.cloudSelection.speechSummary,
             onTap: () => unawaited(showCloudProviderDialog(context, host)),
           ),
-          ListTile(
+          SettingsLinkRow(
             key: const ValueKey('settings-translate-test-conn'),
-            leading: const Icon(AppIcons.settingsHardwareDecoding),
-            title: const Text('一键测速与校验'),
-            subtitle: Text(host.connectionSummary),
-            trailing: FilledButton.tonal(
+            icon: AppIcons.settingsHardwareDecoding,
+            title: '一键测速与校验',
+            subtitle: host.connectionSummary,
+            busy: host.testingConnection,
+            chevron: false,
+            valueWidget: DecoratedBox(
               key: const ValueKey('settings-translate-test-btn'),
-              onPressed: host.testingConnection ? null : () => unawaited(host.testConnection()),
-              child: Text(host.testingConnection ? '测速中…' : '测速'),
+              decoration: BoxDecoration(color: LiveColorTokens.of(context).brandSoft, borderRadius: AppRadii.sm),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Text(
+                  host.testingConnection ? '测速中…' : '测速',
+                  style: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600),
+                ),
+              ),
             ),
+            onTap: host.testingConnection ? null : () => unawaited(host.testConnection()),
           ),
-          ListTile(
+          SettingsRow(
             key: const ValueKey('settings-translate-latency-metrics'),
-            leading: const Icon(AppIcons.logFile),
-            title: const Text('实时流式延迟与 0ms 缓存命中'),
-            subtitle: Text(host.latencyMetrics.summary),
+            icon: AppIcons.logFile,
+            title: '实时流式延迟与 0ms 缓存命中',
+            subtitle: host.latencyMetrics.summary,
           ),
           SettingsLinkRow(
             key: const ValueKey('settings-translate-budget'),

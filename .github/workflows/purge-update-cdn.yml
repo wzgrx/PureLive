@@ -1,0 +1,33 @@
+name: Purge Update CDN
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - 'assets/version.json'
+      - 'assets/releases.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  purge:
+    name: Purge jsDelivr Update Metadata Cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Purge Cloudflare & Fastly jsDelivr edge caches
+        run: |
+          set -euo pipefail
+          branch="${GITHUB_REF_NAME:-master}"
+          for file in assets/version.json assets/releases.json; do
+            url="https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${branch}/${file}"
+            echo "Purging $url ..."
+            curl -fsSL --retry 3 --retry-delay 2 -m 15 "$url"
+            echo ""
+          done

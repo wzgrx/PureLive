@@ -29,6 +29,15 @@ class TvSettingsStyle extends StatelessWidget {
         elevatedButtonTheme: ElevatedButtonThemeData(style: _focusStyle(theme.elevatedButtonTheme.style)),
         textButtonTheme: TextButtonThemeData(style: _focusStyle(theme.textButtonTheme.style)),
         iconButtonTheme: IconButtonThemeData(style: _focusStyle(theme.iconButtonTheme.style)),
+        chipTheme: theme.chipTheme.copyWith(
+          side: WidgetStateBorderSide.resolveWith((states) {
+            if (states.contains(WidgetState.focused) && !states.contains(WidgetState.disabled)) {
+              return const BorderSide(color: TvColors.focusRing, width: 2.5);
+            }
+            final base = theme.chipTheme.side;
+            return base is WidgetStateBorderSide ? base.resolve(states) : base;
+          }),
+        ),
       ),
       child: SettingsRowStyle(
         tv: true,

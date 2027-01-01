@@ -96,45 +96,99 @@ class SubtitleColorSwatchRow extends StatelessWidget {
           runSpacing: 8,
           children: [
             for (final (argb, name) in swatches)
-              Tooltip(
-                message: name,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelected(argb),
-                  child: SizedBox(
-                    width: 34,
-                    height: 34,
-                    child: Center(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Color(argb),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: selectedArgb == argb ? cs.primary : cs.outlineVariant,
-                            width: selectedArgb == argb ? 2.8 : 1.2,
-                          ),
-                        ),
-                        child: SizedBox(
-                          width: 30,
-                          height: 30,
-                          child: selectedArgb == argb
-                              ? Icon(
-                                  AppIcons.selected,
-                                  size: 16,
-                                  color: Color(argb).computeLuminance() > 0.55
-                                      ? CaptionOverlayColors.swatchDarkCheck
-                                      : CaptionOverlayColors.swatchLightCheck,
-                                )
-                              : null,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              _FocusableSwatchDot(
+                name: name,
+                argb: argb,
+                selected: selectedArgb == argb,
+                cs: cs,
+                onSelected: () => onSelected(argb),
               ),
           ],
         ),
       ],
+    );
+  }
+}
+
+class _FocusableSwatchDot extends StatefulWidget {
+  const new({
+    required this.name,
+    required this.argb,
+    required this.selected,
+    required this.cs,
+    required this.onSelected,
+  });
+
+  final String name;
+  final int argb;
+  final bool selected;
+  final ColorScheme cs;
+  final VoidCallback onSelected;
+
+  @override
+  State<_FocusableSwatchDot> createState() => _FocusableSwatchDotState();
+}
+
+class _FocusableSwatchDotState extends State<_FocusableSwatchDot> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tv = SettingsRowStyle.tvOf(context);
+    final showRing = _focused && (tv || focusFramesShown);
+    final ringColor = tv ? TvColors.focusRing : LiveColorTokens.of(context).focus;
+    return Tooltip(
+      message: widget.name,
+      child: Semantics(
+        button: true,
+        selected: widget.selected,
+        label: widget.name,
+        child: FocusableActionDetector(
+          onShowFocusHighlight: (focused) {
+            if (_focused != focused) setState(() => _focused = focused);
+          },
+          onFocusChange: (focused) {
+            if (_focused != focused) setState(() => _focused = focused);
+          },
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onSelected()),
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(onInvoke: (_) => widget.onSelected()),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onSelected,
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Color(widget.argb),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: showRing ? ringColor : (widget.selected ? widget.cs.primary : widget.cs.outlineVariant),
+                      width: showRing ? 3.0 : (widget.selected ? 2.8 : 1.2),
+                    ),
+                  ),
+                  child: SizedBox(
+                    width: 30,
+                    height: 30,
+                    child: widget.selected
+                        ? Icon(
+                            AppIcons.selected,
+                            size: 16,
+                            color: Color(widget.argb).computeLuminance() > 0.55
+                                ? CaptionOverlayColors.swatchDarkCheck
+                                : CaptionOverlayColors.swatchLightCheck,
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -270,11 +324,11 @@ class SubtitleAdvancedStyleSection extends StatelessWidget {
                         if (true) ('custom', '本机导入字体'),
                       ])
                         if (id != 'custom' || host.customFontPath.isNotEmpty)
-                          ChoiceChip(
+                          AppChip(
                             key: ValueKey('font-chip-${id.isEmpty ? 'default' : id}'),
-                            label: Text(id == 'custom' ? '自定义 · ${host.customFontName}' : label),
+                            label: id == 'custom' ? '自定义 · ${host.customFontName}' : label,
                             selected: prefs.fontFamily == id,
-                            onSelected: (_) => _commit(prefs.copyWith(fontFamily: id)),
+                            onSelected: () => _commit(prefs.copyWith(fontFamily: id)),
                           ),
                     ],
                   ),
@@ -334,73 +388,77 @@ class SubtitleAdvancedStyleSection extends StatelessWidget {
                 swatches: SubtitleColorSwatches.scrimColors,
                 onSelected: (c) => _commit(prefs.copyWith(scrimColor: c)),
               ),
-              Text('底衬圆角 · ${prefs.captionCornerRadius.round()} dp', style: theme.textTheme.bodyMedium),
-              Slider(
-                value: prefs.captionCornerRadius.clamp(0, 20),
-                min: 0,
-                max: 20,
-                divisions: 20,
-                onChanged: (v) => _preview(prefs.copyWith(captionCornerRadius: v)),
-                onChangeEnd: (v) => _commit(prefs.copyWith(captionCornerRadius: v)),
-              ),
-              const Divider(height: 1),
-              // 5. Outline stroke & Glow / Bloom effects
-              if (prefs.strokeEnabled) ...[
-                SubtitleColorSwatchRow(
-                  label: '描边颜色',
-                  selectedArgb: prefs.strokeColor,
-                  swatches: SubtitleColorSwatches.strokeColors,
-                  onSelected: (c) => _commit(prefs.copyWith(strokeColor: c)),
-                ),
-                Text('描边粗细 · ${prefs.strokeWidth.toStringAsFixed(1)} px', style: theme.textTheme.bodyMedium),
-                Slider(
-                  value: prefs.strokeWidth.clamp(0, 6),
-                  min: 0,
-                  max: 6,
-                  divisions: 12,
-                  onChanged: (v) => _preview(prefs.copyWith(strokeWidth: v)),
-                  onChangeEnd: (v) => _commit(prefs.copyWith(strokeWidth: v)),
-                ),
-              ],
             ],
           ),
         ),
-        SwitchListTile(
+        SettingsSliderRow(
+          title: '底衬圆角',
+          tvConfirmToAdjust: true,
+          value: prefs.captionCornerRadius.clamp(0, 20),
+          min: 0,
+          max: 20,
+          divisions: 20,
+          label: '${prefs.captionCornerRadius.round()} dp',
+          onChanged: (v) => _preview(prefs.copyWith(captionCornerRadius: v)),
+          onChangeEnd: (v) => _commit(prefs.copyWith(captionCornerRadius: v)),
+        ),
+        const Divider(height: 1),
+        // 5. Outline stroke & Glow / Bloom effects
+        if (prefs.strokeEnabled) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: SubtitleColorSwatchRow(
+              label: '描边颜色',
+              selectedArgb: prefs.strokeColor,
+              swatches: SubtitleColorSwatches.strokeColors,
+              onSelected: (c) => _commit(prefs.copyWith(strokeColor: c)),
+            ),
+          ),
+          SettingsSliderRow(
+            title: '描边粗细',
+            tvConfirmToAdjust: true,
+            value: prefs.strokeWidth.clamp(0, 6),
+            min: 0,
+            max: 6,
+            divisions: 12,
+            label: '${prefs.strokeWidth.toStringAsFixed(1)} px',
+            onChanged: (v) => _preview(prefs.copyWith(strokeWidth: v)),
+            onChangeEnd: (v) => _commit(prefs.copyWith(strokeWidth: v)),
+          ),
+        ],
+        SettingsSwitchRow(
           key: const ValueKey('settings-caption-glow-switch'),
-          title: const Text('字幕发光特效（柔光 / 霓虹光晕）'),
-          subtitle: Text(prefs.glowEnabled ? '已开启 · 亮暗画面均有立体发光轮廓' : '关闭 · 保持纯净经典字幕'),
+          title: '字幕发光特效（柔光 / 霓虹光晕）',
+          subtitle: prefs.glowEnabled ? '已开启 · 亮暗画面均有立体发光轮廓' : '关闭 · 保持纯净经典字幕',
           value: prefs.glowEnabled,
           onChanged: (enabled) => _commit(prefs.copyWith(glowEnabled: enabled)),
         ),
-        if (prefs.glowEnabled)
+        if (prefs.glowEnabled) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
-              children: [
-                SubtitleColorSwatchRow(
-                  label: '发光颜色',
-                  selectedArgb: prefs.glowColor,
-                  swatches: SubtitleColorSwatches.glowColors,
-                  onSelected: (c) => _commit(prefs.copyWith(glowColor: c)),
-                ),
-                Text('发光强度（半径） · ${prefs.glowRadius.round()} px', style: theme.textTheme.bodyMedium),
-                Slider(
-                  value: prefs.glowRadius.clamp(2, 24),
-                  min: 2,
-                  max: 24,
-                  divisions: 22,
-                  onChanged: (v) => _preview(prefs.copyWith(glowRadius: v)),
-                  onChangeEnd: (v) => _commit(prefs.copyWith(glowRadius: v)),
-                ),
-              ],
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+            child: SubtitleColorSwatchRow(
+              label: '发光颜色',
+              selectedArgb: prefs.glowColor,
+              swatches: SubtitleColorSwatches.glowColors,
+              onSelected: (c) => _commit(prefs.copyWith(glowColor: c)),
             ),
           ),
+          SettingsSliderRow(
+            title: '发光强度（半径）',
+            tvConfirmToAdjust: true,
+            value: prefs.glowRadius.clamp(2, 24),
+            min: 2,
+            max: 24,
+            divisions: 22,
+            label: '${prefs.glowRadius.round()} px',
+            onChanged: (v) => _preview(prefs.copyWith(glowRadius: v)),
+            onChangeEnd: (v) => _commit(prefs.copyWith(glowRadius: v)),
+          ),
+        ],
         const Divider(height: 1),
         // 6. Position, alignment, max lines, auto-fade hold duration
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 10,
@@ -411,26 +469,39 @@ class SubtitleAdvancedStyleSection extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   for (final (label, y) in const [('顶部', 0.08), ('中上', 0.35), ('中下', 0.78), ('底部（默认）', 1.0)])
-                    ChoiceChip(
-                      label: Text(label),
+                    AppChip(
+                      label: label,
                       selected: (effectiveY - y).abs() < 0.06,
-                      onSelected: (_) => unawaited(_setAnchorY(inlineAnchor.dx, y)),
+                      onSelected: () => unawaited(_setAnchorY(inlineAnchor.dx, y)),
                     ),
                 ],
               ),
-              Text('垂直位置微调 · $verticalPct%', style: theme.textTheme.bodyMedium),
-              Slider(
-                value: effectiveY,
-                divisions: 20,
-                onChanged: (y) {
-                  if (onAnchorPreviewChanged != null) {
-                    onAnchorPreviewChanged!(y);
-                  } else {
-                    unawaited(_setAnchorY(inlineAnchor.dx, y));
-                  }
-                },
-                onChangeEnd: (y) => unawaited(_setAnchorY(inlineAnchor.dx, y)),
-              ),
+            ],
+          ),
+        ),
+        SettingsSliderRow(
+          title: '垂直位置微调',
+          tvConfirmToAdjust: true,
+          value: effectiveY,
+          min: 0,
+          max: 1,
+          divisions: 20,
+          label: '$verticalPct%',
+          onChanged: (y) {
+            if (onAnchorPreviewChanged != null) {
+              onAnchorPreviewChanged!(y);
+            } else {
+              unawaited(_setAnchorY(inlineAnchor.dx, y));
+            }
+          },
+          onChangeEnd: (y) => unawaited(_setAnchorY(inlineAnchor.dx, y)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
               LiveSlidingSegmentBar<String>(
                 selected: prefs.captionHorizontalAlign,
                 options: const [
@@ -450,22 +521,20 @@ class SubtitleAdvancedStyleSection extends StatelessWidget {
                 ],
                 onChanged: (lines) => _commit(prefs.copyWith(captionMaxLines: lines)),
               ),
-              Text(
-                prefs.captionHoldSeconds == 0
-                    ? '主播静音后自动淡出 · 常驻（直到下一句替换）'
-                    : '主播静音后自动淡出 · ${prefs.captionHoldSeconds} 秒（防止字幕卡住）',
-                style: theme.textTheme.bodyMedium,
-              ),
-              Slider(
-                value: prefs.captionHoldSeconds.toDouble().clamp(0, 15),
-                min: 0,
-                max: 15,
-                divisions: 15,
-                onChanged: (sec) => _preview(prefs.copyWith(captionHoldSeconds: sec.round())),
-                onChangeEnd: (sec) => _commit(prefs.copyWith(captionHoldSeconds: sec.round())),
-              ),
             ],
           ),
+        ),
+        SettingsSliderRow(
+          title: '主播静音后自动淡出',
+          tvConfirmToAdjust: true,
+          subtitle: prefs.captionHoldSeconds == 0 ? '常驻（直到下一句替换）' : '静音 ${prefs.captionHoldSeconds} 秒后自动淡出（防止字幕卡住）',
+          value: prefs.captionHoldSeconds.toDouble().clamp(0, 15),
+          min: 0,
+          max: 15,
+          divisions: 15,
+          label: prefs.captionHoldSeconds == 0 ? '常驻' : '${prefs.captionHoldSeconds}s',
+          onChanged: (sec) => _preview(prefs.copyWith(captionHoldSeconds: sec.round())),
+          onChangeEnd: (sec) => _commit(prefs.copyWith(captionHoldSeconds: sec.round())),
         ),
       ],
     );

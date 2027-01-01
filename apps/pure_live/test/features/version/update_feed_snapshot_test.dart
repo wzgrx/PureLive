@@ -68,7 +68,58 @@ List<Object?> _jsonHistory(String version, int build) => [
   },
 ];
 
+const _digest = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+const _portable = 'PureLive-9.0.0-9000-windows-x64-portable.zip';
+
+Map<String, Object?> _githubRelease({String digest = 'sha256:$_digest', Object size = 12345}) => {
+  'tag_name': 'v9.0.0',
+  'assets': [
+    {
+      'name': _portable,
+      'url': 'https://api.github.com/repos/wzgrx/PureLive/releases/assets/1',
+      'browser_download_url': 'https://github.com/wzgrx/PureLive/releases/download/v9.0.0/$_portable',
+      'size': size,
+      'digest': digest,
+    },
+  ],
+};
+
 void main() {
+  test('issue395: latest GitHub assets survive a timed-out or stale raw feed and stale CDN history', () async {
+    for (final rawTimeout in [true, false]) {
+      final requests = <Uri>[];
+      final http = _Http((request) async {
+        final url = request.url;
+        requests.add(url);
+        if (url.host == 'raw.githubusercontent.com' && rawTimeout) throw TimeoutException('raw');
+        if (url.host == 'api.github.com') return _githubRelease();
+        if (url.path.endsWith('releases.json')) return _jsonHistory('1.0.0', 1000);
+        return {'version': '1.0.0', 'build_number': 1000};
+      });
+      final snapshot = (await UpdateFeed(http, githubOrigin: false, platform: 'windows').check())!;
+      expect(requests, contains(Uri.https('api.github.com', '/repos/wzgrx/PureLive/releases/latest')));
+      expect(requests.any((url) => url.host == 'cdn.jsdelivr.net' && url.path.endsWith('releases.json')), isTrue);
+      expect(snapshot.info.skipToken, '9.0.0+9000');
+      final file = snapshot.files.single;
+      expect(file.name, _portable);
+      expect(file.sizeBytes, 12345);
+      expect(file.sha256, _digest);
+      expect(file.hasIntegrity, isTrue);
+    }
+  });
+
+  test('issue395: GitHub releases require stable status, valid integrity and platform packages', () {
+    for (final json in [
+      {..._githubRelease(), 'draft': true},
+      {..._githubRelease(), 'prerelease': true},
+      _githubRelease(digest: 'SHA256:invalid'),
+      _githubRelease(size: '12345'),
+    ]) {
+      expect(parseGitHubLatestRelease(json, platform: 'windows'), isNull);
+    }
+    expect(parseGitHubLatestRelease(_githubRelease(), platform: 'android'), isNull);
+  });
+
   test('older remote metadata reports up-to-date while non-monotonic upgrades remain rejected', () async {
     for (final info in [
       const UpdateInfo(version: '1.0.0', buildNumber: 99999),

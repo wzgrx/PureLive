@@ -171,9 +171,9 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
                 rec: activeTierRec,
                 isCurrentDeviceAndRecommended: activeClient == detectedClient && activeTier == recommendedTier,
               ),
-              SwitchListTile(
-                title: const Text('使用国内加速镜像（魔搭 ModelScope / hf-mirror.com）'),
-                subtitle: const Text('混元模型经魔搭国内直连下载，所有模型均经官方 SHA-256 强校验'),
+              SettingsSwitchRow(
+                title: '使用国内加速镜像（魔搭 ModelScope / hf-mirror.com）',
+                subtitle: '混元模型经魔搭国内直连下载，所有模型均经官方 SHA-256 强校验',
                 value: offline.useChinaMirror,
                 onChanged: (value) => offline.setUseChinaMirror(enabled: value),
               ),
@@ -272,7 +272,6 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
     OfflineClientFormFactor detectedClient,
     OfflinePerformanceTier recommendedTier,
   ) {
-    final scheme = Theme.of(context).colorScheme;
     final ramBytes = offline.detectedTotalRamBytes;
     final ramText = ramBytes > 0 ? '${(ramBytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB 内存' : '硬件自检中';
     final gpuText = offline.detectedGpuHint.isNotEmpty ? ' · ${offline.detectedGpuHint}' : '';
@@ -283,23 +282,17 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
     final title = detectedClient.isDesktop
         ? '本机已识别：${detectedClient.label} · ${offline.detectedCpuCores} 核 · $ramText$gpuText'
         : '本机已识别：${detectedClient.label} · $ramText → 推荐「${matchedTier.label}」';
-    return ListTile(
+    return SettingsLinkRow(
       key: const ValueKey('offline-device-hardware-banner'),
-      leading: Icon(
-        detectedClient.isDesktop || detectedClient == OfflineClientFormFactor.androidTv
-            ? AppIcons.castDevice
-            : AppIcons.settingsHardwareDecoding,
-        color: scheme.primary,
-      ),
-      title: Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-      subtitle: const Text('已覆盖全部 8 类客户端；可点击下方设备标签查看任意终端（含 Linux/macOS/Windows/iPhone/iPad/平板/电视）的三档优缺点。'),
-      trailing: IconButton(
-        tooltip: '刷新设备与模型状态',
-        onPressed: _refreshing ? null : () => unawaited(_refresh()),
-        icon: _refreshing
-            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(AppIcons.refresh),
-      ),
+      icon: detectedClient.isDesktop || detectedClient == OfflineClientFormFactor.androidTv
+          ? AppIcons.castDevice
+          : AppIcons.settingsHardwareDecoding,
+      title: title,
+      subtitle: '已覆盖全部 8 类客户端；可点击下方设备标签查看任意终端（含 Linux/macOS/Windows/iPhone/iPad/平板/电视）的三档优缺点。',
+      busy: _refreshing,
+      chevron: false,
+      value: '刷新',
+      onTap: _refreshing ? null : () => unawaited(_refresh()),
     );
   }
 
@@ -317,12 +310,11 @@ class _TranslationOfflineSectionState extends State<TranslationOfflineSection> {
         for (final client in OfflineClientFormFactor.values)
           Padding(
             padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
+            child: AppChip(
               key: ValueKey('offline-client-${client.name}'),
-              visualDensity: VisualDensity.compact,
-              label: Text(client == detectedClient ? '${client.label}（本机）' : client.label),
+              label: client == detectedClient ? '${client.label}（本机）' : client.label,
               selected: activeClient == client,
-              onSelected: (_) => setState(() {
+              onSelected: () => setState(() {
                 _selectedClient = client;
                 _selectedTier = null;
               }),

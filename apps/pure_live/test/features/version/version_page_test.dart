@@ -767,6 +767,71 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('release-history-detail-3.2.11')), findsOneWidget);
   });
+
+  testWidgets('issue #396: directional TV UpdateView traverses Refresh <-> Open Release <-> Update Log linearly', (
+    tester,
+  ) async {
+    final longNotes = List.generate(30, (i) => '- 更新条目 ${i + 1}：修复电视遥控器焦点遍历体验').join('\n');
+    final feed = _FakeFeed(
+      info: UpdateInfo(
+        version: appVersion,
+        buildNumber: appBuild,
+        log: longNotes,
+        releaseUrl: 'https://github.com/wzgrx/PureLive/releases/tag/v$appVersion',
+      ),
+    );
+    await _pump(
+      tester,
+      const MediaQuery(
+        data: MediaQueryData(size: Size(1280, 720), navigationMode: NavigationMode.directional),
+        child: VersionPage(route: RouteArgs(RoutePath.kVersionPage)),
+      ),
+      feed,
+      width: 1280,
+      height: 720,
+    );
+    expect(find.byType(KeyboardScrollArea), findsNothing);
+    final openBtn = find.byKey(const ValueKey('version-open-release'));
+    final refreshBtn = find.byKey(const ValueKey('version-refresh'));
+    final logCard = find.byKey(const ValueKey('version-keyboard-scroll'));
+    expect(openBtn, findsOneWidget);
+    expect(logCard, findsOneWidget);
+
+    bool hasFocusUnder(Finder target) {
+      final focus = FocusManager.instance.primaryFocus;
+      if (focus?.context == null) return false;
+      return find
+              .ancestor(of: find.byElementPredicate((e) => e == focus!.context), matching: target)
+              .evaluate()
+              .isNotEmpty ||
+          target.evaluate().any((e) => e == focus!.context);
+    }
+
+    tester.widget<Focus>(find.descendant(of: openBtn, matching: find.byType(Focus)).first).focusNode!.requestFocus();
+    await tester.pumpAndSettle();
+    expect(hasFocusUnder(openBtn), isTrue, reason: 'initial focus lands on Open Release Page');
+    // Up reaches top-right Refresh instead of framing the whole Scaffold.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(hasFocusUnder(refreshBtn), isTrue);
+
+    // Down returns to Open Release Page, and another Down focuses the Update Log card and scrolls it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(hasFocusUnder(openBtn), isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(hasFocusUnder(logCard), isTrue);
+
+    final listView = tester.widget<ListView>(
+      find.descendant(of: find.byKey(const ValueKey('version-update-scroll')), matching: find.byType(ListView)),
+    );
+    expect(listView.controller!.offset, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(listView.controller!.offset, greaterThan(0));
+  });
 }
 
 /// Answers every URL with [bytes].

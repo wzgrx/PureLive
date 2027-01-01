@@ -1,6 +1,9 @@
 import 'package:live_ui/src/pillars/live_island_host.dart';
 import 'package:live_ui/src/pillars/live_spring_physics.dart';
 import 'package:live_ui/src/theme/live_colors.dart';
+import 'package:live_ui/src/theme/tv_colors.dart';
+import 'package:live_ui/src/widgets/focus_ring.dart';
+import 'package:live_ui/src/widgets/settings_row.dart';
 import 'package:material_ui/material_ui.dart';
 
 part 'live_motion_bar_variable.dart';
@@ -206,10 +209,12 @@ class LiveSlidingSegmentBar<T> extends StatelessWidget {
                     children: [
                       for (var i = 0; i < options.length; i++)
                         Expanded(
-                          child: GestureDetector(
+                          child: _FocusableSegmentCell(
                             key: options[i].key,
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
+                            label: options[i].label,
+                            selected: options[i].value == selected,
+                            borderRadius: BorderRadius.circular(thumbRadius),
+                            onActivate: () {
                               if (options[i].value != selected) {
                                 LiveHaptics.tick(ctx);
                                 onChanged(options[i].value);
@@ -233,6 +238,64 @@ class LiveSlidingSegmentBar<T> extends StatelessWidget {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+class _FocusableSegmentCell extends StatefulWidget {
+  const new({
+    required this.label,
+    required this.selected,
+    required this.borderRadius,
+    required this.onActivate,
+    required this.child,
+    super.key,
+  });
+
+  final String label;
+  final bool selected;
+  final BorderRadius borderRadius;
+  final VoidCallback onActivate;
+  final Widget child;
+
+  @override
+  State<_FocusableSegmentCell> createState() => _FocusableSegmentCellState();
+}
+
+class _FocusableSegmentCellState extends State<_FocusableSegmentCell> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tv = SettingsRowStyle.tvOf(context);
+    final showRing = _focused && (tv || focusFramesShown);
+    final ringColor = tv ? TvColors.focusRing : LiveColorTokens.of(context).focus;
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      label: widget.label,
+      child: FocusableActionDetector(
+        onShowFocusHighlight: (focused) {
+          if (_focused != focused) setState(() => _focused = focused);
+        },
+        onFocusChange: (focused) {
+          if (_focused != focused) setState(() => _focused = focused);
+        },
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onActivate()),
+          ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(onInvoke: (_) => widget.onActivate()),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onActivate,
+          child: CustomPaint(
+            foregroundPainter: showRing
+                ? FocusRingPainter(color: ringColor, borderRadius: widget.borderRadius, gap: -1, width: tv ? 2.5 : 2)
+                : null,
+            child: widget.child,
+          ),
+        ),
       ),
     );
   }

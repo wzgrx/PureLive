@@ -1,7 +1,15 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pure_live/app/services.dart';
+import 'package:pure_live/app/ui_mode.dart';
+import 'package:pure_live/features/translate/translation_settings_page.dart';
 import 'package:pure_live/tv/settings/tv_settings_style.dart';
+
+import '../support.dart';
 
 void main() {
   for (final tv in [true, false]) {
@@ -51,4 +59,86 @@ void main() {
       });
     }
   }
+
+  testWidgets('issue #393: TV SettingsSliderRow requires OK before Left/Right steps value and exits on Escape', (
+    tester,
+  ) async {
+    var current = 15.0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: const LiveTheme().dark,
+        home: Scaffold(
+          body: TvSettingsStyle(
+            child: StatefulBuilder(
+              builder: (context, setState) => SettingsSliderRow(
+                key: const ValueKey('tv-slider'),
+                title: '译文字号',
+                tvConfirmToAdjust: true,
+                value: current,
+                min: 12,
+                max: 36,
+                divisions: 24,
+                label: '${current.round()} sp',
+                onChanged: (v) => setState(() => current = v),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final ink = find.descendant(of: find.byKey(const ValueKey('tv-slider')), matching: find.byType(InkWell)).first;
+    tester.widget<InkWell>(ink).focusNode!.requestFocus();
+    await tester.pumpAndSettle();
+
+    // Bare Left/Right must NOT change slider value before pressing OK/Enter.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(current, 15.0);
+
+    // Press Enter (OK) to enter adjustment mode, then Right increments by 1 step.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(current, 16.0);
+
+    // Escape exits adjustment mode so subsequent Right no longer modifies value.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(current, 16.0);
+  });
+
+  testWidgets('issue #393: TranslationSettingsPage on TV uses unified rows with zero raw SwitchListTile', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1920, 1080)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final services = (await tester.runAsync(testServices))!;
+    addTearDown(() => tester.runAsync(services.close));
+    await tester.runAsync(() => services.store.settings.set(Settings.uiMode, 'tv'));
+    final strings = (await tester.runAsync(loadStrings))!;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appServicesProvider.overrideWithValue(services), televisionDeviceProvider.overrideWithValue(true)],
+        child: LiveUiScope(
+          config: LiveUiConfig(strings: strings.ui),
+          child: MaterialApp(
+            theme: const LiveTheme().dark,
+            home: const MediaQuery(
+              data: MediaQueryData(size: Size(1920, 1080), navigationMode: NavigationMode.directional),
+              child: TvSettingsStyle(child: TranslationSettingsPage()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SwitchListTile), findsNothing);
+    expect(find.byType(SettingsSwitchRow), findsWidgets);
+    expect(find.byKey(const ValueKey('settings-translate-test-conn')), findsOneWidget);
+  });
 }

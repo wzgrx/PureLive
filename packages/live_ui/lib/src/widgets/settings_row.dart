@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:live_ui/src/icons/app_icons.dart';
 import 'package:live_ui/src/theme/live_colors.dart';
 import 'package:live_ui/src/theme/live_theme.dart';
@@ -11,6 +12,8 @@ import 'package:live_ui/src/widgets/highlighted_text.dart';
 import 'package:material_ui/material_ui.dart';
 
 export 'highlighted_text.dart';
+
+part 'settings_row_controls.dart';
 
 // The unified settings row suite of PureLive v6.0: grouped L1 surface cards
 // with 1 px hairline border, auto-computed divider indent (56 px with icon,
@@ -320,8 +323,20 @@ class SettingsRow extends StatefulWidget {
     this.subtitleMaxLines = 3,
     this.keepTrailingWhileBusy = false,
     this.retainFocusWhileBusy = false,
+    this.autofocus = false,
+    this.onKeyEvent,
+    this.onFocusChanged,
     super.key,
   });
+
+  /// Requests initial keyboard / remote focus when first built.
+  final bool autofocus;
+
+  /// Optional key handler attached to the row's primary focus node.
+  final FocusOnKeyEventCallback? onKeyEvent;
+
+  /// Optional callback fired whenever the row gains or loses primary focus.
+  final ValueChanged<bool>? onFocusChanged;
 
   /// The title.
   final String title;
@@ -423,7 +438,9 @@ class _SettingsRowState extends State<SettingsRow> {
     final focusable = widget.enabled && (!widget.busy || widget.retainFocusWhileBusy);
     // InkWell ignores canRequestFocus in directional navigation. Keep a
     // display-only row out of traversal so its slider/counter receives keys.
-    _tapFocus.skipTraversal = !focusable || widget.onTap == null;
+    _tapFocus
+      ..skipTraversal = !focusable || widget.onTap == null
+      ..onKeyEvent = widget.onKeyEvent;
     final body = theme.textTheme.bodyMedium ?? const TextStyle();
     final sizes = LiveFontSizes.of(theme.textTheme);
     final accentTitleColor = widget.titleColor ?? (widget.destructive ? colors.error : null);
@@ -539,25 +556,41 @@ class _SettingsRowState extends State<SettingsRow> {
     );
 
     final overlay = tokens.ink;
-    Widget row = Material(
-      color: widget.selected ? colors.secondaryContainer : Colors.transparent,
-      borderRadius: AppRadii.listRow,
-      child: InkWell(
-        focusNode: _tapFocus,
-        onTap: usable
-            ? widget.onTap
-            : focusable && widget.onTap != null
-            ? () {}
-            : null,
-        canRequestFocus: focusable && widget.onTap != null,
-        excludeFromSemantics: !usable,
+    Widget row = Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (widget.onTap == null && _focused != focused) {
+          setState(() => _focused = focused);
+          widget.onFocusChanged?.call(focused);
+        }
+      },
+      child: Material(
+        color: widget.selected ? colors.secondaryContainer : Colors.transparent,
         borderRadius: AppRadii.listRow,
-        hoverColor: overlay.withValues(alpha: 0.06),
-        highlightColor: overlay.withValues(alpha: 0.10),
-        focusColor: overlay.withValues(alpha: 0.04),
-        splashFactory: NoSplash.splashFactory,
-        onFocusChange: (focused) => setState(() => _focused = focused),
-        child: content,
+        child: InkWell(
+          focusNode: _tapFocus,
+          autofocus: widget.autofocus,
+          onTap: usable
+              ? widget.onTap
+              : focusable && widget.onTap != null
+              ? () {}
+              : null,
+          canRequestFocus: focusable && widget.onTap != null,
+          excludeFromSemantics: !usable,
+          borderRadius: AppRadii.listRow,
+          hoverColor: overlay.withValues(alpha: 0.06),
+          highlightColor: overlay.withValues(alpha: 0.10),
+          focusColor: overlay.withValues(alpha: 0.04),
+          splashFactory: NoSplash.splashFactory,
+          onFocusChange: (focused) {
+            if (widget.onTap != null) {
+              setState(() => _focused = focused);
+              widget.onFocusChanged?.call(focused);
+            }
+          },
+          child: content,
+        ),
       ),
     );
 
@@ -766,8 +799,12 @@ class SettingsSwitchRow extends StatelessWidget {
     this.disabledReason,
     this.busy = false,
     this.subtitleMaxLines = 3,
+    this.autofocus = false,
     super.key,
   });
+
+  /// Requests initial keyboard / remote focus when first built.
+  final bool autofocus;
 
   /// The title.
   final String title;
@@ -818,6 +855,7 @@ class SettingsSwitchRow extends StatelessWidget {
       busy: busy,
       keepTrailingWhileBusy: true,
       subtitleMaxLines: subtitleMaxLines,
+      autofocus: autofocus,
       stackTrailing: false,
       onTap: usable ? () => onChanged!(!value) : null,
       // The row takes the taps and the focus; the switch only shows state.
@@ -825,291 +863,6 @@ class SettingsSwitchRow extends StatelessWidget {
         child: IgnorePointer(
           child: Switch(value: value, onChanged: usable ? (_) {} : null),
         ),
-      ),
-    );
-  }
-}
-
-/// An RTL-safe slider row with a right-aligned (end-aligned) tabular value
-/// pill that never overlaps the subtitle, and directional track stop markers.
-class SettingsSliderRow extends StatelessWidget {
-  /// Creates the row.
-  const new({
-    required this.title,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.label,
-    required this.onChanged,
-    this.onChangeEnd,
-    this.divisions,
-    this.marks = const [],
-    this.icon,
-    this.leading,
-    this.subtitle,
-    this.below,
-    this.enabled = true,
-    this.disabledReason,
-    super.key,
-  });
-
-  /// The title.
-  final String title;
-
-  /// The value shown.
-  final double value;
-
-  /// The range.
-  final double min;
-
-  /// The range.
-  final double max;
-
-  /// The pill's text ("100%", "12px", "-6.0 dB").
-  final String label;
-
-  /// Every move.
-  final ValueChanged<double>? onChanged;
-
-  /// The end of a drag.
-  final ValueChanged<double>? onChangeEnd;
-
-  /// Steps of the slider.
-  final int? divisions;
-
-  /// Values marked on the track (the usual stops).
-  final List<double> marks;
-
-  /// The icon.
-  final IconData? icon;
-
-  /// A widget instead of [icon].
-  final Widget? leading;
-
-  /// The explanation.
-  final String? subtitle;
-
-  /// Shown under the slider (an example text).
-  final Widget? below;
-
-  /// See `SettingsRow.enabled`.
-  final bool enabled;
-
-  /// See `SettingsRow.disabledReason`.
-  final String? disabledReason;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final tokens = LiveColorTokens.of(context);
-    final sizes = LiveFontSizes.of(theme.textTheme);
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final pill = DecoratedBox(
-      key: const ValueKey('settings-slider-pill'),
-      decoration: BoxDecoration(color: tokens.brandSoft, borderRadius: AppRadii.sm),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 48),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          child: Text(
-            label,
-            maxLines: 1,
-            softWrap: false,
-            textAlign: TextAlign.end,
-            style: (theme.textTheme.bodyMedium ?? const TextStyle()).tabular.copyWith(
-              fontSize:
-                  SettingsRowStyle.maybeOf(context)?.valueFontSize ??
-                  (SettingsRowStyle.tvOf(context) ? sizes.titleMedium : sizes.bodyMedium),
-              fontWeight: FontWeight.w600,
-              color: colors.primary,
-            ),
-          ),
-        ),
-      ),
-    );
-    final span = max - min;
-    final slider = SliderTheme(
-      data: SliderThemeData(
-        trackHeight: 4,
-        activeTrackColor: colors.primary,
-        inactiveTrackColor: colors.primary.withValues(alpha: 0.18),
-        thumbColor: colors.primary,
-        overlayColor: colors.primary.withValues(alpha: 0.12),
-        thumbShape: const RoundSliderThumbShape(elevation: 0, pressedElevation: 0),
-        tickMarkShape: SliderTickMarkShape.noTickMark,
-        showValueIndicator: ShowValueIndicator.never,
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (marks.isNotEmpty && span > 0)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Padding(
-                  // Material's slider keeps the overlay radius (24) free at
-                  // both ends.
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) => Stack(
-                      children: [
-                        for (final mark in marks)
-                          PositionedDirectional(
-                            start: constraints.maxWidth * ((mark - min) / span).clamp(0, 1) - 3,
-                            top: constraints.maxHeight / 2 - 3,
-                            child: Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: colors.primary.withValues(alpha: 0.45),
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          // Settings form a vertical list on every device. Keep Up/Down
-          // for navigation; Left/Right still adjust this horizontal value.
-          MediaQuery(
-            data: MediaQuery.of(context).copyWith(navigationMode: NavigationMode.directional),
-            child: Slider(
-              value: value.clamp(min, max),
-              min: min,
-              max: max,
-              divisions: divisions,
-              onChanged: enabled ? onChanged : null,
-              onChangeEnd: enabled ? onChangeEnd : null,
-            ),
-          ),
-        ],
-      ),
-    );
-    return SettingsRow(
-      title: title,
-      icon: icon,
-      leading: leading,
-      subtitle: subtitle,
-      enabled: enabled,
-      disabledReason: disabledReason,
-      stackTrailing: false,
-      trailing: pill,
-      below: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Transform.translate(offset: Offset(rtl ? 14 : -14, 0), child: slider),
-          ?below,
-        ],
-      ),
-    );
-  }
-}
-
-/// A counter row: the outlined [CounterControl] at the end; − and + change
-/// the value by one step (held, they repeat), the number opens a field to
-/// type it ([onValueTap]).
-class SettingsCounterRow extends StatefulWidget {
-  /// Creates the row.
-  const new({
-    required this.title,
-    required this.value,
-    required this.onDecrease,
-    required this.onIncrease,
-    required this.decreaseTooltip,
-    required this.increaseTooltip,
-    this.onValueTap,
-    this.icon,
-    this.leading,
-    this.subtitle,
-    this.enabled = true,
-    this.disabledReason,
-    this.valueKey,
-    this.decreaseKey,
-    this.increaseKey,
-    this.subtitleMaxLines = 3,
-    super.key,
-  });
-
-  /// The title.
-  final String title;
-
-  /// See `SettingsRow.subtitleMaxLines`.
-  final int? subtitleMaxLines;
-
-  /// The value as shown ("6 px").
-  final String value;
-
-  /// One step down; null at the minimum.
-  final VoidCallback? onDecrease;
-
-  /// One step up; null at the maximum.
-  final VoidCallback? onIncrease;
-
-  /// The − button's name.
-  final String decreaseTooltip;
-
-  /// The + button's name.
-  final String increaseTooltip;
-
-  /// A tap on the number.
-  final VoidCallback? onValueTap;
-
-  /// The icon.
-  final IconData? icon;
-
-  /// A widget instead of [icon].
-  final Widget? leading;
-
-  /// The explanation.
-  final String? subtitle;
-
-  /// See `SettingsRow.enabled`.
-  final bool enabled;
-
-  /// See `SettingsRow.disabledReason`.
-  final String? disabledReason;
-
-  /// Keys of the number and the buttons (tests).
-  final Key? valueKey;
-
-  /// Key of the − button.
-  final Key? decreaseKey;
-
-  /// Key of the + button.
-  final Key? increaseKey;
-
-  @override
-  State<SettingsCounterRow> createState() => _SettingsCounterRowState();
-}
-
-class _SettingsCounterRowState extends State<SettingsCounterRow> {
-  @override
-  Widget build(BuildContext context) {
-    final widget = this.widget;
-    return SettingsRow(
-      title: widget.title,
-      icon: widget.icon,
-      leading: widget.leading,
-      subtitle: widget.subtitle,
-      enabled: widget.enabled,
-      disabledReason: widget.disabledReason,
-      subtitleMaxLines: widget.subtitleMaxLines,
-      trailing: CounterControl(
-        value: widget.value,
-        semanticLabel: widget.title,
-        decreaseTooltip: widget.decreaseTooltip,
-        increaseTooltip: widget.increaseTooltip,
-        onDecrease: widget.onDecrease,
-        onIncrease: widget.onIncrease,
-        onValueTap: widget.onValueTap,
-        enabled: widget.enabled,
-        valueKey: widget.valueKey,
-        decreaseKey: widget.decreaseKey,
-        increaseKey: widget.increaseKey,
       ),
     );
   }

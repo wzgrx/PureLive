@@ -11,6 +11,7 @@ import 'package:live_media/live_media.dart';
 import 'package:live_record/live_record.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_translate/live_translate.dart';
+import 'package:live_ui/live_ui.dart' show withoutOrphan;
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/translate/translate_page.dart';
@@ -2003,7 +2004,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('尚未测试连接'), findsOneWidget);
+      expect(find.text(withoutOrphan('尚未测试连接')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('settings-translate-test-btn')));
       await _flushStore(tester);

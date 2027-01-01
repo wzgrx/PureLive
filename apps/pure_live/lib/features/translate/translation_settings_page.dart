@@ -312,11 +312,11 @@ class _TranslationSettingsPageState extends ConsumerState<TranslationSettingsPag
           first: true,
           title: '01 · 基础与推理模式',
           children: [
-            SwitchListTile(
+            SettingsSwitchRow(
               key: const ValueKey('settings-translate-enabled'),
               autofocus: autofocusFirst,
-              title: const Text('启用实时字幕与翻译'),
-              subtitle: Text(prefs.enabled ? '已开启 · 进房后按需运行' : '默认关闭 · 零后台开销、零音频占用'),
+              title: '启用实时字幕与翻译',
+              subtitle: prefs.enabled ? '已开启 · 进房后按需运行' : '默认关闭 · 零后台开销、零音频占用',
               value: prefs.enabled,
               onChanged: (value) {
                 _draftPrefs.value = prefs.copyWith(enabled: value);
@@ -352,9 +352,9 @@ class _TranslationSettingsPageState extends ConsumerState<TranslationSettingsPag
               value: translationLanguageLabel(prefs.targetLanguage),
               onTap: () => unawaited(showTranslationLanguagePicker(context, host)),
             ),
-            SwitchListTile(
-              title: const Text('优先使用已有字幕轨'),
-              subtitle: const Text('有 CC 字幕时直接翻译，节省语音识别开销并避免字幕重影'),
+            SettingsSwitchRow(
+              title: '优先使用已有字幕轨',
+              subtitle: '有 CC 字幕时直接翻译，节省语音识别开销并避免字幕重影',
               value: prefs.preferExistingSubtitles,
               onChanged: (value) => _commitPrefs(prefs.copyWith(preferExistingSubtitles: value)),
             ),
@@ -370,7 +370,7 @@ class _TranslationSettingsPageState extends ConsumerState<TranslationSettingsPag
         title: '03 · 字幕与弹幕样式、术语表与隐私隔离',
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -386,48 +386,49 @@ class _TranslationSettingsPageState extends ConsumerState<TranslationSettingsPag
                       (TranslationAppearancePreset.highContrast, '高对比'),
                       (TranslationAppearancePreset.standard, '默认'),
                     ])
-                      ChoiceChip(
+                      AppChip(
                         key: ValueKey('preset-${preset.name}'),
-                        label: Text(label),
+                        label: label,
                         selected: prefs.appearancePreset == preset,
-                        onSelected: (_) => _commitPrefs(_applyPreset(prefs, preset)),
+                        onSelected: () => _commitPrefs(_applyPreset(prefs, preset)),
                       ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  '译文字号 · ${prefs.targetFontSize.toStringAsFixed(0)} sp',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                Slider(
-                  value: prefs.targetFontSize.clamp(12, 36),
-                  min: 12,
-                  max: 36,
-                  divisions: 24,
-                  onChanged: (value) => _previewPrefs(prefs.copyWith(targetFontSize: value)),
-                  onChangeEnd: (value) => _commitPrefs(prefs.copyWith(targetFontSize: value)),
-                ),
-                Text(
-                  '原文字号 · ${prefs.sourceFontSize.toStringAsFixed(0)} sp',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                Slider(
-                  value: prefs.sourceFontSize.clamp(10, 28),
-                  min: 10,
-                  max: 28,
-                  divisions: 18,
-                  onChanged: (value) => _previewPrefs(prefs.copyWith(sourceFontSize: value)),
-                  onChangeEnd: (value) => _commitPrefs(prefs.copyWith(sourceFontSize: value)),
-                ),
-                Text('底衬透明度 · ${(prefs.scrimOpacity * 100).round()}%', style: Theme.of(context).textTheme.bodyMedium),
-                Slider(
-                  value: prefs.scrimOpacity.clamp(0, 1),
-                  divisions: 20,
-                  onChanged: (value) => _previewPrefs(prefs.copyWith(scrimOpacity: value)),
-                  onChangeEnd: (value) => _commitPrefs(prefs.copyWith(scrimOpacity: value)),
-                ),
               ],
             ),
+          ),
+          SettingsSliderRow(
+            title: '译文字号',
+            tvConfirmToAdjust: true,
+            value: prefs.targetFontSize.clamp(12, 36),
+            min: 12,
+            max: 36,
+            divisions: 24,
+            label: '${prefs.targetFontSize.toStringAsFixed(0)} sp',
+            onChanged: (value) => _previewPrefs(prefs.copyWith(targetFontSize: value)),
+            onChangeEnd: (value) => _commitPrefs(prefs.copyWith(targetFontSize: value)),
+          ),
+          SettingsSliderRow(
+            title: '原文字号',
+            tvConfirmToAdjust: true,
+            value: prefs.sourceFontSize.clamp(10, 28),
+            min: 10,
+            max: 28,
+            divisions: 18,
+            label: '${prefs.sourceFontSize.toStringAsFixed(0)} sp',
+            onChanged: (value) => _previewPrefs(prefs.copyWith(sourceFontSize: value)),
+            onChangeEnd: (value) => _commitPrefs(prefs.copyWith(sourceFontSize: value)),
+          ),
+          SettingsSliderRow(
+            title: '底衬透明度',
+            tvConfirmToAdjust: true,
+            value: prefs.scrimOpacity.clamp(0, 1),
+            min: 0,
+            max: 1,
+            divisions: 20,
+            label: '${(prefs.scrimOpacity * 100).round()}%',
+            onChanged: (value) => _previewPrefs(prefs.copyWith(scrimOpacity: value)),
+            onChangeEnd: (value) => _commitPrefs(prefs.copyWith(scrimOpacity: value)),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -461,15 +462,15 @@ class _TranslationSettingsPageState extends ConsumerState<TranslationSettingsPag
               ],
             ),
           ),
-          SwitchListTile(
+          SettingsSwitchRow(
             key: const ValueKey('settings-translate-show-hud'),
-            title: const Text('画质旁显示实时翻译延迟小图标'),
-            subtitle: const Text('在播放器画质开关旁直观展示译文延迟 (ms)，点击即可快速调节'),
+            title: '画质旁显示实时翻译延迟小图标',
+            subtitle: '在播放器画质开关旁直观展示译文延迟 (ms)，点击即可快速调节',
             value: prefs.showLatencyHud,
             onChanged: (value) => _commitPrefs(prefs.copyWith(showLatencyHud: value)),
           ),
-          SwitchListTile(
-            title: const Text('字幕描边阴影'),
+          SettingsSwitchRow(
+            title: '字幕描边阴影',
             value: prefs.strokeEnabled,
             onChanged: (value) => _commitPrefs(prefs.copyWith(strokeEnabled: value)),
           ),
@@ -483,10 +484,10 @@ class _TranslationSettingsPageState extends ConsumerState<TranslationSettingsPag
             onAnchorCommit: _commitAnchorY,
             onZoneOrientationFocused: (landscape) => _previewLandscape.value = landscape,
           ),
-          SwitchListTile(
+          SettingsSwitchRow(
             key: const ValueKey('settings-translate-letterbox'),
-            title: const Text('宽屏优先放下方黑边区'),
-            subtitle: const Text('iPad 与桌面横屏存在上下黑边时，优先把字幕放进底部黑边不遮画面'),
+            title: '宽屏优先放下方黑边区',
+            subtitle: 'iPad 与桌面横屏存在上下黑边时，优先把字幕放进底部黑边不遮画面',
             value: prefs.preferLetterboxBottom,
             onChanged: (value) => _commitPrefs(prefs.copyWith(preferLetterboxBottom: value)),
           ),

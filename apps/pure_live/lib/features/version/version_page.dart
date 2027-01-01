@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -72,6 +73,8 @@ class UpdateView extends ConsumerStatefulWidget {
 
 class _UpdateViewState extends ConsumerState<UpdateView> {
   final _scrollController = ScrollController();
+  final _primaryActionFocus = FocusNode(debugLabel: 'version primary action');
+  final _logCardFocus = FocusNode(debugLabel: 'version update log card');
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _loading = true;
   UpdateSnapshot? _snapshot;
@@ -85,6 +88,8 @@ class _UpdateViewState extends ConsumerState<UpdateView> {
 
   @override
   void dispose() {
+    _logCardFocus.dispose();
+    _primaryActionFocus.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -125,21 +130,39 @@ class _UpdateViewState extends ConsumerState<UpdateView> {
       });
     });
     final platform = ref.watch(updateFeedProvider).platform;
+    final directional = MediaQuery.navigationModeOf(context) == NavigationMode.directional;
+    final reading = directional && (_snapshot?.info.log.trim().isNotEmpty ?? false);
     final actions = <Widget>[
-      IconButton(
-        key: const ValueKey('version-refresh'),
-        tooltip: i18n('refresh'),
-        onPressed: _loading ? null : _check,
-        icon: _loading
-            ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(AppIcons.refresh),
+      Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (node, event) {
+          if (directional &&
+              (event is KeyDownEvent || event is KeyRepeatEvent) &&
+              event.logicalKey == LogicalKeyboardKey.arrowDown) {
+            if (_primaryActionFocus.canRequestFocus && _primaryActionFocus.context != null) {
+              _primaryActionFocus.requestFocus();
+              return KeyEventResult.handled;
+            }
+            if (_logCardFocus.canRequestFocus && _logCardFocus.context != null) {
+              _logCardFocus.requestFocus();
+              return KeyEventResult.handled;
+            }
+          }
+          return KeyEventResult.ignored;
+        },
+        child: IconButton(
+          key: const ValueKey('version-refresh'),
+          tooltip: i18n('refresh'),
+          onPressed: _loading ? null : _check,
+          icon: _loading
+              ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(AppIcons.refresh),
+        ),
       ),
       const SizedBox(width: 4),
     ];
-    final reading =
-        MediaQuery.navigationModeOf(context) == NavigationMode.directional &&
-        (_snapshot?.info.log.trim().isNotEmpty ?? false);
-    final scaffold = Scaffold(
+    return Scaffold(
       key: _scaffoldKey,
       appBar: settingsPageAppBar(context, title: i18n('version_update'), onBack: widget.onBack, actions: actions),
       body: AnimatedSwitcher(
@@ -168,6 +191,8 @@ class _UpdateViewState extends ConsumerState<UpdateView> {
               child: _Details(
                 key: const ValueKey('version-update-scroll'),
                 controller: reading ? _scrollController : null,
+                primaryActionFocus: _primaryActionFocus,
+                logCardFocus: _logCardFocus,
                 snapshot: snapshot,
                 platform: _platformName(platform),
                 packages: snapshot.info.isNewer ? platformPackages(platform, snapshot.info, snapshot.files) : const [],
@@ -178,17 +203,6 @@ class _UpdateViewState extends ConsumerState<UpdateView> {
         },
       ),
     );
-    // Include the header so Right can always reach refresh, including a
-    // read-only response with no release URL or downloadable packages.
-    return reading
-        ? KeyboardScrollArea(
-            key: const ValueKey('version-keyboard-scroll'),
-            controller: _scrollController,
-            label: i18n('update_log'),
-            ringColor: Theme.of(context).colorScheme.onSurface,
-            child: scaffold,
-          )
-        : scaffold;
   }
 }
 
@@ -199,10 +213,14 @@ class _Details extends ConsumerWidget {
     required this.packages,
     required this.native,
     this.controller,
+    this.primaryActionFocus,
+    this.logCardFocus,
     super.key,
   });
 
   final ScrollController? controller;
+  final FocusNode? primaryActionFocus;
+  final FocusNode? logCardFocus;
   final UpdateSnapshot snapshot;
   final String platform;
   final List<(String, ReleaseFile)> packages;
@@ -214,6 +232,7 @@ class _Details extends ConsumerWidget {
     final githubOrigin = watchSetting(ref, Settings.useGitHubOriginForUpdates);
     final release = updateDownloadUri(info.releaseUrl);
     final colors = Theme.of(context).colorScheme;
+    final hasNativePkg = packages.any((p) => p.$1 == native);
     return ListView(
       controller: controller,
       physics: const PureLiveScrollPhysics(),
@@ -241,6 +260,7 @@ class _Details extends ConsumerWidget {
                         title: i18n(title),
                         file: file,
                         native: title == native,
+                        primaryFocusNode: (hasNativePkg ? title == native : index == 0) ? primaryActionFocus : null,
                         sources: downloadSources(file.url, githubOrigin: githubOrigin),
                         githubOrigin: githubOrigin,
                         info: info,
@@ -275,6 +295,7 @@ class _Details extends ConsumerWidget {
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
                         key: const ValueKey('version-open-release'),
+                        focusNode: primaryActionFocus,
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(48, 48),
                           shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
@@ -295,15 +316,120 @@ class _Details extends ConsumerWidget {
               ],
             ),
           if (info.log.trim().isNotEmpty)
-            SettingsGroup(
-              title: i18n('update_log'),
-              children: [Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: MarkdownText(info.log))],
-            ),
+            if (controller != null)
+              _FocusableUpdateLogCard(
+                key: const ValueKey('version-keyboard-scroll'),
+                controller: controller!,
+                focusNode: logCardFocus,
+                label: i18n('update_log'),
+                child: SettingsGroup(
+                  title: i18n('update_log'),
+                  children: [Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: MarkdownText(info.log))],
+                ),
+              )
+            else
+              SettingsGroup(
+                title: i18n('update_log'),
+                children: [Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: MarkdownText(info.log))],
+              ),
         ])
           ReadableContent(
             child: SizedBox(width: double.infinity, child: child),
           ),
       ],
+    );
+  }
+}
+
+class _FocusableUpdateLogCard extends StatefulWidget {
+  const new({required this.controller, required this.label, required this.child, this.focusNode, super.key});
+
+  final ScrollController controller;
+  final String label;
+  final Widget child;
+  final FocusNode? focusNode;
+
+  @override
+  State<_FocusableUpdateLogCard> createState() => _FocusableUpdateLogCardState();
+}
+
+class _FocusableUpdateLogCardState extends State<_FocusableUpdateLogCard> {
+  FocusNode? _ownFocus;
+  bool _focused = false;
+
+  FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode(debugLabel: 'version update log card'));
+
+  @override
+  void dispose() {
+    _ownFocus?.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final controller = widget.controller;
+    if (!controller.hasClients) return KeyEventResult.ignored;
+    final position = controller.position;
+    final step = math.max<double>(72, position.viewportDimension * 0.35);
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowDown:
+      case LogicalKeyboardKey.pageDown:
+        if (position.pixels >= position.maxScrollExtent - 0.5) return KeyEventResult.handled;
+        final next = (position.pixels + step).clamp(position.minScrollExtent, position.maxScrollExtent);
+        controller.animateTo(next, duration: const Duration(milliseconds: 160), curve: Curves.easeOut).ignore();
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.arrowUp:
+      case LogicalKeyboardKey.pageUp:
+        if (position.pixels <= position.minScrollExtent + 0.5) {
+          // Already scrolled to the top: allow directional focus to move Up to buttons above!
+          return KeyEventResult.ignored;
+        }
+        final next = (position.pixels - step).clamp(position.minScrollExtent, position.maxScrollExtent);
+        controller.animateTo(next, duration: const Duration(milliseconds: 160), curve: Curves.easeOut).ignore();
+        return KeyEventResult.handled;
+      default:
+        return KeyEventResult.ignored;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tv = SettingsRowStyle.tvOf(context);
+    final ringColor = tv ? TvColors.focusRing : Theme.of(context).colorScheme.onSurface;
+    return Semantics(
+      label: widget.label,
+      child: CustomPaint(
+        foregroundPainter: _focused
+            ? FocusRingPainter(
+                color: ringColor,
+                borderRadius: tv ? AppRadii.listRow : AppRadii.card,
+                gap: 2,
+                width: tv ? 3 : 2,
+              )
+            : null,
+        child: Stack(
+          children: [
+            widget.child,
+            // Anchor directional focus geometry to the top 56 dp header band so
+            // D-Pad Down (`keepVisibleAtEnd`) never jumps past line 1 of a long
+            // changelog to the bottom of the card on 720p TVs.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 56,
+              child: Focus(
+                focusNode: _focus,
+                onKeyEvent: _handleKey,
+                onFocusChange: (focused) {
+                  if (_focused != focused) setState(() => _focused = focused);
+                },
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -390,6 +516,7 @@ class _Package extends StatefulWidget {
     required this.sources,
     required this.githubOrigin,
     required this.info,
+    this.primaryFocusNode,
   });
 
   final String title;
@@ -398,6 +525,7 @@ class _Package extends StatefulWidget {
   final List<String> sources;
   final bool githubOrigin;
   final UpdateInfo info;
+  final FocusNode? primaryFocusNode;
 
   @override
   State<_Package> createState() => _PackageState();
@@ -438,6 +566,7 @@ class _PackageState extends State<_Package> {
     );
     final install = FilledButton.tonalIcon(
       key: ValueKey('version-download-${file.name}'),
+      focusNode: widget.primaryFocusNode,
       style: FilledButton.styleFrom(
         minimumSize: const Size(48, 48),
         shape: const RoundedRectangleBorder(borderRadius: AppRadii.button),
