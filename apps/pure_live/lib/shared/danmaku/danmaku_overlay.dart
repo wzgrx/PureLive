@@ -14,10 +14,14 @@ import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/danmaku/gift_words.dart';
 import 'package:pure_live/shared/images.dart';
 
+part 'danmaku_overlay_bitmap_budget.dart';
+part 'danmaku_overlay_bitmaps.dart';
 part 'danmaku_overlay_lanes.dart';
 part 'danmaku_overlay_look.dart';
+part 'danmaku_overlay_pacing.dart';
 part 'danmaku_overlay_painter.dart';
 part 'danmaku_overlay_picture_cache.dart';
+part 'danmaku_overlay_rendered.dart';
 part 'emote_images.dart';
 
 /// Danmaku flying over the video, right to left in lanes
@@ -178,6 +182,9 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   late final _Pictures _pictures = _Pictures(_pictureCapacity);
   late final _EmoteImages _images = _EmoteImages(() => scheduleMicrotask(_imagesSettled));
 
+  /// This overlay's baking state; bitmap bytes come from one shared budget.
+  final _BakeState _bake = _BakeState();
+
   /// One display refresh and the painted interval, in microseconds: a frame
   /// does not work them out again from the refresh rate and the cap.
   double _period = Duration.microsecondsPerSecond / 60;
@@ -208,6 +215,9 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   Duration _last = Duration.zero;
   Duration? _paintedAt;
   Size? _paintedSize;
+
+  /// The cadence frames are delivered at, for the paint gate's tolerance.
+  final _FramePacing _pacing = _FramePacing();
 
   /// Lets the ticker run again while only standing danmaku are left.
   Timer? _idle;
@@ -394,7 +404,11 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncRate();
+    _syncBakeRatio();
   }
+
+  @override
+  void didChangeMetrics() => _syncBakeRatio();
 
   /// Reads the display's refresh rate and the interval the cap paints every.
   void _syncRate() {
@@ -414,6 +428,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       _listen();
     }
     _syncRate();
+    if (oldWidget.fps != widget.fps || oldWidget.refreshRate != widget.refreshRate) _pacing.reset();
     if (_pictureCapacity != _pictures.capacity) _pictures.resize(_pictureCapacity);
     // A new look lays the lanes out differently: the index says where each
     // lane's last message is, so it is taken again for the messages that
@@ -491,6 +506,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     _items.clear();
     _remotes = 0;
     _pending.clear();
+    _bake.resetQueue();
     _unready = 0;
     _lanesStale = true;
     _frame.value++;
@@ -632,10 +648,12 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     _step = Duration.zero;
     _repeated = false;
     _paintedAt = null;
+    _pacing.reset();
     _ticker.start();
   }
 
   void _tick(Duration elapsed) {
+    final first = !_ticked;
     var delta = elapsed - _last;
     final repeated = _ticked && delta <= Duration.zero;
     _ticked = true;
@@ -657,16 +675,20 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       // still advances; held/running/visible explicitly own its pause policy.
       if (delta > Duration.zero) _step = delta;
     }
+    if (!first && delta > Duration.zero) _pacing.sample(delta);
     if (!widget.held) {
       _free += delta;
       if (widget.running) _media += delta;
     }
-    // In place: a frame that removes nothing allocates nothing.
-    var changed = false;
+    // In place: a frame that removes nothing allocates nothing. Any message
+    // leaving must repaint at once: the last scrolling one takes the ticker
+    // with it and its last pixels would stay on screen.
+    var removed = false;
     var kept = 0;
     for (var i = 0; i < _items.length; i++) {
       final item = _items[i];
       if (item.gone(_clockOf(item), _size.width)) {
+        removed = true;
         _forget(item);
         if (!item.local && item.fixed == null) {
           for (var j = 0; j < _laneLast.length; j++) {
@@ -676,7 +698,6 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
             }
           }
         }
-        changed = true;
         continue;
       }
       _items[kept++] = item;
@@ -695,7 +716,9 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
       if (expired > 0) _dropPending((waiting) => _free - waiting.at > maxPendingAge);
     }
     _refreshPending();
-    if (!widget.held && !_size.isEmpty) changed = _enter() || changed;
+    var enteredStanding = false;
+    if (!widget.held && !_size.isEmpty) enteredStanding = _enter().standing;
+    _bakePending();
     final moving = _moving;
     // A visible view can receive fewer ticks than the display reports. Once
     // delivered ticks already meet the user's cap, do not halve them again.
@@ -706,10 +729,16 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
         delta > Duration.zero &&
         delta.inMicroseconds >= (Duration.microsecondsPerSecond / cap).floor();
     final painted = _paintedAt;
-    final due = painted == null || deliveredAtCap || (elapsed - painted).inMicroseconds >= _interval - _period / 2;
-    // Standing danmaku paint the same picture: only a message entering,
-    // expiring or leaving, or a new layout, needs a frame.
-    if (changed || _paintedSize != _size || (moving && due)) {
+    // The half-period slack follows the frames actually delivered, not the
+    // rate the display reports: a reported 60 Hz on a 120 Hz cadence must
+    // paint every other refresh, not alternate one and two.
+    final slack = _pacing.vsyncMicros?.toDouble() ?? _period;
+    final due = painted == null || deliveredAtCap || (elapsed - painted).inMicroseconds >= _interval - slack / 2;
+    // Leaving messages and standing ones entering paint at once; scrolling
+    // entries ride the cap's cadence, so a busy stream cannot push the layer
+    // past it.
+    final immediate = removed || enteredStanding;
+    if (immediate || _paintedSize != _size || (moving && due)) {
       _paintedAt = elapsed;
       _paintedSize = _size;
       _frame.value++;
@@ -741,6 +770,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     for (final item in _items) {
       item.picture.release();
     }
+    _bake.queue.clear();
     _pictures.dispose();
     _images.dispose();
     _frame.dispose();
