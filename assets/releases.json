@@ -1,5 +1,104 @@
 [
   {
+    "version": "6.1.7",
+    "build_number": 6108,
+    "title": "PureLive v6.1.7（构建 6108）",
+    "date": "2027-01-01",
+    "github": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7",
+    "author": {
+      "name": "wzgrx",
+      "avatar": "https://avatars.githubusercontent.com/u/39661556?v=4",
+      "profile": "https://github.com/wzgrx"
+    },
+    "changelog": "# PureLive v6.1.7（构建 6108 · 全平台正式版）\n\n> 发布日期：2027-01-01 · 基于 Flutter 3.50.4 / Dart 3.14.4 / Gradle 9.9.4 / AGP 9.5.3 / Kotlin 2.5.0 / JDK 27 / Android SDK 37.2 / Inno Setup 7.1.1 / sing-box 1.14.13\n>\n> **6.1.7 各端构建与验证范围**\n\n| 客户端 | 6.1.7 构建与功能 | 验证范围 |\n|---|---|---|\n| **Android 手机** | `arm64-v8a` 与 `armeabi-v7a` 严格沿用 5.8 / 5.9 / 6.0 正式发布签名（SHA-256 `1e832295a696cf8210bca063e458bad0be12dfa64939d3362ff11b8f237ff7b9`），落地 #395 在线更新源并发接入 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产解析，以及 PR #397 飞行弹幕 GPU 位图烘焙与抗抖动对齐 | Redmi K90 ARM64 实测 `6.1.6 -> 6.1.7` 原签名覆盖升级（`adb install -r`）与清数据冷启动（`pm clear`），实机查验手机与 TV 模式下的「实时字幕与翻译」及「版本更新」焦点链路，0 致命 logcat |\n| **Android 平板 / 折叠屏** | 与手机共用 APK，同步包含 #395、#393 与 #396 全部改进 | 宽屏分栏与键盘焦点自动化回归全绿，长时间平板真机测试待完成 |\n| **Android TV** | 与手机共用 APK：**彻底修复「实时字幕与翻译」专页 3 项遥控器交互不一致与焦点丢失问题**（#393 `ACCEPTED`：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框、全部滑块统一为按确认键才进入左右调值态的两阶段 `SettingsSliderRow`、补齐测速行/分段切换栏/预设胶囊/颜色圆点白色焦点框），并**修复「版本更新」页遥控器全屏白框抢焦与上下焦点顺序错误**（#396 `ACCEPTED`：打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志滚动卡片」线性导航），同步包含 #395 更新检测根治 | TV 1080p / 4K 遥控器焦点遍历 Widget 测试与真机 TV 模式截图验收通过，实体电视 [未实测] |\n| **Windows x64** | **恢复双发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，`PrivilegesRequired=lowest`，升级自动保留 `UserData` / `AppData`）与 `windows-x64-portable.zip`**（#394 `SCOPED_ACCEPT`），彻底打通 Windows 应用内一键下载校验并拉起安装器升级链路；同步包含 #395 多端同网更新检测一致性加固 | GitHub Actions Release 双产物构建、SHA-256 校验与 16 包全量自动化门禁验证通过 |\n| **Linux x64** | 同步包含 #395 在线更新第一方 `/releases/latest` 实时源与键盘/方向键焦点改进 | WSLg / Linux x64 16 包全量门禁、Rust `purelive_tinyasr` 与 Python 门禁全绿 |\n| **macOS / iOS / iPadOS** | GitHub Actions `macos-26` 构建 iOS/iPadOS IPA 与 macOS 通用包，同步包含 #395 在线更新检测加固 | `macos-26` CI 产物构建与严格代码签名校验通过，本地 Apple 真机 [未实测] |\n\n---\n\n## 本版核心修复与改进\n\n### 1. Android TV「实时字幕与翻译」遥控器焦点框、两阶段滑块与全控件焦点可达性统一（#393 `ACCEPTED`，感谢 `@pmkarl00`）\n- **开关统一白色 TV 焦点框**：将「实时字幕与翻译」主页面及引擎、离线、样式子分区内的裸 Material `SwitchListTile` 全量迁移为统一的 `SettingsSwitchRow`（支持首项 `autofocus`，TV 模式下绘制与其它设置菜单完全一致的 `3px #F1F3F9` 高对比白色焦点外框，确认键切换，左右方向键不误触开关）。\n- **滑块统一“白框选中 -> 按确认键才可左右调节”两阶段交互**：升级 `SettingsSliderRow` 的 TV 模式（并拆出 `settings_row_controls.dart` 保持模块精简），遥控器上下移动时仅以白框聚焦整行而不陷入滑块；按下确认键后右侧数值胶囊高亮为 `< 数值 >` 调值态，此时左右方向键按步长调整并实时联动左侧预览，再按确认键、返回键或上下方向键即退出调值态（手机与桌面触控/鼠标拖拽体验保持零变化）。\n- **消除子控件“焦点消失”**：将「一键测速与校验」、「探测主机健康状态」与离线硬件横幅重构为整行白框聚焦的 `SettingsLinkRow`，只读延迟指标行设为跳过焦点的 `SettingsRow`；为 `LiveSlidingSegmentBar` 分段胶囊、`AppChip`（含 `TvSettingsStyle` `chipTheme` `2.5px` 白色焦点边框）、4 分区显示切换按钮及 `SubtitleColorSwatchRow` 颜色圆点全面补齐遥控器可聚焦动作与白色焦点环。\n\n### 2. Android TV「版本更新」页遥控器上下焦点顺序修复（#396 `ACCEPTED`，感谢 `@pmkarl00`）\n- **移除全屏 `KeyboardScrollArea` 抢焦容器**：修复此前 `UpdateView` 将双栏历史页专用的 `KeyboardScrollArea` 直接包裹在整页 `Scaffold` 外层，导致按上/左键出现全屏大白框、按右键死循环且按下键无法阅读更新日志的问题。\n- **标准线性三段焦点链路**：将底部「更新日志」卡片独立封装为列表内兄弟级可聚焦滚动卡片（聚焦时仅围绕「更新日志」卡片绘制白色边框），实现 **顶部右上角「刷新」 <-> 中部「打开发布页面 / 下载并安装」（默认初始焦点） <-> 底部「更新日志」卡片（按下键平滑下滚长日志，滚回顶部再按上键自然返回上方按钮）** 的清晰线性遍历。\n\n### 3. Windows Release 恢复补发 Inno Setup `setup.exe` 安装包，打通应用内一键升级（#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）\n- **`windows-x64-setup.exe` + `windows-x64-portable.zip` 双发闭环**：在 `.github/workflows/release.yml` 的 Windows 构建作业中自动校验官方 SHA-256 并静默部署锁定版 Inno Setup `7.1.1`（经 `tools/toolchain/inno-version.iss` 强校验），编译 `pure_live.iss` 同步产出 `PureLive-6.1.7-6108-windows-x64-setup.exe` 与 `portable.zip`。Windows 客户端检测到新版后可直接显示「本机 · 下载并安装」，校验 SHA-256 后一键拉起安装器安全升级并完整保留 `UserData` / `AppData`（无商业 OV/EV 代码签名证书前不引入侧载 MSIX）。\n\n### 4. 多端同网在线更新检测防 CDN 陈旧缓存与第一方实时源加固（#395 `ACCEPTED`，感谢 `@pmkarl00`）\n- **并发接入 GitHub 官方第一方 `/releases/latest` 实时接口（拆出 `update_feed_client.dart`）**：针对 jsDelivr 对 `@master` 分支最长 12–24 小时边缘缓存（且忽略 `?ts=` 查询参数）导致部分直连宽带下的 Windows / TV 端读到旧版 `version.json` 的问题，默认更新源现已并发竞速 `https://api.github.com/repos/wzgrx/PureLive/releases/latest`（官方第一方 TLS 源、0 秒分支缓存延迟，直接解析官方计算的资产字节大小与 `sha256:` 摘要，即使镜像 `releases.json` 尚未刷新也能立即提供完整安装包）。\n- **自动化 CDN 缓存秒级刷新（`.github/workflows/purge-update-cdn.yml`）**：每次更新 `assets/version.json` 或 `assets/releases.json` 推送主分支时，GitHub Actions 自动请求 `purge.jsdelivr.net` 刷新 Cloudflare 与 Fastly 双节点缓存，同时固化发版打标前开放 Issues / PRs 二次复查清零硬门禁（`RELEASE_PROCESS.md` & `ISSUE_PR_TRIAGE_PLAYBOOK.md` Gate 7）。\n\n### 5. 飞行弹幕 GPU 位图烘焙缓存与设备像素网格抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）\n- **异步 GPU 位图烘焙与跨分屏 24 MiB 共享显存回收**：每条弹幕录制为 `ui.Picture` 后，在全进程共享 24 MiB 预算内按冻结 DPR 异步烘焙为 GPU 位图（`drawImageRect` 单纹理四边形替代每帧重放描边字形镶嵌，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%），并在多画面分屏下自动跨 Overlay 按需回收 `users == 0` 的静默分屏空闲位图，同时按实际描边、阴影、斜体与礼物框动态放大 `bakePad` 并 `.ceil()` 彻底消除边缘截断。\n- **设备像素网格对齐与实测 vsync 统一限帧**：绘制原点对齐真实设备像素网格（`round(left * dpr) / dpr` + `FilterQuality.none` 1:1 采样）消除小数步进下的字形亚像素闪烁；零分配 7 帧环缓冲中位数统一驱动 `danmakuFrameDivisor` 与半周期容差，在非对称上报/交付刷新率下严守用户 `fps` 上限。\n",
+    "files": [
+      {
+        "name": "SHA256SUMS-apple.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.7/SHA256SUMS-apple.txt"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": "0.00mb",
+        "downloads": 1,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.7/SHA256SUMS.txt"
+      },
+      {
+        "name": "PureLive-6.1.7-6108-android-arm64-v8a-release.apk",
+        "size": "221.57mb",
+        "downloads": 6,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.7/PureLive-6.1.7-6108-android-arm64-v8a-release.apk",
+        "size_bytes": 232335015,
+        "sha256": "4b7b50bd3d608ecc486fe963c472398c68979e7183dd4caa0275419ed0e503e3"
+      },
+      {
+        "name": "PureLive-6.1.7-6108-android-armeabi-v7a-release.apk",
+        "size": "142.60mb",
+        "downloads": 3,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.7/PureLive-6.1.7-6108-android-armeabi-v7a-release.apk",
+        "size_bytes": 149529283,
+        "sha256": "56b7f8aba2576b7dde107792d53da5467d676efe09a7fda2ac78e8cc8524b56d"
+      },
+      {
+        "name": "PureLive-6.1.7-6108-ios-trollstore.ipa",
+        "size": "68.27mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.7/PureLive-6.1.7-6108-ios-trollstore.ipa",
+        "size_bytes": 71588803,
+        "sha256": "1a5de77844de8deae6ab97a2f052eeba0f766126c39ba8639a7aad67b8cd9c11"
+      },
+      {
+        "name": "PureLive-6.1.7-6108-ios-unsigned.ipa",
+        "size": "67.97mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.7/PureLive-6.1.7-6108-ios-unsigned.ipa",
+        "size_bytes": 71268007,
+        "sha256": "a2a077c186cbf680abd849e9cf487310d46536f104b209fbf0da776c2f294145"
+      },
+      {
+        "name": "PureLive-6.1.7-6108-linux-x64.tar.gz",
+        "size": "103.01mb",
+        "downloads": 1,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.7/PureLive-6.1.7-6108-linux-x64.tar.gz",
+        "size_bytes": 108015477,
+        "sha256": "02a2324331abe02c8003cbb4e1649d726850f1e792cb446b85dc8a916367f90a"
+      },
+      {
+        "name": "PureLive-6.1.7-6108-macos-universal.dmg",
+        "size": "184.04mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.7/PureLive-6.1.7-6108-macos-universal.dmg",
+        "size_bytes": 192984990,
+        "sha256": "04cb6d94c6292ff9e6a9ff98424dda8ed794e372244f96ff6a19259ca16ea6e3"
+      },
+      {
+        "name": "PureLive-6.1.7-6108-macos-universal.zip",
+        "size": "165.42mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.7/PureLive-6.1.7-6108-macos-universal.zip",
+        "size_bytes": 173458390,
+        "sha256": "5c0f6114a56bb984a1f9078900d93ab50742c82ffbc5bc38965a28e51c7f57f4"
+      },
+      {
+        "name": "PureLive-6.1.7-6108-windows-x64-portable.zip",
+        "size": "140.00mb",
+        "downloads": 2,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.7/PureLive-6.1.7-6108-windows-x64-portable.zip",
+        "size_bytes": 146802778,
+        "sha256": "7589485cfc9eb576e778d179411371df07de382d03279bf3617d4e23ec2c0de5"
+      },
+      {
+        "name": "PureLive-6.1.7-6108-windows-x64-setup.exe",
+        "size": "99.43mb",
+        "downloads": 2,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.7/PureLive-6.1.7-6108-windows-x64-setup.exe",
+        "size_bytes": 104258459,
+        "sha256": "b5908aab0b12b8ea2bf7392e4886a8b74582280a283180bc129416509e02d761"
+      }
+    ]
+  },
+  {
     "version": "6.1.6",
     "build_number": 6107,
     "title": "PureLive v6.1.6（构建 6107）",

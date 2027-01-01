@@ -1,59 +1,59 @@
 {
-  "version": "6.1.6",
-  "build_number": 6107,
-  "version_num": 601066107,
-  "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
+  "version": "6.1.7",
+  "build_number": 6108,
+  "version_num": 601076108,
+  "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
   "prerelease": false,
-  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6",
+  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a"
   ],
   "platforms": {
     "android": {
-      "version": "6.1.6",
-      "build_number": 6107,
-      "version_num": 601066107,
-      "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
+      "version": "6.1.7",
+      "build_number": 6108,
+      "version_num": 601076108,
+      "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a"
       ]
     },
     "windows": {
-      "version": "6.1.6",
-      "build_number": 6107,
-      "version_num": 601066107,
-      "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
+      "version": "6.1.7",
+      "build_number": 6108,
+      "version_num": 601076108,
+      "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "6.1.6",
-      "build_number": 6107,
-      "version_num": 601066107,
-      "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
+      "version": "6.1.7",
+      "build_number": 6108,
+      "version_num": 601076108,
+      "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7"
     },
     "macos": {
-      "version": "6.1.6",
-      "build_number": 6107,
-      "version_num": 601066107,
-      "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
+      "version": "6.1.7",
+      "build_number": 6108,
+      "version_num": 601076108,
+      "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7"
     },
     "ios": {
-      "version": "6.1.6",
-      "build_number": 6107,
-      "version_num": 601066107,
-      "version_desc": "- 云端 OpenAI 兼容通道原生适配专精翻译模型（#391，感谢 `@limitcool`）：自动识别 `Hunyuan-MT-7B`、`HY-MT1.5`、`Seed-X`、`NLLB`、`OPUS-MT`、`MADLAD-400` 等专精 MT 家族并按官方纯净单句模板发送请求（零 `Livestream:` JSON 与 `Context:` 污染），新增「纯文本专精翻译模式」手动开关。\n- 代理模块新增「跟随系统代理（桌面推荐）」与安全边界收敛（#389 `SCOPED_ACCEPT`）：支持 Windows 注册表、macOS `scutil --proxy` 与环境变量按 `http`/`https` 协议分流（含纯 SOCKS / 显式 TLS 代理诊断），外部软件接管默认只读端口转发不篡改外部 Clash 全局策略组，新增外层 VPN/TUN 双重代理冲突提示并完整保留内置 `sing-box v1.14.13` 核心。\n- 局域网设备同步统一至 `exportBackup`/`restoreBackup` 增量合并内核（#390 `SCOPED_ACCEPT`）：补齐搜索历史、自定义 IPTV 与多画面布局同步，接收与来向同步默认采用「合并」模式，并将 WebDAV 自动备份调度归入 `SettingScope.local` 设备本地作用域。\n- 全平台开放 Kick 直播平台与后台开播提醒（#392 `ACCEPTED`，感谢 `@Grayon`）：在 iOS、iPadOS、macOS 与 Linux 端统一启用基于纯 Dart BoringSSL ALPN `h2` 的 `Http2LiveHttp` Kick 适配器。\n- CI 工作流拆分为 `hygiene-and-packages` 与 `flutter-app-tests` 双路并行作业消除单 Runner 超时瓶颈，91 项依赖保持最新稳定版。",
+      "version": "6.1.7",
+      "build_number": 6108,
+      "version_num": 601076108,
+      "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.6"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7"
     }
   },
   "windows_msix_available": false
