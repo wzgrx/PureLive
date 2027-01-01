@@ -368,9 +368,19 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
           onPointerUp: (event) => _onChromePointer(event.pointer, down: false),
           onPointerCancel: (event) => _onChromePointer(event.pointer, down: false),
           child: MouseRegion(
+            key: const ValueKey('multiview-bare-mouse-region'),
+            cursor:
+                !_mobile &&
+                    _mode != _DisplayMode.normal &&
+                    _overlay == _Overlay.none &&
+                    !_holdingChrome &&
+                    (!_bareChromeVisible || _pointerIdle)
+                ? SystemMouseCursors.none
+                : MouseCursor.defer,
             onHover: (event) {
               _keyboardChromeFocus = false;
               _pointerOverChrome = _bareChromeVisible && controls.contains(event.localPosition);
+              _wakePointer();
               if (!_barVisible) {
                 _setChromeVisible(true);
               } else {
@@ -380,6 +390,7 @@ extension _MultiviewPageLayouts on _MultiviewPageState {
             onExit: (_) {
               _pointerOverChrome = false;
               _armChromeTimer();
+              _armPointerIdleTimer();
             },
             child: Stack(
               children: [

@@ -25,12 +25,17 @@ Future<void> mergeBackup(
 }) async {
   final selected = restoreSelection(scope, parts);
   if (selected != null && selected.isEmpty) return;
-  final data = selectedRestoreData(json, selected);
   bool on(SyncPart part) => selected == null || selected.contains(part);
 
+  final readTags = !on(SyncPart.tags) && (on(SyncPart.settings) || on(SyncPart.roomLiveOpen));
+  final sourceTags = readTags ? sourceTagDefinitions(json) : null;
   await service.runExclusive(() async {
-    BackupService.checkVersion(data);
-    final snapshot = LegacySnapshot.fromBackup(data, recognizesAppData: hasAppBackupData);
+    BackupService.checkVersion(json);
+    final (:data, :skippedLinks) = await resolveRestoreData(store, json, selected);
+    final snapshot = LegacySnapshot.fromBackup(
+      data,
+      recognizesAppData: (file) => skippedLinks || hasAppBackupData(file),
+    );
     final listMetadata = RoomListPreferencesStore.inBackup(data);
     final notes = on(SyncPart.roomNotes) ? RoomToolsStore.notesInBackup(data) : null;
     final associations = on(SyncPart.roomAssociations) ? RoomToolsStore.associationsInBackup(data) : null;
@@ -44,12 +49,16 @@ Future<void> mergeBackup(
     final iptvBackup = on(SyncPart.settings) ? iptvBackupIn(data) : null;
     final multiview = on(SyncPart.settings) ? multiviewSessionIn(data) : null;
 
-    await verifyRestoreFingerprint(store, expectedFingerprint);
+    await verifyRestoreFingerprint(store, expectedFingerprint, parts: selected);
     // Only incoming IDs are mapped, exactly once, including in swaps.
     var tagIdMap = const <String, String>{};
-    if (on(SyncPart.tags) && (snapshot.tags != null || snapshot.roomTags != null)) {
+    if (readTags) {
+      tagIdMap = await localTagIds(store, sourceTags);
+    } else if (on(SyncPart.tags) && (snapshot.tags != null || snapshot.roomTags != null)) {
       tagIdMap = await store.tags.mergeAll(snapshot.tags, snapshot.roomTags ?? const {});
     }
+    String? resolveTag(String id) => tagIdMap[id.trim()] ?? (on(SyncPart.tags) ? id.trim() : null);
+
     List<LiveRoom> mappedRooms(List<LiveRoom> rooms) => [
       for (final room in rooms)
         if (room.tagIds.isEmpty)
@@ -72,10 +81,25 @@ Future<void> mergeBackup(
     await _mergeSettings(store, {
       for (final entry in snapshot.settings.entries)
         if (on(entry.key.section == 'cookie' ? SyncPart.accounts : SyncPart.settings)) entry.key: entry.value,
-    }, tagIdMap: tagIdMap);
+    }, resolveTag: resolveTag);
     if (snapshot.history case final rooms? when on(SyncPart.history)) await _unionHistory(store, mappedRooms(rooms));
-    if (listMetadata != null) await store.roomListPreferences.restore(listMetadata, merge: true, tagIdMap: tagIdMap);
-    if (liveOpen != null) await _mergeLiveOpen(store, liveOpen, tagIdMap);
+    if (listMetadata != null) {
+      if (readTags && listMetadata['preferences'] != null) {
+        final prefs = RoomListPreferencesSnapshot.fromJson(listMetadata['preferences'], strict: true);
+        Map<String, Object?> filtered(RoomSwitchPreference level) => {
+          ...level.toJson(),
+          'tagIds': {for (final id in level.tagIds) ?resolveTag(id)}.toList(),
+        };
+        listMetadata['preferences'] = {
+          ...prefs.toJson(),
+          'specialTagId': tagIdMap[prefs.specialTagId?.trim()],
+          'primary': filtered(prefs.primary),
+          'secondary': filtered(prefs.secondary),
+        };
+      }
+      await store.roomListPreferences.restore(listMetadata, merge: true, tagIdMap: readTags ? const {} : tagIdMap);
+    }
+    if (liveOpen != null) await _mergeLiveOpen(store, liveOpen, resolveTag);
     if (snapshot.blockedKeywords case final values? when on(SyncPart.keywords)) {
       await _unionWords(store, BlockKind.keyword, values);
     }
@@ -97,19 +121,23 @@ Future<void> mergeBackup(
   });
 }
 
-Future<void> _mergeLiveOpen(LiveStore store, List<RoomLiveOpenRule> incoming, Map<String, String> tagIdMap) async {
+Future<void> _mergeLiveOpen(
+  LiveStore store,
+  List<RoomLiveOpenRule> incoming,
+  String? Function(String) resolveTag,
+) async {
   final current = await store.roomLiveOpen.all();
   final ids = {for (final rule in current) rule.id};
-  final tags = {for (final rule in current) ?rule.tagId};
+  final tags = {for (final rule in current) ?rule.tagId?.trim()};
   final novel = <RoomLiveOpenRule>[];
   for (final rule in incoming) {
     if (!ids.add(rule.id)) continue;
-    final source = rule.tagId;
+    final source = rule.tagId?.trim();
     if (source == null) {
       novel.add(rule);
     } else {
-      final tag = tagIdMap[source] ?? source;
-      if (tags.add(tag)) novel.add(RoomLiveOpenRule.tag(id: rule.id, tag: tag, enabled: false));
+      final tag = resolveTag(source);
+      if (tag != null && tags.add(tag)) novel.add(RoomLiveOpenRule.tag(id: rule.id, tag: tag, enabled: false));
     }
   }
   if (novel.isNotEmpty) await store.roomLiveOpen.restore(novel, merge: true);
@@ -117,11 +145,11 @@ Future<void> _mergeLiveOpen(LiveStore store, List<RoomLiveOpenRule> incoming, Ma
 
 /// Applies incoming [settings] during a merge restore while preserving this
 /// device's live-alert choice, unioning explicit alert room/tag scopes, and
-/// remapping tag IDs through [tagIdMap].
+/// remapping tag IDs through [resolveTag].
 Future<void> _mergeSettings(
   LiveStore store,
   Map<Setting<Object>, Object> settings, {
-  required Map<String, String> tagIdMap,
+  required String? Function(String) resolveTag,
 }) async {
   if (settings.isEmpty) return;
   final merged = Map<Setting<Object>, Object>.of(settings);
@@ -136,19 +164,26 @@ Future<void> _mergeSettings(
       ..remove(Settings.liveAlertRoomKeys)
       ..remove(Settings.liveAlertTagIds);
   } else {
-    if (merged[Settings.liveAlertRoomKeys] case final List<String> rooms) {
+    final rawRooms = merged[Settings.liveAlertRoomKeys];
+    final rawTags = merged[Settings.liveAlertTagIds];
+    final hadRestrictedIncoming = (rawRooms is List && rawRooms.isNotEmpty) || (rawTags is List && rawTags.isNotEmpty);
+    if (rawRooms case final List<String> rooms) {
       merged[Settings.liveAlertRoomKeys] = {...localRooms, ...rooms}.toList();
     }
-    if (merged[Settings.liveAlertTagIds] case final List<String> tags) {
-      merged[Settings.liveAlertTagIds] = {...localTags, for (final id in tags) tagIdMap[id.trim()] ?? id}.toList();
+    if (rawTags case final List<String> tags) {
+      merged[Settings.liveAlertTagIds] = {...localTags, for (final id in tags) ?resolveTag(id)}.toList();
+    }
+    final nextRooms = (merged[Settings.liveAlertRoomKeys] as List<String>?) ?? localRooms;
+    final nextTags = (merged[Settings.liveAlertTagIds] as List<String>?) ?? localTags;
+    if (hadRestrictedIncoming && nextRooms.isEmpty && nextTags.isEmpty) {
+      // Never widen an unresolved restricted alert scope into unrestricted all-rooms alerts.
+      merged.remove(Settings.liveAlertEnabled);
     }
   }
 
   if (merged[Settings.roomLiveOpenPolicy] case final Map<String, Object?> policy) {
     if (policy['priorityTag'] case final String tag) {
-      if (tagIdMap[tag.trim()] case final mapped?) {
-        merged[Settings.roomLiveOpenPolicy] = {...policy, 'priorityTag': mapped};
-      }
+      merged[Settings.roomLiveOpenPolicy] = {...policy, 'priorityTag': resolveTag(tag) ?? ''};
     }
   }
 

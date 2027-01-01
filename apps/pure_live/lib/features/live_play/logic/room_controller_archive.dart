@@ -28,11 +28,12 @@ final class ReplayPositionTracker {
   Duration _lastTracked = Duration.zero;
   Duration? _pendingSeek;
   Duration? _seekProgressAnchor;
+  bool _inputHandoff = false;
 
   /// Current PTS baseline offset applied after an unannounced PTS reset.
   Duration get ptsOffset => _ptsOffset;
 
-  /// Whether an explicit user seek target is currently settling.
+  /// Whether a user seek or input handoff is currently settling.
   bool get seeking => _pendingSeek != null;
 
   /// Current monotonically protected replay position.
@@ -48,6 +49,7 @@ final class ReplayPositionTracker {
     _lastTracked = Duration.zero;
     _pendingSeek = null;
     _seekProgressAnchor = null;
+    _inputHandoff = false;
   }
 
   /// Records an explicit user seek/scrub target, clearing any stale PTS offset.
@@ -56,6 +58,7 @@ final class ReplayPositionTracker {
     _ptsOffset = Duration.zero;
     _pendingSeek = bounded;
     _seekProgressAnchor = null;
+    _inputHandoff = false;
     _lastTracked = bounded;
     _hasSample = false;
     return bounded;
@@ -81,19 +84,26 @@ final class ReplayPositionTracker {
     }
     // A replacement rendition starts at the protected time. Do not apply the
     // previous input's PTS offset to that same time a second time.
-    if (_input != null && input != _input && _ptsOffset != Duration.zero) {
+    if (_input != null && input != _input && (_ptsOffset != Duration.zero || position > backwardResetThreshold)) {
       beginSeek(position, duration: duration);
+      _inputHandoff = true;
     }
     _input = input;
 
     if (_pendingSeek case final target?) {
       if (status == PlaybackStatus.completed || (raw - target).abs() <= seekAckTolerance) {
+        _inputHandoff = false;
         _pendingSeek = null;
         _seekProgressAnchor = null;
         _ptsOffset = Duration.zero;
         _hasSample = true;
         _lastRaw = raw;
         return _lastTracked = _clamp(raw, duration);
+      }
+      // A new decoder can play briefly from zero before its startup seek lands.
+      // Those samples cannot establish a reset-PTS baseline.
+      if (_inputHandoff && raw < backwardResetThreshold && target > backwardResetThreshold + seekAckTolerance) {
+        return target;
       }
       // If the player resumed forward playback inside a reset-PTS segment after
       // seeking, re-anchor the PTS offset cleanly to the requested seek target.
@@ -106,6 +116,7 @@ final class ReplayPositionTracker {
           _ptsOffset = target - anchor;
           _lastRaw = raw;
           _lastTracked = _clamp(target + delta, duration);
+          _inputHandoff = false;
           _pendingSeek = null;
           _seekProgressAnchor = null;
           _hasSample = true;
@@ -204,16 +215,27 @@ extension RoomArchiveTimelineOps on LiveRoomController {
     final selection = _archiveSelection;
     if (_disposed || archiveChanging || archive == null || selection == null || archive.busy) return;
     final generation = _archiveGeneration;
+    final previousSelection = selection;
+    // The initial selection may omit the part id resolved by the archive.
+    final previousId = archive.video?.id ?? previousSelection.partId;
     _archiveSelection = selection.withPlayback(id, start);
     _archiveOpening = true;
     _notify();
+    var opened = false;
     try {
       await archive.open(id, start: start);
+      opened = true;
     } finally {
       if (!_disposed && generation == _archiveGeneration && identical(archive, _archive)) {
         _archiveOpening = false;
-        _archiveTracker.reset(archive.video?.id);
-        if (start != null && start > Duration.zero) _archiveTracker.beginSeek(start);
+        final activeId = archive.video?.id;
+        final switched = opened && activeId == id && archive.error == null;
+        if (switched || (activeId != null && activeId != previousId)) {
+          _archiveTracker.reset(activeId);
+          if (start != null && start > Duration.zero) _archiveTracker.beginSeek(start);
+        } else {
+          _archiveSelection = previousSelection;
+        }
         _archiveChanged();
       }
     }
@@ -327,20 +349,33 @@ extension _RoomArchiveOps on LiveRoomController {
     _leavingArchive = true;
     _archiveOpening = false;
     _notify();
-    await _archiveTransition.catchError((Object _) {});
-    if (_disposed || generation != _archiveGeneration) return;
-    await _releaseArchive();
-    if (_disposed || generation != _archiveGeneration) return;
-    await session.stop();
-    if (_disposed || generation != _archiveGeneration) return;
-    _archiveSelection = null;
-    _leavingArchive = false;
-    _filter.shapeOf = chatTextShaper(emotes, _room.platform);
-    await session.setRate(1);
-    if (_disposed || generation != _archiveGeneration) return;
-    chat.clear();
-    _retractions.add(const LiveRetraction.all());
-    _armRefresh();
-    await load();
+    try {
+      await _archiveTransition.catchError((Object _) {});
+      if (_disposed || generation != _archiveGeneration) return;
+      await _releaseArchive();
+      if (_disposed || generation != _archiveGeneration) return;
+      await session.stop();
+      if (_disposed || generation != _archiveGeneration) return;
+      _archiveSelection = null;
+      _leavingArchive = false;
+      _filter.shapeOf = chatTextShaper(emotes, _room.platform);
+      await session.setRate(1);
+      if (_disposed || generation != _archiveGeneration) return;
+      chat.clear();
+      _retractions.add(const LiveRetraction.all());
+      _armRefresh();
+      await load();
+    } catch (error) {
+      if (!_disposed && generation == _archiveGeneration && _leavingArchive) {
+        _failure = error;
+        _stage = RoomStage.failed;
+      }
+      rethrow;
+    } finally {
+      if (generation == _archiveGeneration && _leavingArchive) {
+        _leavingArchive = false;
+        if (!_disposed) _notify();
+      }
+    }
   }
 }

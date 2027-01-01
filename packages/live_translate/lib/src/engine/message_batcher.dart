@@ -24,6 +24,7 @@ final class MessageBatcher {
     required this.store,
     this.batchWindow = const Duration(milliseconds: 160),
     this.batchWindowResolver,
+    this.shouldDeferRegularChat,
     this.instantResolver,
     this.onTranslationTiming,
     this.onItemsSettledWithoutTranslation,
@@ -51,6 +52,9 @@ final class MessageBatcher {
 
   /// Resolves the current profile's window, falling back to [batchWindow].
   final Duration Function()? batchWindowResolver;
+
+  /// Lets regular chat yield to higher-priority work without delaying SuperChat.
+  final bool Function()? shouldDeferRegularChat;
 
   /// A translation, an empty string to skip, or null to continue to the provider.
   final String? Function(String sourceText, String targetLanguage)? instantResolver;
@@ -104,7 +108,7 @@ final class MessageBatcher {
   int _dispatchGeneration = 0;
   int _droppedPendingCount = 0;
   bool _flushingRegular = false;
-  bool _retryRegularAfterFlush = false;
+  Duration? _retryRegularAfterFlush;
   int _inFlightSuperChat = 0;
   bool _disposed = false;
 
@@ -132,8 +136,7 @@ final class MessageBatcher {
     }
   }
 
-  /// Wakes queued regular chat and SuperChat batches immediately when an offline
-  /// execution permit becomes available (cancelling pending 120ms backoff timers).
+  /// Wakes queued chat immediately when speech finishes or an offline permit becomes available.
   void notifyPermitAvailable() {
     if (_disposed) return;
     if (_pendingSuperChat.isNotEmpty) {
@@ -453,7 +456,7 @@ final class MessageBatcher {
         droppedIds.add(m.presentationId);
       }
       _pendingChat.clear();
-      _retryRegularAfterFlush = false;
+      _retryRegularAfterFlush = null;
       _cancelScheduledFlush();
     }
     if (_pendingChat.isEmpty && _pendingSuperChat.isEmpty) {
@@ -472,7 +475,7 @@ final class MessageBatcher {
   /// and cancels + completes every active batch so OFF emits zero outbound requests.
   void suspendAndClear([String? roomKey]) {
     _dispatchGeneration++;
-    _retryRegularAfterFlush = false;
+    _retryRegularAfterFlush = null;
     _cancelScheduledFlush();
     _superChatRetryTimer?.cancel();
     _superChatRetryTimer = null;
@@ -542,7 +545,7 @@ final class MessageBatcher {
       _scheduleSuperChatRetry();
     } else if (_flushingRegular) {
       // Defer timer arming until `flush()` exits its `_flushingRegular` guard.
-      _retryRegularAfterFlush = true;
+      _retryRegularAfterFlush = const Duration(milliseconds: 120);
     } else {
       _scheduleFlush(const Duration(milliseconds: 120));
     }
@@ -583,6 +586,11 @@ final class MessageBatcher {
           _droppedPendingCount++;
           _notifySettledWithoutTranslation([first.presentationId], 'expired');
           continue;
+        }
+        if (shouldDeferRegularChat?.call() == true) {
+          // _scheduleFlush can arm the retry only after the flush guard is released.
+          _retryRegularAfterFlush = const Duration(milliseconds: 60);
+          break;
         }
         final caps = first.translator.capabilities;
         final effMaxItems = _effectiveMaxItems(caps);
@@ -632,9 +640,9 @@ final class MessageBatcher {
     } finally {
       _flushingRegular = false;
       final retry = _retryRegularAfterFlush;
-      _retryRegularAfterFlush = false;
-      if (!_disposed && retry && _pendingChat.isNotEmpty) {
-        _scheduleFlush(const Duration(milliseconds: 120));
+      _retryRegularAfterFlush = null;
+      if (!_disposed && retry != null && _pendingChat.isNotEmpty) {
+        _scheduleFlush(retry);
       }
     }
   }

@@ -99,6 +99,17 @@ class TemplateTests(unittest.TestCase):
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(gate.main(['--pr-body-file', str(pr_file)]), 1)
 
+    def test_trivial_diff_limits(self):
+        raw = (gate.ROOT / '.github/PULL_REQUEST_TEMPLATE.md').read_text(encoding='utf-8')
+        for option in ('多语言本地化 / 文档更新', '聚焦重构 / CI 工具链优化'):
+            body = _valid_pr_body(raw, 'Trivial', option)
+            self.assertEqual(gate.check_pr_diff_coupling(body, dict(tier='XS')), [])
+            for tier in ('M', 'L', 'XL'):
+                self.assertTrue(gate.check_pr_diff_coupling(body, dict(tier=tier)))
+            self.assertEqual(gate.check_pr_diff_coupling(body, dict(tier='S', prod_add=40, prod_del=39)), [])
+            self.assertTrue(gate.check_pr_diff_coupling(body, dict(tier='S', prod_add=40, prod_del=40)))
+        self.assertEqual(gate.check_pr_diff_coupling(_valid_pr_body(raw, 'Trivial (#123)'), dict(tier='L')), [])
+
     def test_pr_body_strict_validation(self):
         raw = (gate.ROOT / '.github/PULL_REQUEST_TEMPLATE.md').read_text(encoding='utf-8')
         self.assertTrue(gate.check_pr_body(raw))
@@ -161,6 +172,20 @@ class DiffTests(unittest.TestCase):
         (self.root / moved).parent.mkdir(parents=True, exist_ok=True)
         self.git('mv', self.non_prod, moved)
         self.assertIn('exceeds 500 lines', ' '.join(gate.check_git_diff(self.root, 'HEAD')[0]))
+
+    def test_trivial_with_base_and_body(self):
+        raw = (gate.ROOT / '.github/PULL_REQUEST_TEMPLATE.md').read_text(encoding='utf-8')
+        self.write('pr.md', _valid_pr_body(raw, 'Trivial', '聚焦重构 / CI 工具链优化'))
+        self.write(self.non_prod, 'line\n' * 400)
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(gate.main(['--base', 'HEAD', '--pr-body-file', str(self.root / 'pr.md')], self.root), 1)
+        self.assertIn('limited to XS/S', err.getvalue())
+
+    def test_growth_crossing_monolith_limit(self):
+        self.write(self.large, 'line\n' * 770)
+        self.git('commit', '--no-gpg-sign', '-qam', 'shrink')
+        self.write(self.large, 'line\n' * 835)
+        self.assertIn('grew from 770 to 835', ' '.join(gate.check_git_diff(self.root, 'HEAD')[0]))
 
     def test_existing_file_growth_and_rename_within_prod(self):
         for growth, fails in ((20, False), (50, False), (60, True)):

@@ -1899,4 +1899,32 @@ void main() {
       await _close(tester, services);
     },
   );
+
+  testWidgets('Issue #387: desktop fullscreen hides idle mouse cursor over video wall and wakes on hover', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final (services, _) = await _pump(tester, const Size(1280, 800));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.pump();
+    Finder bareRegion() => _key('multiview-bare-mouse-region');
+    expect(tester.widget<MouseRegion>(bareRegion()).cursor, MouseCursor.defer);
+
+    // Idle 3s over the video wall hides the desktop pointer even when corner controls remain default-visible.
+    await tester.pump(const Duration(seconds: 3, milliseconds: 100));
+    expect(tester.widget<MouseRegion>(bareRegion()).cursor, SystemMouseCursors.none);
+
+    // Moving the mouse over the video wall immediately restores the pointer, then hides again after 3s idle.
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(gesture.removePointer);
+    await gesture.addPointer(location: const Offset(640, 400));
+    await gesture.moveTo(const Offset(660, 410));
+    await tester.pump();
+    expect(tester.widget<MouseRegion>(bareRegion()).cursor, MouseCursor.defer);
+
+    await tester.pump(const Duration(seconds: 3, milliseconds: 100));
+    expect(tester.widget<MouseRegion>(bareRegion()).cursor, SystemMouseCursors.none);
+    await _close(tester, services);
+  });
 }

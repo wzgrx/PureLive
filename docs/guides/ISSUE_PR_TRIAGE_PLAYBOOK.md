@@ -72,19 +72,19 @@ PureLive 同等欢迎人类开发者与任意 AI 模型（Google Neon、GPT 6.3 
 
 ### 4.2 六道 PR 合并门禁（机器 CI + 维护者深度审计）
 
-1. **Gate 1 — 单职责与文件/PR 体量硬门禁（由 `tools/ci/check_pr_governance.py` 自动拦截）**：
-   - **一单一事**：单个 PR 严禁捆绑两项无关功能或顺手大面积格式化无关文件。
+1. **Gate 1 — 单职责、Issue 准入与文件/PR 体量硬门禁（由 `tools/ci/check_pr_governance.py` 自动拦截）**：
+   - **一单一事与 `Trivial` 硬上限**：单个 PR 严禁捆绑两项无关功能；无关联 Issue 的 `Trivial` 豁免严格限用于 `XS/S`（总变更 `< 200` 行且生产 Dart 变更 `< 80` 行）的文案、多语言或轻量工具链微调，中大型运行时/性能优化重构借 `tooling + Trivial` 绕过 Issue-First 将由 CI 直接报错阻断。
    - **PR 差异分级**：`XS (<50 行)` / `S (50–199 行)` / `M (200–499 行，理想上限)` / `L (500–799 行，需充分理由)` / `XL (>=800 行，原则上要求拆分为原子前置重构 PR + 业务 PR)`。
-   - **文件反巨石硬红线**：
+   - **文件反巨石硬红线（封堵跨阈值增长）**：
      - 新建业务 `.dart` 文件目标 `<= 400` 行，**`> 500` 行 CI 直接报错拦截**；
-     - 已超过 `800` 行的存量业务 `.dart` 文件，**单 PR 净增 `> 50` 行 CI 直接报错拦截**——必须先将独立职责拆分为清晰的子组件或 helper/controller 文件。
-2. **Gate 2 — 安全零信任与发布清单冻结（CI 自动拦截）**：
-   - 严禁在同步/回写逻辑中信任远端文件的 `sensitive` 标记而自动导出上传本机 `SecretStore` 中的 Cookie、保存账号或 WebDAV 密码；严禁忽略预览弹窗用户取消勾选的分类；
+     - 存量已超过 `800` 行**或修改后跨越 `800` 行**的业务 `.dart` 文件，**单 PR 净增 `> 50` 行 CI 直接报错拦截**——必须先将独立职责拆分为清晰的子组件或 helper/controller 文件。
+2. **Gate 2 — 安全零信任、预览执行一致性与发布清单冻结（CI + 维护者双重拦截）**：
+   - 严禁在同步/回写逻辑中信任远端文件的 `sensitive` 标记而自动导出上传本机 `SecretStore` 中的 Cookie、保存账号或 WebDAV 密码；严禁忽略预览弹窗用户取消勾选的分类，且**覆盖/清理路径绝不得静默清空预览界面承诺“保持不变（kept）”的数据分类**；
    - 严禁在代码中硬编码或残留真实 Cookie、Token、API Key；
    - 非发版 PR 严禁触碰 `assets/version.json`、`assets/releases.json` 与 `apps/pure_live/pubspec.yaml` 的 `version:` 字段。
-3. **Gate 3 — 异步竞态、流生命周期与事务一致性**：
-   - 异步 `Stream` 首帧到达前不得用默认假值做盲目 toggle（防止把已关注房间静默取关）；
-   - 页面/组件 `dispose()` 时必须彻底取消所有 `Timer`、`StreamSubscription` 与活跃进度拖动回调，杜绝销毁后 `setState` 或定时器复活；
+3. **Gate 3 — 异步竞态、渲染/纹理生命周期与事务一致性**：
+   - 异步 `Stream` 首帧到达前不得用默认假值做盲目 toggle（防止把已关注房间静默取关）；实时语音字幕翻译（`speechFinal > speechPreview`）在离线/云端/局域网全链路优先于普通弹幕批处理，严禁弹幕洪峰饿死主播语音字幕；
+   - 页面/组件 `dispose()` 时必须彻底取消所有 `Timer`、`StreamSubscription`、GPU `ui.Image`/纹理缓存与活跃进度拖动回调；性能或渲染层重构 PR 必须提供真实帧耗时基准对照与字形/描边边界裁剪证明，拒绝无实测收益的高耦合底层重写；
    - 多表关联变更（如批量取关同时清理标签映射与提醒键）必须在单数据库事务中原子完成。
 4. **Gate 4 — 架构边界与 8 项 UI 设计支柱（`check_deps.py` / `check_ui_structure.py` / `check_ui_pillars.py`）**：
    - 纯 Dart 包零 Flutter 依赖；禁止跨 `features/` 导入内部私有文件；零裸色值/裸图标/裸字号；视频渲染层零 `BackdropFilter` 与零 3D 变换；用户可见文案同步排序更新 `zh.json` 与 `en.json`。

@@ -308,14 +308,16 @@ abstract final class DouyuApi {
   static const String danmakuServer = 'wss://danmuproxy.douyu.com:8506';
 
   /// Candidate danmaku WebSocket endpoints tried in order on failure.
-  /// Keeps [danmakuServer] last so `8501-8505` connect immediately while
-  /// `8506` is unreachable and `8506` is still retried in the same round.
+  ///
+  /// Try 8502–8505 first because initial connections to 8501 timed out
+  /// after 10 seconds on some proxy and carrier routes (#385). Keep 8501
+  /// and legacy 8506 ([danmakuServer]) in the same failover round.
   static const List<String> danmakuServers = [
-    'wss://danmuproxy.douyu.com:8501',
     'wss://danmuproxy.douyu.com:8502',
     'wss://danmuproxy.douyu.com:8503',
     'wss://danmuproxy.douyu.com:8504',
     'wss://danmuproxy.douyu.com:8505',
+    'wss://danmuproxy.douyu.com:8501',
     danmakuServer,
   ];
 

@@ -104,8 +104,10 @@ abstract final class DouyuDanmakuProtocol {
   /// Legacy single endpoint (`DouyuApi.danmakuServer`).
   static final Uri endpoint = Uri.parse(DouyuApi.danmakuServer);
 
-  /// Candidate endpoints (`DouyuApi.danmakuServers`), tried in order on
-  /// failure.
+  /// [DouyuApi.danmakuServers] in connection order. Ports 8502–8505 lead
+  /// to avoid the 10-second first-attempt timeout on 8501 reported on
+  /// proxy and carrier routes (#385). The same round still tries 8501
+  /// and legacy 8506 before starting over.
   static final List<Uri> endpoints = List.unmodifiable([for (final url in DouyuApi.danmakuServers) Uri.parse(url)]);
 
   /// Heartbeat period (3.x `heartbeatTime`, 45 000 ms).

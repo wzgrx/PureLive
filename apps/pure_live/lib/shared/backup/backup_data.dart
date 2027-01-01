@@ -167,9 +167,10 @@ Future<void> restoreBackup(
   }
   final selected = restoreSelection(scope, parts);
   if (selected != null && selected.isEmpty) return;
-  final data = selectedRestoreData(json, selected);
+  final (:data, :skippedLinks) = await resolveRestoreData(store, json, selected);
+  Future<void> verify() => verifyRestoreFingerprint(store, expectedFingerprint, parts: selected);
   if (scope == BackupScope.follows) {
-    await service.restoreFollows(data, before: () => verifyRestoreFingerprint(store, expectedFingerprint));
+    await service.restoreFollows(data, before: verify);
     return;
   }
   final settings = selected == null || selected.contains(SyncPart.settings);
@@ -184,11 +185,12 @@ Future<void> restoreBackup(
   // was.
   await service.restoreAll(
     data,
-    recognizesAppData: hasAppBackupData,
-    preserveRoomTags: selected != null && !selected.contains(SyncPart.tags),
+    recognizesAppData: (file) => skippedLinks || hasAppBackupData(file),
+    preserveRoomTags: skippedLinks || selected != null && !selected.contains(SyncPart.tags),
     clear: () async {
-      await verifyRestoreFingerprint(store, expectedFingerprint);
-      await clearRestoredParts(store, parts: selected, json: data, iptv: iptv);
+      await verify();
+      final clear = skippedLinks ? ((selected ?? SyncPart.values).toSet()..remove(SyncPart.tags)) : selected;
+      await clearRestoredParts(store, parts: clear, json: data, iptv: iptv);
     },
     after: () async {
       if (replacesLiveAlertTargets(scope, selected) && !datesOnly(data)) {
@@ -202,13 +204,8 @@ Future<void> restoreBackup(
   );
 }
 
-/// Empties the parts a 覆盖 restore takes from [json] before it writes
-/// them: the preferences go back to their defaults, the lists are emptied,
-/// the sign-ins and the local history go, and the pieces the file does not
-/// carry (search words, the multi-view, the IPTV playlists) go too. [parts]
-/// is the preview's ticks (null: every part). The accounts' remembered
-/// roster is not wiped, only the current cookies: a file without the
-/// accounts signs this device out, it does not forget who was remembered.
+/// Clears selected parts before replacement. Legacy files and partial sync
+/// packets leave absent app sections alone. Remembered accounts survive sign-out.
 Future<void> clearRestoredParts(
   LiveStore store, {
   Set<SyncPart>? parts,
@@ -224,8 +221,13 @@ Future<void> clearRestoredParts(
       await store.settings.resetAll(preserveLocal: true);
       await store.roomListPreferences.resetPreferences();
     }
-    if (file == null || searchWordsIn(file) == null) await store.meta.set(SearchHistory.key, '[]');
-    if (file == null || multiviewSessionIn(file) == null) await store.meta.set(multiviewSessionKey, null);
+    if (file == null || file.containsKey(searchSection) && searchWordsIn(file) == null) {
+      await store.meta.set(SearchHistory.key, '[]');
+    }
+    // Full exports always carry both search and IPTV, even without a session.
+    if (file == null || clearsAbsentMultiview(file) && multiviewSessionIn(file) == null) {
+      await store.meta.set(multiviewSessionKey, null);
+    }
   }
   // A date-only section or assignment-only file has no parent list to clear.
   final tags = file == null ? null : (file['backupVersion'] == null ? file['custom_tags_data'] : file['tags']);
@@ -259,7 +261,7 @@ Future<void> clearRestoredParts(
   if (on(SyncPart.markedUsers) && (file == null || file.containsKey(RoomToolsStore.usersSection))) {
     await store.roomTools.replaceMarkedUsers(const []);
   }
-  if (on(SyncPart.settings) && (file == null || iptvBackupIn(file) == null)) {
+  if (on(SyncPart.settings) && (file == null || file.containsKey(iptvLibrarySection) && iptvBackupIn(file) == null)) {
     final library = iptv ?? StoreIptvLibrary(store);
     for (final playlist in await library.playlists()) {
       if (!playlist.isHot) await library.deletePlaylist(playlist);
@@ -532,9 +534,16 @@ final class RestorePreview {
   /// Whether merging settings preserves/unions this device's live-alert scope.
   final bool preservesLiveAlertsOnMerge;
 
-  /// Whether anything would change under [mode].
-  bool changesIn(RestoreMode mode) =>
-      settingsChanged > 0 || accounts > 0 || parts.any((part) => !part.unchangedIn(mode));
+  /// Whether anything in the [selected] parts would change under [mode].
+  bool changesIn(RestoreMode mode, {Set<SyncPart>? selected}) {
+    bool on(SyncPart part) => selected == null || selected.contains(part);
+    final settingsChange =
+        on(SyncPart.settings) &&
+        (settingsChanged > 0 || parts.any((p) => SyncPart.of(p.kind) == null && !p.unchangedIn(mode)));
+    return settingsChange ||
+        (on(SyncPart.accounts) && accounts > 0) ||
+        parts.any((p) => SyncPart.of(p.kind) != null && on(SyncPart.of(p.kind)!) && !p.unchangedIn(mode));
+  }
 }
 
 /// Works out what restoring [json] for [scope] would change in [store]
@@ -551,7 +560,8 @@ Future<RestorePreview> previewRestore(
   IptvLibrary? iptv,
 }) async {
   BackupService.checkVersion(json);
-  final snapshot = LegacySnapshot.fromBackup(json, recognizesAppData: hasAppBackupData);
+  final (:data, :skippedLinks) = await resolveRestoreData(store, json, null);
+  final snapshot = LegacySnapshot.fromBackup(data, recognizesAppData: (file) => skippedLinks || hasAppBackupData(file));
   final fingerprint = await computeRestoreFingerprint(store);
   final version = switch (json['backupVersion']) {
     final num value => value.toInt(),
@@ -665,7 +675,7 @@ Future<RestorePreview> previewRestore(
   } else {
     kept.add(RestorePartKind.roomSchedules);
   }
-  if (RoomLiveOpenStore.inBackup(json) case final rules?) {
+  if (RoomLiveOpenStore.inBackup(data) case final rules?) {
     parts.add(
       RestorePart.compare(
         RestorePartKind.roomLiveOpen,
@@ -737,6 +747,9 @@ Future<RestorePreview> previewRestore(
     parts.add(
       RestorePart.compare(RestorePartKind.multiview, current, _multiviewRooms(session), (room) => room, union: false),
     );
+  } else if (clearsAbsentMultiview(json)) {
+    final current = _multiviewRooms(await readMultiviewSession(store.meta));
+    parts.add(RestorePart.compare(RestorePartKind.multiview, current, const <String>[], (room) => room));
   } else {
     kept.add(RestorePartKind.multiview);
   }
@@ -746,7 +759,7 @@ Future<RestorePreview> previewRestore(
   ({int removed, bool pauses}) impact(Iterable<StoreTag> tags) => datesOnly(json)
       ? (removed: 0, pauses: false)
       : previewLiveAlertImpact(store, snapshot, resetSettings: json['settingsIncluded'] != false, tags: tags);
-  final incomingTags = snapshot.tags ?? (snapshot.roomTags == null ? const <StoreTag>[] : localTags);
+  final incomingTags = snapshot.tags ?? (snapshot.roomTags == null && !skippedLinks ? const <StoreTag>[] : localTags);
   return RestorePreview(
     scope: effective,
     version: version,

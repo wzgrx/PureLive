@@ -162,6 +162,7 @@ final class TranslationSessionController {
       store: this.messageStore,
       clock: calendarClock,
       batchWindowResolver: _batchWindow,
+      shouldDeferRegularChat: () => hasActiveSpeechTranslationWork,
       instantResolver: (text, target) =>
           _prefs.mode == TranslationMode.localOffline ? instantResolver?.call(text, target) : null,
       onTranslationTiming: (ms, {required fastPath}) {
@@ -473,6 +474,16 @@ final class TranslationSessionController {
 
   /// Chat and SuperChat micro-batcher.
   MessageBatcher get messageBatcher => _messageBatcher;
+
+  /// Whether live speech translation is queued or in flight, excluding existing subtitle cues.
+  bool get hasActiveSpeechTranslationWork =>
+      !_disposed &&
+      _prefs.enabled &&
+      !_isSuspended() &&
+      (_inFlightNativePreviewCount > 0 ||
+          _pendingOfflinePreviewJob != null ||
+          _pendingOfflineMtQueue.any((j) => !j.isFromExistingSubtitle) ||
+          _inFlightCaptionTranslations.any((h) => !h.isFromExistingSubtitle));
 
   /// MultiView single speech lease resolver.
   MultiViewLeaseResolver get leaseResolver => _leaseResolver;

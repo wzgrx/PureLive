@@ -1164,7 +1164,14 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     } finally {
       // Drain the next queued offline translation via microtask strictly AFTER `_contextWindow` reflects this final.
       if (releasedOfflineMt) _scheduleOfflineBudgetDrain();
+      if (!isFromExistingSubtitle) _scheduleChatResumeAfterSpeech();
     }
+  }
+
+  void _scheduleChatResumeAfterSpeech() {
+    scheduleMicrotask(() {
+      if (!_disposed && !hasActiveSpeechTranslationWork) _messageBatcher.notifyPermitAvailable();
+    });
   }
 
   double? _tryReserveTextCost(int charCount, {int itemCount = 1, TextTranslator? translator}) {
@@ -1287,7 +1294,8 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
       _pendingOfflinePreviewJob = null;
     }
 
-    if (offlineExecutionBudget.remainingThreads > 0 || translator.capabilities.usesLightweightNativeChatExecutor) {
+    if (!hasActiveSpeechTranslationWork &&
+        (offlineExecutionBudget.remainingThreads > 0 || translator.capabilities.usesLightweightNativeChatExecutor)) {
       _messageBatcher.notifyPermitAvailable();
     }
   }
@@ -1306,6 +1314,7 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
   }
 
   void _cancelInFlightCaptionTranslations() {
+    final hadSpeechWork = hasActiveSpeechTranslationWork;
     _cancelCaptionHold();
     _resetSpeculation();
     _activeStreamingCommittedIds.clear();
@@ -1317,5 +1326,6 @@ extension _SessionTextDispatchInternal on TranslationSessionController {
     for (final h in active) {
       h.cancelSynchronously();
     }
+    if (hadSpeechWork) _scheduleChatResumeAfterSpeech();
   }
 }

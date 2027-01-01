@@ -146,6 +146,27 @@ def check_linked_issues(body_text: str, issues_data: list[dict], repo: str = 'wz
     return [f'Feature/UI PRs must link a non-declined {repo} issue labeled 已计划, 已复现 or 已修复待发布 in section 1.']
 
 
+def _issue_flags(value: str) -> tuple[bool, bool]:
+    cleaned = re.sub(r'`Fixes #`\s*/\s*`Refs #`', '', value).strip()
+    return bool(ISSUE_REF_RX.search(cleaned)), bool(TRIVIAL_RX.match(cleaned))
+
+
+def check_pr_diff_coupling(body_text: str, stats: dict) -> list[str]:
+    _, issue_line = _section_one(_pr_sections(body_text).get(1, ''))
+    value = ISSUE_VALUE_RX.match(issue_line or '')
+    if not value:
+        return []
+    has_issue, is_trivial = _issue_flags(value[1])
+    if is_trivial and not has_issue:
+        prod_lines = stats.get('prod_add', 0) + stats.get('prod_del', 0)
+        if stats.get('tier') in ('M', 'L', 'XL') or prod_lines >= 80:
+            return [
+                'Trivial without a linked issue is limited to XS/S changes (<200 changed lines '
+                'and <80 production Dart lines).'
+            ]
+    return []
+
+
 def check_pr_body(body_text: str) -> list[str]:
     errors = []
     section_map = _pr_sections(body_text)
@@ -166,9 +187,7 @@ def check_pr_body(body_text: str) -> list[str]:
         if not sep_match:
             errors.append('Keep the colon separator on the linked issue line in section 1.')
         else:
-            cleaned = re.sub(r'`Fixes #`\s*/\s*`Refs #`', '', sep_match.group(1)).strip()
-            has_issue = bool(ISSUE_REF_RX.search(cleaned))
-            is_trivial = bool(TRIVIAL_RX.match(cleaned))
+            has_issue, is_trivial = _issue_flags(sep_match[1])
             if not has_issue and not is_trivial:
                 errors.append('Provide a valid linked issue (#123, issue/discussion URL, or Trivial) in section 1.')
             elif is_trivial and not has_issue and selected_kind not in TRIVIAL_ALLOWED_TYPES:
@@ -270,7 +289,7 @@ def check_git_diff(
                 warnings.append(f'{path}: new production Dart file exceeds the 400-line target ({current}).')
         elif status.startswith(('M', 'R')) and not allow_monolith:
             previous = len(git(root, 'show', f'{merge_base}:{old}').splitlines())
-            if previous > 800 and current - previous > 50:
+            if (previous > 800 or current > 800) and current - previous > 50:
                 errors.append(
                     f'{path}: grew from {previous} to {current} lines. Extract a dedicated sub-widget or helper module first.'
                 )
@@ -317,6 +336,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                 args.root, args.base, args.allow_release_manifests, args.allow_monolith_exempt
             )
             errors.extend(problems)
+            if args.pr_body_file:
+                errors.extend(check_pr_diff_coupling(body, stats))
     except subprocess.CalledProcessError as exc:
         errors.append(f'Git failed: {exc.stderr.strip()}')
     except (OSError, json.JSONDecodeError) as exc:

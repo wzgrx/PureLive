@@ -1,8 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:live_core/live_core.dart';
+import 'package:live_iptv/live_iptv.dart';
 import 'package:live_store/live_store.dart';
 import 'package:live_translate/live_translate.dart';
+import 'package:pure_live/features/multiview/logic/multiview_session.dart';
+import 'package:pure_live/features/search/search_history.dart';
 import 'package:pure_live/shared/backup/backup_data.dart';
+import 'package:pure_live/shared/backup/backup_iptv.dart';
 import 'package:pure_live/shared/backup/restore_merge.dart';
 import 'package:pure_live/shared/backup/sync_parts.dart';
 
@@ -21,6 +27,134 @@ void main() {
     service = BackupService(store);
   });
   tearDown(() => store.close());
+
+  test('legacy and partial replacements keep app data, full exports can clear a missing session', () async {
+    final library = MemoryIptvLibrary();
+    const playlist = IptvPlaylist(id: 'p', name: 'TV', format: IptvPlaylistFormat.m3u, source: 'tv.m3u');
+    await library.savePlaylist(playlist, const [], expected: null);
+    await store.meta.set(SearchHistory.key, '["local"]');
+    await store.meta.set(multiviewSessionKey, '{}');
+    Future<void> replace(Map<String, Object?> file) =>
+        restoreBackup(service, store, file, BackupScope.all, mode: RestoreMode.replace, iptv: library);
+    for (final version in [3, 4]) {
+      await replace({
+        'backupVersion': version,
+        'refresh': {'liveAlertEnabled': false},
+      });
+      expect(await storedSearchWords(store), ['local']);
+      expect(await store.meta.get(multiviewSessionKey), '{}');
+      expect(await library.playlist('p'), isNotNull);
+    }
+    await replace({
+      'backupVersion': 4,
+      searchSection: {'history': <String>[]},
+    });
+    expect(await store.meta.get(multiviewSessionKey), '{}');
+    expect(await storedSearchWords(store), isEmpty);
+    await replace({
+      'backupVersion': 4,
+      searchSection: {'history': <String>[]},
+      iptvLibrarySection: {'playlists': <Object?>[], 'guides': <Object?>[]},
+    });
+    expect(await store.meta.get(multiviewSessionKey), isNull);
+  });
+
+  test('unchecked tags resolve by name only, or existing ID without definitions', () async {
+    const local = [StoreTag(id: 'x', name: 'Local'), StoreTag(id: 'y', name: 'Same')];
+    await store.tags.replaceAll(local, const {});
+    const ids = ['x', 'remote', 'unknown'];
+    final file = <String, Object?>{
+      'backupVersion': 4,
+      'tags': {
+        'tags': [
+          {'id': 'x', 'name': 'Foreign'},
+          {'id': 'remote', 'name': ' SAME '},
+        ],
+      },
+      'refresh': {'liveAlertTagIds': ids},
+      'app': {
+        'roomLiveOpenPolicy': {'priorityTag': 'x'},
+      },
+      RoomListPreferencesStore.backupSection: {
+        'version': 1,
+        'preferences': const RoomListPreferencesSnapshot(
+          specialTagId: 'x',
+          primary: RoomSwitchPreference(tagIds: ids),
+          secondary: RoomSwitchPreference(tagIds: ids),
+        ).toJson(),
+      },
+      RoomLiveOpenStore.backupSection: {
+        'version': 1,
+        'items': [for (final id in ids) RoomLiveOpenRule.tag(id: id, tag: ' $id ').toJson()],
+      },
+    };
+    Future<void> merge() =>
+        mergeBackup(service, store, file, BackupScope.all, parts: {SyncPart.settings, SyncPart.roomLiveOpen});
+    await merge();
+    expect(await store.tags.all(), local);
+    expect(store.settings.get(Settings.liveAlertTagIds), ['y']);
+    expect(store.settings.get(Settings.roomLiveOpenPolicy)['priorityTag'], '');
+    expect((await store.roomLiveOpen.all()).single.tagId, 'y');
+    final prefs = await store.roomListPreferences.read();
+    expect(prefs.specialTagId, isNull);
+    expect(prefs.primary.tagIds, ['y']);
+    expect(prefs.secondary.tagIds, ['y']);
+    file.remove('tags');
+    await merge();
+    expect((await store.roomListPreferences.read()).primary.tagIds, ['x']);
+    expect(store.settings.get(Settings.liveAlertTagIds), ['y', 'x']);
+  });
+
+  test('bare links require a unique local room and unresolved replacement preserves assignments', () async {
+    await store.tags.replaceAll(const [StoreTag(id: 'x', name: 'Group')], const {});
+    await store.follows.add(_room('1'));
+    await store.history.replaceAll([_room('1'), _room('2')]);
+    await store.follows.add(LiveRoom(platform: 'huya', roomId: '2'));
+    Map<String, Object?> file(String id) => {
+      'custom_tags_data': {
+        'roomTagsMap': {
+          id: ['x'],
+        },
+      },
+    };
+    expect((await previewRestore(store, file('1'), BackupScope.all)).changesIn(RestoreMode.merge), isTrue);
+    for (final mode in RestoreMode.values) {
+      await store.tags.setTagsOf(_room('1'), []);
+      await restoreBackup(service, store, file('1'), BackupScope.all, parts: {SyncPart.tags}, mode: mode);
+      expect(await store.tags.tagsOf(_room('1')), ['x']);
+    }
+    await restoreBackup(service, store, file('2'), BackupScope.all, parts: {SyncPart.tags}, mode: RestoreMode.replace);
+    expect(await store.tags.assignments(), {
+      'douyu:1': ['x'],
+    });
+  });
+
+  test('fingerprints scope concurrent edits to selected parts and favorites-only restores', () async {
+    final file = await service.exportAll();
+    final fingerprint = (await previewRestore(store, file, BackupScope.all)).fingerprint!;
+    final hashes = jsonDecode(fingerprint) as Map<String, Object?>;
+    expect(hashes.keys, SyncPart.values.map((part) => part.name));
+    await store.blockLists.replaceAll(BlockKind.keyword, ['local']);
+    await store.meta.set(SearchHistory.key, '["new"]');
+    for (final mode in RestoreMode.values) {
+      for (final part in [SyncPart.keywords, SyncPart.settings]) {
+        await expectLater(
+          restoreBackup(
+            service,
+            store,
+            file,
+            BackupScope.all,
+            parts: {part},
+            mode: mode,
+            expectedFingerprint: fingerprint,
+          ),
+          throwsA(isA<RestoreStaleException>()),
+        );
+      }
+      await restoreBackup(service, store, file, BackupScope.follows, mode: mode, expectedFingerprint: fingerprint);
+    }
+    expect(await store.blockLists.list(BlockKind.keyword), ['local']);
+  });
 
   test('merge remaps colliding tag IDs across tags, preferences, live-open, and alerts', () async {
     await store.follows.add(_room('1'));
@@ -372,4 +506,94 @@ void main() {
       }
     });
   }
+
+  test('unresolved tag-only alerts never widen to all follows, and search-only replace keeps multiview', () async {
+    await store.follows.add(_room('1'));
+    final tagAlertOnly = <String, Object?>{
+      'backupVersion': 4,
+      'favorite': {
+        'favoriteRooms': [_room('1').toJson()],
+      },
+      'tags': {
+        'tags': [const StoreTag(id: 'foreign', name: 'ForeignOnly').toJson(0)],
+      },
+      'refresh': {
+        'liveAlertEnabled': true,
+        'liveAlertRoomKeys': const <String>[],
+        'liveAlertTagIds': ['foreign'],
+      },
+    };
+    await mergeBackup(service, store, tagAlertOnly, BackupScope.all, parts: {SyncPart.settings});
+    expect(store.settings.get(Settings.liveAlertEnabled), isFalse);
+    expect(store.settings.get(Settings.liveAlertTagIds), isEmpty);
+
+    final preview = await previewRestore(store, tagAlertOnly, BackupScope.all);
+    expect(preview.liveAlertImpactFor({SyncPart.follows, SyncPart.settings}).pauses, isTrue);
+    await restoreBackup(
+      service,
+      store,
+      tagAlertOnly,
+      BackupScope.all,
+      parts: {SyncPart.follows, SyncPart.settings},
+      mode: RestoreMode.replace,
+    );
+    expect(store.settings.get(Settings.liveAlertEnabled), isFalse);
+    expect(store.settings.get(Settings.liveAlertTagIds), isEmpty);
+
+    await writeMultiviewSession(store.meta, {
+      'layout': 'quad',
+      'rooms': [_room('1').toJson()],
+    });
+    final searchOnly = <String, Object?>{
+      'backupVersion': 4,
+      'settingsIncluded': false,
+      searchSection: {
+        'history': ['lol'],
+      },
+    };
+    expect((await previewRestore(store, searchOnly, BackupScope.all)).kept, contains(RestorePartKind.multiview));
+    await restoreBackup(
+      service,
+      store,
+      searchOnly,
+      BackupScope.all,
+      parts: {SyncPart.settings},
+      mode: RestoreMode.replace,
+    );
+    expect(await readMultiviewSession(store.meta), isNotNull);
+
+    final fullWithoutMultiview = <String, Object?>{
+      ...searchOnly,
+      iptvLibrarySection: {'playlists': <Object?>[], 'guides': <Object?>[]},
+    };
+    final fullPreview = await previewRestore(store, fullWithoutMultiview, BackupScope.all);
+    expect(fullPreview.kept, isNot(contains(RestorePartKind.multiview)));
+    expect(fullPreview.changesIn(RestoreMode.replace, selected: {SyncPart.settings}), isTrue);
+
+    // Ambiguous bare roomTagsMap with tag definitions skips destructive assignment clearing on replace.
+    await store.follows.replaceAll([_room('77'), LiveRoom(platform: 'huya', roomId: '77')]);
+    await store.tags.replaceAll(
+      const [StoreTag(id: 'keep', name: 'Keep')],
+      const {
+        'douyu:77': ['keep'],
+      },
+    );
+    await restoreBackup(
+      service,
+      store,
+      {
+        'backupVersion': 4,
+        'tags': {
+          'tags': [const StoreTag(id: 'new', name: 'New').toJson(0)],
+          'roomTagsMap': {
+            '77': ['new'],
+          },
+        },
+      },
+      BackupScope.all,
+      parts: {SyncPart.tags},
+      mode: RestoreMode.replace,
+    );
+    expect(await store.tags.tagsOf(_room('77')), ['keep']);
+  });
 }

@@ -12,6 +12,7 @@ import 'package:pure_live/features/live_play/logic/room_orientation.dart';
 import 'package:pure_live/features/live_play/logic/room_runtime.dart';
 import 'package:pure_live/shared/rooms/archive/archive_recording.dart';
 import 'package:pure_live/shared/rooms/archive/huya_archive_controller.dart';
+import 'package:pure_live/shared/rooms/archive_playback.dart';
 
 import '../../support.dart';
 import '../huya_replay/huya_archive_support.dart';
@@ -27,6 +28,7 @@ void main() {
   late FakeHuyaArchive source;
   late LiveRoomController controller;
   String? saved;
+  var failArchiveCancel = false;
   ArchiveSelection choice() => ArchiveSelection(
     recording: const ArchiveRecording(
       firstArchive,
@@ -40,6 +42,7 @@ void main() {
   setUpAll(loadStrings);
   setUp(() async {
     saved = null;
+    failArchiveCancel = false;
     store = await LiveStore.memory(cipher: FakeCipher());
     engine = FakeEngine();
     session = fakeSession(engine);
@@ -54,13 +57,16 @@ void main() {
       danmaku: danmaku,
       danmakuSupported: true,
       store: store,
-      archiveFactory: (r) => HuyaArchiveController(
-        source: source,
-        session: session,
-        video: r.video as HuyaArchiveVideo,
-        progress: progress,
-        ownsSession: false,
-      ),
+      archiveFactory: (r) {
+        final inner = HuyaArchiveController(
+          source: source,
+          session: session,
+          video: r.video as HuyaArchiveVideo,
+          progress: progress,
+          ownsSession: false,
+        );
+        return failArchiveCancel ? _FailingCancelArchive(inner) : inner;
+      },
     );
   });
   tearDown(() async {
@@ -101,6 +107,37 @@ void main() {
     expect(engine.rates.last, 1);
     expect(engine.opens.last.onDemand, isFalse);
     expect(engine.disposed, isFalse);
+  });
+
+  test('decoder warmup on a new input holds the resume time until the startup seek lands', () {
+    final tracker = ReplayPositionTracker();
+    Duration sample(int source, int seconds) => tracker.observe(
+      input: (session: 1, source: source),
+      rawPosition: Duration(seconds: seconds),
+      duration: const Duration(hours: 2),
+      status: PlaybackStatus.playing,
+    );
+    sample(1, 120);
+    expect(
+      [
+        for (final raw in [0, 2, 120, 121]) sample(2, raw).inSeconds,
+      ],
+      [120, 120, 120, 121],
+    );
+    expect(tracker.seeking, isFalse);
+    expect(tracker.ptsOffset, Duration.zero);
+  });
+
+  test('a rejected part switch preserves the selection and protected clock', () async {
+    final selection = choice();
+    await controller.playArchive(selection);
+    for (final seconds in [120, 2]) {
+      engine.emit(EnginePosition(Duration(seconds: seconds)));
+      await pumpEventQueue();
+    }
+    await expectLater(controller.openArchivePart(secondArchive.id), throwsA(isA<NotFound>()));
+    expect(controller.archiveSelection, same(selection));
+    expect(controller.archiveResumeSelection?.resumeAt, const Duration(seconds: 120));
   });
 
   test('quality and progress use the protected clock once across a change of HLS input', () async {
@@ -197,4 +234,60 @@ void main() {
     await runtime.retirement;
     expect(complete, isTrue);
   });
+
+  test('a failed teardown during leaveArchive clears _leavingArchive and exposes recovery', () async {
+    failArchiveCancel = true;
+    await controller.start();
+    await controller.playArchive(choice());
+    await expectLater(controller.leaveArchive(), throwsStateError);
+    expect(controller.stage, RoomStage.failed);
+    expect(controller.isArchive, isTrue);
+    await controller.leaveArchive();
+    expect(controller.isArchive, isFalse);
+    expect(controller.stage, RoomStage.playing);
+    expect(engine.opens.last.onDemand, isFalse);
+  });
+}
+
+final class _FailingCancelArchive extends ArchivePlaybackController {
+  new(this._inner) {
+    _inner.addListener(notifyListeners);
+  }
+  final HuyaArchiveController _inner;
+  late final StreamController<LiveMessage> _failing = StreamController<LiveMessage>(
+    onCancel: () => Future<void>.error(StateError('cancel failed')),
+  );
+  @override
+  Stream<LiveMessage> get messages => _failing.stream;
+  @override
+  PlaybackSession get session => _inner.session;
+  @override
+  ArchiveVideo? get video => _inner.video;
+  @override
+  Duration get position => _inner.position;
+  @override
+  List<ArchiveQuality> get qualities => _inner.qualities;
+  @override
+  String? get qualityId => _inner.qualityId;
+  @override
+  bool get busy => _inner.busy;
+  @override
+  Object? get error => _inner.error;
+  @override
+  Future<void> get retirement => _inner.retirement;
+  @override
+  Future<void> open(String id, {Duration? start}) => _inner.open(id, start: start);
+  @override
+  Future<void> selectQuality(String id) => _inner.selectQuality(id);
+  @override
+  Future<void> seek(Duration position) => _inner.seek(position);
+  @override
+  Future<void> record() => _inner.record();
+  @override
+  void dispose() {
+    _inner
+      ..removeListener(notifyListeners)
+      ..dispose();
+    super.dispose();
+  }
 }

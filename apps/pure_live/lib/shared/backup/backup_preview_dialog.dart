@@ -236,7 +236,7 @@ Future<({Set<SyncPart> parts, RestoreMode mode})?> confirmRestore(
                     icon: AppIcons.warning,
                     iconSize: 14,
                   ),
-                if (warnings.isEmpty && !preview.changesIn(mode))
+                if (warnings.isEmpty && !none && !preview.changesIn(mode, selected: flat ? null : ticked))
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(i18n('backup_preview_nothing'), style: styles.t13Muted),

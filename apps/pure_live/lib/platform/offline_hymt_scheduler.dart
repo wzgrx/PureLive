@@ -22,11 +22,11 @@ String hyMtCacheModelKey(String? modelId, String? modelPath) {
 
 /// In descending dispatch priority.
 enum OfflineHyMtLane {
-  /// Paid messages.
-  superChat,
-
   /// Committed captions.
   speechFinal,
+
+  /// Paid messages.
+  superChat,
 
   /// Ordinary danmaku.
   chat,
@@ -66,6 +66,10 @@ final class OfflineHyMtLaneQueue<T extends Object> {
 
   /// Whether any lane has work.
   bool get isNotEmpty => _lanes.values.any((q) => q.isNotEmpty);
+
+  /// Whether captions or paid messages are waiting for the worker.
+  bool get hasPendingUrgentWork =>
+      _lanes[OfflineHyMtLane.speechFinal]!.isNotEmpty || _lanes[OfflineHyMtLane.superChat]!.isNotEmpty;
 
   /// Enqueues a job and returns the oldest job displaced in the same lane.
   T? enqueue(OfflineHyMtLane lane, T job) {
@@ -140,8 +144,12 @@ final class PendingHyMtJob {
     required this.cleanSingleOutput,
     required this.cancelFlagPtr,
     required this.controller,
+    this.lane = OfflineHyMtLane.speechFinal,
     this.cancelToken,
   });
+
+  /// Dispatch priority for this generation.
+  final OfflineHyMtLane lane;
 
   /// Worker sequence number.
   final int reqId;
@@ -181,6 +189,13 @@ final class PendingHyMtJob {
 
   /// Whether the worker has released the flag.
   bool nativeFreed = false;
+
+  /// Signals cancellation without freeing a flag the worker may still read.
+  void cancel() {
+    if (streamClosed) return;
+    if (!nativeFreed) cancelFlagPtr.value = 1;
+    close(cancelled: true);
+  }
 
   /// Completes with a result, protocol failure or silent cancellation.
   void close({String? result, bool cancelled = false, String? errorMessage}) {

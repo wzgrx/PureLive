@@ -138,6 +138,8 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   bool _exiting = false;
   bool _barVisible = false;
   Timer? _chromeTimer;
+  bool _pointerIdle = false;
+  Timer? _pointerIdleTimer;
   bool _pointerOverChrome = false;
   bool _pointerOverFocusControls = false;
   final Set<int> _chromePointers = {};
@@ -283,6 +285,8 @@ class _MultiviewPageState extends ConsumerState<MultiviewPage> {
   void dispose() {
     _chromeTimer?.cancel();
     _chromeTimer = null;
+    _pointerIdleTimer?.cancel();
+    _pointerIdleTimer = null;
     _chromePointers.clear();
     _cellKeys.clear();
     FocusManager.instance.removeListener(_armChromeTimer);

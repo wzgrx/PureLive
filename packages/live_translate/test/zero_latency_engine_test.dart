@@ -14,16 +14,18 @@ const _offline = TranslationPreferences(
 );
 
 final class _SpeechHarness {
-  new(TranslationLatencyProfile profile) {
+  new(TranslationLatencyProfile profile, {TranslationMode mode = TranslationMode.localOffline, TextCapabilities? caps})
+    : speech = FakeSpeechProvider(mode: mode),
+      translator = FakeTextTranslator(mode: mode, capabilitiesOverride: caps) {
     controller = TranslationSessionController(
-      initialPreferences: _offline.copyWith(latencyProfile: profile),
+      initialPreferences: _offline.copyWith(latencyProfile: profile, mode: mode),
       deviceProfile: _device,
       monotonicClockUs: () => nowMs * 1000,
     );
   }
 
-  final speech = FakeSpeechProvider(mode: TranslationMode.localOffline);
-  final translator = FakeTextTranslator(mode: TranslationMode.localOffline);
+  final FakeSpeechProvider speech;
+  final FakeTextTranslator translator;
   final audio = FakeAudioSource();
   late final TranslationSessionController controller;
   int nowMs = 0;
@@ -327,6 +329,37 @@ void main() {
     expect(h.controller.activeCaption?.unstableSourceTail, 'again');
     expect(h.controller.activeCaption?.sourceText, 'hello world today again');
   });
+
+  for (final mode in TranslationMode.values) {
+    test('${mode.name} defers regular chat until speech completes but lets SuperChat through', () async {
+      final offline = mode == TranslationMode.localOffline;
+      final caps = offline ? const TextCapabilities(usesLightweightNativeChatExecutor: true) : null;
+      final h = _SpeechHarness(TranslationLatencyProfile.ultraLow, mode: mode, caps: caps);
+      await h.start();
+      final gate = h.translator.translateGate = Completer<void>();
+      if (offline) {
+        await h.partial('The match is starting', 0);
+      } else {
+        await h.finish('The match is starting');
+      }
+      expect(h.controller.hasActiveSpeechTranslationWork, isTrue);
+      h.translator.translateGate = null;
+
+      const chat = TranslatableChatMessage(kind: TranslatableChatKind.text, plainText: 'Regular message');
+      const paid = TranslatableChatMessage(kind: TranslatableChatKind.superChat, plainText: 'Paid message');
+      await h.controller.handleChatMessage(chat, 'chat');
+      await h.controller.messageBatcher.flush();
+      await h.controller.handleChatMessage(paid, 'paid');
+      expect(h.translator.requests, hasLength(2));
+      expect(h.translator.requests.last.isSuperChat, isTrue);
+      expect(h.controller.messageBatcher.pendingCount, 1);
+
+      gate.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(h.translator.requests.last.isChat, isTrue);
+      expect(h.controller.messageBatcher.pendingCount, 0);
+    });
+  }
 
   test('a slow preview preserves newer source text and a final wins over pending speculation', () async {
     final h = _SpeechHarness(TranslationLatencyProfile.ultraLow);

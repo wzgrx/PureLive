@@ -84,7 +84,7 @@ void main() {
         ..enqueue(OfflineHyMtLane.chat, 100 + i)
         ..enqueue(OfflineHyMtLane.speechFinal, 20 + i);
     }
-    expect([for (var i = 0; i < 16; i++) q.takeNext()], [2, 3, 4, 5, 6, 7, 8, 9, 28, 29, 104, 105, 106, 107, 108, 109]);
+    expect([for (var i = 0; i < 16; i++) q.takeNext()], [28, 29, 2, 3, 4, 5, 6, 7, 8, 9, 104, 105, 106, 107, 108, 109]);
     expect(q.takeNext(), isNull);
   });
 
@@ -132,6 +132,24 @@ void main() {
     expect(started, hasLength(5));
   });
 
+  test('ML Kit prioritizes final speech above previews and paid chat', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    const channel = MethodChannel('pure_live/offline_translate');
+    final priorities = <int>[];
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      ..setMockMethodCallHandler(channel, (call) async {
+        priorities.add((call.arguments as Map)['priority'] as int);
+        return {'text': '译文'};
+      });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final tx = OnDeviceOfflineTextTranslator();
+    await tx.translate(_request(['ordinary'])).drain<void>();
+    await tx.translate(_request(['paid'], paid: true)).drain<void>();
+    await tx.translate(_request(['preview'], chat: false, preview: true)).drain<void>();
+    await tx.translate(_request(['final'], chat: false)).drain<void>();
+    expect(priorities, [0, 1, 1, 2]);
+  });
+
   test('only explicit ML Kit same-language replies pass through', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     const channel = MethodChannel('pure_live/offline_translate');
@@ -169,6 +187,27 @@ void main() {
         expect(failure.error.message, 'Hy-MT3 推理进程已退出');
       });
     }
+
+    test('speech final preempts active chat and skips the remaining batch', () async {
+      final chat = tx.translate(_request(['slow chat', 'second', 'third', 'fourth'])).toList();
+      await Future<void>.value();
+      expect(engine.isBusy, isTrue);
+      final speech = engine.translatePrompt(requestId: 's', itemId: 'a', prompt: 'caption').single;
+      expect(await chat, isEmpty);
+      expect(engine.hasPendingUrgentWork, isTrue);
+      expect((await speech as TranslationResult).translatedText, '2 caption');
+      expect(engine.isBusy, isFalse);
+    });
+
+    test('Hy-MT chat uses budget permits on desktop and Android without extra packs', () {
+      expect(tx.capabilities.usesLightweightNativeChatExecutor, isFalse);
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final packs = {'en'};
+      final android = OnDeviceOfflineTextTranslator(hyMtEngine: engine, installedMlKitLanguages: () => packs);
+      expect(android.capabilities.usesLightweightNativeChatExecutor, isFalse);
+      packs.add('zh');
+      expect(android.capabilities.usesLightweightNativeChatExecutor, isTrue);
+    });
 
     test('Android falls back to ML Kit on worker exit', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;

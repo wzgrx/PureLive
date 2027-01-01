@@ -9,6 +9,7 @@ body:
         欢迎分享真实使用痛点与功能建议（无需提前写好代码）！在提交前请了解项目的**严格评审预期**：
         - **绝不盲目迎合功能堆砌**：所有需求均按 [ISSUE_PR_TRIAGE_PLAYBOOK.md](https://github.com/wzgrx/PureLive/blob/master/docs/guides/ISSUE_PR_TRIAGE_PLAYBOOK.md) 进行五维评估，结论分为 `ACCEPTED`（采纳）、`SCOPED_ACCEPT`（收敛边界最小化采纳）、`DEFERRED`（底层条件未熟暂缓）或 `DECLINED`（触碰红线客观拒绝）。
         - **明确不做的红线（Non-Goals）**：① 超过 4 画面同屏视频墙（受移动端/TV 硬件解码器物理上限约束）；② 多画面高频自动重试回填或后台高频轮询（极易触发直播平台风控与宽带 IP 封禁）；③ 在浏览页、360dp 窄屏工具栏或视频浮层堆砌常驻按钮，或破坏 `4 组 × 12 项` 设置架构与高危操作二次确认；④ 上游 Flutter 3.50.4 与 6 套 C++/Rust/Go 原生 FFI 核心断代且无真机测试环境的系统原生移植。
+        - **禁“许愿清单式”捆绑提单**：单个 Issue 只讨论一项聚焦诉求；若在一个 Issue 中打包捆绑多项外观自定义开关或杂项改动，维护者将按 `SCOPED_ACCEPT` / `DECLINED` 逐条拆解裁决，绝不打包照单全收。
         - **先定边界再提 PR**：如你计划自行或借助 AI 提交较大功能/界面改动 PR，**请务必先通过本 Issue 取得 `ACCEPTED` / `SCOPED_ACCEPT` 设计确认后再编码**，避免白费精力。
   - type: checkboxes
     id: preflight

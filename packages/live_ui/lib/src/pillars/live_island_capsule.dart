@@ -207,21 +207,31 @@ class _DirectionalActionState extends State<_DirectionalAction> {
   }
 
   @override
-  Widget build(BuildContext context) => Focus(
-    focusNode: _focus,
-    skipTraversal: true,
-    onKeyEvent: _key,
-    child: ListenableBuilder(
-      listenable: _focus,
-      builder: (context, child) => DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(99),
-          border: _focus.hasFocus ? Border.all(color: LiveTvColors.focusFrame, width: 3) : null,
-        ),
-        child: child,
+  Widget build(BuildContext context) => Actions(
+    actions: <Type, Action<Intent>>{
+      ActivateIntent: CallbackAction<ActivateIntent>(
+        onInvoke: (_) {
+          widget.onAction();
+          return null;
+        },
       ),
-      child: widget.child,
+    },
+    child: Focus(
+      focusNode: _focus,
+      skipTraversal: true,
+      onKeyEvent: _key,
+      child: ListenableBuilder(
+        listenable: _focus,
+        builder: (context, child) => DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(99),
+            border: _focus.hasFocus ? Border.all(color: LiveTvColors.focusFrame, width: 3) : null,
+          ),
+          child: child,
+        ),
+        child: widget.child,
+      ),
     ),
   );
 }

@@ -20,6 +20,7 @@ import com.google.mlkit.nl.translate.TranslatorOptions
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.ArrayDeque
+import java.util.PriorityQueue
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -43,6 +44,24 @@ internal class OfflineTranslateChannel(private val appContext: Context) {
         var pendingClose: Boolean = false,
     )
 
+    private class PendingInference(
+        val priority: Int,
+        val seq: Long,
+        val generation: Long,
+        val text: String,
+        val from: String,
+        val to: String,
+        val startMs: Long,
+        val result: MethodChannel.Result,
+    )
+
+    private val inferLock = Any()
+    private var inferenceSeq = 0L
+    private var activeInferences = 0
+    private val pendingInferences = PriorityQueue(
+        compareByDescending<PendingInference> { it.priority }.thenBy { it.seq },
+    )
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val modelManager by lazy { RemoteModelManager.getInstance() }
     private val translatorLock = Any()
@@ -64,6 +83,7 @@ internal class OfflineTranslateChannel(private val appContext: Context) {
     private var cacheInitialized = false
 
     companion object {
+        private const val MAX_PENDING_CHAT = 48
         private const val MAX_CACHED_TRANSLATORS = 4
         private const val MAX_SNAPSHOT_RETRIES = 3
         private val FRENCH_EXCLUSIVE = setOf("bonjour", "bonsoir", "merci", "salut", "voilà", "c'est", "très", "être")
@@ -107,7 +127,8 @@ internal class OfflineTranslateChannel(private val appContext: Context) {
                 val from = call.argument<String>("from") ?: "auto"
                 val to = call.argument<String>("to") ?: "zh"
                 val autoDownload = call.argument<Boolean>("autoDownload") ?: false
-                translate(text, from, to, autoDownload, result)
+                val priority = call.argument<Int>("priority") ?: 0
+                translate(text, from, to, autoDownload, priority, result)
             }
             else -> result.notImplemented()
         }
@@ -251,11 +272,11 @@ internal class OfflineTranslateChannel(private val appContext: Context) {
         return TranslateLanguage.ENGLISH
     }
 
-    private fun acquireTranslator(fromLang: String, toLang: String): ManagedTranslator? {
+    private fun acquireTranslator(fromLang: String, toLang: String, generation: Long? = null): ManagedTranslator? {
         val key = "$fromLang->$toLang"
         val toCloseNow = mutableListOf<Translator>()
         val acquired = synchronized(translatorLock) {
-            if (disposed) return null
+            if (disposed || (generation != null && generation != releaseGen.get())) return null
             val existing = translators[key]
             if (existing != null && !existing.pendingClose) {
                 existing.activeUses++
@@ -535,6 +556,7 @@ internal class OfflineTranslateChannel(private val appContext: Context) {
         rawFrom: String,
         rawTo: String,
         autoDownload: Boolean,
+        priority: Int,
         result: MethodChannel.Result,
     ) {
         val genAtStart = releaseGen.get()
@@ -566,47 +588,33 @@ internal class OfflineTranslateChannel(private val appContext: Context) {
         val startMs = SystemClock.elapsedRealtime()
 
         fun runInference(resolvedFrom: String) {
-            if (disposed || releaseGen.get() != genAtStart) {
-                postError(result, "disposed", "Translator session was released")
-                return
-            }
-            if (resolvedFrom == toLang) {
-                postSuccess(
-                    result,
-                    mapOf(
-                        "text" to clean,
-                        "sourceLang" to resolvedFrom,
-                        "latencyMs" to 0,
-                        "sameLanguage" to true,
-                    ),
-                )
-                return
-            }
-            val managed = acquireTranslator(resolvedFrom, toLang)
-            if (managed == null) {
-                postError(result, "disposed", "OfflineTranslateChannel is disposed")
-                return
-            }
-            managed.client.translate(clean)
-                .addOnSuccessListener { translated ->
-                    val elapsed = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(1)
+            synchronized(inferLock) {
+                if (disposed || releaseGen.get() != genAtStart) {
+                    postError(result, "disposed", "Translator session was released")
+                    return
+                }
+                if (resolvedFrom == toLang) {
                     postSuccess(
                         result,
                         mapOf(
-                            "text" to translated,
+                            "text" to clean,
                             "sourceLang" to resolvedFrom,
-                            "latencyMs" to elapsed.toInt(),
-                            "sameLanguage" to false,
+                            "latencyMs" to 0,
+                            "sameLanguage" to true,
                         ),
                     )
+                    return
                 }
-                .addOnFailureListener { err ->
-                    cacheInitialized = false
-                    postError(result, "translate_failed", err.message ?: "Offline translation failed")
+                if (priority == 0 && pendingInferences.count { it.priority == 0 } >= MAX_PENDING_CHAT) {
+                    val oldest = pendingInferences.filter { it.priority == 0 }.minBy { it.seq }
+                    pendingInferences.remove(oldest)
+                    postError(oldest.result, "dropped_overload", "Superseded by newer chat/speech")
                 }
-                .addOnCompleteListener {
-                    releaseTranslatorUse(managed)
-                }
+                pendingInferences.add(
+                    PendingInference(priority, ++inferenceSeq, genAtStart, clean, resolvedFrom, toLang, startMs, result),
+                )
+            }
+            pumpNextInference()
         }
 
         if (autoDownload) {
@@ -698,8 +706,64 @@ internal class OfflineTranslateChannel(private val appContext: Context) {
         }
     }
 
+    // Keep only one task in ML Kit's FIFO so later captions can overtake queued chat.
+    private fun pumpNextInference() {
+        val job = synchronized(inferLock) {
+            if (disposed || activeInferences != 0) return
+            val next = pendingInferences.poll() ?: return
+            activeInferences++
+            next
+        }
+        var managed: ManagedTranslator? = null
+        fun finish() {
+            managed?.let { releaseTranslatorUse(it) }
+            synchronized(inferLock) { activeInferences-- }
+            pumpNextInference()
+        }
+        fun fail(err: Exception?) {
+            cacheInitialized = false
+            postError(job.result, "translate_failed", err?.message ?: "Offline translation failed")
+        }
+        try {
+            managed = acquireTranslator(job.from, job.to, job.generation)
+            val client = managed?.client
+            if (client == null) {
+                postError(job.result, "disposed", "Translator session was released")
+                finish()
+                return
+            }
+            client.translate(job.text).addOnCompleteListener { task ->
+                try {
+                    if (task.isSuccessful) {
+                        val elapsed = (SystemClock.elapsedRealtime() - job.startMs).coerceAtLeast(1)
+                        postSuccess(
+                            job.result,
+                            mapOf(
+                                "text" to task.result,
+                                "sourceLang" to job.from,
+                                "latencyMs" to elapsed.toInt(),
+                                "sameLanguage" to false,
+                            ),
+                        )
+                    } else {
+                        fail(task.exception)
+                    }
+                } finally {
+                    finish()
+                }
+            }
+        } catch (err: Exception) {
+            fail(err)
+            finish()
+        }
+    }
+
     private fun releaseTranslators() {
-        releaseGen.incrementAndGet()
+        synchronized(inferLock) {
+            releaseGen.incrementAndGet()
+            pendingInferences.forEach { postError(it.result, "disposed", "Translator session was released") }
+            pendingInferences.clear()
+        }
         val toClose = synchronized(translatorLock) {
             evictTranslatorsLocked { true }
         }

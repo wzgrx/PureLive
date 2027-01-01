@@ -277,26 +277,7 @@ List<SyncPart> restorePartsIn(Map<String, Object?> data) {
 Map<String, Object?> selectedRestoreData(Map<String, Object?> data, Set<SyncPart>? parts) {
   if (parts == null) return data;
   final sectioned = syncPartsSplittable(data);
-  final picked = sectioned ? pickSyncParts(data, parts) : _pickFlatRestore(data, parts);
-
-  // Old room assignments can be keyed by room number alone. Resolve those
-  // against the source identities before discarding unselected room lists.
-  final key = sectioned ? 'tags' : 'custom_tags_data';
-  final tags = picked[key];
-  if (tags is Map && (!parts.contains(SyncPart.follows) || !parts.contains(SyncPart.history))) {
-    final links = tags['roomTagsMap'];
-    if (links is Map && links.keys.any((id) => !'$id'.contains(':'))) {
-      final favorite = sectioned ? data['favorite'] : data;
-      final history = sectioned ? data['history'] : data;
-      final source = LegacySnapshot.fromBackup({
-        if (favorite is Map) 'favoriteRooms': favorite['favoriteRooms'],
-        if (history is Map) 'historyRooms': history['historyRooms'],
-        'custom_tags_data': {'roomTagsMap': links},
-      });
-      picked[key] = {...tags.cast<String, Object?>(), 'roomTagsMap': source.roomTags};
-    }
-  }
-  return picked;
+  return sectioned ? pickSyncParts(data, parts) : _pickFlatRestore(data, parts);
 }
 
 // The UI takes flat files whole. Direct callers can still provide a subset,

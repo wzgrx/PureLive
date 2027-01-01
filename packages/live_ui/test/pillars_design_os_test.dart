@@ -432,5 +432,42 @@ void main() {
       expect(find.text('极客密表测试直播间 · 万级关注快速扫台'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'LiveIslandHost promotes frontmost undo action focus after top toast expires and handles ActivateIntent',
+      (tester) async {
+        var undone = 0;
+        late BuildContext hostCtx;
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(navigationMode: NavigationMode.directional),
+            child: LiveUiScope(
+              config: const LiveUiConfig(),
+              child: MaterialApp(
+                home: LiveIslandHost(
+                  child: Builder(
+                    builder: (ctx) {
+                      hostCtx = ctx;
+                      return const Scaffold();
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        LiveIsland.showUndo(hostCtx, message: '已取消关注', onUndo: () => undone++);
+        await tester.pump();
+        LiveIsland.show(hostCtx, '已刷新列表', duration: const Duration(milliseconds: 500));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump();
+        final focused = FocusManager.instance.primaryFocus?.context;
+        expect(focused, isNotNull);
+        Actions.invoke(focused!, const ActivateIntent());
+        await tester.pump();
+        expect(undone, 1);
+      },
+    );
   });
 }

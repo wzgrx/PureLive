@@ -84,7 +84,30 @@ extension _MultiviewPageChrome on _MultiviewPageState {
     } else {
       _chromePointers.remove(pointer);
     }
+    _wakePointer();
     _armChromeTimer();
+  }
+
+  void _wakePointer({bool arm = true}) {
+    _pointerIdleTimer?.cancel();
+    _pointerIdleTimer = null;
+    if (_pointerIdle && mounted) {
+      _mutate(() => _pointerIdle = false);
+    } else {
+      _pointerIdle = false;
+    }
+    if (arm) _armPointerIdleTimer();
+  }
+
+  void _armPointerIdleTimer() {
+    _pointerIdleTimer?.cancel();
+    _pointerIdleTimer = null;
+    if (!mounted || _mobile || _mode == _DisplayMode.normal || _holdingChrome) return;
+    _pointerIdleTimer = Timer(const Duration(seconds: 3), () {
+      _pointerIdleTimer = null;
+      if (!mounted || _mobile || _mode == _DisplayMode.normal || _holdingChrome) return;
+      if (!_pointerIdle) _mutate(() => _pointerIdle = true);
+    });
   }
 
   bool get _holdingChrome {
@@ -109,6 +132,11 @@ extension _MultiviewPageChrome on _MultiviewPageState {
     _chromeTimer?.cancel();
     _chromeTimer = null;
     if (!mounted) return;
+    if (_mode == _DisplayMode.normal || _holdingChrome) {
+      _wakePointer(arm: false);
+    } else if (!_pointerIdle && _pointerIdleTimer == null) {
+      _armPointerIdleTimer();
+    }
     if (!_barVisible) _pointerOverFocusControls = false;
     if (_mode == _DisplayMode.normal || !_barVisible) return;
     final focus = _controller.layout == MultiviewLayout.focus || _controller.overlayConfig.enabled;
@@ -131,6 +159,7 @@ extension _MultiviewPageChrome on _MultiviewPageState {
     }
     _mutate(() {
       _mode = mode;
+      _pointerIdle = false;
       _pointerOverChrome = false;
       _pointerOverFocusControls = false;
       _chromePointers.clear();
@@ -143,6 +172,7 @@ extension _MultiviewPageChrome on _MultiviewPageState {
           !_controller.overlayConfig.enabled;
     });
     _armChromeTimer();
+    _armPointerIdleTimer();
     if (!_mobile) {
       // The whole window on desktops (window_manager).
       if (mode == _DisplayMode.fullscreen || previous == _DisplayMode.fullscreen) {

@@ -813,9 +813,10 @@ void main() {
       final connection = DouyuDanmakuConnection(connector: connector.call);
       final events = _record(connection);
       await connection.connect(_args);
-      expect(DouyuDanmakuProtocol.endpoints, hasLength(6));
+      const ports = [8502, 8503, 8504, 8505, 8501, 8506];
+      expect(DouyuDanmakuProtocol.endpoints, [for (final port in ports) Uri.parse('wss://danmuproxy.douyu.com:$port')]);
       expect(DouyuDanmakuProtocol.endpoints.last, DouyuDanmakuProtocol.endpoint);
-      expect(connector.endpoints, [Uri.parse('wss://danmuproxy.douyu.com:8501')]);
+      expect(connector.endpoints, [Uri.parse('wss://danmuproxy.douyu.com:8502')]);
       expect(connector.headers.single, isEmpty);
       expect(connector.protocols.single, isNull);
       expect(events, [const DanmakuReady()]);
@@ -977,7 +978,7 @@ void main() {
       await connection.close();
     });
 
-    test('falls back to a working port when earlier endpoints fail', () async {
+    test('tries 8503 next when 8502 times out, then falls back to 8506 if the other ports fail', () async {
       final delays = <Duration>[];
       final requested = <Uri>[];
       final channels = <_FakeChannel>[];
@@ -985,6 +986,7 @@ void main() {
       final connection = DouyuDanmakuConnection(
         connector: (endpoint, {required headers, required protocols, required route, required connectTimeout}) async {
           requested.add(endpoint);
+          if (endpoint.port == 8502) throw TimeoutException('connect', connectTimeout);
           if (endpoint != working) throw const SocketException('unreachable');
           final channel = _FakeChannel();
           channels.add(channel);
@@ -996,6 +998,7 @@ void main() {
         await connection.connect(_args);
         await _until(() => connection.isConnected);
       });
+      expect(requested.take(2).map((uri) => uri.port), [8502, 8503]);
       expect(requested, DouyuDanmakuProtocol.endpoints);
       expect(delays, List.filled(DouyuDanmakuProtocol.endpoints.length - 1, const Duration(seconds: 1)));
       expect(channels.single.sent, DouyuDanmakuProtocol.joinPackets(_roomId));

@@ -227,7 +227,7 @@ void main() {
     // M13.16: the platform's bundled emoticons are pictures in the chat list.
     expect(emotes.tableOf(SiteIds.bilibili).codes, contains('[dog]'));
     danmaku.chat('好[dog]');
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
     final pictures = tester.widgetList<Image>(
       find.descendant(of: find.byKey(const ValueKey('live-play-chat')), matching: find.byType(Image)),
     );

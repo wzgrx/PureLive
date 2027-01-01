@@ -314,7 +314,7 @@ class LiveIslandHostState extends State<LiveIslandHost> {
           tone: item.tone,
           icon: item.icon,
           actionLabel: item.actionLabel,
-          focusAction: item.id == _seq && MediaQuery.navigationModeOf(context) == NavigationMode.directional,
+          focusAction: depth == 0 && MediaQuery.navigationModeOf(context) == NavigationMode.directional,
           onAction: item.onAction == null
               ? null
               : () {

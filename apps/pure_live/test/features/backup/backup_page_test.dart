@@ -351,8 +351,8 @@ void main() {
       // "apps and settings").
       expect(find.text('新建备份'), findsOneWidget);
       await tester.tap(find.text('应用与设置（不含敏感数据）'));
-      await _settle(tester);
       final file = File(p(folder, 'purelive_2026-10-01T20_00_00.json.gz'));
+      await _waitForFile(tester, file);
       expect(file.existsSync(), isTrue);
       expect(file.readAsBytesSync().take(2), [0x1f, 0x8b], reason: 'gzipped (J03.1)');
       final saved = BackupService.decode(file.readAsBytesSync());
@@ -375,8 +375,8 @@ void main() {
 
       // App only: no settings section, the name says so, the row shows it.
       await tester.tap(find.text('仅应用'));
-      await _settle(tester);
       final data = File(p(folder, 'purelive_data_2026-10-01T20_00_00.json.gz'));
+      await _waitForFile(tester, data);
       expect(data.existsSync(), isTrue);
       final appOnly = BackupService.decode(data.readAsBytesSync());
       expect(appOnly['settingsIncluded'], isFalse);
@@ -408,8 +408,8 @@ void main() {
       await tester.tap(find.text('创建备份'));
       await _settle(tester);
       await tester.tap(find.text('应用与设置（含敏感数据）'));
-      await _settle(tester);
       final full = File(p(folder, 'purelive_2026-10-01T20_00_00.json.gz'));
+      await _waitForFile(tester, full);
       final withAccounts = BackupService.decode(full.readAsBytesSync());
       expect(withAccounts['settingsIncluded'], isTrue);
       expect(withAccounts['sensitiveDataIncluded'], isTrue);
@@ -1155,6 +1155,17 @@ Future<void> _settle(WidgetTester tester) async {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
     await tester.pump(const Duration(milliseconds: 50));
   }
+}
+
+/// Waits for `BackupService.writeFile`'s off-isolate gzip + atomic rename to finish under CI load.
+Future<void> _waitForFile(WidgetTester tester, File file) async {
+  for (var i = 0; i < 60; i++) {
+    final ready = (await tester.runAsync(() async => file.existsSync())) ?? false;
+    if (ready) break;
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await _settle(tester);
 }
 
 double _top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text).first).dy;

@@ -205,6 +205,9 @@ final class OfflineHyMtEngine {
   /// Whether another request is currently occupying the worker isolate.
   bool get isBusy => _activeJob != null || _queue.isNotEmpty;
 
+  /// Whether ordinary chat should yield to queued work or an active caption.
+  bool get hasPendingUrgentWork => _queue.hasPendingUrgentWork || _activeJob?.lane == OfflineHyMtLane.speechFinal;
+
   static bool get _isSupportedPlatform =>
       defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.linux ||
@@ -439,9 +442,11 @@ final class OfflineHyMtEngine {
       return controller.stream;
     }
 
+    final resolvedLane = lane ?? (priority ? OfflineHyMtLane.speechFinal : OfflineHyMtLane.chat);
     final cancelPtr = calloc<Int32>()..value = 0;
     final job = PendingHyMtJob(
       reqId: ++_reqSeq,
+      lane: resolvedLane,
       requestId: requestId,
       itemId: itemId,
       prompt: prompt,
@@ -454,18 +459,18 @@ final class OfflineHyMtEngine {
     );
 
     void onCancel() {
-      if (job.streamClosed) return;
-      if (!job.nativeFreed) job.cancelFlagPtr.value = 1;
-      // Active flags remain owned by the worker until done or exit.
-      job.close(cancelled: true);
+      job.cancel();
       if (_queue.remove(job)) job.freeNative();
     }
 
     job.cancelListener = onCancel;
     cancelToken?.addListener(onCancel);
     controller.onCancel = onCancel;
-    final dropped = _queue.enqueue(lane ?? (priority ? OfflineHyMtLane.speechFinal : OfflineHyMtLane.chat), job);
-    dropped?.retire();
+    _queue.enqueue(resolvedLane, job)?.retire();
+    final active = _activeJob;
+    if (resolvedLane == OfflineHyMtLane.speechFinal && active != null && active.lane == OfflineHyMtLane.chat) {
+      active.cancel();
+    }
 
     _pumpNextJob();
     return controller.stream;

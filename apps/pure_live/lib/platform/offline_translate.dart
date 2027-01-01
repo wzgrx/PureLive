@@ -288,6 +288,7 @@ final class OfflineTranslateBridge {
     String from = 'auto',
     String to = 'zh',
     bool autoDownload = false,
+    int priority = 0,
     Duration timeout = const Duration(seconds: 10),
   }) async {
     final res = await _channel
@@ -296,6 +297,7 @@ final class OfflineTranslateBridge {
           'from': from,
           'to': to,
           'autoDownload': autoDownload,
+          'priority': priority,
         })
         .timeout(timeout);
     final translated = (res?['text'] as String?) ?? '';
@@ -403,7 +405,9 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
       supportsContextWindow: hyReady,
       supportsGlossary: true,
       usesDraftPreviewTier: hyReady,
-      usesLightweightNativeChatExecutor: true,
+      usesLightweightNativeChatExecutor:
+          defaultTargetPlatform == TargetPlatform.android &&
+          (installedMlKitLanguages == null || installedMlKitLanguages!().any((lang) => lang != 'en') || !hyReady),
     );
   }
 
@@ -747,6 +751,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
     final cacheTier = canUseHyMt ? 'hymt' : 'mlkit';
     final hyMtCtxSig = canUseHyMt && !request.isChat ? _contextSignature(ctx.recentSentences) : '';
 
+    final priority = request.isChat ? (request.isSuperChat ? 1 : 0) : (request.isPreview ? 1 : 2);
     Future<({TranslationEvent? event, bool abortBatch})> translateOneWithMlKit(
       TranslationItem item,
       String text, {
@@ -766,7 +771,12 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
           enabledSlangPacks: ctx.enabledSlangPacks,
         );
         final mlKitText = request.isChat ? prepareChatForMlKit(protected.maskedText) : protected.maskedText;
-        var res = await bridge.translate(text: mlKitText, from: request.sourceLanguage, to: request.targetLanguage);
+        var res = await bridge.translate(
+          text: mlKitText,
+          from: request.sourceLanguage,
+          to: request.targetLanguage,
+          priority: priority,
+        );
         if (request.cancelToken?.isCancelled ?? false) return (event: null, abortBatch: true);
         var out = res.text.trim();
         var sameLang = res.sameLanguage;
@@ -784,6 +794,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
             final fallbackInput = request.isChat ? prepareChatForMlKit(text) : text;
             final rawRes = await bridge.translate(
               text: fallbackInput,
+              priority: priority,
               from: request.sourceLanguage,
               to: request.targetLanguage,
             );
@@ -968,9 +979,11 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
       maxTokens: dynamicMaxTokens,
     );
 
-    final batchChat = isDesktop && request.isChat && !request.isSuperChat && !request.isPreview;
+    final regularChat = request.isChat && !request.isSuperChat;
+    bool shouldYieldChat() => regularChat && hyMt.hasPendingUrgentWork;
+    final batchChat = isDesktop && regularChat && !request.isPreview;
     for (var start = 0; start < pending.length;) {
-      if (request.cancelToken?.isCancelled ?? false) return;
+      if ((request.cancelToken?.isCancelled ?? false) || shouldYieldChat()) return;
       final remaining = pending.length - start;
       final count = !batchChat
           ? 1
@@ -1022,6 +1035,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
               return;
             }
           } else if (raw == null) {
+            if (shouldYieldChat()) return;
             continue;
           }
           final outputs = raw == null ? null : HyMtPromptBuilder.parseMicroBatchOutput(raw, expectedCount: count);
@@ -1038,7 +1052,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
         }
       }
       for (final (:item, :text, tokens: dynamicMaxTokens) in slice) {
-        if (request.cancelToken?.isCancelled ?? false) return;
+        if ((request.cancelToken?.isCancelled ?? false) || shouldYieldChat()) return;
         _totalRequests++;
         final sw = Stopwatch()..start();
         final itemCacheModel = hyMt.cacheModelKey;
@@ -1084,6 +1098,7 @@ final class OnDeviceOfflineTextTranslator implements TextTranslator {
           yield TranslationResult(requestId: request.requestId, itemId: item.id, translatedText: hyMtFinal);
           continue;
         }
+        if (hyMtFailure == null && shouldYieldChat()) return;
         if (!mlKitReady) {
           if (hyMtFailure != null) yield hyMtFailure;
           continue;
