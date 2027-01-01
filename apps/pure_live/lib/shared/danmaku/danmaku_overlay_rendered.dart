@@ -16,6 +16,7 @@ final class _Rendered {
     this.animatedSlots = const [],
     this.retained = const [],
     this.bakeRatio = 1,
+    this.bakePad = _bakePadding,
   }) {
     // The frames stay while this message may still be drawn (its pictures
     // are dropped from the emoticon cache far sooner, 64 pictures to 96
@@ -25,8 +26,7 @@ final class _Rendered {
     }
   }
 
-  /// The vector recording; the bitmap ([_image]) draws the message once it
-  /// lands, and both are freed together.
+  /// The vector recording survives reclamation of its idle bitmap.
   ui.Picture? _picture;
   final double width;
   final double height;
@@ -36,6 +36,9 @@ final class _Rendered {
   /// change cannot bake a queued recording at another scale.
   final double bakeRatio;
 
+  /// Logical padding on each side of the recording.
+  final double bakePad;
+
   /// The animated emoticons, left to right; empty when the message holds none.
   final List<_AnimatedSlot> animatedSlots;
   final List<_EmoteFrames> retained;
@@ -43,7 +46,7 @@ final class _Rendered {
   /// The baked GPU bitmap; null while the vector [picture] draws the message.
   ui.Image? _image;
 
-  /// The bitmap's claim on the shared budget, given back by [_free].
+  /// The bitmap's claim on the shared budget, returned with the image.
   _BakeReservation? _reservation;
 
   /// Whether the recording may still be baked: false for a message over the
@@ -81,15 +84,22 @@ final class _Rendered {
   /// How many danmaku draw this message now.
   int get users => _users;
 
+  /// Keeps the cached recording available to draw and bake again.
+  void releaseBitmap() {
+    final image = _image;
+    if (_users > 0 || _freed || image == null) return;
+    image.dispose();
+    _image = null;
+    _reservation?.release();
+    _reservation = null;
+  }
+
   /// Frees the bitmap, the budget claim, the recording and the frames, once.
   /// A later `release` or `evict` must not dispose them again.
   void _free() {
     if (_freed) return;
+    releaseBitmap();
     _freed = true;
-    _image?.dispose();
-    _image = null;
-    _reservation?.release();
-    _reservation = null;
     _picture?.dispose();
     _picture = null;
     for (final frames in retained) {

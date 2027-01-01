@@ -720,20 +720,14 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     if (!widget.held && !_size.isEmpty) enteredStanding = _enter().standing;
     _bakePending();
     final moving = _moving;
-    // A visible view can receive fewer ticks than the display reports. Once
-    // delivered ticks already meet the user's cap, do not halve them again.
-    final cap = widget.fps;
-    final deliveredAtCap =
-        cap != null &&
-        cap > 0 &&
-        delta > Duration.zero &&
-        delta.inMicroseconds >= (Duration.microsecondsPerSecond / cap).floor();
-    final painted = _paintedAt;
-    // The half-period slack follows the frames actually delivered, not the
-    // rate the display reports: a reported 60 Hz on a 120 Hz cadence must
-    // paint every other refresh, not alternate one and two.
-    final slack = _pacing.vsyncMicros?.toDouble() ?? _period;
-    final due = painted == null || deliveredAtCap || (elapsed - painted).inMicroseconds >= _interval - slack / 2;
+    final due = _pacing.isDue(
+      elapsed: elapsed,
+      paintedAt: _paintedAt,
+      delta: delta,
+      fallbackPeriod: _period,
+      fallbackInterval: _interval,
+      cap: widget.fps,
+    );
     // Leaving messages and standing ones entering paint at once; scrolling
     // entries ride the cap's cadence, so a busy stream cannot push the layer
     // past it.
@@ -770,7 +764,7 @@ class DanmakuOverlayState extends State<DanmakuOverlay>
     for (final item in _items) {
       item.picture.release();
     }
-    _bake.queue.clear();
+    _bake.dispose(_pictures);
     _pictures.dispose();
     _images.dispose();
     _frame.dispose();

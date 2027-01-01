@@ -65,7 +65,7 @@ class _DanmakuPainter extends CustomPainter {
     if (image != null) {
       state._bake.imageDraws++;
       final ratio = picture.bakeRatio;
-      final pad = _bakePadDev(ratio) / ratio;
+      final pad = _bakePadDev(ratio, picture.bakePad) / ratio;
       _imagePaint.filterQuality = (dpr - ratio).abs() < 1e-3 ? FilterQuality.none : FilterQuality.low;
       canvas
         ..save()

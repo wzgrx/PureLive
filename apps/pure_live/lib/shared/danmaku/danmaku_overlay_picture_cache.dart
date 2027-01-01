@@ -43,6 +43,15 @@ extension _DanmakuRecording on DanmakuOverlayState {
     return null;
   }
 
+  double _bakePadOf(_Ink ink, {bool gift = false}) {
+    final stroke = ink.strokeColor != null && ink.strokeWidth > 0
+        ? (gift ? ink.strokeWidth : ink.strokeWidth * 0.5) + 1.0
+        : 0.0;
+    final shadow = ink.shadowColor != null ? ink.shadowOffset.abs() + ink.shadowBlur * 1.5 + 1.0 : 0.0;
+    final slant = ink.italic ? ink.fontSize * 0.18 : 0.0;
+    return math.max(_bakePadding, math.max(stroke, shadow) + slant);
+  }
+
   _Rendered _record(List<ChatSegment> segments, _Ink ink, double emoteSize, double opacity) {
     final stacked = _splitStackedBilingual(segments);
     if (stacked != null) {
@@ -232,6 +241,7 @@ extension _DanmakuRecording on DanmakuOverlayState {
       animatedSlots: slots,
       retained: retained.toList(),
       bakeRatio: _bake.ratio,
+      bakePad: _bakePadOf(ink),
     );
   }
 
@@ -333,6 +343,7 @@ extension _DanmakuRecording on DanmakuOverlayState {
       animatedSlots: slots,
       retained: retained.toList(),
       bakeRatio: _bake.ratio,
+      bakePad: _bakePadOf(ink),
     );
   }
 
@@ -463,7 +474,14 @@ extension _DanmakuRecording on DanmakuOverlayState {
     for (final painter in [fill, ?outline, ?glyphFill, ?glyphOutline]) {
       painter.dispose();
     }
-    return _Rendered(recorder.endRecording(), width, height, retained: [?frames], bakeRatio: _bake.ratio);
+    return _Rendered(
+      recorder.endRecording(),
+      width,
+      height,
+      retained: [?frames],
+      bakeRatio: _bake.ratio,
+      bakePad: _bakePadOf(ink, gift: true),
+    );
   }
 }
 

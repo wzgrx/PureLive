@@ -21,6 +21,24 @@ final class _BitmapBudget {
   int _allocated = 0;
   int _reserved = 0;
   int _images = 0;
+  final Set<_Pictures> _caches = <_Pictures>{};
+
+  void registerCache(_Pictures cache) => _caches.add(cache);
+
+  void unregisterCache(_Pictures cache) => _caches.remove(cache);
+
+  /// Try the requesting overlay first, then borrow space from idle peers.
+  bool reclaimIdleFor(int bytes, {_Pictures? preferred}) {
+    preferred?.reclaimIdleBitmaps(this, bytes);
+    if (fits(bytes)) return true;
+    _caches.removeWhere((cache) => cache._recentMap.isEmpty && cache._olderMap.isEmpty);
+    for (final cache in _caches) {
+      if (identical(cache, preferred)) continue;
+      cache.reclaimIdleBitmaps(this, bytes);
+      if (fits(bytes)) return true;
+    }
+    return false;
+  }
 
   /// Bytes of bitmaps that are alive, including ones evicted from the cache
   /// while still drawn on screen.

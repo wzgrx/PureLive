@@ -73,6 +73,11 @@ final class _BakeState {
     }
     queue.clear();
   }
+
+  void dispose(_Pictures pictures) {
+    resetQueue();
+    _sharedBakeBudget.unregisterCache(pictures);
+  }
 }
 
 /// Baking recorded messages into GPU bitmaps, budgeted per frame: a frame
@@ -109,6 +114,7 @@ extension _DanmakuBaking on DanmakuOverlayState {
       queue.remove(stale);
       stale._queuedForBake = false;
     }
+    _sharedBakeBudget.registerCache(_pictures);
     rendered._queuedForBake = true;
     queue.addLast(rendered);
   }
@@ -152,9 +158,9 @@ extension _DanmakuBaking on DanmakuOverlayState {
     final recording = rendered.picture;
     if (recording == null) return _BakeOutcome.dropped;
     final ratio = rendered.bakeRatio;
-    final pad = _bakePadDev(ratio);
-    final w = 2 * pad + (rendered.width * ratio).round();
-    final h = 2 * pad + (rendered.height * ratio).round();
+    final pad = _bakePadDev(ratio, rendered.bakePad);
+    final w = 2 * pad + (rendered.width * ratio).ceil();
+    final h = 2 * pad + (rendered.height * ratio).ceil();
     if (w <= 0 || h <= 0 || w > _maxBakeDimension || h > _maxBakeDimension) {
       rendered._bakeable = false;
       return _BakeOutcome.dropped;
@@ -165,8 +171,7 @@ extension _DanmakuBaking on DanmakuOverlayState {
       return _BakeOutcome.dropped;
     }
     var reservation = _sharedBakeBudget.reserve(bytes);
-    if (reservation == null) {
-      _pictures.makeRoomFor(_sharedBakeBudget, bytes);
+    if (reservation == null && _sharedBakeBudget.reclaimIdleFor(bytes, preferred: _pictures)) {
       reservation = _sharedBakeBudget.reserve(bytes);
     }
     if (reservation == null) return _BakeOutcome.noRoom;
@@ -194,7 +199,7 @@ extension _DanmakuBaking on DanmakuOverlayState {
       if (bake != null) {
         image = await bake(recording, w, h);
       } else {
-        final padded = _bakeRecording(recording, ratio);
+        final padded = _bakeRecording(recording, ratio, rendered.bakePad);
         try {
           image = await padded.toImage(w, h);
         } finally {
@@ -230,8 +235,8 @@ extension _DanmakuBaking on DanmakuOverlayState {
   /// the bitmap would otherwise clip strokes that leave the logical box and
   /// hold the glyphs at logical size in the corner of a larger image. The
   /// whole-pixel padding keeps the recording's origin on the bitmap's grid.
-  ui.Picture _bakeRecording(ui.Picture recording, double ratio) {
-    final pad = _bakePadDev(ratio);
+  ui.Picture _bakeRecording(ui.Picture recording, double ratio, double padLogical) {
+    final pad = _bakePadDev(ratio, padLogical);
     final recorder = ui.PictureRecorder();
     Canvas(recorder)
       ..scale(ratio)
@@ -244,24 +249,22 @@ extension _DanmakuBaking on DanmakuOverlayState {
 /// The padding around a recording in its bitmap, in whole device pixels: at
 /// a fractional ratio a logical padding would put the recording's origin on a
 /// half pixel, baking every glyph at a fractional subpixel offset.
-int _bakePadDev(double ratio) => (_bakePadding * ratio).ceil();
+int _bakePadDev(double ratio, [double padLogical = _bakePadding]) => (padLogical * ratio).ceil();
 
 extension _BakingPictures on _Pictures {
-  /// Drops baked messages nobody draws, coldest first, until [bytes] fits in
-  /// [budget]. Entries on screen are skipped: the screen still draws them, so
-  /// their bytes stay accounted for.
-  bool makeRoomFor(_BitmapBudget budget, int bytes) {
-    if (budget.fits(bytes)) return true;
-    for (final map in [_olderMap, _recentMap]) {
-      for (final key in map.keys.toList()) {
-        if (budget.fits(bytes)) return true;
-        final rendered = map[key];
-        if (rendered == null || rendered.users > 0 || !rendered.baked) continue;
-        map.remove(key);
-        rendered.evict();
-      }
+  /// Release cold bitmaps first without changing the recording cache.
+  void reclaimIdleBitmaps(_BitmapBudget budget, int bytes) {
+    if (budget.fits(bytes)) return;
+    _releaseIdle(_olderMap.values, budget, bytes);
+    if (!budget.fits(bytes)) _releaseIdle(_recentMap.values, budget, bytes);
+  }
+
+  void _releaseIdle(Iterable<_Rendered> entries, _BitmapBudget budget, int bytes) {
+    for (final rendered in entries) {
+      if (rendered.users > 0 || !rendered.baked) continue;
+      rendered.releaseBitmap();
+      if (budget.fits(bytes)) return;
     }
-    return budget.fits(bytes);
   }
 }
 

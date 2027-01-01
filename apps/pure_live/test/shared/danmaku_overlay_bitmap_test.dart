@@ -9,6 +9,9 @@ import 'package:pure_live/shared/danmaku/danmaku_overlay.dart';
 LiveMessage _chat(String text) =>
     LiveMessage(type: LiveMessageType.chat, userName: 'u', message: text, color: LiveMessageColor.white);
 
+(int, int) _bakeSize(Rect rect, double ratio) =>
+    (2 * (2 * ratio).ceil() + (rect.width * ratio).ceil(), 2 * (2 * ratio).ceil() + (rect.height * ratio).ceil());
+
 /// A precious gift: it stands at the top, so it does not scroll.
 LiveMessage _gift(String words) => LiveMessage(
   type: LiveMessageType.gift,
@@ -342,6 +345,54 @@ void main() {
     }
   });
 
+  for (final (micros, cap, divisor) in [(24000, 30, 2), (6944, 60, 3)]) {
+    testWidgets('cadence: reported 60 Hz with ${micros}us ticks respects cap $cap', (tester) async {
+      final layer = _Layer(tester);
+      final fake = _BakeFake(await _images(tester, 1));
+      addTearDown(fake.disposeRemaining);
+      try {
+        await layer.pump(fps: cap);
+        layer.state.debugBake = fake.call;
+        layer.messages.add(_chat('节奏'));
+        await tester.pump();
+        final tick = Duration(microseconds: micros);
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(tick);
+        }
+        final before = layer.state.paintCount;
+        for (var i = 0; i < 24; i++) {
+          await tester.pump(tick);
+        }
+        expect(layer.state.paintCount - before, 24 ~/ divisor);
+      } finally {
+        await layer.close();
+      }
+    });
+  }
+
+  testWidgets('bake: Picture.toImage preserves whole-pixel padding at fractional scale', (tester) async {
+    const ratio = 1.25;
+    tester.view.devicePixelRatio = ratio;
+    addTearDown(tester.view.reset);
+    final layer = _Layer(tester);
+    try {
+      await layer.pump();
+      final message = _chat('真实位图');
+      layer.messages.add(message);
+      await tester.pump();
+      for (var i = 0; i < 100 && layer.state.reservedBakeBytes > 0; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump();
+      }
+      final image = layer.state.imageOf(message)!;
+      expect((image.width, image.height), _bakeSize(layer.rect(message), ratio));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(layer.state.imageDrawCount, greaterThan(0));
+    } finally {
+      await layer.close();
+    }
+  });
+
   testWidgets('bake: a device pixel ratio change rebakes new messages and keeps the ones on screen', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -356,10 +407,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(microseconds: 16667));
       final firstRect = layer.rect(first);
-      expect(fake.sizes.first, (
-        ((firstRect.width + 4) * 1).round(),
-        ((firstRect.height + 4) * 1).round(),
-      ), reason: 'baked at 1x with the stroke padding on both sides');
+      expect(fake.sizes.first, _bakeSize(firstRect, 1), reason: 'baked at 1x with the stroke padding on both sides');
       final firstImage = layer.state.imageOf(first);
       expect(firstImage, isNotNull);
       tester.view.devicePixelRatio = 2;
@@ -370,10 +418,7 @@ void main() {
       await tester.pump(const Duration(microseconds: 16667));
       expect(fake.sizes.length, 2, reason: 'another ratio, another bake');
       final secondRect = layer.rect(second);
-      expect(fake.sizes[1], (
-        ((secondRect.width + 4) * 2).round(),
-        ((secondRect.height + 4) * 2).round(),
-      ), reason: 'baked at 2x with the stroke padding on both sides');
+      expect(fake.sizes[1], _bakeSize(secondRect, 2), reason: 'baked at 2x with the stroke padding on both sides');
       expect(layer.state.imageOf(first), same(firstImage), reason: 'the one on screen keeps its bitmap');
       expect(layer.state.imageOf(second), isNotNull);
       expect(layer.state.recordCount, 2);
@@ -457,19 +502,19 @@ void main() {
     }
   });
 
-  testWidgets('bake: overlays in the process share one bitmap budget', (tester) async {
+  testWidgets('bake: overlays share one budget and reclaim only idle bitmaps across mounted layers', (tester) async {
     final first = StreamController<LiveMessage>.broadcast(sync: true);
     final second = StreamController<LiveMessage>.broadcast(sync: true);
     final retractions = StreamController<LiveRetraction>.broadcast(sync: true);
-    final fake = _BakeFake(await _images(tester, 2));
+    final fake = _BakeFake(await _images(tester, 3));
     addTearDown(fake.disposeRemaining);
-    Widget overlay(Stream<LiveMessage> messages) => SizedBox(
+    Widget overlay(Stream<LiveMessage> messages, double speed) => SizedBox(
       width: 300,
       height: 200,
       child: DanmakuOverlay(
         messages: messages,
         retractions: retractions.stream,
-        look: const DanmakuLook(),
+        look: DanmakuLook(speed: speed),
         fps: 60,
         refreshRate: 60,
       ),
@@ -480,7 +525,7 @@ void main() {
           textDirection: TextDirection.ltr,
           child: Align(
             alignment: Alignment.topLeft,
-            child: Column(children: [overlay(first.stream), overlay(second.stream)]),
+            child: Column(children: [overlay(first.stream, 800), overlay(second.stream, 120)]),
           ),
         ),
       );
@@ -503,6 +548,17 @@ void main() {
       expect(states[1].bakedCount, 1, reason: 'the counter is process-wide, like the budget');
       expect(states[0].bakedBytes, one);
       expect(states[1].bakeQueueLength, 1);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(microseconds: 16667));
+      expect(states[0].mounted, isTrue);
+      expect(states[0].flyingCount, 0);
+      expect(states[1].imageOf(waiting), isNotNull);
+      expect(states[1].bakedBytes, one);
+      await tester.pump(const Duration(seconds: 5));
+      first.add(_chat('甲甲'));
+      await tester.pump();
+      expect(states[0].recordCount, 1, reason: 'reclaiming the bitmap keeps its recording');
+      expect(states[0].bakeCount, 2);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await first.close();
