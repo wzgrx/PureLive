@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 6.1.6</b></a>
-  &nbsp;·&nbsp; <a href="docs/releases/6.1.6.md">Release Notes</a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 6.1.7</b></a>
+  &nbsp;·&nbsp; <a href="docs/releases/6.1.7.md">Release Notes</a>
   &nbsp;·&nbsp; <a href="#highlights">Highlights</a>
   &nbsp;·&nbsp; <a href="#screenshots--real-device-demos">Screenshots &amp; Demos</a>
   &nbsp;·&nbsp; <a href="#features">Features</a>
@@ -41,7 +41,7 @@ Pure Live is a third-party cross-platform live-stream aggregator that brings Chi
 
 - **4.0 – 5.x Ground-Up Rewrite**: Modular pure-Dart workspace packages, unified `libmpv` playback, FFmpeg recording, Drift SQLite storage, official sign-in for 8 platforms, 15 UI languages, stepless floating window, multiview, public replays, WebDAV, and LAN sync.
 - **6.0 Native Media Center Redesign**: Full Wave 0–3 cross-platform UI redesign with 120Hz frame budgets, translucent non-dimming fluid sheets, floating capsule navigation, OLED pure-black + Forced-Dark cinema protection, merged quality/line switcher, and a streamlined 4-group × 12-entry Settings IA.
-- **6.1.3 – 6.1.6 Dedicated Cloud MT Protocol, System Proxy & Read-Only Bridge, Unified LAN Merge Sync, Apple/Linux Kick Support & Hardened Governance** — Auto-detects dedicated cloud MT models (`Hunyuan-MT-7B`, `HY-MT1.5`, `Seed-X`, `NLLB`, `OPUS-MT`, `MADLAD`) with clean plain-text prompts plus manual override (#391), adds OS System Proxy mode (`ProxyRoutingMode.system`), default read-only external client relay, and outer VPN conflict detection alongside embedded `sing-box v1.14.13` (#389), unifies LAN device sync onto the non-destructive `RestoreMode.merge` backup kernel with device-local WebDAV schedule isolation (#390), and enables Kick across iOS, iPadOS, macOS, and Linux (#392); builds on 4-layer speech-first translation preemption (#388), 6-port Douyu danmaku failover (#385 / PR #386), MultiView fullscreen cursor auto-hide (#387), TV/backup/in-room replay upgrades (PR #371–#373), and parallelized CI gates (91/91 tracked dependencies at latest). See the [changelog](docs/releases/CHANGELOG.md) and [6.1.6 release notes](docs/releases/6.1.6.md).
+- **6.1.3 – 6.1.7 Unified Android TV D-Pad Focus, Windows One-Click Setup Installer, Stale-Proof Update Feed, Dedicated Cloud MT, System Proxy & Cross-Platform Kick** — Unifies Android TV D-Pad white focus frames, two-stage OK-to-adjust sliders, and full remote focusability in Live Subtitles & Translation (#393) plus linear vertical traversal in Version Update (#396), restores dual Windows `setup.exe` (Inno Setup `7.1.1`) + `portable.zip` releases for one-click in-app upgrades (#394), and races first-party GitHub `/releases/latest` metadata with automated jsDelivr cache purging (#395); builds on dedicated cloud MT plain-text prompts (#391), OS System Proxy & read-only bridge (#389), unified LAN merge sync (#390), Apple/Linux Kick support (#392), 4-layer speech-first preemption (#388), and parallelized CI gates (91/91 tracked dependencies at latest). See the [changelog](docs/releases/CHANGELOG.md) and [6.1.7 release notes](docs/releases/6.1.7.md).
 
 ## Highlights
 
