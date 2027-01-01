@@ -10,6 +10,7 @@ import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/platform/platform_services.dart';
 import 'package:pure_live/platform/system_access.dart';
 import 'package:pure_live/routes/app_navigator.dart';
+import 'package:pure_live/shared/backup/backup_data.dart';
 import 'package:pure_live/shared/backup/sync_parts.dart';
 import 'package:pure_live/shared/net/lan_address.dart';
 import 'package:pure_live/shared/version/app_version.dart';
@@ -58,7 +59,7 @@ final class RemoteSyncDevice {
   String get address => '$ip:$port';
 }
 
-/// Asks the user whether [remoteAddress] may read (`export`) or replace
+/// Asks the user whether [remoteAddress] may read (`export`) or update
 /// (`import`) this device's settings.
 typedef RemoteSyncConfirm = Future<bool> Function(String action, String remoteAddress);
 
@@ -117,13 +118,16 @@ class RemoteSyncService extends ChangeNotifier {
   /// Wrong pairing codes before the code changes.
   static const int maxWrongCodes = 10;
 
-  /// Asks the user about an incoming request; refused without it (and
-  /// without [chooseImport] for an import).
+  /// Asks the user about exports and imports without a dedicated chooser.
   RemoteSyncConfirm? confirm;
 
   /// Asks the user which parts of incoming settings to apply; when set it
   /// answers imports instead of [confirm].
   RemoteSyncChooseImport? chooseImport;
+
+  /// Takes precedence over [chooseImport] and the sender's mode. Null refuses the import.
+  Future<({Set<SyncPart> parts, RestoreMode mode})?> Function(String remoteAddress, Map<String, Object?> settings)?
+  chooseImportWithMode;
 
   HttpServer? _server;
   RawDatagramSocket? _discovery;
@@ -319,12 +323,14 @@ class RemoteSyncService extends ChangeNotifier {
     if (action == null) return await _reply(response, 405, 'Method Not Allowed');
     // Read the body before asking: a bad packet is refused without a prompt.
     Map<String, Object?>? settings;
+    var effectiveMode = RestoreMode.replace;
     if (action == 'import') {
       final body = await utf8.decoder.bind(request).join();
       final packet = body.trim().isEmpty ? null : jsonDecode(body);
       if (packet is! Map || packet['type'] != RemoteSyncProtocol.syncType || packet['settings'] is! Map) {
         return await _reply(response, 400, 'Invalid sync packet');
       }
+      if (RemoteSyncProtocol.modeOf(packet) == 'merge') effectiveMode = RestoreMode.merge;
       // Only the sections the sender lists; all of them without a list (3.x,
       // older v4, a whole send).
       settings = withinSyncSections(
@@ -332,19 +338,27 @@ class RemoteSyncService extends ChangeNotifier {
         RemoteSyncProtocol.sectionsOf(packet),
       );
       try {
-        LegacySnapshot.fromBackup(settings);
+        LegacySnapshot.fromBackup(settings, recognizesAppData: hasAppBackupData);
       } on FormatException {
         return await _reply(response, 400, 'Invalid sync packet');
       }
     }
     final ask = confirm;
     final choose = chooseImport;
+    final chooseWithMode = chooseImportWithMode;
     final remote = request.connectionInfo?.remoteAddress.address ?? '';
     var allowed = false;
     // The parts the user keeps; null applies everything the packet has.
     Set<SyncPart>? parts;
     try {
-      if (settings != null && choose != null) {
+      if (settings != null && chooseWithMode != null) {
+        final choice = _disposed ? null : await chooseWithMode(remote, settings);
+        if (choice != null) {
+          parts = choice.parts;
+          effectiveMode = choice.mode;
+          allowed = parts.isNotEmpty;
+        }
+      } else if (settings != null && choose != null) {
         parts = _disposed ? null : await choose(remote, settings);
         allowed = parts != null && parts.isNotEmpty;
       } else {
@@ -355,13 +369,12 @@ class RemoteSyncService extends ChangeNotifier {
     }
     if (!allowed) return await _reply(response, 403, 'Rejected on the device');
     if (settings == null) {
-      final exported = await BackupService(store).exportAll(includeSensitiveData: includeAccounts);
-      return await _reply(response, 200, 'ok', exported);
+      return await _reply(response, 200, 'ok', await outgoing());
     }
     syncing = true;
     _changed();
     try {
-      await BackupService(store).restoreAll(onlySyncParts(settings, parts));
+      await _restore(settings, parts, effectiveMode);
       return await _reply(response, 200, 'ok', true);
     } on Object {
       return await _reply(response, 500, 'apply settings failed');
@@ -382,7 +395,12 @@ class RemoteSyncService extends ChangeNotifier {
 
   /// What a send carries: this device's settings in 3.x's backup layout,
   /// with account cookies and WebDAV servers only with [includeAccounts].
-  Future<Map<String, Object?>> outgoing() => BackupService(store).exportAll(includeSensitiveData: includeAccounts);
+  Future<Map<String, Object?>> outgoing() => exportBackup(
+    BackupService(store),
+    store,
+    BackupScope.all,
+    contents: includeAccounts ? BackupContents.sensitive : BackupContents.settings,
+  );
 
   /// Whether the device at `ip:port` takes parts on their own (its status
   /// says [RemoteSyncProtocol.partsKey]); false for 3.x, upstream pure_live
@@ -415,23 +433,23 @@ class RemoteSyncService extends ChangeNotifier {
   /// other device applied them (3.x `syncToAddress`). With [parts] that
   /// leave something out, only those parts travel and the packet lists its
   /// sections; send them only to a device that [takesParts].
-  Future<bool> send(String ip, int port, String code, {Set<SyncPart>? parts}) => _busy(() async {
-    final settings = await outgoing();
-    final packet = syncPartsLeaveOut(settings, parts)
-        ? _partialPacket(pickSyncParts(settings, parts!))
-        : RemoteSyncProtocol.settingsPacket(settings: settings);
+  Future<bool> send(String ip, int port, String code, {Set<SyncPart>? parts, RestoreMode? mode}) => _busy(() async {
+    var settings = await outgoing();
+    List<String>? sections;
+    if (syncPartsLeaveOut(settings, parts)) {
+      settings = pickSyncParts(settings, parts!);
+      sections = syncSectionsOf(settings);
+    }
+    final packet = RemoteSyncProtocol.settingsPacket(settings: settings, sections: sections, mode: mode?.name);
     final answer = await _request('POST', ip, port, code, packet);
     return answer is Map && answer['data'] == true;
   });
 
-  static Map<String, Object?> _partialPacket(Map<String, Object?> settings) =>
-      RemoteSyncProtocol.settingsPacket(settings: settings, sections: syncSectionsOf(settings));
-
   /// Takes the settings of `ip:port` with [code] and applies them here;
   /// true on success (3.x `getRemoteSettings` + import).
-  Future<bool> receive(String ip, int port, String code) async {
+  Future<bool> receive(String ip, int port, String code, {RestoreMode mode = RestoreMode.merge}) async {
     final settings = await fetch(ip, port, code);
-    return settings != null && await apply(settings);
+    return settings != null && await apply(settings, mode: mode);
   }
 
   /// Reads the settings of `ip:port` with [code] without applying them (the
@@ -450,10 +468,23 @@ class RemoteSyncService extends ChangeNotifier {
 
   /// Applies settings [fetch] read, only [parts] of them when given (the
   /// rest stays as it is); true on success.
-  Future<bool> apply(Map<String, Object?> settings, {Set<SyncPart>? parts}) => _busy(() async {
-    await BackupService(store).restoreAll(onlySyncParts(settings, parts));
-    return true;
-  });
+  Future<bool> apply(Map<String, Object?> settings, {Set<SyncPart>? parts, RestoreMode mode = RestoreMode.merge}) =>
+      _busy(() async {
+        await _restore(settings, parts, mode);
+        return true;
+      });
+
+  Future<void> _restore(Map<String, Object?> settings, Set<SyncPart>? selected, RestoreMode mode) async {
+    // Replace clears every selected part. A LAN packet can omit whole parts,
+    // including accounts, even when the receiver accepts everything.
+    var parts = selected;
+    if (mode == RestoreMode.replace) {
+      final present = (syncPartsSplittable(settings) ? restorePartsIn(settings) : syncPartCounts(settings).keys)
+          .toSet();
+      parts = selected?.intersection(present) ?? present;
+    }
+    await restoreBackup(BackupService(store), store, settings, BackupScope.all, parts: parts, mode: mode);
+  }
 
   /// Lists [device] as heard on the network (tests).
   @visibleForTesting

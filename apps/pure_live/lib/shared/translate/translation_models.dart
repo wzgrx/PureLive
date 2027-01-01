@@ -47,6 +47,7 @@ final class CloudProviderSelection {
     this.textPreset = OpenAiProviderPreset.deepseek,
     this.useDeepL = false,
     this.textModel = 'deepseek-flash',
+    this.plainTextMtMode = false,
     this.deepLModelType = 'prefer_quality_optimized',
     this.deepLGlossaryId = '',
     this.speechPreset = CloudSpeechPreset.inheritTextProvider,
@@ -74,6 +75,7 @@ final class CloudProviderSelection {
       textModel: !useDeepL && preset == OpenAiProviderPreset.deepseek && textModel == 'deepseek-chat'
           ? preset.defaultModel
           : textModel,
+      plainTextMtMode: raw['plainTextMtMode'] == true,
       deepLModelType: raw['deepLModelType'] is String ? raw['deepLModelType']! as String : 'prefer_quality_optimized',
       deepLGlossaryId: raw['deepLGlossaryId'] is String ? raw['deepLGlossaryId']! as String : '',
       speechPreset: speechPreset,
@@ -90,6 +92,9 @@ final class CloudProviderSelection {
 
   /// Model name for text translation.
   final String textModel;
+
+  /// Forces plain-text translation even when the model name is unrecognized.
+  final bool plainTextMtMode;
 
   /// DeepL translation model preference.
   final String deepLModelType;
@@ -116,6 +121,24 @@ final class CloudProviderSelection {
   /// Provider key used in [TranslationSecretStore].
   String get textProviderKey => useDeepL ? 'deepl' : textPreset.name;
 
+  /// Whether the selected model is recognized as a dedicated translation model.
+  bool get isAutoDedicatedMtModel => isDedicatedMtModelName(textModel, preset: textPreset);
+
+  /// Whether the selected provider uses manual or automatic plain-text translation.
+  bool get effectivePlainTextMtMode => !useDeepL && (plainTextMtMode || isAutoDedicatedMtModel);
+
+  /// Checks a model name using the translator's provider profile.
+  static bool isDedicatedMtModelName(String model, {OpenAiProviderPreset preset = OpenAiProviderPreset.openai}) {
+    return resolveCloudModelProfile(
+      providerId: preset.id,
+      host: '',
+      model: model,
+      disableThinking: true,
+      isLocalLlamaServer: preset == OpenAiProviderPreset.llamaServer,
+      isLocalOllama: preset == OpenAiProviderPreset.ollama,
+    ).isDedicatedMt;
+  }
+
   /// Whether speech has its own credentials and endpoint.
   bool get hasDecoupledSpeechProvider => speechPreset != CloudSpeechPreset.inheritTextProvider;
 
@@ -138,6 +161,7 @@ final class CloudProviderSelection {
     OpenAiProviderPreset? textPreset,
     bool? useDeepL,
     String? textModel,
+    bool? plainTextMtMode,
     String? deepLModelType,
     String? deepLGlossaryId,
     CloudSpeechPreset? speechPreset,
@@ -157,6 +181,7 @@ final class CloudProviderSelection {
       useDeepL: nextUseDeepL,
       textModel:
           textModel ?? (textChanged ? (nextUseDeepL ? 'deepl-api' : nextTextPreset.defaultModel) : this.textModel),
+      plainTextMtMode: plainTextMtMode ?? this.plainTextMtMode,
       deepLModelType: deepLModelType ?? this.deepLModelType,
       deepLGlossaryId: deepLGlossaryId ?? this.deepLGlossaryId,
       speechPreset: nextSpeechPreset,
@@ -170,6 +195,7 @@ final class CloudProviderSelection {
     'textPreset': textPreset.name,
     'useDeepL': useDeepL,
     'textModel': textModel,
+    if (plainTextMtMode) 'plainTextMtMode': true,
     'deepLModelType': deepLModelType,
     'deepLGlossaryId': deepLGlossaryId,
     'speechPreset': speechPreset.name,

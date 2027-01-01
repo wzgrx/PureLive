@@ -13,9 +13,12 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/remote_receiver/remote_receiver_page.dart';
 import 'package:pure_live/features/remote_receiver/remote_sync_protocol.dart';
 import 'package:pure_live/features/remote_receiver/remote_sync_service.dart';
+import 'package:pure_live/features/search/search_history.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
+import 'package:pure_live/shared/backup/backup_data.dart';
+import 'package:pure_live/shared/backup/backup_iptv.dart';
 import 'package:pure_live/shared/backup/sync_parts.dart';
 import 'package:pure_live/shared/qr_scan.dart';
 
@@ -322,6 +325,10 @@ void _partTests() {
       expect(await target.store.blockLists.list(BlockKind.keyword), ['noise']);
       expect(await _follows(target.store), ['1']);
       expect(target.store.settings.get(Settings.showSplashPage), isTrue);
+
+      target.chooseImportWithMode = (_, _) async => (parts: {SyncPart.follows}, mode: RestoreMode.merge);
+      expect(await source.send('127.0.0.1', target.port, target.pairingCode, mode: RestoreMode.replace), isTrue);
+      expect(await _follows(target.store), ['1', '2']);
     }),
   );
 
@@ -355,13 +362,55 @@ void _partTests() {
     }),
   );
 
+  test(
+    'app-only POST and LAN receive carry search, IPTV and multiview and respect the restore mode',
+    () => _withRealHttp(() async {
+      final source = await _service();
+      final target = await _service();
+      await source.start();
+      await _fill(source.store, room: '2', word: 'noise', splash: false);
+      await _fill(target.store, room: '1', word: 'spoiler', splash: true);
+      const playlist = {'id': 'p', 'name': 'News', 'format': 'm3u'};
+      const guide = {'id': 'g', 'name': 'Guide', 'source': 'https://example.invalid/epg.xml'};
+      const history = ['remote'];
+      const session = {'layout': 'grid'};
+      const playlists = [playlist];
+      const guides = [guide];
+      const data = {
+        'backupVersion': 4,
+        'settingsIncluded': false,
+        'search': {'history': history},
+        'iptvLibrary': {'playlists': playlists, 'guides': guides},
+        'multiview': {'session': session},
+      };
+      final packet = RemoteSyncProtocol.settingsPacket(settings: data, sections: syncSectionsOf(data));
+      expect(await _post(source.port, source.pairingCode, packet), HttpStatus.ok);
+      await target.store.meta.set(SearchHistory.key, '["local"]');
+      expect(await target.receive('127.0.0.1', source.port, source.pairingCode), isTrue);
+      final merged = await target.outgoing();
+      expect(searchWordsIn(merged), ['local', 'remote']);
+      expect(iptvBackupIn(merged)!.playlists.single.playlist.id, 'p');
+      expect(iptvBackupIn(merged)!.guides.single.id, 'g');
+      expect(multiviewSessionIn(merged)?['layout'], 'grid');
+      expect(await _follows(target.store), ['1', '2']);
+      expect(await target.store.blockLists.list(BlockKind.keyword), ['spoiler', 'noise']);
+      expect(await target.receive('127.0.0.1', source.port, source.pairingCode, mode: RestoreMode.replace), isTrue);
+      expect(await storedSearchWords(target.store), ['remote']);
+      expect(await _follows(target.store), ['2']);
+      expect(await target.store.blockLists.list(BlockKind.keyword), ['noise']);
+    }),
+  );
+
   test('a received backup applies only the ticked parts', () async {
     final target = await _service();
     final source = await _service();
     await _fill(target.store, room: '1', word: 'spoiler', splash: true);
     await _fill(source.store, room: '2', word: 'noise', splash: false);
     final settings = await BackupService(source.store).exportAll();
-    expect(await target.apply(settings, parts: {SyncPart.settings, SyncPart.follows}), isTrue);
+    expect(await target.apply(settings, parts: {SyncPart.follows}), isTrue);
+    expect(await _follows(target.store), ['1', '2']);
+    final parts = {SyncPart.settings, SyncPart.follows};
+    expect(await target.apply(settings, parts: parts, mode: RestoreMode.replace), isTrue);
     expect(await _follows(target.store), ['2']);
     expect(target.store.settings.get(Settings.showSplashPage), isFalse);
     expect(await target.store.blockLists.list(BlockKind.keyword), ['spoiler']);
@@ -388,12 +437,13 @@ final class _FakeSync extends RemoteSyncService {
   /// The parts of the last send and apply; null for a whole one.
   Set<SyncPart>? sentParts;
   Set<SyncPart>? appliedParts;
+  RestoreMode? appliedMode;
 
   @override
   Future<bool> takesParts(String ip, int port) async => partial;
 
   @override
-  Future<bool> send(String ip, int port, String code, {Set<SyncPart>? parts}) async {
+  Future<bool> send(String ip, int port, String code, {Set<SyncPart>? parts, RestoreMode? mode}) async {
     sent.add((ip, port, code));
     sentParts = parts;
     return true;
@@ -406,9 +456,10 @@ final class _FakeSync extends RemoteSyncService {
   }
 
   @override
-  Future<bool> apply(Map<String, Object?> settings, {Set<SyncPart>? parts}) async {
-    applied = settings;
+  Future<bool> apply(Map<String, Object?> data, {Set<SyncPart>? parts, RestoreMode mode = RestoreMode.merge}) async {
+    applied = data;
     appliedParts = parts;
+    appliedMode = mode;
     return true;
   }
 }
@@ -852,9 +903,9 @@ void _pageTests() {
     expect(find.text('来自 PureLive Windows'), findsOneWidget);
     expect(find.text('192.168.1.101:39888 · v4'), findsNWidgets(2));
     expect(find.text('接收后会这样变化：'), findsOneWidget);
-    expect(find.text('关注的直播间：0 → 1（新增 1，移除 0）'), findsOneWidget);
+    expect(find.byKey(const ValueKey('remote-sync-restore-mode')), findsOneWidget);
+    expect(find.text('关注的直播间：0 → 1（新增 1）'), findsOneWidget);
     expect(find.text('账号：对方没有开“同步账号 Cookie”，本机账号不变'), findsOneWidget);
-    expect(find.textContaining('接收会替换勾选的内容，没勾的保持不变'), findsOneWidget);
     // One part: its box, no "全选" (J05.1).
     expect(find.byKey(const ValueKey('remote-sync-part-all')), findsNothing);
     expect(find.byKey(const ValueKey('remote-sync-part-follows')), findsOneWidget);
@@ -862,6 +913,7 @@ void _pageTests() {
     await _frames(tester);
     expect(service.applied, isNotNull);
     expect(service.appliedParts, {SyncPart.follows});
+    expect(service.appliedMode, RestoreMode.merge);
     expect(_toasts, ['配置接收成功']);
   });
 
@@ -884,13 +936,20 @@ void _pageTests() {
     for (final part in ['all', 'settings', 'follows', 'keywords', 'users', 'webdav', 'accounts']) {
       expect(find.byKey(ValueKey('remote-sync-part-$part')), findsOneWidget, reason: part);
     }
+    await tester.tap(
+      find.descendant(of: find.byKey(const ValueKey('remote-sync-restore-mode')), matching: find.text('覆盖')),
+    );
+    await tester.pump();
+    expect(find.text('关注的直播间：0 → 1（新增 1，移除 0）'), findsOneWidget);
     expect(find.text('账号：对方没有登录信息，接收后本机的平台登录会被清空'), findsOneWidget);
+    expect(find.textContaining('接收会替换勾选的内容，没勾的保持不变'), findsOneWidget);
     expect(find.text('账号：对方没有开“同步账号 Cookie”，本机账号不变'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('remote-sync-part-keywords')));
     await tester.tap(find.byKey(const ValueKey('remote-sync-part-accounts')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('remote-sync-receive-confirm')));
     await _frames(tester);
+    expect(service.appliedMode, RestoreMode.replace);
     expect(service.appliedParts, isNot(contains(SyncPart.keywords)));
     expect(service.appliedParts, isNot(contains(SyncPart.accounts)));
     expect(service.appliedParts, containsAll([SyncPart.settings, SyncPart.follows, SyncPart.webdav]));
@@ -910,7 +969,7 @@ void _pageTests() {
     await _until(tester, () => find.byKey(const ValueKey('remote-sync-incoming')).evaluate().isNotEmpty);
     await _frames(tester);
     expect(find.text('设备 192.168.1.101（PureLive Windows）请求用它的设置覆盖本机设置，是否允许？'), findsOneWidget);
-    expect(find.text('关注的直播间：0 → 1（新增 1，移除 0）'), findsOneWidget);
+    expect(find.text('关注的直播间：0 → 1（新增 1）'), findsOneWidget);
     expect(find.byKey(const ValueKey('remote-sync-part-settings')), findsOneWidget);
     expect(find.byKey(const ValueKey('remote-sync-part-keywords')), findsOneWidget);
     await tester.tapAt(const Offset(5, 5));

@@ -189,6 +189,9 @@ abstract final class _SourcesWindowSettings {
   /// Active Clash selector group name for auto node switching.
   static const proxyClashGroup = StringSetting('proxyClashGroup', section: 'proxy', defaultValue: 'PROXY');
 
+  /// Allows the external bridge to switch the selected Clash node.
+  static const proxyAllowClashControl = BoolSetting('proxyAllowClashControl', section: 'iptv', defaultValue: false);
+
   /// Local loopback HTTP proxy port exposed by v2rayNG / Clash / sing-box.
   static const proxyLocalRelayPort = IntSetting(
     'proxyLocalRelayPort',
@@ -341,7 +344,12 @@ abstract final class _SourcesWindowSettings {
 
   /// Uploads a backup to the current WebDAV server while the app runs
   /// (J04.2, V01.9).
-  static const webdavAutoBackupEnabled = BoolSetting('webdavAutoBackupEnabled', section: 'backup', defaultValue: false);
+  static const webdavAutoBackupEnabled = BoolSetting(
+    'webdavAutoBackupEnabled',
+    section: 'backup',
+    defaultValue: false,
+    scope: SettingScope.local,
+  );
 
   /// Hours between automatic WebDAV backups (J04.2).
   static const webdavAutoBackupHours = IntSetting(
@@ -350,6 +358,7 @@ abstract final class _SourcesWindowSettings {
     defaultValue: 24,
     min: 1,
     max: 168,
+    scope: SettingScope.local,
   );
 
   /// What an automatic WebDAV backup holds: `all` or `follows` (J04.2).
@@ -374,6 +383,7 @@ abstract final class _SourcesWindowSettings {
     defaultValue: 7,
     min: 1,
     max: 100,
+    scope: SettingScope.local,
   );
 
   /// Automatic WebDAV backups include cookies and WebDAV passwords
@@ -382,6 +392,7 @@ abstract final class _SourcesWindowSettings {
     'webdavAutoBackupIncludeAccounts',
     section: 'backup',
     defaultValue: false,
+    scope: SettingScope.local,
   );
 
   /// Where update packages are downloaded (3.x `CacheController`'s
@@ -444,6 +455,7 @@ abstract final class _SourcesWindowSettings {
     proxySiteRulesJson,
     proxyClashApiUrl,
     proxyClashGroup,
+    proxyAllowClashControl,
     proxyLocalRelayPort,
     proxyRouteTranslation,
     proxyShowRoomBadge,

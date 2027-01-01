@@ -77,7 +77,7 @@ UpdateInfo _newer() => UpdateInfo.fromJson({
 List<ReleaseInfo> _historyWith9() => [
   ReleaseInfo(
     version: '9.0.0',
-    date: '2027-01-01',
+    date: '2099-01-01',
     buildNumber: _offeredBuild,
     changelog: '# v9\n- 改进',
     files: [
@@ -621,7 +621,7 @@ void main() {
       expect(find.text('最新'), findsOneWidget);
       expect(find.text('当前'), findsOneWidget);
       expect(find.textContaining('文件大小'), findsNothing);
-      expect(find.text('发布于 2027-01-01'), findsOneWidget);
+      expect(find.text('发布于 2099-01-01'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('release-history-mobile-9.0.0')));
       await tester.pumpAndSettle();
       // Close is above the scrolling content, at the end of the header row.

@@ -1,6 +1,6 @@
 import 'dart:math';
 
-/// The LAN sync wire format, unchanged from 3.x
+/// The LAN sync wire format, compatible with 3.x
 /// (`remote_sync_protocol.dart`), so 3.x and v4 devices sync both ways:
 /// `GET /api/remote-sync/status`, `GET`/`POST /api/remote-sync/settings`
 /// with the pairing code header, settings in 3.x's backup layout.
@@ -20,7 +20,7 @@ abstract final class RemoteSyncProtocol {
   /// Device information.
   static const String apiStatus = '/api/remote-sync/status';
 
-  /// Settings: GET reads them, POST replaces them.
+  /// Settings: GET reads them, POST imports them.
   static const String apiSettings = '/api/remote-sync/settings';
 
   /// The header with the pairing code shown on the target device; settings
@@ -80,15 +80,24 @@ abstract final class RemoteSyncProtocol {
   /// lacks to its defaults, or may, so they always get everything.
   static const String partsKey = 'syncParts';
 
+  /// Optional restore mode requested by the sender.
+  static const String modeKey = 'mode';
+
   /// The body of a settings POST; [sections] lists the sections [settings]
   /// keeps when some were left out (upstream pure_live `9483ccf03`'s optional
   /// field, same name and meaning); without it the packet is the whole
   /// backup, as 3.x sends it.
-  static Map<String, Object?> settingsPacket({required Map<String, Object?> settings, List<String>? sections}) => {
-    'type': syncType,
-    'version': 1,
-    'settings': settings,
-    'sections': ?sections,
+  static Map<String, Object?> settingsPacket({
+    required Map<String, Object?> settings,
+    List<String>? sections,
+    String? mode,
+  }) => {'type': syncType, 'version': 1, 'settings': settings, 'sections': ?sections, modeKey: ?mode};
+
+  /// The requested mode, or null for legacy packets and unknown values.
+  static String? modeOf(Map<Object?, Object?> packet) => switch (packet[modeKey]) {
+    'merge' => 'merge',
+    'replace' => 'replace',
+    _ => null,
   };
 
   /// The `sections` of a settings packet: null when it has none (a whole

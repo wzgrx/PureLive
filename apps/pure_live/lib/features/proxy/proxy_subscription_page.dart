@@ -126,8 +126,15 @@ class _ProxySubscriptionPageState extends ConsumerState<ProxySubscriptionPage> {
         ProxyRoutingMode.localBridge,
         const ValueKey('proxy-mode-localBridge'),
         '接管手机 VPN 软件（v2ray / Clash）',
-        '手机已开启 FlClash / Clash Meta / v2rayNG 时一键对接，海外走代理、国内直连',
+        '手机已开启 FlClash / Clash Meta / v2rayNG 时一键对接，默认只读转发不改动外部策略组',
         AppIcons.lanAddress,
+      ),
+      (
+        ProxyRoutingMode.system,
+        const ValueKey('proxy-mode-system'),
+        '跟随系统代理（桌面推荐）',
+        '自动读取系统 HTTP/HTTPS 代理配置，海外直播走系统代理，国内直连',
+        AppIcons.settings,
       ),
       (
         ProxyRoutingMode.manual,

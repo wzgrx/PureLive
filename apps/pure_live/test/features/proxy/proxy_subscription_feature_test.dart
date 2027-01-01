@@ -148,7 +148,16 @@ void main() {
         expect(found, hasLength(1));
         await host.connectLocalClient(found.first, clashSecret: 'my-clash-token');
         expect(host.routingMode, ProxyRoutingMode.localBridge);
-        expect(host.nodes.map((n) => n.name), containsAll(['JP-01', 'SG-01', 'KR-01']));
+        expect(host.allowClashControl, isFalse);
+        expect(host.selector.driver, isA<LocalRelayDriver>());
+        expect(host.effectivePlaybackRouteFor(SiteIds.twitch), HttpProxyRoute('127.0.0.1', dataPort.port));
+        expect(host.effectivePlaybackRouteFor(SiteIds.bilibili), const DirectRoute());
+        expect(switchedNodes, isEmpty);
+
+        await host.setAllowClashControl(true);
+        expect(host.allowClashControl, isTrue);
+        expect(store.settings.get(Settings.proxyAllowClashControl), isTrue);
+        expect(host.nodes.map((n) => n.clashProxyName).nonNulls, ['JP-01', 'SG-01', 'KR-01']);
 
         // 3. Real Stage 1 + Stage 2 selection picks geo-matched fastest node.
         await host.sweepAllNodes();
@@ -156,7 +165,7 @@ void main() {
         expect(twitchRanked.first.node.name, 'SG-01');
         final soopRanked = await host.selectBestForSite(SiteIds.soop);
         expect(soopRanked.first.node.name, 'KR-01');
-        expect(switchedNodes, containsAll(['SG-01', 'KR-01']));
+        expect(switchedNodes, ['SG-01', 'KR-01']);
 
         // 4. Both SettingsProxyPolicy and PlaybackProxyPolicy split domestic Direct vs overseas Proxy consistently.
         final appPolicy = services.proxy;
@@ -182,6 +191,46 @@ void main() {
         expect(host.siteUsesProxy(SiteIds.youtube), isTrue);
       },
     );
+
+    test('system mode follows HTTP changes and only subscription mode flags an outer VPN', () async {
+      final dir = await Directory.systemTemp.createTemp('purelive_system_proxy_');
+      final store = await _openTempStore(dir);
+      const route = HttpProxyRoute('127.0.0.1', 7890);
+      var snapshot = const SystemProxySnapshot(httpRoute: route);
+      final host = ProxySubscriptionHost(
+        store: store,
+        systemProxyProbe: () async => snapshot,
+        outerVpnProbe: () async => true,
+      );
+      addTearDown(() async {
+        host.dispose();
+        await store.close();
+        dir.deleteSync(recursive: true);
+      });
+
+      await host.setRoutingMode(ProxyRoutingMode.system);
+      expect(host.outerVpnConflictActive, isFalse);
+      expect(host.activeRelayLabel, '系统代理 127.0.0.1:7890');
+      expect(host.localRelayAlive, isTrue);
+      expect(host.effectivePlaybackRouteFor(SiteIds.twitch), route);
+      expect(host.effectivePlaybackRouteFor(SiteIds.bilibili), const DirectRoute());
+      final epoch = host.routeEpoch;
+      snapshot = const SystemProxySnapshot(socksOnlyEndpoint: '127.0.0.1:1080');
+      await host.refreshSystemProxyState();
+      expect(host.routeEpoch, greaterThan(epoch));
+      expect(host.activeRelayLabel, '系统仅 SOCKS (127.0.0.1:1080)');
+      expect(host.localRelayAlive, isFalse);
+      expect(host.statusIsError, isTrue);
+      expect(host.statusMessage, contains('HTTP / Mixed'));
+      expect(host.effectivePlaybackRouteFor(SiteIds.twitch), const DirectRoute());
+
+      snapshot = SystemProxySnapshot.none;
+      await host.refreshSystemProxyState();
+      expect(host.activeRelayLabel, '未检测到系统 HTTP 代理');
+      expect(host.statusIsError, isFalse);
+      await host.setRoutingMode(ProxyRoutingMode.subscription);
+      expect(host.outerVpnConflictActive, isTrue);
+    });
   });
 
   group('ProxySubscriptionPage widget flow', () {

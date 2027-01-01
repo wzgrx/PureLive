@@ -15,6 +15,8 @@ final class CloudModelProfile {
     required this.omitTemperature,
     required this.thinkingPayload,
     required this.isQwenMt,
+    required this.isDedicatedMt,
+    required this.supportsDedicatedMtTerms,
     required this.supportsStreamUsageOption,
     required this.inputTokenCentsPer1M,
     required this.outputTokenCentsPer1M,
@@ -35,6 +37,12 @@ final class CloudModelProfile {
 
   /// Use the dedicated translation schema.
   final bool isQwenMt;
+
+  /// Expects a single plain-text translation instruction per request.
+  final bool isDedicatedMt;
+
+  /// Accepts a terminology block before the translation instruction.
+  final bool supportsDedicatedMtTerms;
 
   /// Request a final usage frame.
   final bool supportsStreamUsageOption;
@@ -61,14 +69,27 @@ CloudModelProfile resolveCloudModelProfile({
   double? fallbackOutputCentsPer1M,
 }) {
   final name = model.trim().toLowerCase();
-  final mt = name.startsWith('qwen-mt');
+  final slug = name.substring(name.lastIndexOf('/') + 1);
+  final mt = slug.startsWith('qwen-mt');
+  final isDedicatedMt =
+      !mt &&
+      (slug.startsWith('hunyuan-mt') ||
+          slug.startsWith('hy-mt') ||
+          slug.startsWith('seed-x') ||
+          slug.contains('nllb') ||
+          slug.startsWith('opus-mt') ||
+          slug.contains('helsinki-nlp') ||
+          slug.contains('madlad') ||
+          slug.startsWith('towerinstruct') ||
+          slug.startsWith('tower-'));
+  final supportsDedicatedMtTerms = slug.startsWith('hy-mt1.5') || slug.startsWith('hy-mt3') || slug == 'hy-mt';
   final reasoning = const ['gpt-5', 'o1', 'o3', 'o4'].any(name.startsWith);
   final llama = isLocalLlamaServer || providerId == 'llama_server';
   final ollama = isLocalOllama || providerId == 'ollama';
   final go = providerId.startsWith('opencode_go') || host == 'opencode.ai' || host.endsWith('.opencode.ai');
   final deepSeek = name.startsWith('deepseek-flash') || name.startsWith('deepseek-v4');
   final options = <String, Object?>{};
-  if (disableThinking && !mt) {
+  if (disableThinking && !mt && (!isDedicatedMt || slug.contains('30b'))) {
     if (llama) {
       options['chat_template_kwargs'] = const {'enable_thinking': false};
     } else if (ollama) {
@@ -113,6 +134,8 @@ CloudModelProfile resolveCloudModelProfile({
     omitTemperature: reasoning,
     thinkingPayload: Map.unmodifiable(options),
     isQwenMt: mt,
+    isDedicatedMt: isDedicatedMt,
+    supportsDedicatedMtTerms: supportsDedicatedMtTerms,
     supportsStreamUsageOption: mt || (!llama && !ollama),
     inputTokenCentsPer1M: prompt,
     cachedInputTokenCentsPer1M: cached,

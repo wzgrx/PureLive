@@ -10,6 +10,7 @@ extension _SubscriptionSources on ProxySubscriptionHost {
         (m) => m.name == settings.get(Settings.proxyRoutingMode),
         orElse: () => ProxyRoutingMode.manual,
       );
+      _allowClashControl = settings.get(Settings.proxyAllowClashControl);
       _clashApiUrl = settings.get(Settings.proxyClashApiUrl);
       _clashGroup = settings.get(Settings.proxyClashGroup);
       _configuredRelayPort = settings.get(Settings.proxyLocalRelayPort);
@@ -26,11 +27,13 @@ extension _SubscriptionSources on ProxySubscriptionHost {
       _rebuildDriver();
       _syncSelectorState();
       if (_routingMode == ProxyRoutingMode.localBridge) {
-        if (_clashApiUrl.trim().isNotEmpty) {
+        if (_allowClashControl && _clashApiUrl.trim().isNotEmpty) {
           unawaited(_syncController());
         } else if (_selector.initialSelections.isNotEmpty) {
           unawaited(_selector.applyPinnedSelections());
         }
+      } else if (_routingMode == ProxyRoutingMode.system || _routingMode == ProxyRoutingMode.subscription) {
+        unawaited(refreshSystemProxyState());
       }
     } on Object {
       // Closed or uninitialized test stores safely default to manual mode.
@@ -74,6 +77,7 @@ extension _SubscriptionSources on ProxySubscriptionHost {
     if (_routingMode == ProxyRoutingMode.manual) {
       _routingMode = ProxyRoutingMode.subscription;
       _rebuildDriver();
+      unawaited(refreshSystemProxyState());
       routeChanged = true;
     }
     _syncSelectorState();
@@ -130,6 +134,7 @@ extension _SubscriptionSources on ProxySubscriptionHost {
       if (_routingMode == ProxyRoutingMode.manual) {
         _routingMode = ProxyRoutingMode.subscription;
         _rebuildDriver();
+        unawaited(refreshSystemProxyState());
         routeChanged = true;
         modeChanged = true;
       }

@@ -125,7 +125,12 @@ void main() {
   test('v4 export round-trips and keeps 3.x layout; accounts only when asked', () async {
     await backup.restoreAll(v3Backup(sensitive: true));
     await store.settings.set(Settings.preferredVideoCodec, 'auto');
+    final flags = [Settings.webdavAutoBackupEnabled, Settings.webdavAutoBackupIncludeAccounts];
+    final counts = [Settings.webdavAutoBackupHours, Settings.webdavAutoBackupKeep];
+    final local = <Setting<Object>, Object>{for (final key in flags) key: true, for (final key in counts) key: 3};
+    await store.settings.setAll(local);
     final plain = await backup.exportAll();
+    expect((plain['backup']! as Map).keys, unorderedEquals(['webdavAutoBackupScope', 'webdavAutoBackupFolder']));
     expect(plain['backupVersion'], 4);
     expect(plain.containsKey('cookie'), isFalse);
     expect(plain.containsKey('webdav'), isFalse);
@@ -135,7 +140,10 @@ void main() {
 
     final other = await memoryStore();
     final full = jsonDecode(jsonEncode(await backup.exportAll(includeSensitiveData: true))) as Map<String, Object?>;
+    await other.settings.setAll(local);
+    full['backup'] = {for (final key in local.keys) key.backupKey: key.defaultValue};
     await BackupService(other).restoreAll(full);
+    expect({for (final key in local.keys) key: other.settings.get(key)}, local);
     expect(other.settings.get(Settings.preferredVideoCodec), 'auto');
     expect(other.settings.get(Settings.themeMode), 'Dark');
     expect(other.secrets.cookieFor('douyu'), 'dy_auth=1');

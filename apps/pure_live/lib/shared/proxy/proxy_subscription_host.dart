@@ -10,6 +10,7 @@ import 'package:live_store/live_store.dart';
 import 'package:pure_live/app/platforms.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/platform/embedded_singbox.dart';
+import 'package:pure_live/platform/system_proxy_probe.dart';
 
 part 'proxy_relay.dart';
 part 'proxy_subscription_sources.dart';
@@ -60,6 +61,8 @@ final class ProxySubscriptionHost extends ChangeNotifier {
     required this._store,
     this._fetcher = const SubscriptionFetcher(),
     this.liveProbeOverride,
+    this.systemProxyProbe,
+    this.outerVpnProbe,
     EmbeddedSingBoxController? embeddedController,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now,
@@ -75,6 +78,12 @@ final class ProxySubscriptionHost extends ChangeNotifier {
   final DateTime Function() _clock;
   late final LiveNodeSelector _selector;
   late final PlaybackProxyPolicy _playbackPolicy;
+
+  /// Overrides native system proxy discovery.
+  final Future<SystemProxySnapshot> Function()? systemProxyProbe;
+
+  /// Overrides system tunnel detection.
+  final Future<bool> Function()? outerVpnProbe;
 
   /// Optional deterministic probe override for unit/widget tests.
   /// Returns `httpStatus` (default 200 when ok) so tests can verify 4xx/5xx rejection cleanly.
@@ -107,6 +116,10 @@ final class ProxySubscriptionHost extends ChangeNotifier {
   final Map<String, Future<void>> _selecting = {};
   bool _localRelayAlive = false;
   bool _apiLinked = false;
+  bool _allowClashControl = false;
+  SystemProxySnapshot _systemProxySnapshot = SystemProxySnapshot.none;
+  bool _outerSystemVpnDetected = false;
+  int _systemProbeGeneration = 0;
   bool _routeTranslation = false;
   bool _showRoomVpnBadge = true;
   bool _routeResolutionFailed = false;
@@ -194,18 +207,7 @@ final class ProxySubscriptionHost extends ChangeNotifier {
   int get routeEpoch => _routeEpoch;
 
   /// Active relay and verified controller state, independent of remote probe results.
-  String? get activeRelayLabel {
-    if (embeddedCoreActive) return '内置 sing-box 核心';
-    if (!_localRelayAlive) return '未连接本机代理';
-    final client = switch (_localRelayPort) {
-      10808 || 10809 => 'v2rayNG',
-      7890 || 7897 => 'Clash',
-      2080 => 'sing-box',
-      _ => _apiLinked ? 'Clash' : '本机代理',
-    };
-    final suffix = _routingMode == ProxyRoutingMode.manual ? '（仅监听）' : (_apiLinked ? ' (API 已联控)' : '');
-    return '$client :$_localRelayPort$suffix';
-  }
+  String? get activeRelayLabel => _activeRelayLabel;
 
   /// Whether Live Translation AI requests opt into smart proxy routing.
   bool get routeTranslation => _routeTranslation;
@@ -474,7 +476,7 @@ final class ProxySubscriptionHost extends ChangeNotifier {
         },
   );
 
-  /// Switches the global proxy routing mode (`manual`, `subscription`, `localBridge`).
+  /// Switches the global proxy routing mode.
   Future<void> setRoutingMode(ProxyRoutingMode mode) async {
     if (_routingMode == mode) return;
     _routingMode = mode;
@@ -502,9 +504,13 @@ final class ProxySubscriptionHost extends ChangeNotifier {
     }
     await _embeddedStartup;
     if (_disposed || _routingMode != mode) return;
+    if (mode == ProxyRoutingMode.system || mode == ProxyRoutingMode.subscription) {
+      await refreshSystemProxyState();
+      if (_disposed || _routingMode != mode) return;
+    }
     if (mode == ProxyRoutingMode.manual) {
       _localRelayAlive = false;
-    } else {
+    } else if (mode != ProxyRoutingMode.system) {
       await _checkRelay();
       await _syncController();
     }
@@ -908,14 +914,16 @@ final class ProxySubscriptionHost extends ChangeNotifier {
     }
   }
 
-  /// Attaches to a discovered client and synchronizes Clash when available.
-  Future<void> connectLocalClient(LocalClientCandidate candidate, {String clashSecret = ''}) => _applyBridge(
-    relayPort: candidate.httpPort,
-    api: candidate.clashApiUrl ?? '',
-    secret: clashSecret,
-    group: _clashGroup,
-    takeOver: true,
-  );
+  /// Attaches to a discovered client and synchronizes Clash when enabled.
+  Future<void> connectLocalClient(LocalClientCandidate candidate, {String clashSecret = '', bool? allowClashControl}) =>
+      _applyBridge(
+        relayPort: candidate.httpPort,
+        api: candidate.clashApiUrl ?? '',
+        secret: clashSecret,
+        group: _clashGroup,
+        takeOver: true,
+        allowClashControl: allowClashControl,
+      );
 
   /// Saves and checks the relay without changing the selected routing mode.
   Future<void> configureBridge({
@@ -923,7 +931,14 @@ final class ProxySubscriptionHost extends ChangeNotifier {
     String clashApiUrl = '',
     String clashSecret = '',
     String selectorGroup = 'PROXY',
-  }) => _applyBridge(relayPort: relayPort, api: clashApiUrl, secret: clashSecret, group: selectorGroup);
+    bool? allowClashControl,
+  }) => _applyBridge(
+    relayPort: relayPort,
+    api: clashApiUrl,
+    secret: clashSecret,
+    group: selectorGroup,
+    allowClashControl: allowClashControl,
+  );
 
   /// Sorts healthy nodes by strategy, followed by untested and then failed nodes.
   List<ProxyNode> sortedNodes({String region = 'ALL'}) {

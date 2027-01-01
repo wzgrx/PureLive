@@ -25,12 +25,19 @@ Future<void> liveAlertWorkerMain() async {
   const worker = MethodChannel('pure_live/live_alert_worker');
   var posted = 0;
   LiveStore? store;
+  IoLiveHttp? http;
   try {
     store = await LiveStore.memory(cipher: NativeChannelCipher());
     final proxy = SettingsProxyPolicy(store.settings);
-    final http = IoLiveHttp(proxy: proxy);
+    http = IoLiveHttp(proxy: proxy);
     final sites = buildSiteRegistry(
-      PlatformDeps(http: http, proxy: proxy, cookies: StoreCookieVault(store.secrets), store: store),
+      PlatformDeps(
+        http: http,
+        proxy: proxy,
+        cookies: StoreCookieVault(store.secrets),
+        store: store,
+        kickApi: Http2LiveHttp(proxy: proxy),
+      ),
     );
     const alerts = LiveAlertChannel();
     final started = await runLiveAlertCheck(
@@ -43,6 +50,7 @@ Future<void> liveAlertWorkerMain() async {
   } on Object catch (error, stack) {
     log('Live alert check failed', name: 'LiveAlerts', error: error, stackTrace: stack);
   } finally {
+    http?.close();
     await store?.close();
     try {
       await worker.invokeMethod<void>('done', posted);

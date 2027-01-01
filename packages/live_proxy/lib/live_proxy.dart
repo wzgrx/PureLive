@@ -6,6 +6,7 @@ library;
 
 export 'src/drivers/proxy_core_driver.dart';
 export 'src/drivers/singbox_config_builder.dart';
+export 'src/drivers/system_proxy_resolver.dart';
 export 'src/engine/live_node_selector.dart';
 export 'src/engine/node_scorer.dart';
 export 'src/engine/site_routing_defaults.dart';

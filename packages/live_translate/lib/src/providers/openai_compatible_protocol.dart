@@ -146,6 +146,53 @@ List<TranslationJson> _buildMessages(TranslationRequest request, {required bool 
   ];
 }
 
+String _chineseLanguageFallback(String language) => language.trim().isEmpty ? '中文' : language.trim();
+
+List<TranslationJson> _buildDedicatedMtMessages(
+  TranslationRequest request,
+  TranslationItem item, {
+  required bool allowTerms,
+}) {
+  bool isChinese(String tag) => tag.startsWith('zh') || tag == 'yue';
+  final source = request.sourceLanguage.trim().toLowerCase();
+  final target = request.targetLanguage;
+  final involvesChinese =
+      isChinese(source) ||
+      isChinese(target.trim().toLowerCase()) ||
+      ((source.isEmpty || source == 'auto') && RegExp(r'[\u4e00-\u9fff]').hasMatch(item.text));
+  final entry = HyMtLanguageCatalog.languageEntry(target);
+  final targetName = involvesChinese
+      ? entry?.zhName ?? _chineseLanguageFallback(target)
+      : entry?.enName ?? _qwenLanguage(target);
+  final cleanText = HyMtPromptBuilder.sanitizeInput(item.text);
+  final prompt = StringBuffer();
+  if (allowTerms) {
+    final terms = _effectiveGlossaryForItems(request, [item]);
+    for (final term in terms.entries.take(6)) {
+      final src = HyMtPromptBuilder.sanitizeInput(term.key);
+      final tgt = HyMtPromptBuilder.sanitizeInput(term.value);
+      if (src.isEmpty || tgt.isEmpty) continue;
+      if (prompt.isEmpty) {
+        prompt.writeln(involvesChinese ? '参考下面的翻译：' : 'Reference the following translations:');
+      }
+      prompt.writeln(involvesChinese ? '$src 翻译成 $tgt' : '$src translates to $tgt');
+    }
+    if (!involvesChinese && prompt.isNotEmpty) prompt.writeln();
+  }
+  if (!involvesChinese) {
+    prompt.write('Translate the following segment into $targetName, without additional explanation.\n\n$cleanText');
+  } else if (allowTerms) {
+    prompt.write('将以下文本翻译为$targetName，注意只需要输出翻译后的结果，不要额外解释：\n\n$cleanText');
+  } else {
+    prompt.write('把下面的文本翻译成$targetName，不要额外解释。\n\n$cleanText');
+  }
+  return [
+    {'role': 'user', 'content': prompt.toString()},
+  ];
+}
+
+String _cleanDedicatedMtOutput(String raw) => HyMtPromptBuilder.cleanOutput(raw);
+
 String _qwenLanguage(String language) {
   final tag = language.trim().toLowerCase().replaceAll('_', '-');
   if (tag == 'zh-tw' || tag == 'zh-hk' || tag.startsWith('zh-hant')) return 'Traditional Chinese';
@@ -195,6 +242,60 @@ TranslationJson _qwenOptions(TranslationRequest request, TranslationItem item) {
 Stream<TranslationSseEvent> _bufferedSse(String body) => decodeSse(Stream.value(body));
 
 extension _OpenAiProtocol on OpenAiCompatibleTextTranslator {
+  Stream<TranslationEvent> _translateDedicatedMt(TranslationRequest request) async* {
+    final uri = joinApiPath(_baseUri, '/chat/completions');
+    final streamingHttp = enableStreaming && _http is StreamingTranslationHttpClient ? _http : null;
+    final headers = _buildHeaders(roomId: request.context.roomId);
+    if (isQwenMtModel && streamingHttp != null) headers['X-DashScope-SSE'] = 'enable';
+
+    for (final item in request.items) {
+      if (request.cancelToken?.isCancelled ?? false) return;
+      final payload = isQwenMtModel
+          ? <String, Object?>{
+              'model': model,
+              if (streamingHttp != null) ..._streamOptions,
+              'messages': [
+                {'role': 'user', 'content': item.text},
+              ],
+              'translation_options': _qwenOptions(request, item),
+            }
+          : _payload(
+              _buildDedicatedMtMessages(request, item, allowTerms: _allowDedicatedMtTerms),
+              stream: streamingHttp != null,
+              maxTokens: request.maxTokens ?? (streamingHttp != null ? 160 : null),
+            );
+      if (streamingHttp != null) {
+        final frames = streamingHttp.postJsonSse(uri, payload, headers: headers, cancelToken: request.cancelToken);
+        yield* _consumeSse(request, item, frames);
+        continue;
+      }
+
+      final resp = await _http.postJson(uri, payload, headers: headers, cancelToken: request.cancelToken);
+      if (request.cancelToken?.isCancelled ?? false) return;
+      if (!resp.isSuccess) throw mapHttpError(resp);
+      if (resp.headers['content-type']?.toLowerCase().contains('text/event-stream') ?? false) {
+        yield* _consumeSse(request, item, _bufferedSse(resp.body));
+        continue;
+      }
+
+      final decoded = jsonDecode(resp.body);
+      if (decoded is! TranslationJson) {
+        throw const TranslationError(TranslationErrorKind.protocol, '翻译响应格式无效');
+      }
+      final choices = decoded['choices'];
+      final message = choices is List && choices.isNotEmpty && choices.first is TranslationJson
+          ? (choices.first as TranslationJson)['message']
+          : null;
+      final raw = message is TranslationJson ? safeJsonString(message['content']) ?? '' : '';
+      final content = isQwenMtModel ? raw.trim() : _cleanDedicatedMtOutput(raw);
+      if (content.isEmpty) {
+        throw const TranslationError(TranslationErrorKind.protocol, '翻译响应内容为空');
+      }
+      yield _buildUsageEvent(decoded['usage'], request: request, outputText: content, item: item);
+      yield TranslationResult(requestId: request.requestId, itemId: item.id, translatedText: content);
+    }
+  }
+
   TranslationJson get _streamOptions => {
     'stream': true,
     if (_profile.supportsStreamUsageOption) 'stream_options': const {'include_usage': true},
@@ -212,6 +313,7 @@ extension _OpenAiProtocol on OpenAiCompatibleTextTranslator {
   };
 
   String cleanStreamingPartial(String raw, {bool finalOutput = false}) {
+    if (usesDedicatedPlainTextMt) return _cleanDedicatedMtOutput(raw);
     var text = raw.trim();
     if (text.startsWith('```')) {
       final newline = text.indexOf('\n');

@@ -169,9 +169,9 @@ final class PlatformDeps {
   final TikTokGuest? tiktokGuest;
 
   /// The transport of Kick's API: HTTP/2 (`Http2LiveHttp`), since kick.com
-  /// refuses every HTTP/1.1 client from 2026-10 (S02.4; Android's system TLS
-  /// was the way round dart:io before). Null leaves Kick unregistered; only
-  /// Android has it so far, where its playback and danmaku were checked.
+  /// refuses every HTTP/1.1 client from 2026-10 (S02.4; pure-Dart BoringSSL
+  /// ALPN `h2` serves Android, Windows, Linux, macOS, and iOS/iPadOS, #392).
+  /// Null leaves Kick unregistered.
   final LiveHttp? kickApi;
 
   /// The IPTV platform; null leaves IPTV out.

@@ -29,10 +29,11 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
   final TextEditingController _speechKey = TextEditingController();
   final TextEditingController _speechEndpoint = TextEditingController();
   final TextEditingController _speechWsUrl = TextEditingController();
-  final Map<String, ({String key, String endpoint, String model})> _drafts = {};
+  final Map<String, ({String key, String endpoint, String model, bool plainTextMt})> _drafts = {};
   final Map<CloudSpeechPreset, ({String key, String endpoint, String model, String wsUrl})> _speechDrafts = {};
   late OpenAiProviderPreset _preset;
   late bool _deepL;
+  late bool _plainTextMtMode;
   late String _deepLModelType;
   late CloudSpeechPreset _speechPreset;
   bool _loading = true;
@@ -58,6 +59,7 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
     final initial = widget.host.cloudSelection;
     _preset = initial.textPreset;
     _deepL = initial.useDeepL;
+    _plainTextMtMode = initial.plainTextMtMode;
     _deepLModelType = initial.deepLModelType;
     _deepLGlossary.text = initial.deepLGlossaryId;
     _speechPreset = initial.speechPreset;
@@ -132,7 +134,12 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
   void _choose(String provider) {
     if (_saving || provider == _provider) return;
     if (!_loading && !_loadFailed) {
-      _drafts[_provider] = (key: _key.text, endpoint: _endpoint.text, model: _model.text);
+      _drafts[_provider] = (
+        key: _key.text,
+        endpoint: _endpoint.text,
+        model: _model.text,
+        plainTextMt: _plainTextMtMode,
+      );
     }
     ++_loadEpoch;
     setState(() {
@@ -142,6 +149,7 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
       _key.text = draft?.key ?? '';
       _endpoint.text = draft?.endpoint ?? '';
       _model.text = draft?.model ?? (_deepL ? 'deepl-api' : _preset.defaultModel);
+      _plainTextMtMode = draft?.plainTextMt ?? false;
       _loading = draft == null;
       _loadFailed = false;
       _visibleKey = false;
@@ -212,6 +220,7 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
           textPreset: _preset,
           useDeepL: _deepL,
           textModel: _model.text.trim().isEmpty ? (_deepL ? 'deepl-api' : _preset.defaultModel) : _model.text.trim(),
+          plainTextMtMode: !_deepL && _plainTextMtMode,
           deepLModelType: _deepLModelType,
           deepLGlossaryId: _deepLGlossary.text.trim(),
           speechPreset: _speechPreset,
@@ -340,8 +349,26 @@ class _TranslationCloudConfigDialogState extends State<TranslationCloudConfigDia
                 TextField(
                   controller: _model,
                   enabled: !disabled && !_deepL,
+                  onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(labelText: '文本翻译模型', border: OutlineInputBorder()),
                 ),
+                if (!_deepL)
+                  Builder(
+                    builder: (context) {
+                      final autoMt = CloudProviderSelection.isDedicatedMtModelName(_model.text, preset: _preset);
+                      return SwitchListTile(
+                        key: const ValueKey('cloud-plain-text-mt-switch'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('纯文本专精翻译模式'),
+                        subtitle: Text(
+                          autoMt ? '已根据模型名自动启用（不附带房间元数据与上下文 JSON）' : '接入 Hunyuan-MT / 微调翻译小模型时开启，仅发送纯净待译文本',
+                        ),
+                        value: autoMt || _plainTextMtMode,
+                        onChanged: disabled || autoMt ? null : (v) => setState(() => _plainTextMtMode = v),
+                      );
+                    },
+                  ),
                 if (_deepL) ...[
                   DropdownButtonFormField<String>(
                     key: ValueKey('cloud-deepl-model-type-$_deepLModelType'),

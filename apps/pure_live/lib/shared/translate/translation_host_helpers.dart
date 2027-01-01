@@ -74,6 +74,7 @@ Future<TextTranslator?> buildCloudTextTranslator({
     apiKey: apiKey,
     customBaseUri: customUri,
     model: cloud.textModel,
+    plainTextMtMode: cloud.plainTextMtMode,
     sessionId: 'purelive-${cloud.textProviderKey}',
     httpClient: http,
   );

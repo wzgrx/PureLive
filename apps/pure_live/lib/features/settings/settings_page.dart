@@ -687,6 +687,7 @@ class _ProxyVpnStatusPill extends ConsumerWidget {
                 ? '${host.nodes.length} 节点'
                 : '订阅模式',
           ProxyRoutingMode.localBridge => host.localRelayAlive ? '接管已连' : '接管模式',
+          ProxyRoutingMode.system => '系统代理',
           ProxyRoutingMode.manual => i18n('settings_badge_new'),
         };
         final bg = active ? tokens.success.withValues(alpha: 0.14) : tokens.brandSoft;

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:live_translate/src/contracts/provider_contracts.dart';
 import 'package:live_translate/src/contracts/translation_enums_and_catalog.dart';
 import 'package:live_translate/src/contracts/translation_time.dart';
+import 'package:live_translate/src/engine/hymt_prompt_builder.dart';
 import 'package:live_translate/src/engine/slang_glossary_catalog.dart';
 import 'package:live_translate/src/providers/cloud_model_profile.dart';
 import 'package:live_translate/src/providers/translation_http.dart';
@@ -168,6 +169,7 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
     this.mode = TranslationMode.cloudByok,
     this.requiresApiKey = true,
     this.allowPlainTextFallback = false,
+    this.plainTextMtMode = false,
     this.enableStreaming = true,
     this.disableThinking = true,
     this.extraHeaders = const {},
@@ -207,6 +209,7 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
     TranslationMode? modeOverride,
     String? model,
     bool allowPlainTextFallback = false,
+    bool plainTextMtMode = false,
     bool enableStreaming = true,
     bool disableThinking = true,
     String? sessionId,
@@ -220,6 +223,7 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
     mode: modeOverride ?? preset.mode,
     requiresApiKey: preset.requiresApiKey,
     allowPlainTextFallback: allowPlainTextFallback,
+    plainTextMtMode: plainTextMtMode,
     enableStreaming: enableStreaming,
     disableThinking: disableThinking,
     inputTokenCentsPer1M: preset == OpenAiProviderPreset.opencodeGoFast ? 30.0 : 15.0,
@@ -252,6 +256,9 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
   /// Whether single-item plain-text fallback is permitted if JSON parsing fails.
   final bool allowPlainTextFallback;
 
+  /// Force plain translation instructions without glossary or context.
+  final bool plainTextMtMode;
+
   /// Whether single-item requests use SSE streaming (`stream: true`) for minimal TTFT.
   final bool enableStreaming;
 
@@ -274,6 +281,11 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
 
   /// Whether [model] uses DashScope's dedicated Qwen-MT request schema.
   bool get isQwenMtModel => _profile.isQwenMt;
+
+  /// Whether each item needs its own user-only translation prompt.
+  bool get usesDedicatedPlainTextMt => !isQwenMtModel && (plainTextMtMode || _profile.isDedicatedMt);
+
+  bool get _allowDedicatedMtTerms => !plainTextMtMode && _profile.supportsDedicatedMtTerms;
 
   /// Whether this translator targets OpenCode Go (`opencode.ai`).
   bool get isOpenCodeGo =>
@@ -368,10 +380,10 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
   @override
   TextCapabilities get capabilities => TextCapabilities(
     supportsStreaming: enableStreaming,
-    supportsBatch: !isQwenMtModel,
-    supportsContextWindow: true,
-    supportsGlossary: true,
-    maxBatchItems: isQwenMtModel ? 1 : 16,
+    supportsBatch: !isQwenMtModel && !usesDedicatedPlainTextMt,
+    supportsContextWindow: !usesDedicatedPlainTextMt,
+    supportsGlossary: !usesDedicatedPlainTextMt || _allowDedicatedMtTerms,
+    maxBatchItems: (isQwenMtModel || usesDedicatedPlainTextMt) ? 1 : 16,
   );
 
   Map<String, String> _buildHeaders({String? roomId}) {
@@ -400,8 +412,8 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
     }
 
     try {
-      if (isQwenMtModel) {
-        await for (final event in _translateQwenMt(request)) {
+      if (isQwenMtModel || usesDedicatedPlainTextMt) {
+        await for (final event in _translateDedicatedMt(request)) {
           yield event;
         }
         return;
@@ -513,52 +525,12 @@ final class OpenAiCompatibleTextTranslator implements CostEstimatingTextTranslat
   static List<TranslationJson> buildSingleStreamingMessages(TranslationRequest request) =>
       _buildMessages(request, single: true);
 
-  Stream<TranslationEvent> _translateQwenMt(TranslationRequest request) async* {
-    final uri = joinApiPath(_baseUri, '/chat/completions');
-    final streamingHttp = enableStreaming && _http is StreamingTranslationHttpClient ? _http : null;
-    final headers = _buildHeaders(roomId: request.context.roomId);
-    if (streamingHttp != null) headers['X-DashScope-SSE'] = 'enable';
-
-    for (final item in request.items) {
-      if (request.cancelToken?.isCancelled ?? false) return;
-      final payload = <String, Object?>{
-        'model': model,
-        if (streamingHttp != null) ..._streamOptions,
-        'messages': [
-          {'role': 'user', 'content': item.text},
-        ],
-        'translation_options': _qwenOptions(request, item),
-      };
-      if (streamingHttp != null) {
-        final frames = streamingHttp.postJsonSse(uri, payload, headers: headers, cancelToken: request.cancelToken);
-        yield* _consumeSse(request, item, frames);
-        continue;
-      }
-
-      final resp = await _http.postJson(uri, payload, headers: headers, cancelToken: request.cancelToken);
-      if (request.cancelToken?.isCancelled ?? false) return;
-      if (!resp.isSuccess) throw mapHttpError(resp);
-      if (resp.headers['content-type']?.toLowerCase().contains('text/event-stream') ?? false) {
-        yield* _consumeSse(request, item, _bufferedSse(resp.body));
-        continue;
-      }
-
-      final decoded = jsonDecode(resp.body);
-      if (decoded is! TranslationJson) {
-        throw const TranslationError(TranslationErrorKind.protocol, 'Qwen-MT 响应格式无效');
-      }
-      final choices = decoded['choices'];
-      final message = choices is List && choices.isNotEmpty && choices.first is TranslationJson
-          ? (choices.first as TranslationJson)['message']
-          : null;
-      final content = message is TranslationJson ? safeJsonString(message['content'])?.trim() : null;
-      if (content == null || content.isEmpty) {
-        throw const TranslationError(TranslationErrorKind.protocol, 'Qwen-MT 响应内容为空');
-      }
-      yield _buildUsageEvent(decoded['usage'], request: request, outputText: content, item: item);
-      yield TranslationResult(requestId: request.requestId, itemId: item.id, translatedText: content);
-    }
-  }
+  /// Builds a single user message for plain-text translation models.
+  static List<TranslationJson> buildDedicatedMtMessages(
+    TranslationRequest request, {
+    TranslationItem? item,
+    bool allowTerms = false,
+  }) => _buildDedicatedMtMessages(request, item ?? request.items.first, allowTerms: allowTerms);
 
   TranslationUsage _buildUsageEvent(
     Object? rawUsage, {

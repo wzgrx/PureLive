@@ -147,6 +147,31 @@ class _LiveRoomProxySheetState extends ConsumerState<LiveRoomProxySheet> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
           children: [
             _statusHeader(theme, cs, host, active, ready, isDirect),
+            if (host.outerVpnConflictActive) ...[
+              const SizedBox(height: 10),
+              Container(
+                key: const ValueKey('room-vpn-outer-conflict-banner'),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(12)),
+                child: Row(
+                  children: [
+                    Icon(AppIcons.warning, size: 16, color: cs.onTertiaryContainer),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '已检测到系统 VPN / TUN，建议切为直连避免双重代理',
+                        style: theme.textTheme.bodySmall?.copyWith(color: cs.onTertiaryContainer),
+                      ),
+                    ),
+                    TextButton(
+                      key: const ValueKey('room-vpn-outer-switch-direct'),
+                      onPressed: () => unawaited(_switchMode(host, ProxyRoutingMode.manual)),
+                      child: const Text('切直连'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             LiveSlidingSegmentBar<ProxyRoutingMode>(
               selected: host.routingMode,
@@ -158,6 +183,7 @@ class _LiveRoomProxySheetState extends ConsumerState<LiveRoomProxySheet> {
                   label: '本机软件',
                   key: ValueKey('room-vpn-takeover'),
                 ),
+                LiveSegmentOption(value: ProxyRoutingMode.system, label: '系统代理', key: ValueKey('room-vpn-system')),
               ],
               onChanged: (mode) => unawaited(_switchMode(host, mode)),
             ),
@@ -344,6 +370,8 @@ class _LiveRoomProxySheetState extends ConsumerState<LiveRoomProxySheet> {
     final failed = host.liveProbeFailed(site);
     final modeTag = isDirect || host.routingMode == ProxyRoutingMode.manual
         ? '直连'
+        : host.routingMode == ProxyRoutingMode.system
+        ? (host.activeRelayLabel ?? '跟随系统代理')
         : (host.embeddedCoreActive ? '内置 VPN 独立运行' : '本机软件 :${host.localRelayPort}');
     final title = active != null
         ? active.name

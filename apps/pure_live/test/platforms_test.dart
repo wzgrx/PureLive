@@ -99,14 +99,10 @@ void main() {
     );
   });
 
-  test('every platform of 3.x and IPTV is registered, adapters are kept', () async {
+  test('every platform of 3.x, Kick and IPTV is registered across all client OSes, adapters are kept', () async {
     final services = await testServices();
     addTearDown(services.close);
-    // Kick's API uses HTTP/2 on the two verified app platforms.
-    expect(services.sites.ids, [
-      for (final id in SiteIds.supported)
-        if (id != SiteIds.kick || Platform.isAndroid || Platform.isWindows) id,
-    ]);
+    expect(services.sites.ids, SiteIds.supported);
     expect(identical(services.sites.of('BiliBili '), services.sites.of(SiteIds.bilibili)), isTrue);
   });
 

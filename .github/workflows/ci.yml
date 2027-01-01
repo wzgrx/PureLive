@@ -18,8 +18,74 @@ defaults:
     shell: bash
 
 jobs:
-  hygiene-and-test:
-    name: Format, Analyze, Hygiene & Tests
+  hygiene-and-packages:
+    name: Hygiene, Format, Rust & Pure-Dart Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Load toolchain versions
+        run: |
+          set -euo pipefail
+          grep -E '^(FLUTTER_VERSION|DART_VERSION|JDK_FEATURE_VERSION)=' toolchain.env >> "$GITHUB_ENV"
+
+      - name: Setup Flutter ${{ env.FLUTTER_VERSION }}
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Verify toolchain and fetch workspace dependencies
+        run: |
+          set -euo pipefail
+          flutter --version
+          dart --version
+          flutter pub get --enforce-lockfile
+
+      - name: Repository hygiene & structure gates
+        run: |
+          set -euo pipefail
+          python3 tools/ci/check_repo_hygiene.py --strict-size
+          python3 tools/ci/check_pr_governance.py --check-templates
+          python3 tools/gate/check_deps.py
+          python3 tools/gate/check_fixtures.py
+          python3 tools/gate/check_ui_structure.py
+          if [ -f tools/ci/check_ui_pillars.py ]; then
+            python3 tools/ci/check_ui_pillars.py
+          fi
+          python3 -m unittest discover -s tools/gate/tests
+
+      - name: Check Dart formatting
+        run: |
+          set -euo pipefail
+          dart format --output=none --set-exit-if-changed apps packages tools/check_latest tools/live_cli
+
+      - name: Analyze pure-Dart packages & tools
+        run: |
+          set -euo pipefail
+          for pkg in packages/live_net packages/live_core packages/live_danmaku packages/live_iptv packages/live_media packages/live_record packages/live_cast packages/live_store packages/live_vod packages/live_translate packages/live_proxy tools/live_cli tools/check_latest; do
+            echo "==> dart analyze $pkg"
+            (cd "$pkg" && dart analyze --fatal-infos)
+          done
+
+      - name: Setup Rust for TinyASR
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run TinyASR FFI tests
+        run: cargo test --manifest-path native/purelive_tinyasr/Cargo.toml --features purelive-ffi
+
+      - name: Run pure-Dart unit tests
+        run: |
+          set -euo pipefail
+          for pkg in packages/live_net packages/live_core packages/live_danmaku packages/live_iptv packages/live_media packages/live_record packages/live_cast packages/live_store packages/live_vod packages/live_translate packages/live_proxy tools/live_cli tools/check_latest; do
+            echo "==> dart test $pkg"
+            (cd "$pkg" && dart test)
+          done
+
+  flutter-app-tests:
+    name: Flutter Analyze & App Widget Tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -49,56 +115,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-3-dev libmpv-dev mpv libepoxy-dev pkg-config
 
-      - name: Verify toolchain and fetch workspace dependencies
+      - name: Fetch workspace dependencies & analyze Flutter packages
         run: |
           set -euo pipefail
-          flutter --version
-          dart --version
-          java -version
           flutter pub get --enforce-lockfile
-
-      - name: Repository hygiene & structure gates
-        run: |
-          set -euo pipefail
-          python3 tools/ci/check_repo_hygiene.py --strict-size
-          python3 tools/ci/check_pr_governance.py --check-templates
-          python3 tools/gate/check_deps.py
-          python3 tools/gate/check_fixtures.py
-          python3 tools/gate/check_ui_structure.py
-          if [ -f tools/ci/check_ui_pillars.py ]; then
-            python3 tools/ci/check_ui_pillars.py
-          fi
-          python3 -m unittest discover -s tools/gate/tests
-
-      - name: Check Dart formatting
-        run: |
-          set -euo pipefail
-          dart format --output=none --set-exit-if-changed apps packages tools/check_latest tools/live_cli
-
-      - name: Analyze workspace
-        run: |
-          set -euo pipefail
-          for pkg in packages/live_net packages/live_core packages/live_danmaku packages/live_iptv packages/live_media packages/live_record packages/live_cast packages/live_store packages/live_vod packages/live_translate packages/live_proxy tools/live_cli tools/check_latest; do
-            echo "==> dart analyze $pkg"
-            (cd "$pkg" && dart analyze --fatal-infos)
-          done
           for pkg in packages/live_ui packages/live_player apps/pure_live; do
             echo "==> flutter analyze $pkg"
             (cd "$pkg" && flutter analyze --no-pub)
-          done
-
-      - name: Setup Rust for TinyASR
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Run TinyASR FFI tests
-        run: cargo test --manifest-path native/purelive_tinyasr/Cargo.toml --features purelive-ffi
-
-      - name: Run pure-Dart unit tests
-        run: |
-          set -euo pipefail
-          for pkg in packages/live_net packages/live_core packages/live_danmaku packages/live_iptv packages/live_media packages/live_record packages/live_cast packages/live_store packages/live_vod packages/live_translate packages/live_proxy tools/live_cli tools/check_latest; do
-            echo "==> dart test $pkg"
-            (cd "$pkg" && dart test)
           done
 
       - name: Fetch Linux FFmpegKit bundle & run Flutter tests

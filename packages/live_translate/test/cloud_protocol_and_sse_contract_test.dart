@@ -158,6 +158,90 @@ void main() {
     }
   });
 
+  const mtContext = TranslationContext(
+    roomTitle: 'Finals',
+    recentSentences: [CommittedSentence(utteranceId: '0', sourceText: 'Hi', translatedText: '嗨')],
+    glossary: {'안녕': '你好', 'Hello': 'こんにちは'},
+    builtInSlangEnabled: false,
+  );
+  const korean = TranslationRequest(
+    requestId: 'ko',
+    epoch: TranslationEpoch(),
+    items: [TranslationItem(id: '1', text: '안녕')],
+    sourceLanguage: 'ko',
+    targetLanguage: 'zh-CN',
+    context: mtContext,
+  );
+
+  test('Hunyuan v1 and explicit plain MT stream only the user instruction and clean subtitles', () async {
+    frames(['<think>hidden', '</think>[你好]', '<|extra_0|>']);
+    for (final provider in [
+      translator(OpenAiProviderPreset.llamaServer, 'tencent/Hunyuan-MT-7B'),
+      OpenAiCompatibleTextTranslator.fromPreset(
+        OpenAiProviderPreset.openai,
+        customBaseUri: uri,
+        apiKey: 'test',
+        model: 'custom',
+        plainTextMtMode: true,
+        httpClient: client,
+      ),
+    ]) {
+      expect(provider.capabilities.supportsBatch, isFalse);
+      expect(provider.capabilities.maxBatchItems, 1);
+      final events = await provider.translate(korean).toList();
+      expect(posted['messages'], [
+        {'role': 'user', 'content': '把下面的文本翻译成中文，不要额外解释。\n\n안녕'},
+      ]);
+      expect(posted, isNot(contains('chat_template_kwargs')));
+      expect(events.whereType<TranslationPartial>().single.text, '[你好]');
+      expect(events.whereType<TranslationResult>().single.translatedText, '[你好]');
+    }
+  });
+
+  test('Hunyuan v1 sends separate English instructions for each non-Chinese item', () async {
+    final messages = <Object?>[];
+    respond = (response) async {
+      messages.add(posted['messages']);
+      response.headers.contentType = ContentType.json;
+      response.write('{"choices":[{"message":{"content":"<think>hidden</think>[$requests]"}}]}');
+      await response.close();
+    };
+    const request = TranslationRequest(
+      requestId: 'en',
+      epoch: TranslationEpoch(),
+      items: [
+        TranslationItem(id: 'a', text: 'Hello'),
+        TranslationItem(id: 'b', text: '<|startoftext|>Bye!'),
+      ],
+      sourceLanguage: 'en',
+      targetLanguage: 'ja',
+      context: mtContext,
+    );
+    final provider = translator(OpenAiProviderPreset.openai, 'tencent/Hunyuan-MT-7B', false);
+    final events = await provider.translate(request).toList();
+    const instruction = 'Translate the following segment into Japanese, without additional explanation.\n\n';
+    expect(messages, [
+      for (final text in ['Hello', 'Bye!'])
+        [
+          {'role': 'user', 'content': '$instruction$text'},
+        ],
+    ]);
+    expect(events.whereType<TranslationResult>().map((e) => (e.itemId, e.translatedText)), [
+      ('a', '[1]'),
+      ('b', '[2]'),
+    ]);
+  });
+
+  test('HY-MT1.5 and HY-MT3 accept only matched terms', () async {
+    frames(['你好']);
+    for (final model in ['HY-MT1.5-7B', 'tencent/hy-mt3-7b']) {
+      await translator(OpenAiProviderPreset.openai, model).translate(korean).drain<void>();
+      expect(posted['messages'], [
+        {'role': 'user', 'content': '参考下面的翻译：\n안녕 翻译成 你好\n将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：\n\n안녕'},
+      ]);
+    }
+  });
+
   test('T-03 model-specific thinking, temperature and completion limits', () async {
     frames(['OK']);
     await translator(OpenAiProviderPreset.deepseek).translate(_request).drain<void>();

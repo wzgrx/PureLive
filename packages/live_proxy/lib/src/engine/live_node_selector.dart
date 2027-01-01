@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:live_net/live_net.dart';
 import 'package:live_proxy/src/drivers/proxy_core_driver.dart';
+import 'package:live_proxy/src/drivers/system_proxy_resolver.dart';
 import 'package:live_proxy/src/engine/node_scorer.dart';
 import 'package:live_proxy/src/engine/site_routing_defaults.dart';
 import 'package:live_proxy/src/models/proxy_node.dart';
@@ -445,10 +446,12 @@ final class LiveNodeSelector {
   }
 
   /// Resolves the live loopback [HttpProxyRoute] for [site] according to active rules & driver.
-  HttpProxyRoute? activeRouteForSite(String site) {
+  HttpProxyRoute? activeRouteForSite(String site, [Uri? url]) {
     final driver = _driver;
-    if (driver == null || !driver.isRunning) return null;
-    return _usesProxy(site) ? driver.routeForBucket(_bucketFor(site)) : null;
+    if (driver == null || !driver.isRunning || !_usesProxy(site)) return null;
+    final bucket = _bucketFor(site);
+    if (driver is SystemProxyDriver && url != null) return driver.routeForUri(bucket, url);
+    return driver.routeForBucket(bucket);
   }
 
   Future<List<ScoredProxyNode>> _rankForSite(
@@ -594,7 +597,7 @@ final class SmartProxyPolicy implements ProxyPolicy {
   ProxyRoute routeFor(String site, Uri url) {
     if (_isLoopbackHost(url.host)) return const DirectRoute();
     if (!isEnabled()) return fallback.routeFor(site, url);
-    final smartRoute = selector.activeRouteForSite(site);
+    final smartRoute = selector.activeRouteForSite(site, url);
     return smartRoute ?? const DirectRoute();
   }
 

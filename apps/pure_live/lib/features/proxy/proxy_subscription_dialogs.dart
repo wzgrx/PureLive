@@ -168,74 +168,86 @@ Future<void> showConfigureBridgeDialog(BuildContext context, ProxySubscriptionHo
   final secretCtrl = TextEditingController(text: host.clashApiSecret);
   final groupCtrl = TextEditingController(text: host.clashGroup);
   final form = GlobalKey<FormState>();
+  var allowClashControl = host.allowClashControl;
   await showDialog<void>(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('端口与 API 配置'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Form(
-              key: form,
-              child: TextFormField(
-                controller: portCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'HTTP / Mixed 端口',
-                  helperText: 'v2rayNG 10808 / 10809 · Clash 7897',
-                  prefixIcon: Icon(AppIcons.lanAddress),
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: const Text('端口与 API 配置'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Form(
+                key: form,
+                child: TextFormField(
+                  controller: portCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'HTTP / Mixed 端口',
+                    helperText: 'v2rayNG 10808 / 10809 · Clash 7897',
+                    prefixIcon: Icon(AppIcons.lanAddress),
+                  ),
+                  validator: (value) {
+                    final port = int.tryParse(value?.trim() ?? '');
+                    return port == null || port < 1 || port > 65535 ? '请输入 1 至 65535 的端口' : null;
+                  },
                 ),
-                validator: (value) {
-                  final port = int.tryParse(value?.trim() ?? '');
-                  return port == null || port < 1 || port > 65535 ? '请输入 1 至 65535 的端口' : null;
-                },
               ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: apiCtrl,
-              autocorrect: false,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Clash API 地址（选填）',
-                hintText: 'http://127.0.0.1:9090',
-                helperText: '仅使用本机中继时请留空',
+              const SizedBox(height: 6),
+              SwitchListTile(
+                key: const ValueKey('proxy-allow-clash-control-switch'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('允许联动切换外部 Clash 策略组'),
+                subtitle: const Text('默认关闭（仅只读转发 HTTP 端口，不修改外部软件全局节点）'),
+                value: allowClashControl,
+                onChanged: (v) => setState(() => allowClashControl = v),
               ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: secretCtrl,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Clash API 密钥'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: groupCtrl,
-              decoration: const InputDecoration(labelText: '策略组名称', hintText: 'PROXY'),
-            ),
-          ],
+              if (allowClashControl) ...[
+                const SizedBox(height: 6),
+                TextField(
+                  controller: apiCtrl,
+                  autocorrect: false,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(labelText: 'Clash API 地址', hintText: 'http://127.0.0.1:9090'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: secretCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Clash API 密钥'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: groupCtrl,
+                  decoration: const InputDecoration(labelText: '策略组名称', hintText: 'PROXY'),
+                ),
+              ],
+            ],
+          ),
         ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('取消')),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState?.validate() != true) return;
+              final port = int.parse(portCtrl.text.trim());
+              Navigator.of(dialogContext).pop();
+              unawaited(
+                host.configureBridge(
+                  relayPort: port,
+                  clashApiUrl: apiCtrl.text.trim(),
+                  clashSecret: secretCtrl.text.trim(),
+                  selectorGroup: groupCtrl.text.trim(),
+                  allowClashControl: allowClashControl,
+                ),
+              );
+            },
+            child: const Text('保存'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('取消')),
-        FilledButton(
-          onPressed: () {
-            if (form.currentState?.validate() != true) return;
-            final port = int.parse(portCtrl.text.trim());
-            Navigator.of(dialogContext).pop();
-            unawaited(
-              host.configureBridge(
-                relayPort: port,
-                clashApiUrl: apiCtrl.text.trim(),
-                clashSecret: secretCtrl.text.trim(),
-                selectorGroup: groupCtrl.text.trim(),
-              ),
-            );
-          },
-          child: const Text('保存'),
-        ),
-      ],
     ),
   );
   portCtrl.dispose();

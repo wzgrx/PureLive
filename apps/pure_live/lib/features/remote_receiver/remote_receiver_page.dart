@@ -18,6 +18,8 @@ import 'package:pure_live/shared/backup/sync_parts_picker.dart';
 import 'package:pure_live/shared/qr_scan.dart';
 import 'package:pure_live/shared/settings/settings_text_presenter.dart';
 
+part 'remote_receiver_dialogs.dart';
+
 /// Makes the page's sync service (tests replace it).
 final Provider<RemoteSyncService Function()> remoteSyncServiceProvider = Provider<RemoteSyncService Function()>((ref) {
   final store = ref.watch(storeProvider);
@@ -59,7 +61,8 @@ class RemoteReceiverPage extends ConsumerStatefulWidget {
 class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
   late final RemoteSyncService _service = ref.read(remoteSyncServiceProvider)()
     ..confirm = _confirmIncoming
-    ..chooseImport = _chooseIncoming;
+    ..chooseImport = _chooseIncoming
+    ..chooseImportWithMode = _chooseIncomingWithMode;
   final _address = TextEditingController();
   final _addressFocus = FocusNode();
 
@@ -74,6 +77,7 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
     _service
       ..confirm = null
       ..chooseImport = null
+      ..chooseImportWithMode = null
       ..dispose();
     _address.dispose();
     _addressFocus.dispose();
@@ -210,11 +214,11 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
     if (!mounted) return;
     final styles = context.textStyles;
     final colors = Theme.of(context).colorScheme;
-    final parts = await showAppDialog<Set<SyncPart>>(
+    final choice = await showAppDialog<({Set<SyncPart> parts, RestoreMode mode})>(
       context: context,
-      builder: (_) => _previewDialog(
-        settings,
-        preview,
+      builder: (_) => _SyncPreviewDialog(
+        settings: settings,
+        preview: preview,
         title: i18n('remote_sync_receive'),
         header: [
           Text(i18n('remote_sync_from', args: {'name': peer.name}), style: styles.t14SemiBold),
@@ -226,15 +230,18 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
         confirmKey: const ValueKey('remote-sync-receive-confirm'),
       ),
     );
-    if (parts == null || !mounted) return;
-    final ok = await _service.apply(settings, parts: parts);
+    if (choice == null || !mounted) return;
+    final ok = await _service.apply(settings, parts: choice.parts, mode: choice.mode);
     AppNavigator.toast(i18n(ok ? 'remote_sync_receive_success' : 'remote_sync_receive_failed'));
   }
 
   /// Another device sends its settings: who, what they change, each part
-  /// ticked; "拒绝" / "允许" and no closing outside (c8; J05.1). Null
-  /// refuses them.
-  Future<Set<SyncPart>?> _chooseIncoming(String remoteAddress, Map<String, Object?> settings) async {
+  /// ticked, and whether to merge (default) or replace; "拒绝" / "允许" and no
+  /// closing outside (c8; J05.1). Null refuses them.
+  Future<({Set<SyncPart> parts, RestoreMode mode})?> _chooseIncomingWithMode(
+    String remoteAddress,
+    Map<String, Object?> settings,
+  ) async {
     if (!mounted) return null;
     final RestorePreview preview;
     try {
@@ -244,13 +251,13 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
     }
     if (!mounted) return null;
     final name = _service.nameOf(remoteAddress);
-    return await showAppDialog<Set<SyncPart>>(
+    return await showAppDialog<({Set<SyncPart> parts, RestoreMode mode})>(
       context: context,
       dismissible: false,
-      builder: (_) => _previewDialog(
-        settings,
-        preview,
+      builder: (_) => _SyncPreviewDialog(
         key: const ValueKey('remote-sync-incoming'),
+        settings: settings,
+        preview: preview,
         title: i18n('remote_sync'),
         message: i18n(
           name == null ? 'remote_sync_incoming_import' : 'remote_sync_incoming_import_named',
@@ -265,71 +272,8 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
     );
   }
 
-  /// What [settings] change ([preview]), one ticked box per part they hold
-  /// (the receive and the incoming send share it); the old flat file has no
-  /// parts to pick and goes whole.
-  Widget _previewDialog(
-    Map<String, Object?> settings,
-    RestorePreview preview, {
-    required String title,
-    required List<Widget> header,
-    required String confirmLabel,
-    required Key confirmKey,
-    Key? key,
-    String? message,
-    String? cancelLabel,
-    Key? cancelKey,
-  }) {
-    final splittable = syncPartsSplittable(settings);
-    final held = splittable
-        ? syncPartsIn(settings).toSet()
-        : {
-            SyncPart.settings,
-            for (final part in preview.parts) ?SyncPart.of(part.kind),
-            if (preview.accounts > 0) SyncPart.accounts,
-          };
-    final rows = <_PartRow>[
-      if (preview.settingsInFile > 0 && held.contains(SyncPart.settings))
-        (
-          part: SyncPart.settings,
-          text: i18n(
-            'remote_sync_preview_settings',
-            args: {'count': '${preview.settingsInFile}', 'changed': '${preview.settingsChanged}'},
-          ),
-        ),
-      for (final part in preview.parts)
-        // Device sync still writes the file's lists as they are (覆盖).
-        if (SyncPart.of(part.kind) case final sync? when held.contains(sync))
-          (part: sync, text: restorePartText(part, RestoreMode.replace)),
-      if (held.contains(SyncPart.accounts))
-        (
-          part: SyncPart.accounts,
-          text: preview.accounts > 0
-              ? i18n('backup_preview_accounts', args: {'count': '${preview.accounts}'})
-              : i18n('remote_sync_preview_accounts_empty'),
-        ),
-    ];
-    return _SyncPartsDialog(
-      key: key,
-      title: title,
-      message: message,
-      header: [
-        ...header,
-        Text(i18n('remote_sync_preview_title'), style: context.textStyles.t14SemiBold),
-        const SizedBox(height: 4),
-      ],
-      rows: rows,
-      always: held.difference({for (final row in rows) row.part}),
-      lines: [if (!held.contains(SyncPart.accounts)) i18n('remote_sync_preview_no_accounts')],
-      locked: !splittable,
-      note: i18n('remote_sync_preview_warning'),
-      contentKey: const ValueKey('remote-sync-preview'),
-      cancelLabel: cancelLabel,
-      cancelKey: cancelKey,
-      confirmLabel: confirmLabel,
-      confirmKey: confirmKey,
-    );
-  }
+  Future<Set<SyncPart>?> _chooseIncoming(String remoteAddress, Map<String, Object?> settings) async =>
+      (await _chooseIncomingWithMode(remoteAddress, settings))?.parts;
 
   _Peer _peerOf(RemoteSyncDevice device) => (
     name: device.name,
@@ -806,245 +750,6 @@ class _RemoteReceiverPageState extends ConsumerState<RemoteReceiverPage> {
             label: Text(i18n('remote_sync_send')),
           ),
         ),
-      ],
-    );
-  }
-}
-
-/// The pairing code of [name]: six boxes over one field (U.11c c3).
-class _PairingCodeDialog extends StatefulWidget {
-  const new({required this.name, required this.action});
-
-  final String name;
-
-  /// The main button: what the code is for (U.1d: the button says what
-  /// happens).
-  final String action;
-
-  @override
-  State<_PairingCodeDialog> createState() => _PairingCodeDialogState();
-}
-
-class _PairingCodeDialogState extends State<_PairingCodeDialog> {
-  final _code = TextEditingController();
-  final _focus = FocusNode();
-
-  @override
-  void dispose() {
-    _code.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    const length = RemoteSyncProtocol.pairingCodeLength;
-    return AppDialog(
-      title: i18n('remote_sync_pairing_code'),
-      message: i18n('remote_sync_pairing_code_for', args: {'name': widget.name}),
-      autofocus: false,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 4),
-          Stack(
-            children: [
-              // Six boxes up to 44 wide, narrower on a narrow dialog.
-              ValueListenableBuilder(
-                valueListenable: _code,
-                builder: (context, value, _) => Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < length; i++)
-                      Flexible(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 44),
-                            child: Container(
-                              height: 52,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                borderRadius: AppRadii.input,
-                                border: Border.all(
-                                  color: i == value.text.length ? colors.primary : colors.outline,
-                                  width: i == value.text.length ? 2 : 1,
-                                ),
-                              ),
-                              child: Text(
-                                i < value.text.length ? value.text[i] : '',
-                                style: context.textStyles.t20.copyWith(fontWeight: FontWeight.w600).tabular,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              // The field takes the typing, the paste and the taps; the
-              // boxes show it.
-              Positioned.fill(
-                child: Opacity(
-                  opacity: 0,
-                  child: TextField(
-                    key: const ValueKey('remote-sync-code-field'),
-                    controller: _code,
-                    focusNode: _focus,
-                    autofocus: true,
-                    showCursor: false,
-                    keyboardType: TextInputType.number,
-                    maxLength: length,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(counterText: '', border: InputBorder.none),
-                    onSubmitted: (value) => Navigator.of(context).pop(value),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-      actions: [
-        const DialogCancelButton(),
-        DialogActionButton(
-          key: const ValueKey('remote-sync-code-ok'),
-          label: widget.action,
-          onPressed: () => Navigator.of(context).pop(_code.text),
-        ),
-      ],
-    );
-  }
-}
-
-/// The parts of a sync, one tick box each, all ticked to start with (the
-/// whole sync, as before; docs/J-设置和数据/J05-设备同步/J05.1-同步前勾选内容):
-/// "全选" above them when there are several; the main button needs one
-/// ticked. [locked] keeps every box ticked (a 3.x device takes everything).
-/// Closes with the ticked parts, or null.
-class _SyncPartsDialog extends StatefulWidget {
-  const new({
-    required this.title,
-    required this.rows,
-    required this.confirmLabel,
-    required this.confirmKey,
-    this.message,
-    this.header = const [],
-    this.lines = const [],
-    this.always = const {},
-    this.locked = false,
-    this.note,
-    this.contentKey,
-    this.cancelLabel,
-    this.cancelKey,
-    super.key,
-  });
-
-  final String title;
-
-  /// The text under the title.
-  final String? message;
-
-  /// Above the boxes.
-  final List<Widget> header;
-
-  final List<_PartRow> rows;
-
-  /// Lines after the boxes that cannot be ticked.
-  final List<String> lines;
-
-  /// Parts the data holds without a box of their own (nothing to show for
-  /// them): they go with the result when every box is ticked, so that sends
-  /// or applies everything, as before.
-  final Set<SyncPart> always;
-
-  final bool locked;
-
-  /// A small line at the bottom.
-  final String? note;
-
-  final Key? contentKey;
-  final String confirmLabel;
-  final Key confirmKey;
-  final String? cancelLabel;
-  final Key? cancelKey;
-
-  @override
-  State<_SyncPartsDialog> createState() => _SyncPartsDialogState();
-}
-
-class _SyncPartsDialogState extends State<_SyncPartsDialog> {
-  // D08.1 c4: an opt-in part starts unticked (a locked dialog sends all).
-  late final Set<SyncPart> _chosen = {
-    for (final row in widget.rows)
-      if (widget.locked || !row.part.optIn) row.part,
-  };
-
-  bool get _all => _chosen.length == widget.rows.length;
-
-  void _set(SyncPart part, bool on) => setState(() => on ? _chosen.add(part) : _chosen.remove(part));
-
-  /// The parts without a box go when every other box is ticked; an opt-in
-  /// part left out does not hold them back.
-  bool get _withAlways => widget.rows.every((row) => row.part.optIn || _chosen.contains(row.part));
-
-  void _done() => Navigator.of(context).pop(<SyncPart>{..._chosen, if (_withAlways) ...widget.always});
-
-  @override
-  Widget build(BuildContext context) {
-    final styles = context.textStyles;
-    final colors = Theme.of(context).colorScheme;
-    final locked = widget.locked;
-    final none = _chosen.isEmpty;
-    return AppDialog(
-      title: widget.title,
-      message: widget.message,
-      onEnter: none ? null : _done,
-      content: Column(
-        key: widget.contentKey,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ...widget.header,
-          SyncPartsPicker(
-            options: [for (final row in widget.rows) (part: row.part, label: row.text)],
-            selected: _chosen,
-            locked: locked,
-            allKey: const ValueKey('remote-sync-part-all'),
-            itemKey: (part) => ValueKey('remote-sync-part-${part.name}'),
-            onToggle: (part) => _set(part, !_chosen.contains(part)),
-            onToggleAll: () => setState(() {
-              if (_all) {
-                _chosen.clear();
-              } else {
-                _chosen.addAll([for (final row in widget.rows) row.part]);
-              }
-            }),
-          ),
-          for (final line in widget.lines)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 6, 0, 6),
-              child: Text(line, style: styles.t14.copyWith(color: colors.onSurfaceVariant)),
-            ),
-          if (widget.note case final note?) ...[
-            const SizedBox(height: 8),
-            Text(
-              note,
-              key: const ValueKey('remote-sync-parts-note'),
-              style: styles.t12.copyWith(color: colors.onSurfaceVariant),
-            ),
-          ],
-        ],
-      ),
-      actions: [
-        DialogCancelButton(
-          key: widget.cancelKey,
-          label: widget.cancelLabel,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        DialogActionButton(key: widget.confirmKey, label: widget.confirmLabel, onPressed: none ? null : _done),
       ],
     );
   }

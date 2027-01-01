@@ -432,6 +432,7 @@ const Map<String, Object> newInV4 = {
   'proxySiteRulesJson': '[]',
   'proxyClashApiUrl': 'http://127.0.0.1:9090',
   'proxyClashGroup': 'PROXY',
+  'proxyAllowClashControl': false,
   'proxyLocalRelayPort': 10809,
   'proxyRouteTranslation': false,
   'proxyShowRoomBadge': true,

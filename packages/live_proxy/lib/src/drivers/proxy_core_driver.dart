@@ -272,22 +272,32 @@ final class LocalRelayDriver implements ProxyCoreDriver {
     String? site,
     Duration timeout = const Duration(milliseconds: 2500),
   }) async {
-    final now = DateTime.now().toUtc();
+    final host = node.server.trim().toLowerCase();
+    if (!_disposed && host.isNotEmpty && host != '127.0.0.1' && host != 'localhost' && host != '::1') {
+      return await _probeRemote(node, site, timeout);
+    }
+    return await probeThroughRelay(node.id, probeUrl, site: site, timeout: timeout);
+  }
+
+  /// Checks a URL through this relay independently of a subscription node's address.
+  Future<NodeProbeResult> probeThroughRelay(
+    String nodeId,
+    Uri probeUrl, {
+    required Duration timeout,
+    String? site,
+    HttpClient Function()? clientFactory,
+  }) async {
     if (_disposed) {
       return NodeProbeResult(
-        nodeId: node.id,
+        nodeId: nodeId,
         site: site,
         reachable: false,
         unlocked: false,
-        probedAt: now,
+        probedAt: DateTime.now().toUtc(),
         error: 'disposed',
       );
     }
-    final host = node.server.trim().toLowerCase();
-    if (host.isNotEmpty && host != '127.0.0.1' && host != 'localhost' && host != '::1') {
-      return await _probeRemote(node, site, timeout);
-    }
-    final client = HttpClient()
+    final client = (clientFactory ?? HttpClient.new)()
       ..connectionTimeout = timeout
       ..findProxy = (_) => route.directive;
     final sw = Stopwatch()..start();
@@ -300,7 +310,7 @@ final class LocalRelayDriver implements ProxyCoreDriver {
       final status = res.statusCode;
       final unlocked = status != 403 && status != 451 && status != 429 && status < 500;
       return NodeProbeResult(
-        nodeId: node.id,
+        nodeId: nodeId,
         site: site,
         reachable: true,
         unlocked: unlocked,
@@ -311,7 +321,7 @@ final class LocalRelayDriver implements ProxyCoreDriver {
       );
     } on Object catch (err) {
       return NodeProbeResult(
-        nodeId: node.id,
+        nodeId: nodeId,
         site: site,
         reachable: false,
         unlocked: false,

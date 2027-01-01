@@ -30,6 +30,7 @@ class _ConnectionCard extends StatelessWidget {
         alive
             ? '已接管外部软件 · ${host.activeRelayLabel ?? ':${host.localRelayPort}'}'
             : '等待接管本机 VPN 软件（:${host.localRelayPort}）',
+      ProxyRoutingMode.system => alive ? '跟随系统代理 · ${host.activeRelayLabel ?? '已启用'}' : '跟随系统代理（未检测到系统 HTTP 代理）',
     };
     final activeTwitch = host.activeNodeFor('twitch');
     final subtitle = activeTwitch != null
@@ -73,6 +74,40 @@ class _ConnectionCard extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               _status(context),
+              if (host.outerVpnConflictActive) ...[
+                const SizedBox(height: 10),
+                Container(
+                  key: const ValueKey('proxy-outer-vpn-conflict-banner'),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: AppRadii.md),
+                  child: Row(
+                    children: [
+                      Icon(AppIcons.warning, size: 18, color: cs.onTertiaryContainer),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '检测到系统级 VPN / TUN 已开启，与内置 sing-box 重叠可能导致双重代理降速。',
+                          style: theme.textTheme.bodySmall?.copyWith(color: cs.onTertiaryContainer),
+                        ),
+                      ),
+                      TextButton(
+                        key: const ValueKey('proxy-outer-vpn-switch-direct'),
+                        onPressed: host.busy ? null : () => unawaited(host.setRoutingMode(ProxyRoutingMode.manual)),
+                        child: const Text('切换直连'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (host.routingMode == ProxyRoutingMode.system) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  key: const ValueKey('proxy-btn-refresh-system'),
+                  onPressed: host.busy ? null : () => unawaited(host.refreshSystemProxyState()),
+                  icon: const Icon(AppIcons.refresh, size: 18),
+                  label: const Text('重新读取系统代理配置'),
+                ),
+              ],
               const SizedBox(height: 14),
               if (total > 0 && !isManual) ...[
                 FilledButton.icon(
@@ -134,7 +169,11 @@ class _ConnectionCard extends StatelessWidget {
             host.embeddedCoreActive
                 ? '内置 sing-box 核心已在后台独立运行，可直接关闭手机其他 VPN 软件并观看海外直播。'
                 : '导入订阅链接或节点后，内置 sing-box 核心将自动启动并为您选出最快节点。',
-          ProxyRoutingMode.localBridge => '当前复用手机已开启的外部 VPN 客户端，点击下方「扫描本机」即可自动识别端口。',
+          ProxyRoutingMode.localBridge =>
+            host.allowClashControl
+                ? '当前已开启 Clash API 策略组联控，选优时将同步切换外部软件策略组。'
+                : '当前为只读端口转发（不修改外部软件全局节点）；点击下方「扫描本机」可识别端口。',
+          ProxyRoutingMode.system => '当前读取操作系统 HTTP/HTTPS 代理配置，海外直播走系统代理，国内直播保持直连。',
         };
     return Container(
       key: const ValueKey('proxy-status-banner'),

@@ -52,6 +52,9 @@ enum ProxyRoutingMode {
 
   /// Direct bridge to an installed local client (v2rayNG / Clash / Mihomo / sing-box).
   localBridge,
+
+  /// Follow the operating system's HTTP proxy.
+  system,
 }
 
 /// Per-platform routing override chosen by the user.
@@ -82,6 +85,9 @@ enum ProxyDriverKind {
 
   /// Embedded loopback-only sing-box core (no TUN / no VpnService).
   singBoxLoopback,
+
+  /// HTTP proxy supplied by the operating system.
+  systemProxy,
 }
 
 /// Detected wire format of a subscription payload.

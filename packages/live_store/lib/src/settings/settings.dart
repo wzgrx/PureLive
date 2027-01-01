@@ -838,6 +838,9 @@ abstract final class Settings {
   /// Active Clash selector group name for auto node switching.
   static const StringSetting proxyClashGroup = _SourcesWindowSettings.proxyClashGroup;
 
+  /// Allows the external bridge to switch the selected Clash node.
+  static const BoolSetting proxyAllowClashControl = _SourcesWindowSettings.proxyAllowClashControl;
+
   /// Local loopback HTTP proxy port exposed by v2rayNG / Clash / sing-box.
   static const IntSetting proxyLocalRelayPort = _SourcesWindowSettings.proxyLocalRelayPort;
 
