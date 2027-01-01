@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 6.1.4</b></a>
-  &nbsp;·&nbsp; <a href="docs/releases/6.1.4.md">Release Notes</a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 6.1.5</b></a>
+  &nbsp;·&nbsp; <a href="docs/releases/6.1.5.md">Release Notes</a>
   &nbsp;·&nbsp; <a href="#highlights">Highlights</a>
   &nbsp;·&nbsp; <a href="#screenshots--real-device-demos">Screenshots &amp; Demos</a>
   &nbsp;·&nbsp; <a href="#features">Features</a>
@@ -41,7 +41,7 @@ Pure Live is a third-party cross-platform live-stream aggregator that brings Chi
 
 - **4.0 – 5.x Ground-Up Rewrite**: Modular pure-Dart workspace packages, unified `libmpv` playback, FFmpeg recording, Drift SQLite storage, official sign-in for 8 platforms, 15 UI languages, stepless floating window, multiview, public replays, WebDAV, and LAN sync.
 - **6.0 Native Media Center Redesign**: Full Wave 0–3 cross-platform UI redesign with 120Hz frame budgets, translucent non-dimming fluid sheets, floating capsule navigation, OLED pure-black + Forced-Dark cinema protection, merged quality/line switcher, and a streamlined 4-group × 12-entry Settings IA.
-- **6.1.3 – 6.1.4 Translation Refinement, Saved Queue Management & Issue-First CI Governance** — Fixes MultiView translated flying danmaku resets (#374) and virtualized Android container false-offline checks (#377); adds atomic batch-remove & secondary-confirmed clear to Saved Room Rotation Lists across Phone/Tablet/Desktop/TV plus 1080p@2x TV batch picker & D-Pad focus fixes (#379); strips dynamic platform emotes (e.g. SOOP `/꿀잼/`) and UTS #51 Emoji clusters before MT so pure-emote chat skips translation with zero wasted requests (#380); translates substantive room notices and fullscreen/TV SuperChats via shared `sc-<messageId>` caching (#381); adds viewport-aware pure-source transcription mode that sleeps text MT engines (`Hy-MT3 1.8B` / cloud MT) plus an inline One-Click Pure Source preset (#382); enforces automated Issue-First PR governance in CI (`tools/ci/check_pr_governance.py`) and upgrades embedded `sing-box` to `v1.14.13` (91/91 tracked dependencies at latest). See the [changelog](docs/releases/CHANGELOG.md) and [6.1.4 release notes](docs/releases/6.1.4.md).
+- **6.1.3 – 6.1.5 Speech-First Translation Preemption, Douyu Failover, TV/Backup/Replay Enhancements & Hardened PR Governance** — Adds 4-layer speech-first translation preemption so dense danmaku never starves live streamer captions (#388), 6-port Douyu danmaku WebSocket failover (#385 / PR #386), and 3-second desktop MultiView fullscreen cursor auto-hide (#387); integrates and hardens TV offline-room follow & remote target (PR #371), 16-part incremental backup merge & partial-replace safety (PR #372), and in-room/TV native SurfaceView archive replay (PR #373), alongside #374–#382 refinements, strict Issue-First & anti-monolith CI governance (`tools/ci/check_pr_governance.py`), and embedded `sing-box v1.14.13` (91/91 tracked dependencies at latest). See the [changelog](docs/releases/CHANGELOG.md) and [6.1.5 release notes](docs/releases/6.1.5.md).
 
 ## Highlights
 
@@ -186,7 +186,7 @@ See [DEVELOPMENT.md](docs/guides/DEVELOPMENT.md), [RELEASE_PROCESS.md](docs/guid
 
 ## Roadmap
 
-| Client | 6.1.4 build and features | Verification |
+| Client | 6.1.5 build and features | Verification |
 |---|---|---|
 | **Android phones** | Both `arm64-v8a` and `armeabi-v7a` retain the canonical 5.8 / 5.9 / 6.0 release signature (#361) and bundle 16 KB ELF-aligned `libpurelive_tinyasr.so`; ARM64 adds `libpurelive_singbox.so` and `libpurelive_llama.so`. Includes full #368 offline translation overhaul, #366 danmaku invariance, and #367 centered volume HUD. | Redmi ARM64 passed in-place upgrade and `pm clear` cold install with SenseVoice + Hy-MT3 only (zero ML Kit packs): JP->ZH 1534 ms (+0.6 s cold load), live room directly enters `Running` with 75 ms speech captions, 0 bogus unconfigured badges, and 0 fatal logcat errors. |
 | **Android tablets and foldables** | Shared Android APK | Wide-screen widget tests passed. Extended device testing is pending. |

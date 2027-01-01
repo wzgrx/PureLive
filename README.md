@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>下载 6.1.4 正式版</b></a>
-  &nbsp;·&nbsp; <a href="docs/releases/6.1.4.md">更新说明</a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>下载 6.1.5 正式版</b></a>
+  &nbsp;·&nbsp; <a href="docs/releases/6.1.5.md">更新说明</a>
   &nbsp;·&nbsp; <a href="#亮点">亮点</a>
   &nbsp;·&nbsp; <a href="#截图与真机演示">截图与演示</a>
   &nbsp;·&nbsp; <a href="#功能详解">功能详解</a>
@@ -41,7 +41,7 @@
 
 - **4.0 – 5.x 架构重塑**：从 4.0 起，网络层、34 平台适配器、弹幕、播放（统一为 `libmpv`）、录制（FFmpeg）、存储（SQLite）和全部界面彻底重写，推出 Android 手机/平板、Android 电视、Windows、Linux、macOS 与 iOS/iPadOS 全端客户端，补齐 8 平台官方登录、15 种界面语言、无级缩放小窗、多画面、公开回放、WebDAV 与局域网同步。
 - **6.0 现代原生媒体中心重塑**：全端完成 Wave 0–3 界面重构，引入 120Hz 帧预算、不压黑半屏透视抽屉、底部悬浮胶囊导航、OLED 纯黑与影院强制深色保护、合并清晰度/线路单胶囊，以及 4 分组 × 12 入口的清爽设置目录。
-- **6.1.3 – 6.1.4 实时翻译精细打磨、房间列表体验完善与 Issue-First 自动化治理**：彻底修复多画面译文弹幕中途消失与底栏清屏（#374）及鸿蒙“卓易通”等虚拟化容器误报离线问题（#377）；全端“房间列表”（轮播队列）新增单事务批量移除与二次确认清空，并修复 TV 1080p@2x 选房面板误折叠与遥控器焦点细节（#379）；实时弹幕翻译精准剥离 SOOP `/꿀잼/` 等动态平台表情码与 UTS #51 全套 Emoji，纯表情零请求跳过（#380）；补齐直播间实质性通知与横屏全屏醒目留言（SC）共享旁路翻译（#381）；新增视口感知纯原文转写自动休眠文本翻译引擎与“一键仅原文”快捷胶囊（#382）；在 CI 强制落地 Issue-First 反盲目堆砌准入门禁（`tools/ci/check_pr_governance.py`），内置 `sing-box` 升级至 `v1.14.13`（91 项依赖全部最新）。详见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.4 更新说明](docs/releases/6.1.4.md)。
+- **6.1.3 – 6.1.5 实时语音字幕优先抢占、斗鱼多端口容错、TV/备份/内嵌回放增强与严格 PR 治理**：四层抢占调度彻底解决高密度弹幕挤占主播实时语音字幕翻译（#388），斗鱼弹幕支持 `8502–8506` 六端口自动故障转移（#385 / PR #386），桌面多画面全屏鼠标闲置 3 秒自动隐藏（#387）；合入并加固 TV 未开播房间关注与遥控接管（PR #371）、16 分类备份分项增量合并与覆盖保护（PR #372）、直播间与 TV 原生 SurfaceView 内嵌录像回放（PR #373）；连同多画面译文弹幕稳定（#374）、虚拟化容器网络识别（#377）、轮播队列批量整理（#379）、动态表情剥离（#380）、通知与全屏 SC 翻译（#381）、纯原文转写休眠引擎（#382）、CI Issue-First 与反巨石自动化治理（`tools/ci/check_pr_governance.py`）及内置 `sing-box v1.14.13`（91 项依赖全部最新）。详见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.5 更新说明](docs/releases/6.1.5.md)。
 
 > 从 5.0.0 起项目在独立仓库 [wzgrx/PureLive](https://github.com/wzgrx/PureLive) 持续维护；Android 正式版与测试版沿用与 5.8 / 5.9 / 6.0 完全一致的发布签名证书，支持老版本直接无损覆盖安装，所有关注、设置、历史和本地录像均完整保留。
 
@@ -349,7 +349,7 @@ docs/                   架构、维护指南、版本说明与实机媒体资�
 
 ## 路线图
 
-| 客户端 | 6.1.4 正式版构建与功能 | 验证范围 |
+| 客户端 | 6.1.5 正式版构建与功能 | 验证范围 |
 |---|---|---|
 | **Android 手机** | `arm64-v8a` 与 `armeabi-v7a` 沿用 5.8 / 5.9 / 6.0 正式签名（#361），均内置 16 KB ELF 对齐的 `libpurelive_tinyasr.so`。ARM64 另含 `libpurelive_singbox.so`、`libpurelive_llama.so`；完整包含 #368 离线翻译分级准入与 Hy-MT3 独立驱动、#366 弹幕不跳动与 #367 居中音量 HUD | Redmi ARM64 实测覆盖升级与 `pm clear` 彻底冷装（仅装 SenseVoice + Hy-MT3、零 ML Kit 包）：日译中 1534 ms（首次加载 0.6 s），进房直显 `运行中` 与语音 75 ms（0 误报 `待配置`、0 致命 logcat）；#366 与 #367 实机验收通过 |
 | **Android 平板 / 折叠屏** | 与手机共用 APK | 宽屏 Widget 测试通过，长时间真机测试待完成 |
