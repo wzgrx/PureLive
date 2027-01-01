@@ -29,6 +29,8 @@ String remoteControlHtml() {
       'mute',
       'fullscreen',
       'danmaku',
+      'follow',
+      'followed',
       'back',
       'home',
       'screen_share_view',
@@ -48,7 +50,25 @@ String remoteControlHtml() {
   return '''
 <!doctype html><html lang="zh"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>PureLive</title>
-<style>body{font:16px system-ui;background:#0f1116;color:#f2f4f8;max-width:720px;margin:auto;padding:20px}input,button{font:inherit;border-radius:12px;padding:12px;border:1px solid rgba(255,255,255,.14);margin:4px;min-height:48px;box-sizing:border-box}input{max-width:95%;background:#1e222e;color:#f2f4f8}button{cursor:pointer;background:#242938;color:inherit}button[data-command="ok"],#connect,#send{background:#2e6fe0;border-color:#5b93f5;color:#fff;font-weight:600}button:disabled{opacity:.4}#keys{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#161922;border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:12px;margin:12px 0}#keys button{min-width:0}#state{overflow-wrap:anywhere}#status{min-height:24px}video{display:block;background:#000;width:100%;max-height:70vh;border-radius:12px}#screenActions{display:flex;flex-wrap:wrap}a{color:#b8d1ff;display:block;padding:10px;overflow-wrap:anywhere}.hint{font-size:14px;color:#a6b0c3}</style>
+<style>
+body{font:16px system-ui;background:#0f1116;color:#f2f4f8;max-width:720px;margin:auto;padding:20px}
+input,button{font:inherit;border-radius:12px;padding:12px;border:1px solid rgba(255,255,255,.14);
+  margin:4px;min-height:48px;box-sizing:border-box}
+input{max-width:95%;background:#1e222e;color:#f2f4f8}
+button{cursor:pointer;background:#242938;color:inherit}
+button[data-command="ok"],button[data-active="1"],#connect,#send{
+  background:#2e6fe0;border-color:#5b93f5;color:#fff;font-weight:600}
+button:disabled{opacity:.4}
+#keys{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;
+  background:#161922;border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:12px;margin:12px 0}
+#keys button{min-width:0}
+#state{overflow-wrap:anywhere}
+#status{min-height:24px}
+video{display:block;background:#000;width:100%;max-height:70vh;border-radius:12px}
+#screenActions{display:flex;flex-wrap:wrap}
+a{color:#b8d1ff;display:block;padding:10px;overflow-wrap:anywhere}
+.hint{font-size:14px;color:#a6b0c3}
+</style>
 <h1 id="title"></h1><div id="pair"><input id="code" inputmode="numeric" maxlength="6" autocomplete="off"><button id="connect"></button></div>
 <p id="status" role="status"></p><div id="remote" hidden><p id="state"></p>
 <div id="keys"></div><p><input id="link" type="text" maxlength="4096"><button id="send"></button></p>
@@ -68,9 +88,73 @@ for(const [id,key]of Object.entries({title:'remote_control_title',connect:'remot
 el('code').placeholder=labels.remote_control_code;el('link').placeholder=labels.remote_control_link;el('text').placeholder=labels.remote_control_text_hint;
 async function api(path,body,keepalive=false){const r=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{'Authorization':'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',keepalive,signal:AbortSignal.timeout(path.startsWith('screen/')?30000:15000)});if(!r.ok){if(r.status===401){token='';sessionStorage.removeItem('purelive-remote-token');closeScreen(false);show();}throw Error(r.status)}return r.headers.get('content-type')?.includes('json')?await r.json():null;}
 function show(){el('pair').hidden=!!token;el('remote').hidden=!token;}
-async function status(force=false){if(!token)return;if(polling){if(!force)return;await polling.catch(()=>{});}const version=commandVersion;const work=(async()=>{try{const data=await api('status');localIcePort=Number.isInteger(data.localIcePort)&&data.localIcePort>0&&data.localIcePort<=65535?data.localIcePort:null;if(version!==commandVersion||!token)return;if(pc&&screenId&&data.screen&&!data.screen.capturing)closeScreen(false);target=data.targetId;const nextInput=data.state?.inputId;const secret=!!data.state?.secretInput;if(nextInput!==inputId||(el('text').type==='password')!==secret)el('text').value='';inputId=nextInput;el('state').textContent=data.state?[data.state.nick,data.state.title].filter(Boolean).join(' · '):labels.remote_control_idle;const allowed=data.state?.commands||[];document.querySelectorAll('#keys button').forEach(b=>b.disabled=!target||!allowed.includes(b.dataset.command));el('typeText').disabled=!target||!Number.isInteger(inputId);el('text').disabled=!Number.isInteger(inputId);el('text').type=data.state?.secretInput?'password':'text';el('view').disabled=screenBusy||!!pc||!data.screen?.captureReady||!window.RTCPeerConnection;if(typeof data.state?.volume==='number'&&document.activeElement!==el('volume'))el('volume').value=Math.round(data.state.volume*100);}catch(e){el('status').textContent=labels.remote_control_failed;}})();polling=work;await work;if(polling===work)polling=null;}
+function updateKeys(data){
+  const allowed=data.state?.commands||[];
+  document.querySelectorAll('#keys button').forEach(b=>{
+    const cmd=b.dataset.command;
+    b.disabled=!target||!allowed.includes(cmd);
+    if(cmd!=='follow')return;
+    const followed=data.state?.followed;
+    b.hidden=!allowed.includes(cmd);
+    b.disabled=b.disabled||data.state?.followReady!==true||typeof followed!=='boolean';
+    b.textContent=labels[followed?'followed':'follow'];
+    b.dataset.active=followed?'1':'0';
+    b.onclick=()=>{if(!b.disabled&&target===data.targetId)return command('follow',followed?0:1);};
+  });
+}
+async function status(force=false){
+  if(!token)return;
+  if(polling){
+    if(!force)return;
+    await polling.catch(()=>{});
+  }
+  const version=commandVersion;
+  const work=(async()=>{
+    try{
+      const data=await api('status');
+      if(version!==commandVersion||!token)return;
+      localIcePort=Number.isInteger(data.localIcePort)&&data.localIcePort>0&&data.localIcePort<=65535
+        ?data.localIcePort:null;
+      if(pc&&screenId&&data.screen&&!data.screen.capturing)closeScreen(false);
+      target=data.targetId;
+      const nextInput=data.state?.inputId;
+      const secret=!!data.state?.secretInput;
+      if(nextInput!==inputId||(el('text').type==='password')!==secret)el('text').value='';
+      inputId=nextInput;
+      el('state').textContent=data.state
+        ?[data.state.nick,data.state.title].filter(Boolean).join(' · '):labels.remote_control_idle;
+      updateKeys(data);
+      el('typeText').disabled=!target||!Number.isInteger(inputId);
+      el('text').disabled=!Number.isInteger(inputId);
+      el('text').type=secret?'password':'text';
+      el('view').disabled=screenBusy||!!pc||!data.screen?.captureReady||!window.RTCPeerConnection;
+      if(typeof data.state?.volume==='number'&&document.activeElement!==el('volume')){
+        el('volume').value=Math.round(data.state.volume*100);
+      }
+    }catch(e){
+      if(version===commandVersion&&token)el('status').textContent=labels.remote_control_failed;
+    }
+  })();
+  polling=work;
+  await work;
+  if(polling===work)polling=null;
+}
 async function command(name,value){if(busy||!target)return;busy=true;commandVersion++;const selected=target;try{await api('command',{targetId:selected,command:name,value});el('status').textContent=labels.remote_control_ok;}catch(e){el('status').textContent=labels.remote_control_failed;}finally{busy=false;await status(true);}}
-for(const name of ['previous','up','next','left','ok','right','play','down','pause','refresh','mute','fullscreen','danmaku','back','home']){const button=document.createElement('button');button.dataset.command=name;button.textContent=({up:'↑',down:'↓',left:'←',right:'→',ok:'OK'})[name]||labels[name]||name;button.onclick=()=>command(name);el('keys').append(button);}
+for(const name of [
+  'previous','up','next','left','ok','right','play','down','pause',
+  'refresh','mute','fullscreen','danmaku','follow','back','home'
+]){
+  const button=document.createElement('button');
+  button.dataset.command=name;
+  button.textContent=({up:'↑',down:'↓',left:'←',right:'→',ok:'OK'})[name]||labels[name]||name;
+  if(name==='follow'){
+    button.hidden=true;
+    button.disabled=true;
+  }else{
+    button.onclick=()=>command(name);
+  }
+  el('keys').append(button);
+}
 el('connect').onclick=async()=>{try{const data=await api('pair',{code:el('code').value.trim()});token=data.token;sessionStorage.setItem('purelive-remote-token',token);el('code').value='';el('status').textContent=labels.remote_control_paired;show();await status(true);}catch(e){el('status').textContent=labels.remote_control_failed;}};
 el('send').onclick=async()=>{if(busy)return;busy=true;commandVersion++;try{await api('link',{text:el('link').value.trim()});el('status').textContent=labels.remote_control_ok;el('link').value='';}catch(e){el('status').textContent=labels.remote_control_failed;}finally{busy=false;await status(true);}};
 el('typeText').onclick=async()=>{if(busy||!target||!Number.isInteger(inputId))return;busy=true;commandVersion++;try{await api('text',{targetId:target,inputId,text:el('text').value});el('text').value='';el('status').textContent=labels.remote_control_ok;}catch(e){el('status').textContent=labels.remote_control_failed;}finally{busy=false;await status(true);}};

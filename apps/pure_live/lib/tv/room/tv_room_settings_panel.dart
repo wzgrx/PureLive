@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/logic/predictive_back.dart';
 import 'package:pure_live/features/live_play/logic/room_controller.dart';
@@ -44,6 +45,9 @@ class TvRoomSettingsPanel extends StatefulWidget {
     required this.onClose,
     this.initialTab = TvRoomSettingsTab.danmaku,
     this.initialFocus,
+    this.followed = false,
+    this.followEnabled = false,
+    this.onFollow,
     this.onRoomQueue,
     this.onSleepTimer,
     this.onLiveRewind,
@@ -74,6 +78,15 @@ class TvRoomSettingsPanel extends StatefulWidget {
 
   /// Optional focus target inside the panel body to restore immediately on open.
   final FocusNode? initialFocus;
+
+  /// Whether the active room is followed.
+  final bool followed;
+
+  /// Whether the follow row may currently be activated.
+  final bool followEnabled;
+
+  /// Follows or unfollows the active room.
+  final VoidCallback? onFollow;
 
   /// Opens the saved queue using the TV's normal remote focus dialog.
   final VoidCallback? onRoomQueue;
@@ -151,6 +164,16 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
   }
 
   @override
+  void didUpdateWidget(TvRoomSettingsPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_tab != TvRoomSettingsTab.tools || widget.followEnabled == oldWidget.followEnabled) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _bodyFocus.hasFocus || (_tabs.currentState?.hasFocus ?? false)) return;
+      if (ModalRoute.isCurrentOf(context) ?? true) tvFocusFirst(_bodyFocus);
+    });
+  }
+
+  @override
   void dispose() {
     _bodyFocus.dispose();
     super.dispose();
@@ -166,6 +189,20 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.onFollow != null)
+              ExcludeFocus(
+                excluding: !widget.followEnabled,
+                child: Opacity(
+                  opacity: widget.followEnabled ? 1 : 0.38,
+                  child: TvOptionRow(
+                    key: const ValueKey('tv-room-tools-follow'),
+                    icon: widget.followed ? AppIcons.followedHeart : AppIcons.followHeart,
+                    label: i18n(widget.followed ? 'followed' : 'follow'),
+                    current: widget.followed,
+                    onTap: widget.followEnabled ? widget.onFollow : null,
+                  ),
+                ),
+              ),
             if (widget.onChatList != null)
               TvOptionRow(
                 key: const ValueKey('tv-room-chat-list'),
@@ -256,6 +293,7 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
     final hasTools =
+        widget.onFollow != null ||
         widget.onRoomQueue != null ||
         widget.onSleepTimer != null ||
         widget.onLiveRewind != null ||

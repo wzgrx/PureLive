@@ -107,6 +107,14 @@ class TvFocusable extends StatefulWidget {
   /// Draws the focus ring when focused.
   final bool ring;
 
+  /// Activates only the focused TV target in hosts without app key synthesis.
+  /// A nested control must handle its own activation.
+  static bool activateFocused(FocusNode node) {
+    final context = node.context;
+    if (context == null || !context.mounted || !node.hasPrimaryFocus || !node.canRequestFocus) return false;
+    return context.findAncestorStateOfType<_TvFocusableState>()?._activate(node) ?? false;
+  }
+
   @override
   State<TvFocusable> createState() => _TvFocusableState();
 }
@@ -206,6 +214,12 @@ class _TvFocusableState extends State<TvFocusable> {
     }
     setState(() {});
     widget.onFocusChange?.call(focused);
+  }
+
+  bool _activate(FocusNode node) {
+    if (!identical(_node, node) || !widget.enabled || widget.onTap == null) return false;
+    _tap();
+    return true;
   }
 
   void _tap() {

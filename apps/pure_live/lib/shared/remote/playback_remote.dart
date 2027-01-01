@@ -80,6 +80,7 @@ final class PlaybackRemote extends ChangeNotifier {
     'mute',
     'fullscreen',
     'danmaku',
+    'follow',
     'up',
     'down',
     'left',

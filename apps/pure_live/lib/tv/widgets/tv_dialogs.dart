@@ -180,20 +180,31 @@ class TvDialogText extends StatelessWidget {
 /// question (unfollow, clear, delete; choice A4) has the focus on cancel and
 /// its main button in the error colour; any other has the focus on the main
 /// button, which ignores OK for half a second after opening (a held OK that
-/// opened the dialog must not answer it).
+/// opened the dialog must not answer it). Completing [cancel] dismisses only
+/// this question, even if a different route now covers it.
 Future<bool> showTvConfirm(
   BuildContext context, {
   required String title,
   required String message,
   String? confirmLabel,
   bool danger = false,
-}) async =>
-    await showTvDialog<bool>(
-      context,
-      builder: (context) =>
-          _TvConfirm(title: title, message: message, confirmLabel: confirmLabel ?? i18n('confirm'), danger: danger),
-    ) ??
-    false;
+  Future<void>? cancel,
+}) async {
+  Widget builder(BuildContext context) =>
+      _TvConfirm(title: title, message: message, confirmLabel: confirmLabel ?? i18n('confirm'), danger: danger);
+  if (cancel == null) return await showTvDialog<bool>(context, builder: builder) ?? false;
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = DialogRoute<bool>(context: context, barrierColor: TvColors.scrim, builder: builder);
+  var pending = true;
+  unawaited(
+    cancel.then((_) {
+      if (pending && navigator.mounted && route.isActive) navigator.removeRoute(route);
+    }),
+  );
+  final result = await navigator.push(route);
+  pending = false;
+  return result ?? false;
+}
 
 class _TvConfirm extends StatefulWidget {
   const new({required this.title, required this.message, required this.confirmLabel, required this.danger});

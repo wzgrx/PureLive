@@ -401,12 +401,14 @@ Future<bool> followRoom(LiveStore store, LiveRoom room) async {
 
 /// Unfollows [room] after asking (3.x `FollowButton`; [confirmed] when the
 /// caller asked already); the toast's "撤销" can put it back in its place.
+/// [stillCurrent] lets a room-scoped caller withdraw consent during the read.
 /// Completes with whether it was unfollowed.
 Future<bool> unfollowRoom(
   BuildContext context, {
   required LiveStore store,
   required LiveRoom room,
   bool confirmed = false,
+  bool Function()? stillCurrent,
 }) async {
   final name = room.displayNick(platformName(room.platform));
   if (!confirmed && !await confirmUnfollowRoom(context, name: name)) return false;
@@ -415,14 +417,15 @@ Future<bool> unfollowRoom(
   try {
     final before = await store.follows.all();
     final index = before.indexWhere(room.hasSameIdentity);
-    final stored = index < 0 ? room : before[index];
+    if (index < 0 || !context.mounted || !(stillCurrent?.call() ?? true)) return false;
+    final stored = before[index];
     if (!await store.follows.remove(room)) return false;
     final message = i18n('room_unfollowed', args: {'name': name});
     final undoLabel = i18n('room_undo');
     void restore() => unawaited(_restore(store, stored, index));
     if (context.mounted && LiveIslandScope.maybeOf(context) != null) {
       LiveIsland.showUndo(context, message: message, undoLabel: undoLabel, onUndo: restore);
-    } else if (messenger != null) {
+    } else if (messenger != null && messenger.mounted) {
       showAppToastOn(messenger, AppToast(message, actionLabel: undoLabel, onAction: restore));
     } else {
       AppNavigator.showToast(AppToast(message, actionLabel: undoLabel, onAction: restore));
