@@ -4,8 +4,10 @@ extension _DanmakuRecording on DanmakuOverlayState {
   /// [segments] in [ink], laid out once and recorded (c6): from the cache
   /// when the same content was recorded in the same look.
   _Rendered _render(List<ChatSegment> segments, _Ink ink, double emoteSize, {double opacity = 1}) {
-    final key = (_keyOf(segments), ink, emoteSize, opacity);
-    return _pictures.take(key, () => _record(segments, ink, emoteSize, opacity));
+    final key = (_keyOf(segments), ink, emoteSize, opacity, _bakeRatioKey);
+    final rendered = _pictures.take(key, () => _record(segments, ink, emoteSize, opacity));
+    _enqueueBake(rendered);
+    return rendered;
   }
 
   String _keyOf(List<ChatSegment> segments) {
@@ -223,7 +225,14 @@ extension _DanmakuRecording on DanmakuOverlayState {
 
     paintRow(topRow, 0, ink.emoteAlpha);
     paintRow(bottomRow, topRow.height + rowGap, secondaryInk.emoteAlpha);
-    return _Rendered(recorder.endRecording(), totalW, totalH, animatedSlots: slots, retained: retained.toList());
+    return _Rendered(
+      recorder.endRecording(),
+      totalW,
+      totalH,
+      animatedSlots: slots,
+      retained: retained.toList(),
+      bakeRatio: _bake.ratio,
+    );
   }
 
   _Rendered _recordSingleLine(List<ChatSegment> segments, _Ink ink, double emoteSize, double opacity) {
@@ -317,7 +326,14 @@ extension _DanmakuRecording on DanmakuOverlayState {
         x += w;
       }
     }
-    return _Rendered(recorder.endRecording(), width, height, animatedSlots: slots, retained: retained.toList());
+    return _Rendered(
+      recorder.endRecording(),
+      width,
+      height,
+      animatedSlots: slots,
+      retained: retained.toList(),
+      bakeRatio: _bake.ratio,
+    );
   }
 
   /// The width an animated [frames] takes at [emoteSize] high (its first
@@ -345,8 +361,10 @@ extension _DanmakuRecording on DanmakuOverlayState {
     }
     final ink = _Ink.gift(look);
     final tier = waiting.gift ?? LiveGiftTier.valuable;
-    final key = (#gift, text, image == null ? '' : url, tier, ink, look.emoteSize);
-    return _pictures.take(key, () => _recordGift(text, image, ink, look.emoteSize, tier, frames));
+    final key = (#gift, text, image == null ? '' : url, tier, ink, look.emoteSize, _bakeRatioKey);
+    final rendered = _pictures.take(key, () => _recordGift(text, image, ink, look.emoteSize, tier, frames));
+    _enqueueBake(rendered);
+    return rendered;
   }
 
   _Rendered _recordGift(
@@ -445,7 +463,7 @@ extension _DanmakuRecording on DanmakuOverlayState {
     for (final painter in [fill, ?outline, ?glyphFill, ?glyphOutline]) {
       painter.dispose();
     }
-    return _Rendered(recorder.endRecording(), width, height, retained: [?frames]);
+    return _Rendered(recorder.endRecording(), width, height, retained: [?frames], bakeRatio: _bake.ratio);
   }
 }
 
@@ -607,53 +625,6 @@ final class _AnimatedSlot {
 
   /// The size it draws at, scaled to [emoteSize] high.
   (double, double) size() => (width, emoteSize);
-}
-
-/// A recorded message, shared by the danmaku showing it. Still pictures and
-/// the words are drawn into [picture]; the animated ones play their frames in
-/// the painter ([animatedSlots]), each on its own period.
-final class _Rendered {
-  new(this.picture, this.width, this.height, {this.animatedSlots = const [], this.retained = const []}) {
-    // The frames stay while this message may still be drawn (its pictures
-    // are dropped from the emoticon cache far sooner, 64 pictures to 96
-    // messages): a released frame would crash `drawImageRect`.
-    for (final frames in retained) {
-      frames.retain();
-    }
-  }
-
-  final ui.Picture picture;
-  final double width;
-  final double height;
-
-  /// The animated emoticons, left to right; empty when the message holds none.
-  final List<_AnimatedSlot> animatedSlots;
-  final List<_EmoteFrames> retained;
-
-  int _users = 0;
-  bool _cached = true;
-  bool _freed = false;
-
-  /// Frees the picture and gives the frames back, once. A later `release`
-  /// or `evict` must not dispose the picture again.
-  void _free() {
-    if (_freed) return;
-    _freed = true;
-    picture.dispose();
-    for (final frames in retained) {
-      frames.release();
-    }
-  }
-
-  void release() {
-    if (_users > 0) _users--;
-    if (_users <= 0 && !_cached) _free();
-  }
-
-  void evict() {
-    _cached = false;
-    if (_users <= 0) _free();
-  }
 }
 
 /// The recorded messages, in two generations: [_recent] holds the ones used
