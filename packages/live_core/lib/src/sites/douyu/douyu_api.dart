@@ -303,8 +303,21 @@ abstract final class DouyuApi {
   /// Origin of the web player.
   static const String origin = 'https://www.douyu.com';
 
-  /// The only danmaku endpoint.
+  /// Legacy single danmaku endpoint kept for compatibility; prefer
+  /// [danmakuServers] so unreachable ports fail over automatically.
   static const String danmakuServer = 'wss://danmuproxy.douyu.com:8506';
+
+  /// Candidate danmaku WebSocket endpoints tried in order on failure.
+  /// Keeps [danmakuServer] last so `8501-8505` connect immediately while
+  /// `8506` is unreachable and `8506` is still retried in the same round.
+  static const List<String> danmakuServers = [
+    'wss://danmuproxy.douyu.com:8501',
+    'wss://danmuproxy.douyu.com:8502',
+    'wss://danmuproxy.douyu.com:8503',
+    'wss://danmuproxy.douyu.com:8504',
+    'wss://danmuproxy.douyu.com:8505',
+    danmakuServer,
+  ];
 
   /// Where `betard`'s relative gift pictures (`pc_icon`) live: the prefix
   /// the gift list names (`picUrlPrefix`), checked 2026-10-09 (火箭's

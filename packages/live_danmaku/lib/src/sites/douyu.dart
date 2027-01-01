@@ -101,8 +101,12 @@ abstract final class DouyuStt {
 /// \0`, little endian, where length counts itself out: 8 + body + 1. Client
 /// packets have type 689; one server frame usually carries several packets.
 abstract final class DouyuDanmakuProtocol {
-  /// The only endpoint (`DouyuApi.danmakuServer`).
+  /// Legacy single endpoint (`DouyuApi.danmakuServer`).
   static final Uri endpoint = Uri.parse(DouyuApi.danmakuServer);
+
+  /// Candidate endpoints (`DouyuApi.danmakuServers`), tried in order on
+  /// failure.
+  static final List<Uri> endpoints = List.unmodifiable([for (final url in DouyuApi.danmakuServers) Uri.parse(url)]);
 
   /// Heartbeat period (3.x `heartbeatTime`, 45 000 ms).
   static const Duration heartbeatInterval = Duration(seconds: 45);
@@ -463,8 +467,8 @@ abstract final class DouyuDanmakuProtocol {
   );
 }
 
-/// Douyu's danmaku connection (3.x `DouyuDanmaku`): one anonymous WebSocket
-/// to [DouyuDanmakuProtocol.endpoint] without extra headers. An open socket
+/// Douyu's danmaku connection (3.x `DouyuDanmaku`): an anonymous WebSocket
+/// failing over across [DouyuDanmakuProtocol.endpoints] without extra headers. An open socket
 /// counts as joined; the join packets follow, a `type@=mrkl/` heartbeat goes
 /// out every 45 s, and a socket silent for 135 s is replaced. The room's
 /// broadcast-end packet ([DouyuDanmakuProtocol.endsBroadcast]) ends the run
@@ -519,7 +523,7 @@ final class DouyuDanmakuConnection extends DanmakuSocketConnection<DouyuDanmakuA
       _gifts = args.gifts;
       if (args.moreGifts case final more?) unawaited(_addGifts(args, more));
     }
-    return DanmakuSocketTarget(endpoints: [DouyuDanmakuProtocol.endpoint]);
+    return DanmakuSocketTarget(endpoints: DouyuDanmakuProtocol.endpoints);
   }
 
   /// Adds what [more] fetches to the gifts while [args] are still the
