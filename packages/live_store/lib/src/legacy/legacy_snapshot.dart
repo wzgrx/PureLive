@@ -4,6 +4,7 @@ import 'package:live_core/live_core.dart';
 import 'package:live_store/src/accounts.dart';
 import 'package:live_store/src/legacy/legacy_rules.dart';
 import 'package:live_store/src/local_events.dart';
+import 'package:live_store/src/room_list_preferences.dart';
 import 'package:live_store/src/room_live_open.dart';
 import 'package:live_store/src/room_schedule.dart';
 import 'package:live_store/src/room_tools.dart';
@@ -14,6 +15,7 @@ import 'package:live_store/src/settings/room_card_config.dart';
 import 'package:live_store/src/settings/setting.dart';
 import 'package:live_store/src/settings/settings.dart';
 import 'package:live_store/src/tags.dart';
+import 'package:live_store/src/translation_store.dart';
 import 'package:live_store/src/webdav.dart';
 
 /// 3.x data read from its Hive box or a backup file, converted to v4 types
@@ -51,7 +53,9 @@ final class LegacySnapshot {
   /// or the sectioned versions 2..4. Throws [FormatException] for a file
   /// that is not a backup or has a malformed section, before anything is
   /// written (3.x checked the same, backup_controller.dart:146-168).
-  factory fromBackup(Map<String, Object?> json) {
+  /// [recognizesAppData] can identify a selection containing only sections
+  /// validated and restored by the application.
+  factory fromBackup(Map<String, Object?> json, {bool Function(Map<String, Object?> data)? recognizesAppData}) {
     final version = json['backupVersion'];
     if (version != null && (version is! int || version < 1)) throw const FormatException('Invalid backup version');
     final snapshot = LegacySnapshot._().._source = json;
@@ -134,7 +138,16 @@ final class LegacySnapshot {
     // 3.x's files (version 3 and older) carry its default blue; v4's own
     // backups keep whatever the user picked.
     if (version == null || (version as int) < 4) snapshot._upgradeThemeColor();
-    if (!snapshot._recognized) throw const FormatException('No recognized backup settings');
+    if (!snapshot._recognized) {
+      // A selection may contain only list metadata or portable translation
+      // settings. Unknown or secret-only data must not authorize a clear.
+      final metadata = RoomListPreferencesStore.inBackup(json);
+      final hasListData =
+          metadata != null && (metadata.containsKey('preferences') || metadata.containsKey('followAddedAt'));
+      if (!hasListData && TranslationStore.inBackup(json) == null && recognizesAppData?.call(json) != true) {
+        throw const FormatException('No recognized backup settings');
+      }
+    }
     return snapshot;
   }
 
@@ -145,6 +158,7 @@ final class LegacySnapshot {
     'iptv', 'cookie', 'proxy', 'windowSize', 'exit', 'startup', 'refresh', 'page', 'tags',
     RoomToolsStore.notesSection, RoomToolsStore.associationsSection, RoomToolsStore.usersSection,
     SavedRoomQueueStore.backupSection, RoomScheduleStore.backupSection, RoomLiveOpenStore.backupSection,
+    RoomListPreferencesStore.backupSection, TranslationStore.backupSection,
   };
 
   static Object? _field(Map<String, Object?> section, Setting<Object> setting) {
@@ -210,6 +224,9 @@ final class LegacySnapshot {
   void _readSettings(Object? Function(Setting<Object>) valueOf, {bool strict = false}) {
     for (final setting in Settings.all) {
       if (setting.scope == SettingScope.local) continue;
+      // Only cookie metadata travels outside the synced settings. Internal
+      // device choices such as backupContents must not come from a file.
+      if (strict && setting.scope == SettingScope.internal && setting.section != 'cookie') continue;
       final raw = valueOf(setting);
       if (identical(raw, _absent)) continue;
       _recognized = true;
@@ -272,7 +289,8 @@ final class LegacySnapshot {
     if (objects('tags', tags) case final list?) {
       final read = [for (final item in list) StoreTag.fromJson(item)];
       final orders = [for (final item in list) _int(item['order']) ?? 0];
-      final indexes = List.generate(read.length, (i) => i)..sort((a, b) => orders[a].compareTo(orders[b]));
+      final indexes = List.generate(read.length, (i) => i)
+        ..sort((a, b) => orders[a] == orders[b] ? a.compareTo(b) : orders[a].compareTo(orders[b]));
       this.tags = [for (final i in indexes) read[i]];
     }
     if (roomTags != null) {

@@ -41,6 +41,96 @@ void main() {
     expect([for (final room in await store.follows.all()) room.roomId], ['1']);
   });
 
+  test('settings-only selections recognize list preferences or portable translation and roll back caches', () async {
+    await backup.restoreAll({
+      'backupVersion': 4,
+      RoomListPreferencesStore.backupSection: {
+        'version': 1,
+        'preferences': {'hideEmptyFavoritePlatforms': true},
+      },
+    });
+    expect((await store.roomListPreferences.read()).hideEmptyFavoritePlatforms, isTrue);
+    await backup.restoreAll({
+      'backupVersion': 4,
+      TranslationStore.backupSection: {'translationTargetLanguage': 'ja'},
+    });
+    await expectLater(
+      backup.restoreAll(
+        {
+          'backupVersion': 4,
+          TranslationStore.backupSection: {'translationTargetLanguage': 'en'},
+        },
+        after: () async {
+          expect((await store.translation.load()).targetLanguage, 'en');
+          throw StateError('late failure');
+        },
+      ),
+      throwsStateError,
+    );
+    expect((await store.translation.load()).targetLanguage, 'ja');
+    expect((await store.translation.reload()).targetLanguage, 'ja');
+  });
+
+  test('only a recognized app section permits an app-only restore', () async {
+    final data = {
+      'backupVersion': 4,
+      'extra': {'items': <String>[]},
+    };
+    await expectLater(backup.restoreAll(data), throwsFormatException);
+    var applied = false;
+    await backup.restoreAll(
+      data,
+      recognizesAppData: (json) {
+        final extra = json['extra'];
+        return extra is Map && extra['items'] is List;
+      },
+      after: () async => applied = true,
+    );
+    expect(applied, isTrue);
+  });
+
+  test('backup resets leave cached and database-only local choices intact', () async {
+    await store.settings.set(Settings.watchJournalEnabled, true);
+    await store.settings.set(Settings.themeMode, 'Light');
+    await store.database.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [
+      Settings.externalPlayerKind.key,
+      jsonEncode('vlc'),
+    ]);
+    await store.settings.resetAll(preserveLocal: true);
+    expect(store.settings.isSet(Settings.themeMode), isFalse);
+    expect(store.settings.get(Settings.watchJournalEnabled), isTrue);
+    await store.settings.reload();
+    expect(store.settings.get(Settings.externalPlayerKind), 'vlc');
+    expect(store.settings.get(Settings.watchJournalEnabled), isTrue);
+    await store.settings.resetAll();
+    expect(store.settings.get(Settings.watchJournalEnabled), isFalse);
+  });
+
+  test('follows restore checks the preview before writing and ignores unrelated preferences', () async {
+    await store.follows.add(LiveRoom(platform: 'douyu', roomId: '1'));
+    final file = {
+      ..._backup(),
+      RoomListPreferencesStore.backupSection: {
+        'version': 1,
+        'preferences': {'hideEmptyFavoritePlatforms': true},
+      },
+    };
+    await expectLater(
+      backup.restoreFollows(
+        file,
+        before: () async {
+          expect((await store.follows.all()).single.roomId, '1');
+          throw StateError('stale preview');
+        },
+      ),
+      throwsStateError,
+    );
+    expect((await store.follows.all()).single.roomId, '1');
+    await backup.restoreFollows(file);
+    expect((await store.follows.all()).single.roomId, '2');
+    expect((await store.roomListPreferences.read()).hideEmptyFavoritePlatforms, isFalse);
+  });
+
   test('favorites-only restore rolls back rooms when area writing fails', () async {
     await store.follows.replaceAll([LiveRoom(platform: 'douyu', roomId: '1')]);
     await store.followAreas.replaceAll(const [LiveArea(platform: 'douyu', areaId: 'old', areaName: 'old')]);

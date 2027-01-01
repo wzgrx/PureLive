@@ -8,8 +8,12 @@ import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/multiview/logic/multiview_session.dart';
 import 'package:pure_live/features/search/search_history.dart';
 import 'package:pure_live/shared/backup/backup_iptv.dart';
+import 'package:pure_live/shared/backup/restore_guards.dart';
 import 'package:pure_live/shared/backup/restore_merge.dart';
 import 'package:pure_live/shared/backup/sync_parts.dart';
+
+export 'package:pure_live/shared/backup/restore_guards.dart'
+    show RestoreStaleException, computeRestoreFingerprint, pruneLiveAlertsForCurrentFollows;
 
 /// The one backup service of the pages (local files and WebDAV share it, so
 /// its "one restore at a time" lock covers both).
@@ -135,11 +139,18 @@ Future<Map<String, Object?>> exportBackup(
   return data;
 }
 
-/// Applies [json] for [scope]; a full restore also replaces the search
-/// words, the IPTV playlists and the multi-view's last arrangement when the
-/// file has them (3.x's files have none: they stay). Throws
-/// [FormatException] for a file that is not a backup and [StateError] when
-/// another restore runs.
+/// Recognizes a selection reduced to the app-owned data sections only.
+bool hasAppBackupData(Map<String, Object?> data) {
+  final library = data[iptvLibrarySection];
+  return searchWordsIn(data) != null ||
+      multiviewSessionIn(data) != null ||
+      library is Map && (library['playlists'] is List || library['guides'] is List);
+}
+
+/// Applies [json] for [scope]; a full restore also writes search words, IPTV
+/// playlists and the multi-view arrangement when present. Throws
+/// [FormatException] for invalid backups, [RestoreStaleException] on stale
+/// [expectedFingerprint], and [StateError] when another restore runs.
 Future<void> restoreBackup(
   BackupService service,
   LiveStore store,
@@ -148,21 +159,20 @@ Future<void> restoreBackup(
   IptvLibrary? iptv,
   Set<SyncPart>? parts,
   RestoreMode mode = RestoreMode.merge,
+  String? expectedFingerprint,
 }) async {
-  final data = onlySyncParts(json, parts);
-  // 合并 is a union ([mergeBackup]): the file's lists join the device's, its
-  // single values overwrite. 覆盖 empties the ticked parts first, then
-  // writes the file's ([BackupService.restoreAll]), so what the file does
-  // not hold stays empty.
   if (mode == RestoreMode.merge) {
-    await mergeBackup(service, store, data, scope, iptv: iptv);
+    await mergeBackup(service, store, json, scope, iptv: iptv, parts: parts, expectedFingerprint: expectedFingerprint);
     return;
   }
+  final selected = restoreSelection(scope, parts);
+  if (selected != null && selected.isEmpty) return;
+  final data = selectedRestoreData(json, selected);
   if (scope == BackupScope.follows) {
-    await service.restoreFollows(data);
+    await service.restoreFollows(data, before: () => verifyRestoreFingerprint(store, expectedFingerprint));
     return;
   }
-  final settings = parts == null || parts.contains(SyncPart.settings);
+  final settings = selected == null || selected.contains(SyncPart.settings);
   // Parse everything the file carries before the first write: a malformed
   // section must not leave the ticked parts cleared.
   final words = settings ? searchWordsIn(data) : null;
@@ -174,8 +184,16 @@ Future<void> restoreBackup(
   // was.
   await service.restoreAll(
     data,
-    clear: () => clearRestoredParts(store, parts: parts, json: data, iptv: iptv),
+    recognizesAppData: hasAppBackupData,
+    preserveRoomTags: selected != null && !selected.contains(SyncPart.tags),
+    clear: () async {
+      await verifyRestoreFingerprint(store, expectedFingerprint);
+      await clearRestoredParts(store, parts: selected, json: data, iptv: iptv);
+    },
     after: () async {
+      if (replacesLiveAlertTargets(scope, selected) && !datesOnly(data)) {
+        await pruneLiveAlertsForCurrentFollows(store);
+      }
       if (!settings) return;
       if (words != null) await store.meta.set(SearchHistory.key, jsonEncode(words));
       if (library != null) await restoreIptvLibrary(iptv ?? StoreIptvLibrary(store), library);
@@ -201,18 +219,22 @@ Future<void> clearRestoredParts(
   final file = json;
   if (on(SyncPart.settings)) {
     // IPTV/search data shares this section, but a data-only backup must
-    // not reset preferences. resetAll already preserves device-local keys.
+    // not reset preferences. Keep device-local keys on this device.
     if (file?['settingsIncluded'] != false) {
-      await store.settings.resetAll();
+      await store.settings.resetAll(preserveLocal: true);
       await store.roomListPreferences.resetPreferences();
     }
     if (file == null || searchWordsIn(file) == null) await store.meta.set(SearchHistory.key, '[]');
     if (file == null || multiviewSessionIn(file) == null) await store.meta.set(multiviewSessionKey, null);
   }
-  if (on(SyncPart.follows)) await store.follows.replaceAll(const []);
+  // A date-only section or assignment-only file has no parent list to clear.
+  final tags = file == null ? null : (file['backupVersion'] == null ? file['custom_tags_data'] : file['tags']);
+  if (on(SyncPart.follows) && (file == null || !datesOnly(file))) await store.follows.replaceAll(const []);
   if (on(SyncPart.areas)) await store.followAreas.replaceAll(const []);
   if (on(SyncPart.history)) await store.history.replaceAll(const []);
-  if (on(SyncPart.tags)) await store.tags.replaceAll(const [], const {});
+  if (on(SyncPart.tags) && !(tags is Map && tags['tags'] == null && tags['roomTagsMap'] != null)) {
+    await store.tags.replaceAll(const [], const {});
+  }
   if (on(SyncPart.keywords)) await store.blockLists.replaceAll(BlockKind.keyword, const []);
   if (on(SyncPart.users)) await store.blockLists.replaceAll(BlockKind.user, const []);
   if (on(SyncPart.webdav)) await store.webdav.replaceAll(const []);
@@ -362,7 +384,7 @@ final class RestorePart {
     this.removed = 0,
     this.updated = 0,
     this.union = true,
-    this.mergeUpdates = false,
+    this.updatesWhenMerged = 0,
   });
 
   /// Compares the [current] entries with the [incoming] ones by [key];
@@ -382,6 +404,13 @@ final class RestorePart {
     final previousContent = content == null
         ? const <String, Object?>{}
         : {for (final item in current) ?key(item): content(item)};
+    var updated = 0;
+    if (content != null) {
+      for (final item in incoming) {
+        final id = key(item);
+        if (id != null && previousContent.containsKey(id) && previousContent[id] != content(item)) updated++;
+      }
+    }
     return RestorePart(
       kind: kind,
       current: current.length,
@@ -389,14 +418,8 @@ final class RestorePart {
       added: next.difference(now).length,
       removed: now.difference(next).length,
       union: union,
-      mergeUpdates: mergeUpdates,
-      updated: content == null
-          ? 0
-          : [
-              for (final item in incoming)
-                if (key(item) case final id? when previousContent.containsKey(id))
-                  if (previousContent[id] != content(item)) id,
-            ].length,
+      updated: updated,
+      updatesWhenMerged: mergeUpdates ? updated : 0,
     );
   }
 
@@ -419,7 +442,7 @@ final class RestorePart {
   final int updated;
 
   /// A merge can update relations among existing identities, not only add ids.
-  final bool mergeUpdates;
+  final int updatesWhenMerged;
 
   /// Entries after a 合并 restore: the union, what is here plus what the
   /// file adds (a 覆盖 restore ends at [incoming] instead).
@@ -435,7 +458,7 @@ final class RestorePart {
   /// Whether a [mode] restore leaves the part as it is: 合并 only adds, so
   /// a list with nothing new stays; a one-value part is compared like 覆盖.
   bool unchangedIn(RestoreMode mode) =>
-      mode == RestoreMode.merge && union ? added == 0 && (!mergeUpdates || updated == 0) : unchanged;
+      mode == RestoreMode.merge && union ? added == 0 && updatesWhenMerged == 0 : unchanged;
 }
 
 /// What a restore would change, shown before it runs (new in v4: 3.x only
@@ -453,6 +476,10 @@ final class RestorePreview {
     this.settingsChanged = 0,
     this.accounts = 0,
     this.skipped = 0,
+    this.fingerprint,
+    this.liveAlertImpact = (removed: 0, pauses: false),
+    this.preservesLiveAlertsOnMerge = false,
+    this.liveAlertImpactKeepingTags,
   });
 
   /// What the restore applies (a follows-only file always restores follows).
@@ -486,6 +513,25 @@ final class RestorePreview {
   /// Entries that could not be read and are left out.
   final int skipped;
 
+  /// Snapshot fingerprint captured during [previewRestore] to detect stale edits.
+  final String? fingerprint;
+
+  /// Per-room live-alert pruning impact when replacing follows.
+  final ({int removed, bool pauses}) liveAlertImpact;
+
+  /// Impact if the device retains its current tags.
+  final ({int removed, bool pauses})? liveAlertImpactKeepingTags;
+
+  /// Pruning shown by both confirmation steps for the current selection.
+  ({int removed, bool pauses}) liveAlertImpactFor(Set<SyncPart>? selected) {
+    if (!replacesLiveAlertTargets(scope, selected)) return (removed: 0, pauses: false);
+    if (selected == null || selected.contains(SyncPart.tags)) return liveAlertImpact;
+    return liveAlertImpactKeepingTags ?? liveAlertImpact;
+  }
+
+  /// Whether merging settings preserves/unions this device's live-alert scope.
+  final bool preservesLiveAlertsOnMerge;
+
   /// Whether anything would change under [mode].
   bool changesIn(RestoreMode mode) =>
       settingsChanged > 0 || accounts > 0 || parts.any((part) => !part.unchangedIn(mode));
@@ -505,7 +551,8 @@ Future<RestorePreview> previewRestore(
   IptvLibrary? iptv,
 }) async {
   BackupService.checkVersion(json);
-  final snapshot = LegacySnapshot.fromBackup(json);
+  final snapshot = LegacySnapshot.fromBackup(json, recognizesAppData: hasAppBackupData);
+  final fingerprint = await computeRestoreFingerprint(store);
   final version = switch (json['backupVersion']) {
     final num value => value.toInt(),
     _ => null,
@@ -515,8 +562,8 @@ Future<RestorePreview> previewRestore(
   final parts = <RestorePart>[];
   final kept = <RestorePartKind>[];
 
-  if (snapshot.follows case final rooms?) {
-    parts.add(RestorePart.compare(RestorePartKind.follows, await store.follows.all(), rooms, (r) => r.identityKey));
+  if (snapshot.follows != null || effective == BackupScope.all && datesOnly(json)) {
+    parts.add(await previewFollowRestore(store, json, snapshot.follows, effective));
   } else {
     kept.add(RestorePartKind.follows);
   }
@@ -535,6 +582,7 @@ Future<RestorePreview> previewRestore(
       kept: const [],
       contents: contentsOf(json),
       skipped: snapshot.skipped.length,
+      fingerprint: fingerprint,
     );
   }
 
@@ -544,9 +592,9 @@ Future<RestorePreview> previewRestore(
   } else {
     kept.add(RestorePartKind.history);
   }
-  if (snapshot.tags case final tags?) {
-    final current = await store.tags.all();
-    parts.add(RestorePart.compare(RestorePartKind.tags, current, tags, (t) => lower(t.name)));
+  final localTags = await store.tags.all();
+  if (snapshot.tags != null || snapshot.roomTags != null) {
+    parts.add(previewTagRestore(localTags, await store.tags.assignments(), snapshot));
   } else {
     kept.add(RestorePartKind.tags);
   }
@@ -693,12 +741,12 @@ Future<RestorePreview> previewRestore(
     kept.add(RestorePartKind.multiview);
   }
 
-  var changed = 0;
-  for (final MapEntry(key: setting, :value) in snapshot.settings.entries) {
-    final now = store.settings.get(setting);
-    if (jsonEncode(setting.encode(now)) != jsonEncode(setting.encode(value))) changed++;
-  }
+  final settings = await previewSettings(store, snapshot, json);
   final accounts = accountEntriesIn(snapshot);
+  ({int removed, bool pauses}) impact(Iterable<StoreTag> tags) => datesOnly(json)
+      ? (removed: 0, pauses: false)
+      : previewLiveAlertImpact(store, snapshot, resetSettings: json['settingsIncluded'] != false, tags: tags);
+  final incomingTags = snapshot.tags ?? (snapshot.roomTags == null ? const <StoreTag>[] : localTags);
   return RestorePreview(
     scope: effective,
     version: version,
@@ -706,10 +754,14 @@ Future<RestorePreview> previewRestore(
     parts: parts,
     kept: kept,
     contents: contentsOf(json),
-    settingsInFile: snapshot.settings.length,
-    settingsChanged: changed,
+    settingsInFile: settings.total,
+    settingsChanged: settings.changed,
     accounts: accounts,
     skipped: snapshot.skipped.length,
+    fingerprint: fingerprint,
+    liveAlertImpact: impact(incomingTags),
+    liveAlertImpactKeepingTags: impact(localTags),
+    preservesLiveAlertsOnMerge: settings.preservesAlerts,
   );
 }
 
