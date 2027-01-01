@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 6.1.5</b></a>
-  &nbsp;·&nbsp; <a href="docs/releases/6.1.5.md">Release Notes</a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>Download 6.1.6</b></a>
+  &nbsp;·&nbsp; <a href="docs/releases/6.1.6.md">Release Notes</a>
   &nbsp;·&nbsp; <a href="#highlights">Highlights</a>
   &nbsp;·&nbsp; <a href="#screenshots--real-device-demos">Screenshots &amp; Demos</a>
   &nbsp;·&nbsp; <a href="#features">Features</a>
@@ -41,7 +41,7 @@ Pure Live is a third-party cross-platform live-stream aggregator that brings Chi
 
 - **4.0 – 5.x Ground-Up Rewrite**: Modular pure-Dart workspace packages, unified `libmpv` playback, FFmpeg recording, Drift SQLite storage, official sign-in for 8 platforms, 15 UI languages, stepless floating window, multiview, public replays, WebDAV, and LAN sync.
 - **6.0 Native Media Center Redesign**: Full Wave 0–3 cross-platform UI redesign with 120Hz frame budgets, translucent non-dimming fluid sheets, floating capsule navigation, OLED pure-black + Forced-Dark cinema protection, merged quality/line switcher, and a streamlined 4-group × 12-entry Settings IA.
-- **6.1.3 – 6.1.5 Speech-First Translation Preemption, Douyu Failover, TV/Backup/Replay Enhancements & Hardened PR Governance** — Adds 4-layer speech-first translation preemption so dense danmaku never starves live streamer captions (#388), 6-port Douyu danmaku WebSocket failover (#385 / PR #386), and 3-second desktop MultiView fullscreen cursor auto-hide (#387); integrates and hardens TV offline-room follow & remote target (PR #371), 16-part incremental backup merge & partial-replace safety (PR #372), and in-room/TV native SurfaceView archive replay (PR #373), alongside #374–#382 refinements, strict Issue-First & anti-monolith CI governance (`tools/ci/check_pr_governance.py`), and embedded `sing-box v1.14.13` (91/91 tracked dependencies at latest). See the [changelog](docs/releases/CHANGELOG.md) and [6.1.5 release notes](docs/releases/6.1.5.md).
+- **6.1.3 – 6.1.6 Dedicated Cloud MT Protocol, System Proxy & Read-Only Bridge, Unified LAN Merge Sync, Apple/Linux Kick Support & Hardened Governance** — Auto-detects dedicated cloud MT models (`Hunyuan-MT-7B`, `HY-MT1.5`, `Seed-X`, `NLLB`, `OPUS-MT`, `MADLAD`) with clean plain-text prompts plus manual override (#391), adds OS System Proxy mode (`ProxyRoutingMode.system`), default read-only external client relay, and outer VPN conflict detection alongside embedded `sing-box v1.14.13` (#389), unifies LAN device sync onto the non-destructive `RestoreMode.merge` backup kernel with device-local WebDAV schedule isolation (#390), and enables Kick across iOS, iPadOS, macOS, and Linux (#392); builds on 4-layer speech-first translation preemption (#388), 6-port Douyu danmaku failover (#385 / PR #386), MultiView fullscreen cursor auto-hide (#387), TV/backup/in-room replay upgrades (PR #371–#373), and parallelized CI gates (91/91 tracked dependencies at latest). See the [changelog](docs/releases/CHANGELOG.md) and [6.1.6 release notes](docs/releases/6.1.6.md).
 
 ## Highlights
 

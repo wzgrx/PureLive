@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>下载 6.1.5 正式版</b></a>
-  &nbsp;·&nbsp; <a href="docs/releases/6.1.5.md">更新说明</a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>下载 6.1.6 正式版</b></a>
+  &nbsp;·&nbsp; <a href="docs/releases/6.1.6.md">更新说明</a>
   &nbsp;·&nbsp; <a href="#亮点">亮点</a>
   &nbsp;·&nbsp; <a href="#截图与真机演示">截图与演示</a>
   &nbsp;·&nbsp; <a href="#功能详解">功能详解</a>
@@ -41,7 +41,7 @@
 
 - **4.0 – 5.x 架构重塑**：从 4.0 起，网络层、34 平台适配器、弹幕、播放（统一为 `libmpv`）、录制（FFmpeg）、存储（SQLite）和全部界面彻底重写，推出 Android 手机/平板、Android 电视、Windows、Linux、macOS 与 iOS/iPadOS 全端客户端，补齐 8 平台官方登录、15 种界面语言、无级缩放小窗、多画面、公开回放、WebDAV 与局域网同步。
 - **6.0 现代原生媒体中心重塑**：全端完成 Wave 0–3 界面重构，引入 120Hz 帧预算、不压黑半屏透视抽屉、底部悬浮胶囊导航、OLED 纯黑与影院强制深色保护、合并清晰度/线路单胶囊，以及 4 分组 × 12 入口的清爽设置目录。
-- **6.1.3 – 6.1.5 实时语音字幕优先抢占、斗鱼多端口容错、TV/备份/内嵌回放增强与严格 PR 治理**：四层抢占调度彻底解决高密度弹幕挤占主播实时语音字幕翻译（#388），斗鱼弹幕支持 `8502–8506` 六端口自动故障转移（#385 / PR #386），桌面多画面全屏鼠标闲置 3 秒自动隐藏（#387）；合入并加固 TV 未开播房间关注与遥控接管（PR #371）、16 分类备份分项增量合并与覆盖保护（PR #372）、直播间与 TV 原生 SurfaceView 内嵌录像回放（PR #373）；连同多画面译文弹幕稳定（#374）、虚拟化容器网络识别（#377）、轮播队列批量整理（#379）、动态表情剥离（#380）、通知与全屏 SC 翻译（#381）、纯原文转写休眠引擎（#382）、CI Issue-First 与反巨石自动化治理（`tools/ci/check_pr_governance.py`）及内置 `sing-box v1.14.13`（91 项依赖全部最新）。详见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.5 更新说明](docs/releases/6.1.5.md)。
+- **6.1.3 – 6.1.6 专精 MT 纯净协议、系统代理与只读桥接、局域网合并同步、Apple/Linux 全端开放 Kick 及严格 PR 治理**：云端 OpenAI 兼容通道自动识别 `Hunyuan-MT-7B` / `HY-MT1.5` / `Seed-X` / `NLLB` 等专精翻译小模型并支持「纯文本专精翻译模式」（#391），代理模块在完整保留内置 `sing-box v1.14.13` 基础上新增「跟随系统代理」、外部客户端默认只读转发与外层 VPN 冲突提示（#389），局域网设备同步统一至增量合并内核并默认采用无损「合并」（#390），iOS / iPadOS / macOS 与 Linux 全端开放 Kick 直播平台（#392）；连同四层语音字幕优先抢占调度（#388）、斗鱼 `8502–8506` 六端口故障转移（#385 / PR #386）、多画面全屏鼠标自动隐藏（#387）、TV 未开播关注与内嵌回放及 16 分类备份保护（PR #371–#373）和 CI 双路并行门禁（91 项依赖全部最新）。详见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.6 更新说明](docs/releases/6.1.6.md)。
 
 > 从 5.0.0 起项目在独立仓库 [wzgrx/PureLive](https://github.com/wzgrx/PureLive) 持续维护；Android 正式版与测试版沿用与 5.8 / 5.9 / 6.0 完全一致的发布签名证书，支持老版本直接无损覆盖安装，所有关注、设置、历史和本地录像均完整保留。
 
