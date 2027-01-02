@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:live_player/live_player.dart';
 import 'package:live_store/live_store.dart';
+import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/live_play/logic/predictive_back.dart';
@@ -81,17 +82,28 @@ class _TvAppFrameState extends ConsumerState<TvAppFrame> {
         builder: (context) {
           final scale = TvScale.of(context);
           final iconTarget = scale.px(48);
+          ButtonStyle focusRing(ButtonStyle? original) => (original ?? const ButtonStyle()).copyWith(
+            side: WidgetStateBorderSide.resolveWith((states) {
+              if (states.contains(WidgetState.focused) && !states.contains(WidgetState.disabled)) {
+                return const BorderSide(color: TvColors.focusRing, width: 2.5);
+              }
+              return original?.side?.resolve(states);
+            }),
+          );
+          final baseIconStyle = iconTarget < kMinInteractiveDimension
+              ? (theme.iconButtonTheme.style ?? const ButtonStyle()).copyWith(
+                  minimumSize: WidgetStatePropertyAll(Size.square(iconTarget)),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                )
+              : theme.iconButtonTheme.style;
           return Theme(
             data: theme.copyWith(
               colorScheme: palette.scheme,
-              iconButtonTheme: iconTarget < kMinInteractiveDimension
-                  ? IconButtonThemeData(
-                      style: (theme.iconButtonTheme.style ?? const ButtonStyle()).copyWith(
-                        minimumSize: WidgetStatePropertyAll(Size.square(iconTarget)),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    )
-                  : theme.iconButtonTheme,
+              filledButtonTheme: FilledButtonThemeData(style: focusRing(theme.filledButtonTheme.style)),
+              outlinedButtonTheme: OutlinedButtonThemeData(style: focusRing(theme.outlinedButtonTheme.style)),
+              elevatedButtonTheme: ElevatedButtonThemeData(style: focusRing(theme.elevatedButtonTheme.style)),
+              textButtonTheme: TextButtonThemeData(style: focusRing(theme.textButtonTheme.style)),
+              iconButtonTheme: IconButtonThemeData(style: focusRing(baseIconStyle)),
               snackBarTheme: theme.snackBarTheme.copyWith(
                 behavior: SnackBarBehavior.floating,
                 backgroundColor: palette.scheme.inverseSurface,

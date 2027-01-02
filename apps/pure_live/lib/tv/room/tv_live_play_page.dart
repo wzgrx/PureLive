@@ -1371,6 +1371,7 @@ class TvLivePlayPageState extends ConsumerState<TvLivePlayPage> {
         child: Focus(
           focusNode: _keys,
           autofocus: true,
+          skipTraversal: true,
           onKeyEvent: _onKey,
           child: controller == null
               ? TvBackground(

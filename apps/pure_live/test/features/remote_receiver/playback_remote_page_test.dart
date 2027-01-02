@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,9 +7,11 @@ import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
 import 'package:pure_live/features/remote_receiver/playback_remote_page.dart';
+import 'package:pure_live/features/remote_receiver/remote_text_field.dart';
 import 'package:pure_live/routes/route_args.dart';
 import 'package:pure_live/routes/route_path.dart';
 import 'package:pure_live/shared/remote/playback_remote.dart';
+import 'package:pure_live/tv/widgets/tv_dialogs.dart';
 
 import '../../support.dart';
 
@@ -166,5 +169,88 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(seconds: 20));
     }, _RealHttp());
+  });
+
+  testWidgets('#399: RemoteTextField preserves obscureText in TV prompt and discards stale contextToken edits', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 's3cr3t');
+    addTearDown(controller.dispose);
+    final strings = (await tester.runAsync(loadStrings))!;
+    var token = ('target-1', 1);
+
+    await tester.pumpWidget(
+      LiveUiScope(
+        config: LiveUiConfig(strings: strings.ui),
+        child: MaterialApp(
+          theme: const LiveTheme().dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(navigationMode: NavigationMode.directional),
+            child: child!,
+          ),
+          home: StatefulBuilder(
+            builder: (context, setState) => Scaffold(
+              body: Column(
+                children: [
+                  RemoteTextField(
+                    fieldKey: const ValueKey('secret-field'),
+                    controller: controller,
+                    label: '密码输入',
+                    prefixIcon: AppIcons.password,
+                    obscureText: true,
+                    trimOnCommit: false,
+                    contextToken: token,
+                  ),
+                  TextButton(
+                    key: const ValueKey('switch-token'),
+                    onPressed: () => setState(() => token = ('target-2', 2)),
+                    child: const Text('switch'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Browse row masks existing secret value and opens TvInputDialog with obscureText=true.
+    expect(find.text('s3cr3t'), findsNothing);
+    expect(find.text('••••••'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('secret-field')));
+    await tester.pumpAndSettle();
+
+    final dialogField = tester.widget<TextField>(find.byKey(const ValueKey('tv-text-input')));
+    expect(dialogField.obscureText, isTrue);
+    expect(dialogField.enableSuggestions, isFalse);
+    expect(dialogField.autocorrect, isFalse);
+
+    await tester.enterText(find.byKey(const ValueKey('tv-text-input')), 'new-secret');
+    await tester.tap(find.byKey(const ValueKey('tv-input-confirm')));
+    await tester.pumpAndSettle();
+    expect(controller.text, 'new-secret');
+
+    // If contextToken changes while prompt is open, neither controller text nor focus is touched.
+    final oldSecret = TvTextInput.secretPrompt;
+    addTearDown(() => TvTextInput.secretPrompt = oldSecret);
+    final pendingPrompt = Completer<String?>();
+    TvTextInput.secretPrompt = (
+      context, {
+      required title,
+      hint = '',
+      text = '',
+      subtitle,
+      numeric = false,
+      suffix,
+      maxLength,
+    }) => pendingPrompt.future;
+    await tester.tap(find.byKey(const ValueKey('secret-field')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('switch-token')));
+    await tester.pump();
+    pendingPrompt.complete('stale-edit');
+    await tester.pumpAndSettle();
+    expect(controller.text, 'new-secret');
   });
 }

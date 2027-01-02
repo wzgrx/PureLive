@@ -486,139 +486,142 @@ class _TvRoomListState extends State<TvRoomList> {
     // The current room is built (and focused) at once within the active slice.
     final scroll = _scroll ??= ScrollController(initialScrollOffset: (localCurrent - 2).clamp(0, sliceCount) * extent);
     final width = math.min(scale.px(380), MediaQuery.sizeOf(context).width * 0.44);
-    return Container(
-      key: const ValueKey('tv-room-panel'),
-      width: width,
-      color: palette.drawerSurface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(scale.px(20), scale.px(TvOverscan.vertical), scale.px(20), scale.px(12)),
-            child: Text(
-              '${i18n('tv_room_list')} (${rooms.length})',
-              style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
-            ),
-          ),
-          if (totalPages > 1)
+    return TvOverlayFocusScope(
+      debugLabel: 'tv room list scope',
+      child: Container(
+        key: const ValueKey('tv-room-panel'),
+        width: width,
+        color: palette.drawerSurface,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(scale.px(14), 0, scale.px(14), scale.px(8)),
-              child: Row(
-                children: [
-                  TvButton(
-                    key: const ValueKey('tv-room-list-prev-page'),
-                    small: true,
-                    label: i18n('prev_page'),
-                    onTap: page > 0 ? () => _setPage(page - 1) : null,
-                  ),
-                  Expanded(
-                    child: Text(
-                      '${page + 1} / $totalPages',
-                      key: const ValueKey('tv-room-list-page-indicator'),
-                      textAlign: TextAlign.center,
-                      style: scale
-                          .font(TvTextSize.small, weight: FontWeight.w600, color: palette.textSecondary)
-                          .tabular,
+              padding: EdgeInsets.fromLTRB(scale.px(20), scale.px(TvOverscan.vertical), scale.px(20), scale.px(12)),
+              child: Text(
+                '${i18n('tv_room_list')} (${rooms.length})',
+                style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
+              ),
+            ),
+            if (totalPages > 1)
+              Padding(
+                padding: EdgeInsets.fromLTRB(scale.px(14), 0, scale.px(14), scale.px(8)),
+                child: Row(
+                  children: [
+                    TvButton(
+                      key: const ValueKey('tv-room-list-prev-page'),
+                      small: true,
+                      label: i18n('prev_page'),
+                      onTap: page > 0 ? () => _setPage(page - 1) : null,
                     ),
-                  ),
-                  TvButton(
-                    key: const ValueKey('tv-room-list-next-page'),
-                    small: true,
-                    label: i18n('next_page'),
-                    onTap: page + 1 < totalPages ? () => _setPage(page + 1) : null,
-                  ),
-                ],
+                    Expanded(
+                      child: Text(
+                        '${page + 1} / $totalPages',
+                        key: const ValueKey('tv-room-list-page-indicator'),
+                        textAlign: TextAlign.center,
+                        style: scale
+                            .font(TvTextSize.small, weight: FontWeight.w600, color: palette.textSecondary)
+                            .tabular,
+                      ),
+                    ),
+                    TvButton(
+                      key: const ValueKey('tv-room-list-next-page'),
+                      small: true,
+                      label: i18n('next_page'),
+                      onTap: page + 1 < totalPages ? () => _setPage(page + 1) : null,
+                    ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: ListView.builder(
+                controller: scroll,
+                padding: EdgeInsets.fromLTRB(
+                  scale.px(14),
+                  scale.px(TvOverscan.focusOutset),
+                  scale.px(14),
+                  scale.px(TvOverscan.vertical),
+                ),
+                itemExtent: extent,
+                scrollCacheExtent: ScrollCacheExtent.pixels(extent * 2),
+                addAutomaticKeepAlives: false,
+                itemCount: sliceCount,
+                itemBuilder: (context, localIndex) {
+                  final index = start + localIndex;
+                  final room = rooms[index];
+                  final title = room.title.trim();
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: scale.px(6)),
+                    child: TvFocusable(
+                      key: ValueKey('tv-room-list-$index'),
+                      focusNode: index == current ? _current : null,
+                      zoom: false,
+                      onTap: () => widget.onPick(index),
+                      builder: (context, focused) {
+                        final color = index == current ? palette.onSelected : palette.text;
+                        return Container(
+                          padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(6)),
+                          decoration: BoxDecoration(
+                            color: index == current ? palette.selected : (focused ? palette.highest : null),
+                            borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
+                          ),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: scale.px(30),
+                                child: Text(
+                                  '${index + 1}',
+                                  style: scale
+                                      .font(
+                                        TvTextSize.body,
+                                        weight: FontWeight.w600,
+                                        color: color.withValues(alpha: 0.72),
+                                      )
+                                      .tabular,
+                                ),
+                              ),
+                              PlatformLogo(room.platform, size: scale.px(20)),
+                              SizedBox(width: scale.px(10)),
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    TvMarquee(
+                                      text: title.isEmpty ? room.displayNick(platformName(room.platform)) : title,
+                                      running: focused,
+                                      style: scale.font(
+                                        TvTextSize.body,
+                                        weight: FontWeight.w600,
+                                        color: color,
+                                        height: 1.25,
+                                      ),
+                                    ),
+                                    Text(
+                                      room.displayNick(platformName(room.platform)),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: scale.font(
+                                        TvTextSize.small,
+                                        weight: FontWeight.w700,
+                                        color: color.withValues(alpha: 0.8),
+                                        height: 1.25,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (index == current) Icon(AppIcons.play, color: palette.onSelected, size: scale.px(20)),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
               ),
             ),
-          Expanded(
-            child: ListView.builder(
-              controller: scroll,
-              padding: EdgeInsets.fromLTRB(
-                scale.px(14),
-                scale.px(TvOverscan.focusOutset),
-                scale.px(14),
-                scale.px(TvOverscan.vertical),
-              ),
-              itemExtent: extent,
-              scrollCacheExtent: ScrollCacheExtent.pixels(extent * 2),
-              addAutomaticKeepAlives: false,
-              itemCount: sliceCount,
-              itemBuilder: (context, localIndex) {
-                final index = start + localIndex;
-                final room = rooms[index];
-                final title = room.title.trim();
-                return Padding(
-                  padding: EdgeInsets.only(bottom: scale.px(6)),
-                  child: TvFocusable(
-                    key: ValueKey('tv-room-list-$index'),
-                    focusNode: index == current ? _current : null,
-                    zoom: false,
-                    onTap: () => widget.onPick(index),
-                    builder: (context, focused) {
-                      final color = index == current ? palette.onSelected : palette.text;
-                      return Container(
-                        padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(6)),
-                        decoration: BoxDecoration(
-                          color: index == current ? palette.selected : (focused ? palette.highest : null),
-                          borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
-                        ),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: scale.px(30),
-                              child: Text(
-                                '${index + 1}',
-                                style: scale
-                                    .font(
-                                      TvTextSize.body,
-                                      weight: FontWeight.w600,
-                                      color: color.withValues(alpha: 0.72),
-                                    )
-                                    .tabular,
-                              ),
-                            ),
-                            PlatformLogo(room.platform, size: scale.px(20)),
-                            SizedBox(width: scale.px(10)),
-                            Expanded(
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  TvMarquee(
-                                    text: title.isEmpty ? room.displayNick(platformName(room.platform)) : title,
-                                    running: focused,
-                                    style: scale.font(
-                                      TvTextSize.body,
-                                      weight: FontWeight.w600,
-                                      color: color,
-                                      height: 1.25,
-                                    ),
-                                  ),
-                                  Text(
-                                    room.displayNick(platformName(room.platform)),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: scale.font(
-                                      TvTextSize.small,
-                                      weight: FontWeight.w700,
-                                      color: color.withValues(alpha: 0.8),
-                                      height: 1.25,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (index == current) Icon(AppIcons.play, color: palette.onSelected, size: scale.px(20)),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

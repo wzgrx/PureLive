@@ -6,6 +6,7 @@ import 'package:live_store/live_store.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/app/services.dart';
+import 'package:pure_live/features/remote_receiver/remote_text_field.dart';
 import 'package:pure_live/i18n/i18n.dart';
 import 'package:pure_live/routes/app_navigator.dart';
 import 'package:pure_live/routes/route_args.dart';
@@ -430,26 +431,23 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
                         ),
                     ],
                     const SizedBox(height: AppSpacing.sm),
-                    TextField(
-                      key: const ValueKey('remote-control-address'),
+                    RemoteTextField(
+                      fieldKey: const ValueKey('remote-control-address'),
                       controller: _address,
-                      decoration: dialogFieldDecoration(
-                        context,
-                        label: i18n('remote_control_address'),
-                      ).copyWith(prefixIcon: const Icon(AppIcons.lanAddress, size: AppIconSizes.md)),
+                      label: i18n('remote_control_address'),
+                      prefixIcon: AppIcons.lanAddress,
                       keyboardType: TextInputType.url,
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    TextField(
-                      key: const ValueKey('remote-control-code'),
+                    RemoteTextField(
+                      fieldKey: const ValueKey('remote-control-code'),
                       controller: _code,
+                      label: i18n('remote_control_code'),
+                      prefixIcon: AppIcons.password,
                       keyboardType: TextInputType.number,
+                      numeric: true,
                       maxLength: 6,
                       style: context.textStyles.t15.tabular,
-                      decoration: dialogFieldDecoration(
-                        context,
-                        label: i18n('remote_control_code'),
-                      ).copyWith(prefixIcon: const Icon(AppIcons.password, size: AppIconSizes.md)),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     FilledButton.icon(
@@ -586,14 +584,12 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      TextField(
-                        key: const ValueKey('remote-control-link'),
+                      RemoteTextField(
+                        fieldKey: const ValueKey('remote-control-link'),
                         controller: _link,
+                        label: i18n('remote_control_link'),
+                        prefixIcon: AppIcons.openLink,
                         maxLength: 4096,
-                        decoration: dialogFieldDecoration(
-                          context,
-                          label: i18n('remote_control_link'),
-                        ).copyWith(prefixIcon: const Icon(AppIcons.openLink, size: AppIconSizes.md)),
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       FilledButton.icon(
@@ -613,16 +609,16 @@ class _PlaybackRemotePageState extends ConsumerState<PlaybackRemotePage> {
                         label: Text(i18n('remote_control_send')),
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      TextField(
-                        key: const ValueKey('remote-control-text'),
+                      RemoteTextField(
+                        fieldKey: const ValueKey('remote-control-text'),
                         controller: _text,
+                        label: i18n('remote_control_text_hint'),
+                        prefixIcon: AppIcons.typeAddress,
                         enabled: fields['inputId'] is int,
                         obscureText: fields['secretInput'] == true,
                         maxLength: 4096,
-                        decoration: dialogFieldDecoration(
-                          context,
-                          label: i18n('remote_control_text_hint'),
-                        ).copyWith(prefixIcon: const Icon(AppIcons.typeAddress, size: AppIconSizes.md)),
+                        trimOnCommit: false,
+                        contextToken: (_status?['targetId'], fields['inputId']),
                       ),
                       const SizedBox(height: AppSpacing.xs),
                       FilledButton.tonalIcon(

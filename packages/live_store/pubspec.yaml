@@ -15,7 +15,7 @@ dependencies:
   live_translate: any
   meta: ^1.19.0
   path: ^1.9.1
-  sqlite3: ^3.9.5
+  sqlite3: ^3.9.6
 
 dev_dependencies:
   hive_ce: ^2.28.2

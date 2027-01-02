@@ -109,3 +109,33 @@ class TvFocusRegionState extends State<TvFocusRegion> {
   Widget build(BuildContext context) =>
       Focus(focusNode: _region, canRequestFocus: false, skipTraversal: true, onKeyEvent: _key, child: widget.child);
 }
+
+/// Traps directional D-Pad focus inside an open TV drawer or overlay (#400) so
+/// reaching any list edge on landscape or portrait monitors never leaks primary
+/// focus onto full-screen room nodes.
+class TvOverlayFocusScope extends StatefulWidget {
+  /// Wraps [child] in an edge-stopping [FocusScope].
+  const new({required this.child, this.debugLabel = 'tv overlay scope', super.key});
+
+  /// Overlay or drawer subtree.
+  final Widget child;
+
+  /// Diagnostic label for the focus tree.
+  final String debugLabel;
+
+  @override
+  State<TvOverlayFocusScope> createState() => _TvOverlayFocusScopeState();
+}
+
+class _TvOverlayFocusScopeState extends State<TvOverlayFocusScope> {
+  late final FocusScopeNode _scope = FocusScopeNode(debugLabel: widget.debugLabel);
+
+  @override
+  void dispose() {
+    _scope.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FocusScope(node: _scope, child: widget.child);
+}

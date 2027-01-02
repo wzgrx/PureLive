@@ -273,6 +273,8 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> {
   UpdateDownloadPhase _phase = UpdateDownloadPhase.downloading;
   CancelToken _cancel = CancelToken();
   final ValueNotifier<_Progress> _progress = ValueNotifier((received: 0, total: null));
+  final FocusNode _primaryFocus = FocusNode(debugLabel: 'update download primary');
+  (UpdateDownloadPhase, bool, bool)? _focusedSignature;
   File? _file;
   String? _message;
   bool _messageIsError = false;
@@ -291,6 +293,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> {
   void dispose() {
     _cancel.cancel();
     _progress.dispose();
+    _primaryFocus.dispose();
     super.dispose();
   }
 
@@ -629,6 +632,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> {
         trailing = [
           TextButton(
             key: const ValueKey('update-download-cancel'),
+            focusNode: _primaryFocus,
             autofocus: directional,
             onPressed: _cancelDownload,
             child: Text(i18n('cancel')),
@@ -639,6 +643,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> {
         trailing = [
           TextButton(
             key: const ValueKey('update-download-browser'),
+            focusNode: _canVerify ? null : _primaryFocus,
             autofocus: directional && !_canVerify,
             onPressed: () => unawaited(_openInBrowser()),
             child: Text(i18n('update_open_in_browser')),
@@ -646,6 +651,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> {
           if (_canVerify)
             FilledButton.icon(
               key: const ValueKey('update-download-retry'),
+              focusNode: _primaryFocus,
               autofocus: directional,
               onPressed: () => unawaited(_start()),
               icon: const Icon(AppIcons.retry, size: 18),
@@ -667,6 +673,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> {
         trailing = [
           FilledButton.icon(
             key: const ValueKey('update-download-install'),
+            focusNode: _primaryFocus,
             autofocus: directional,
             onPressed: () => unawaited(_install()),
             icon: const Icon(AppIcons.install, size: 18),
@@ -678,6 +685,7 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> {
         trailing = [
           FilledButton.icon(
             key: const ValueKey('update-download-reveal'),
+            focusNode: _primaryFocus,
             autofocus: directional,
             onPressed: () => unawaited(_revealInFinder()),
             icon: const Icon(AppIcons.openFolder, size: 18),
@@ -694,12 +702,24 @@ class _UpdateDownloadDialogState extends ConsumerState<UpdateDownloadDialog> {
           ),
           FilledButton.icon(
             key: const ValueKey('update-download-install'),
+            focusNode: _primaryFocus,
             autofocus: directional,
             onPressed: () => unawaited(_install()),
             icon: const Icon(AppIcons.install, size: 18),
             label: Text(i18n('install')),
           ),
         ];
+    }
+    if (directional && !_opening) {
+      final signature = (_phase, _openFailed, _canVerify);
+      if (_focusedSignature != signature) {
+        _focusedSignature = signature;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _primaryFocus.context != null && _primaryFocus.canRequestFocus) {
+            _primaryFocus.requestFocus();
+          }
+        });
+      }
     }
     final stackedActions = stacked
         ? Column(

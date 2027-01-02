@@ -13,6 +13,7 @@ import 'package:pure_live/shared/danmaku/emotes.dart';
 import 'package:pure_live/shared/translate/chat_translation_support.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/tv/tv_theme.dart';
+import 'package:pure_live/tv/widgets/tv_focus_region.dart';
 
 /// Forced-Dark 10-foot read-only complete chat drawer (`TV-047`, Sheet 12).
 ///
@@ -228,90 +229,93 @@ class _TvChatPanelState extends State<TvChatPanel> {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
     final drawerWidth = math.min(scale.px(TvChatPanel.width), MediaQuery.sizeOf(context).width * 0.44);
-    return Focus(
-      focusNode: _body,
-      autofocus: true,
-      onKeyEvent: _key,
-      child: Container(
-        key: const ValueKey('tv-complete-chat-panel'),
-        width: drawerWidth,
-        color: palette.drawerSurface,
-        padding: EdgeInsets.fromLTRB(
-          scale.px(20),
-          scale.px(TvOverscan.vertical),
-          scale.px(20),
-          scale.px(TvOverscan.vertical),
-        ),
-        child: _withEmotes(
-          context,
-          (context, emotes) => _withHost(
+    return TvOverlayFocusScope(
+      debugLabel: 'tv complete chat scope',
+      child: Focus(
+        focusNode: _body,
+        autofocus: true,
+        onKeyEvent: _key,
+        child: Container(
+          key: const ValueKey('tv-complete-chat-panel'),
+          width: drawerWidth,
+          color: palette.drawerSurface,
+          padding: EdgeInsets.fromLTRB(
+            scale.px(20),
+            scale.px(TvOverscan.vertical),
+            scale.px(20),
+            scale.px(TvOverscan.vertical),
+          ),
+          child: _withEmotes(
             context,
-            (context, host) => ListenableBuilder(
-              listenable: host == null ? widget.controller.chat : Listenable.merge([widget.controller.chat, host]),
-              builder: (context, _) {
-                final lines = widget.controller.chat.lines;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            i18n('danmaku_list'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
-                          ),
-                        ),
-                        if (lines.isNotEmpty)
-                          Container(
-                            padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(2)),
-                            decoration: BoxDecoration(
-                              color: palette.highest,
-                              borderRadius: BorderRadius.circular(scale.px(TvRadius.pill)),
-                            ),
+            (context, emotes) => _withHost(
+              context,
+              (context, host) => ListenableBuilder(
+                listenable: host == null ? widget.controller.chat : Listenable.merge([widget.controller.chat, host]),
+                builder: (context, _) {
+                  final lines = widget.controller.chat.lines;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
                             child: Text(
-                              '${lines.length}',
-                              style: scale
-                                  .font(TvTextSize.small, weight: FontWeight.w600, color: palette.textSecondary)
-                                  .tabular,
+                              i18n('danmaku_list'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
                             ),
                           ),
-                      ],
-                    ),
-                    SizedBox(height: scale.px(12)),
-                    Expanded(
-                      child: lines.isEmpty
-                          ? Center(
-                              child: Text(
-                                i18n('no_data'),
-                                style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                          if (lines.isNotEmpty)
+                            Container(
+                              padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(2)),
+                              decoration: BoxDecoration(
+                                color: palette.highest,
+                                borderRadius: BorderRadius.circular(scale.px(TvRadius.pill)),
                               ),
-                            )
-                          : Scrollbar(
-                              controller: _scroll,
-                              thumbVisibility: true,
-                              child: ListView.builder(
-                                key: const ValueKey('live-play-chat'),
-                                controller: _scroll,
-                                reverse: true,
-                                padding: EdgeInsets.only(right: scale.px(6)),
-                                itemCount: lines.length,
-                                itemBuilder: (context, index) =>
-                                    _lineCard(context, lines[lines.length - 1 - index], emotes, host),
+                              child: Text(
+                                '${lines.length}',
+                                style: scale
+                                    .font(TvTextSize.small, weight: FontWeight.w600, color: palette.textSecondary)
+                                    .tabular,
                               ),
                             ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.only(top: scale.px(8)),
-                      child: Text(
-                        i18n('tv_play_settings_hint'),
-                        style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                        ],
                       ),
-                    ),
-                  ],
-                );
-              },
+                      SizedBox(height: scale.px(12)),
+                      Expanded(
+                        child: lines.isEmpty
+                            ? Center(
+                                child: Text(
+                                  i18n('no_data'),
+                                  style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                                ),
+                              )
+                            : Scrollbar(
+                                controller: _scroll,
+                                thumbVisibility: true,
+                                child: ListView.builder(
+                                  key: const ValueKey('live-play-chat'),
+                                  controller: _scroll,
+                                  reverse: true,
+                                  padding: EdgeInsets.only(right: scale.px(6)),
+                                  itemCount: lines.length,
+                                  itemBuilder: (context, index) =>
+                                      _lineCard(context, lines[lines.length - 1 - index], emotes, host),
+                                ),
+                              ),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.only(top: scale.px(8)),
+                        child: Text(
+                          i18n('tv_play_settings_hint'),
+                          style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),

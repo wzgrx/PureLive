@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:live_ui/live_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pure_live/features/live_play/logic/predictive_back.dart';
@@ -183,6 +184,30 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
     super.dispose();
   }
 
+  KeyEventResult _onBodyKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent || event.logicalKey != LogicalKeyboardKey.arrowUp) {
+      return KeyEventResult.ignored;
+    }
+    final primary = FocusManager.instance.primaryFocus;
+    final primaryCtx = primary?.context;
+    if (primary == null || primaryCtx == null || !primaryCtx.mounted) {
+      return KeyEventResult.ignored;
+    }
+    final scrollable = Scrollable.maybeOf(primaryCtx, axis: Axis.vertical);
+    if (scrollable != null &&
+        scrollable.position.hasPixels &&
+        scrollable.position.pixels > scrollable.position.minScrollExtent + 0.5) {
+      return KeyEventResult.ignored;
+    }
+    final first = ReadingOrderTraversalPolicy.sort(
+      _bodyFocus.traversalDescendants.where(
+        (n) => n is! FocusScopeNode && n.context != null && n.context!.mounted && n.canRequestFocus,
+      ),
+    ).firstOrNull;
+    if (first != primary) return KeyEventResult.ignored;
+    return (_tabs.currentState?.focusRemembered() ?? false) ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
   Widget _content(TvRoomSettingsTab tab) {
     final controller = widget.controller;
     return switch (tab) {
@@ -323,60 +348,64 @@ class _TvRoomSettingsPanelState extends State<TvRoomSettingsPanel> {
     ];
     final currentTab = tabs.contains(_tab) ? _tab : tabs.first;
     final drawerWidth = math.min(scale.px(TvRoomSettingsPanel.width), MediaQuery.sizeOf(context).width * 0.44);
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: (node, event) => RoomBackChannel.instance.handleKeyBack(event, widget.onClose),
-      child: FocusTraversalGroup(
-        child: Container(
-          key: const ValueKey('tv-room-settings'),
-          width: drawerWidth,
-          color: palette.drawerSurface,
-          padding: EdgeInsets.fromLTRB(
-            scale.px(20),
-            scale.px(TvOverscan.vertical),
-            scale.px(20),
-            scale.px(TvOverscan.vertical),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                i18n('tv_play_settings'),
-                style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
-              ),
-              SizedBox(height: scale.px(12)),
-              TvTabBar(
-                key: _tabs,
-                small: true,
-                tabs: [for (final tab in tabs) TvTab(id: tab.name, label: i18n(tab.labelKey))],
-                selected: tabs.indexOf(currentTab),
-                onSelect: (index) => setState(() => _tab = tabs[index]),
-                onDown: () => tvFocusFirst(_bodyFocus),
-              ),
-              SizedBox(height: scale.px(8)),
-              Expanded(
-                child: Focus(
-                  focusNode: _bodyFocus,
-                  canRequestFocus: false,
-                  skipTraversal: true,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: KeyedSubtree(
-                      key: ValueKey('tv-room-settings-${currentTab.name}'),
-                      child: _content(currentTab),
+    return TvOverlayFocusScope(
+      debugLabel: 'tv room settings scope',
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (node, event) => RoomBackChannel.instance.handleKeyBack(event, widget.onClose),
+        child: FocusTraversalGroup(
+          child: Container(
+            key: const ValueKey('tv-room-settings'),
+            width: drawerWidth,
+            color: palette.drawerSurface,
+            padding: EdgeInsets.fromLTRB(
+              scale.px(20),
+              scale.px(TvOverscan.vertical),
+              scale.px(20),
+              scale.px(TvOverscan.vertical),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  i18n('tv_play_settings'),
+                  style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
+                ),
+                SizedBox(height: scale.px(12)),
+                TvTabBar(
+                  key: _tabs,
+                  small: true,
+                  tabs: [for (final tab in tabs) TvTab(id: tab.name, label: i18n(tab.labelKey))],
+                  selected: tabs.indexOf(currentTab),
+                  onSelect: (index) => setState(() => _tab = tabs[index]),
+                  onDown: () => tvFocusFirst(_bodyFocus),
+                ),
+                SizedBox(height: scale.px(8)),
+                Expanded(
+                  child: Focus(
+                    focusNode: _bodyFocus,
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onKeyEvent: _onBodyKey,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: KeyedSubtree(
+                        key: ValueKey('tv-room-settings-${currentTab.name}'),
+                        child: _content(currentTab),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: EdgeInsets.only(top: scale.px(8)),
-                child: Text(
-                  i18n('tv_play_settings_hint'),
-                  style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                Padding(
+                  padding: EdgeInsets.only(top: scale.px(8)),
+                  child: Text(
+                    i18n('tv_play_settings_hint'),
+                    style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -128,14 +128,106 @@ class NewVersionDialog extends StatefulWidget {
 
 class _NewVersionDialogState extends State<NewVersionDialog> {
   final ScrollController _notesScroll = ScrollController();
+  final FocusNode _projectFocus = FocusNode(debugLabel: 'update open project');
   final FocusNode _notesFocus = FocusNode(debugLabel: 'update notes');
+  final FocusNode _skipFocus = FocusNode(debugLabel: 'update skip version');
+  final FocusNode _detailsFocus = FocusNode(debugLabel: 'update other ways');
+  final FocusNode _cancelFocus = FocusNode(debugLabel: 'update cancel');
+  final FocusNode _primaryFocus = FocusNode(debugLabel: 'update primary');
+  FocusNode? _lastFooterFocus;
+  bool _projectFocused = false;
   bool _notesFocused = false;
+  bool _skipFocused = false;
 
   @override
   void dispose() {
     _notesScroll.dispose();
+    _projectFocus.dispose();
     _notesFocus.dispose();
+    _skipFocus.dispose();
+    _detailsFocus.dispose();
+    _cancelFocus.dispose();
+    _primaryFocus.dispose();
     super.dispose();
+  }
+
+  static List<FocusNode> _focusable(Iterable<FocusNode?> nodes) => [
+    for (final node in nodes)
+      if (node != null && node.context != null && node.context!.mounted && node.canRequestFocus) node,
+  ];
+
+  KeyEventResult _onDirectionalKey(KeyEvent event, {required bool wide, required bool hasLog, required bool rtl}) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    final isUp = key == LogicalKeyboardKey.arrowUp;
+    final isDown = key == LogicalKeyboardKey.arrowDown;
+    final isLeft = key == LogicalKeyboardKey.arrowLeft;
+    final isRight = key == LogicalKeyboardKey.arrowRight;
+    if (!isUp && !isDown && !isLeft && !isRight) return KeyEventResult.ignored;
+
+    final hasSkip = widget.settings != null;
+    if (wide) {
+      final footer = _focusable([if (hasSkip) _skipFocus, if (_inApp) _detailsFocus, _cancelFocus, _primaryFocus]);
+      final rememberedFooter = _focusable([_lastFooterFocus]).firstOrNull ?? footer.lastOrNull;
+      if (_projectFocus.hasPrimaryFocus) {
+        if (isDown) (hasLog ? _notesFocus : rememberedFooter)?.requestFocus();
+        return KeyEventResult.handled;
+      }
+      if (_notesFocus.hasPrimaryFocus) {
+        if (isUp) {
+          _projectFocus.requestFocus();
+        } else if (isDown) {
+          rememberedFooter?.requestFocus();
+        }
+        return KeyEventResult.handled;
+      }
+      final idx = footer.indexWhere((node) => node.hasPrimaryFocus);
+      if (idx >= 0) {
+        if (isLeft || isRight) {
+          final next = idx + ((isRight != rtl) ? 1 : -1);
+          if (next >= 0 && next < footer.length) footer[next].requestFocus();
+        } else if (isUp) {
+          (hasLog ? _notesFocus : _projectFocus).requestFocus();
+        }
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
+    final buttons = _focusable([if (_inApp) _detailsFocus, _cancelFocus, _primaryFocus]);
+    final skipNode = hasSkip ? _focusable([_skipFocus]).firstOrNull : null;
+    final rememberedButton = _focusable([_lastFooterFocus]).where(buttons.contains).firstOrNull ?? buttons.lastOrNull;
+    if (_projectFocus.hasPrimaryFocus) {
+      if (isDown) (hasLog ? _notesFocus : (skipNode ?? rememberedButton))?.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (_notesFocus.hasPrimaryFocus) {
+      if (isUp) {
+        _projectFocus.requestFocus();
+      } else if (isDown) {
+        (skipNode ?? rememberedButton)?.requestFocus();
+      }
+      return KeyEventResult.handled;
+    }
+    if (skipNode != null && skipNode.hasPrimaryFocus) {
+      if (isUp) {
+        (hasLog ? _notesFocus : _projectFocus).requestFocus();
+      } else if (isDown) {
+        (rememberedButton ?? buttons.firstOrNull)?.requestFocus();
+      }
+      return KeyEventResult.handled;
+    }
+    final idx = buttons.indexWhere((node) => node.hasPrimaryFocus);
+    if (idx >= 0) {
+      if (isLeft || isRight) {
+        final next = idx + ((isRight != rtl) ? 1 : -1);
+        if (next >= 0 && next < buttons.length) buttons[next].requestFocus();
+      } else if (isUp) {
+        (skipNode ?? (hasLog ? _notesFocus : _projectFocus)).requestFocus();
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   KeyEventResult _onNotesKey(FocusNode node, KeyEvent event) {
@@ -211,6 +303,8 @@ class _NewVersionDialogState extends State<NewVersionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final directional = MediaQuery.navigationModeOf(context) == NavigationMode.directional;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final styles = context.textStyles;
@@ -219,42 +313,70 @@ class _NewVersionDialogState extends State<NewVersionDialog> {
     final log = widget.info.log.trim();
     final skip = widget.settings == null
         ? null
-        : InkWell(
-            key: const ValueKey('new-version-skip'),
-            onTap: () => _toggleSkip(!_skip),
-            borderRadius: BorderRadius.circular(8),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Checkbox(value: _skip, onChanged: _toggleSkip),
-                  Text(i18n('update_skip_version'), style: body),
-                  const SizedBox(width: 8),
-                ],
+        : DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: directional && _skipFocused ? Border.all(color: TvColors.focusRing, width: 2.5) : null,
+            ),
+            child: InkWell(
+              key: const ValueKey('new-version-skip'),
+              focusNode: _skipFocus,
+              onFocusChange: (focused) {
+                if (focused) _lastFooterFocus = _skipFocus;
+                if (_skipFocused != focused) setState(() => _skipFocused = focused);
+              },
+              onTap: () => _toggleSkip(!_skip),
+              borderRadius: BorderRadius.circular(8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ExcludeFocus(
+                      child: IgnorePointer(
+                        child: Checkbox(value: _skip, onChanged: _toggleSkip),
+                      ),
+                    ),
+                    Text(i18n('update_skip_version'), style: body),
+                    const SizedBox(width: 8),
+                  ],
+                ),
               ),
             ),
           );
     final other = _inApp
         ? TextButton(
             key: const ValueKey('new-version-details'),
+            focusNode: _detailsFocus,
+            onFocusChange: (focused) {
+              if (focused) _lastFooterFocus = _detailsFocus;
+            },
             onPressed: _otherWays,
             child: Text(i18n('update_other_ways')),
           )
         : null;
     final cancel = TextButton(
       key: const ValueKey('new-version-cancel'),
+      focusNode: _cancelFocus,
+      onFocusChange: (focused) {
+        if (focused) _lastFooterFocus = _cancelFocus;
+      },
       onPressed: () => Navigator.pop(context),
       child: Text(i18n('cancel')),
     );
     final primary = FilledButton(
       key: const ValueKey('new-version-update'),
+      focusNode: _primaryFocus,
+      autofocus: directional,
+      onFocusChange: (focused) {
+        if (focused) _lastFooterFocus = _primaryFocus;
+      },
       onPressed: _primary,
       child: Text(
         i18n(_releasePage != null ? 'update_go_download_page' : (_inApp ? 'update_download_install' : 'update')),
       ),
     );
-    final directional = MediaQuery.navigationModeOf(context) == NavigationMode.directional;
     final tokens = LiveColorTokens.of(context);
     final wide = MediaQuery.sizeOf(context).width - 2 * appDialogMargin >= newVersionWideFrom;
 
@@ -281,6 +403,7 @@ class _NewVersionDialogState extends State<NewVersionDialog> {
       notes = Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs, vertical: AppSpacing.xxs),
         child: Focus(
+          key: const ValueKey('new-version-log-focus'),
           focusNode: _notesFocus,
           onKeyEvent: _onNotesKey,
           onFocusChange: (focused) => setState(() => _notesFocused = focused),
@@ -298,11 +421,12 @@ class _NewVersionDialogState extends State<NewVersionDialog> {
       );
     }
 
-    return AppModalDialog(
+    final dialog = AppModalDialog(
       key: const ValueKey('new-version-dialog'),
       title: i18n('update_new_version_title', args: {'version': updateVersionLabel(widget.info)}),
       wide: true,
       scrollable: false,
+      autofocus: !directional,
       onEnter: _primary,
       contentPadding: EdgeInsets.zero,
       leading: wide ? skip : other,
@@ -319,18 +443,32 @@ class _NewVersionDialogState extends State<NewVersionDialog> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(i18n('version_installed', args: {'version': appVersion}), style: subtle),
-                InkWell(
-                  key: const ValueKey('new-version-open-project'),
-                  borderRadius: AppRadii.xs,
-                  // The dialog stays (U.3d c2; 3.x closed it first).
-                  onTap: () => unawaited(AppNavigator.openExternal(projectUrl)),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(i18n('open_source_free'), style: subtle.copyWith(color: scheme.primary)),
-                      const SizedBox(width: 2),
-                      Icon(AppIcons.openExternal, size: AppIconSizes.sm, color: scheme.primary),
-                    ],
+                DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    borderRadius: AppRadii.xs,
+                    border: directional && _projectFocused ? Border.all(color: TvColors.focusRing, width: 2.5) : null,
+                  ),
+                  child: InkWell(
+                    key: const ValueKey('new-version-open-project'),
+                    focusNode: _projectFocus,
+                    onFocusChange: (focused) {
+                      if (_projectFocused != focused) setState(() => _projectFocused = focused);
+                    },
+                    borderRadius: AppRadii.xs,
+                    // The dialog stays (U.3d c2; 3.x closed it first).
+                    onTap: () => unawaited(AppNavigator.openExternal(projectUrl)),
+                    child: Padding(
+                      padding: directional ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2) : EdgeInsets.zero,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(i18n('open_source_free'), style: subtle.copyWith(color: scheme.primary)),
+                          const SizedBox(width: 2),
+                          Icon(AppIcons.openExternal, size: AppIconSizes.sm, color: scheme.primary),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -348,6 +486,13 @@ class _NewVersionDialogState extends State<NewVersionDialog> {
             ),
         ],
       ),
+    );
+    if (!directional) return dialog;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) => _onDirectionalKey(event, wide: wide, hasLog: log.isNotEmpty, rtl: rtl),
+      child: dialog,
     );
   }
 }

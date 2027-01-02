@@ -360,6 +360,8 @@ class MainActivity : AudioServiceActivity() {
                     result,
                     call.argument<Boolean>("multiline") ?: false,
                     call.argument<Number>("maxLength")?.toInt()?.coerceIn(1, 8192),
+                    call.argument<Boolean>("obscure") ?: false,
+                    call.argument<Boolean>("numeric") ?: false,
                 )
                 "remoteInputText", "remoteInputCommand" -> {
                     val dialog = remoteInputDialog
@@ -529,7 +531,7 @@ class MainActivity : AudioServiceActivity() {
      * Text from the system keyboard: [text] to edit, null when
      * cancelled. Done or search on the keyboard confirms, like OK.
      */
-    private fun showTextInput(title: String, hint: String, text: String, inputId: Long?, result: MethodChannel.Result, multiline: Boolean = false, maxLength: Int? = null) {
+    private fun showTextInput(title: String, hint: String, text: String, inputId: Long?, result: MethodChannel.Result, multiline: Boolean = false, maxLength: Int? = null, obscure: Boolean = false, numeric: Boolean = false) {
         var answered = false
         fun answer(value: String?) {
             if (answered) return
@@ -541,18 +543,26 @@ class MainActivity : AudioServiceActivity() {
             }
             result.success(value)
         }
+        val singleLine = obscure || numeric || !multiline
         val input = EditText(this).apply {
-            setText(text)
-            setSelection(text.length)
             this.hint = hint
-            isSingleLine = !multiline
-            inputType = InputType.TYPE_CLASS_TEXT or (if (multiline) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
-            if (multiline) {
+            isSingleLine = singleLine
+            inputType = when {
+                numeric -> InputType.TYPE_CLASS_NUMBER or (if (obscure) InputType.TYPE_NUMBER_VARIATION_PASSWORD else 0)
+                obscure -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                !singleLine -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                else -> InputType.TYPE_CLASS_TEXT
+            }
+            if (obscure) {
+                transformationMethod = android.text.method.PasswordTransformationMethod.getInstance()
+            } else if (!singleLine) {
                 minLines = 3
                 this.maxLines = 6
             }
             maxLength?.let { filters = arrayOf(InputFilter.LengthFilter(it)) }
-            imeOptions = (if (multiline) EditorInfo.IME_ACTION_NONE else EditorInfo.IME_ACTION_DONE) or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setText(text)
+            setSelection(this.text.length)
+            imeOptions = (if (!singleLine) EditorInfo.IME_ACTION_NONE else EditorInfo.IME_ACTION_DONE) or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         }
         val padding = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 20f, resources.displayMetrics).toInt()
         val frame = FrameLayout(this).apply {

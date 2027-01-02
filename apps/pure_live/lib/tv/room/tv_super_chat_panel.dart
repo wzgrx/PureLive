@@ -15,6 +15,7 @@ import 'package:pure_live/shared/translate/chat_translation_support.dart';
 import 'package:pure_live/shared/translate/translation_host.dart';
 import 'package:pure_live/tv/tv_theme.dart';
 import 'package:pure_live/tv/widgets/tv_button.dart';
+import 'package:pure_live/tv/widgets/tv_focus_region.dart';
 
 /// 100% native Forced-Dark TV SuperChat right drawer (`TV-048`, Sheet 12 & 20):
 /// eliminates the glaring light-mode `#F0F4FF` card header, touch `✕` close
@@ -118,226 +119,233 @@ class _TvSuperChatPanelState extends State<TvSuperChatPanel> {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
     final width = math.min(scale.px(380), MediaQuery.sizeOf(context).width * 0.44);
-    return Focus(
-      focusNode: widget.focusNode,
-      autofocus: true,
-      onKeyEvent: _key,
-      child: Container(
-        key: const ValueKey('panel-super-chats'),
-        width: width,
-        color: palette.drawerSurface,
-        padding: EdgeInsets.fromLTRB(
-          scale.px(20),
-          scale.px(TvOverscan.vertical),
-          scale.px(20),
-          scale.px(TvOverscan.vertical),
-        ),
-        child: ListenableBuilder(
-          listenable: host == null ? widget.controller : Listenable.merge([widget.controller, host]),
-          builder: (context, _) {
-            final active = widget.controller.superChats;
-            final history = widget.controller.superChatHistory;
-            final past = [
-              for (final card in history)
-                if (!active.any(card.isSameEventAs)) card,
-            ];
-            final hasHistory = past.isNotEmpty;
-            final showHistory = _showHistory && hasHistory;
-            final items = showHistory ? history.reversed.toList() : active;
-            final stats = showHistory ? widget.controller.superChatStats : null;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(AppIcons.superChatMark, size: scale.px(22), color: palette.accent),
-                    SizedBox(width: scale.px(8)),
-                    Expanded(
-                      child: Text(
-                        i18n('super_chat'),
-                        key: const ValueKey('room-panel-title'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
-                      ),
-                    ),
-                    if (hasHistory)
-                      TvButton(
-                        key: const ValueKey('super-chat-history-toggle'),
-                        focusNode: _history,
-                        small: true,
-                        icon: AppIcons.watchHistory,
-                        label: i18n(showHistory ? 'super_chat_hide_history' : 'super_chat_show_history'),
-                        onTap: () => setState(() {
-                          _showHistory = !showHistory;
-                          if (!_showHistory) _statsExpanded = false;
-                        }),
-                      ),
-                  ],
-                ),
-                SizedBox(height: scale.px(12)),
-                Divider(height: scale.px(1), thickness: scale.px(1), color: palette.divider),
-                SizedBox(height: scale.px(12)),
-                if (stats != null && !stats.isEmpty)
-                  Container(
-                    key: const ValueKey('super-chat-stats-card'),
-                    margin: EdgeInsets.only(bottom: scale.px(12)),
-                    padding: EdgeInsets.all(scale.px(12)),
-                    decoration: BoxDecoration(
-                      color: palette.card,
-                      borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
-                      border: Border.all(color: palette.divider),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Wrap(
-                                spacing: scale.px(8),
-                                runSpacing: scale.px(4),
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  Text(
-                                    i18n(
-                                      'super_chat_stats_summary',
-                                      args: {'count': '${stats.totalCount}', 'senders': '${stats.uniqueSenders}'},
-                                    ),
-                                    key: const ValueKey('super-chat-stats-summary'),
-                                    style: scale.font(TvTextSize.small, color: palette.textSecondary).tabular,
-                                  ),
-                                  for (final total in stats.currencyTotals)
-                                    Container(
-                                      key: ValueKey('super-chat-currency-${total.key}'),
-                                      padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(2)),
-                                      decoration: BoxDecoration(
-                                        color: palette.selected.withValues(alpha: 0.7),
-                                        borderRadius: BorderRadius.circular(scale.px(TvRadius.pill)),
-                                      ),
-                                      child: Text(
-                                        total.formatted,
-                                        style: scale
-                                            .font(TvTextSize.small, weight: FontWeight.w700, color: palette.accent)
-                                            .tabular,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            SizedBox(width: scale.px(8)),
-                            TvButton(
-                              key: const ValueKey('super-chat-stats-toggle'),
-                              small: true,
-                              label: i18n(_statsExpanded ? 'super_chat_stats_collapse' : 'super_chat_stats_expand'),
-                              onTap: () => setState(() => _statsExpanded = !_statsExpanded),
-                            ),
-                          ],
+    return TvOverlayFocusScope(
+      debugLabel: 'tv super chat scope',
+      child: Focus(
+        focusNode: widget.focusNode,
+        autofocus: true,
+        onKeyEvent: _key,
+        child: Container(
+          key: const ValueKey('panel-super-chats'),
+          width: width,
+          color: palette.drawerSurface,
+          padding: EdgeInsets.fromLTRB(
+            scale.px(20),
+            scale.px(TvOverscan.vertical),
+            scale.px(20),
+            scale.px(TvOverscan.vertical),
+          ),
+          child: ListenableBuilder(
+            listenable: host == null ? widget.controller : Listenable.merge([widget.controller, host]),
+            builder: (context, _) {
+              final active = widget.controller.superChats;
+              final history = widget.controller.superChatHistory;
+              final past = [
+                for (final card in history)
+                  if (!active.any(card.isSameEventAs)) card,
+              ];
+              final hasHistory = past.isNotEmpty;
+              final showHistory = _showHistory && hasHistory;
+              final items = showHistory ? history.reversed.toList() : active;
+              final stats = showHistory ? widget.controller.superChatStats : null;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(AppIcons.superChatMark, size: scale.px(22), color: palette.accent),
+                      SizedBox(width: scale.px(8)),
+                      Expanded(
+                        child: Text(
+                          i18n('super_chat'),
+                          key: const ValueKey('room-panel-title'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
                         ),
-                        if (_statsExpanded && stats.topSenders.isNotEmpty) ...[
-                          SizedBox(height: scale.px(8)),
-                          for (final sender in stats.topSenders.take(3))
-                            Padding(
-                              padding: EdgeInsets.only(top: scale.px(4)),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      sender.userName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: scale.font(TvTextSize.small, color: palette.text),
-                                    ),
-                                  ),
-                                  SizedBox(width: scale.px(8)),
-                                  Text(
-                                    sender.currencyTotals.map((t) => t.formatted).join(' · '),
-                                    style: scale
-                                        .font(TvTextSize.small, weight: FontWeight.w600, color: palette.accent)
-                                        .tabular,
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ],
-                    ),
+                      ),
+                      if (hasHistory)
+                        TvButton(
+                          key: const ValueKey('super-chat-history-toggle'),
+                          focusNode: _history,
+                          small: true,
+                          icon: AppIcons.watchHistory,
+                          label: i18n(showHistory ? 'super_chat_hide_history' : 'super_chat_show_history'),
+                          onTap: () => setState(() {
+                            _showHistory = !showHistory;
+                            if (!_showHistory) _statsExpanded = false;
+                          }),
+                        ),
+                    ],
                   ),
-                Expanded(
-                  child: items.isEmpty
-                      ? Center(
-                          child: Text(
-                            i18n('super_chat_empty'),
-                            textAlign: TextAlign.center,
-                            style: scale.font(TvTextSize.body, color: palette.textSecondary),
-                          ),
-                        )
-                      : Scrollbar(
-                          controller: _scroll,
-                          child: ListView.separated(
-                            controller: _scroll,
-                            itemCount: items.length,
-                            separatorBuilder: (_, _) => SizedBox(height: scale.px(10)),
-                            itemBuilder: (context, index) {
-                              final item = items[index];
-                              return Container(
-                                clipBehavior: Clip.antiAlias,
-                                decoration: BoxDecoration(
-                                  color: palette.card,
-                                  borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
-                                  border: Border.all(color: palette.accent.withValues(alpha: 0.45)),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  SizedBox(height: scale.px(12)),
+                  Divider(height: scale.px(1), thickness: scale.px(1), color: palette.divider),
+                  SizedBox(height: scale.px(12)),
+                  if (stats != null && !stats.isEmpty)
+                    Container(
+                      key: const ValueKey('super-chat-stats-card'),
+                      margin: EdgeInsets.only(bottom: scale.px(12)),
+                      padding: EdgeInsets.all(scale.px(12)),
+                      decoration: BoxDecoration(
+                        color: palette.card,
+                        borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
+                        border: Border.all(color: palette.divider),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Wrap(
+                                  spacing: scale.px(8),
+                                  runSpacing: scale.px(4),
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    Container(
-                                      color: palette.selected.withValues(alpha: 0.7),
-                                      padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(8)),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              item.userName,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: scale.font(
-                                                TvTextSize.body,
-                                                weight: FontWeight.w600,
-                                                color: palette.onSelected,
-                                              ),
-                                            ),
-                                          ),
-                                          SizedBox(width: scale.px(8)),
-                                          Text(
-                                            _priceLabel(item),
-                                            style: scale
-                                                .font(TvTextSize.small, weight: FontWeight.w600, color: palette.accent)
-                                                .tabular,
-                                          ),
-                                        ],
+                                    Text(
+                                      i18n(
+                                        'super_chat_stats_summary',
+                                        args: {'count': '${stats.totalCount}', 'senders': '${stats.uniqueSenders}'},
+                                      ),
+                                      key: const ValueKey('super-chat-stats-summary'),
+                                      style: scale.font(TvTextSize.small, color: palette.textSecondary).tabular,
+                                    ),
+                                    for (final total in stats.currencyTotals)
+                                      Container(
+                                        key: ValueKey('super-chat-currency-${total.key}'),
+                                        padding: EdgeInsets.symmetric(horizontal: scale.px(8), vertical: scale.px(2)),
+                                        decoration: BoxDecoration(
+                                          color: palette.selected.withValues(alpha: 0.7),
+                                          borderRadius: BorderRadius.circular(scale.px(TvRadius.pill)),
+                                        ),
+                                        child: Text(
+                                          total.formatted,
+                                          style: scale
+                                              .font(TvTextSize.small, weight: FontWeight.w700, color: palette.accent)
+                                              .tabular,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(width: scale.px(8)),
+                              TvButton(
+                                key: const ValueKey('super-chat-stats-toggle'),
+                                small: true,
+                                label: i18n(_statsExpanded ? 'super_chat_stats_collapse' : 'super_chat_stats_expand'),
+                                onTap: () => setState(() => _statsExpanded = !_statsExpanded),
+                              ),
+                            ],
+                          ),
+                          if (_statsExpanded && stats.topSenders.isNotEmpty) ...[
+                            SizedBox(height: scale.px(8)),
+                            for (final sender in stats.topSenders.take(3))
+                              Padding(
+                                padding: EdgeInsets.only(top: scale.px(4)),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        sender.userName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: scale.font(TvTextSize.small, color: palette.text),
                                       ),
                                     ),
-                                    Padding(
-                                      padding: EdgeInsets.all(scale.px(12)),
-                                      child: _buildSuperChatMessageBody(scale, palette, item, host),
+                                    SizedBox(width: scale.px(8)),
+                                    Text(
+                                      sender.currencyTotals.map((t) => t.formatted).join(' · '),
+                                      style: scale
+                                          .font(TvTextSize.small, weight: FontWeight.w600, color: palette.accent)
+                                          .tabular,
                                     ),
                                   ],
                                 ),
-                              );
-                            },
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: items.isEmpty
+                        ? Center(
+                            child: Text(
+                              i18n('super_chat_empty'),
+                              textAlign: TextAlign.center,
+                              style: scale.font(TvTextSize.body, color: palette.textSecondary),
+                            ),
+                          )
+                        : Scrollbar(
+                            controller: _scroll,
+                            child: ListView.separated(
+                              controller: _scroll,
+                              itemCount: items.length,
+                              separatorBuilder: (_, _) => SizedBox(height: scale.px(10)),
+                              itemBuilder: (context, index) {
+                                final item = items[index];
+                                return Container(
+                                  clipBehavior: Clip.antiAlias,
+                                  decoration: BoxDecoration(
+                                    color: palette.card,
+                                    borderRadius: BorderRadius.circular(scale.px(TvRadius.card)),
+                                    border: Border.all(color: palette.accent.withValues(alpha: 0.45)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Container(
+                                        color: palette.selected.withValues(alpha: 0.7),
+                                        padding: EdgeInsets.symmetric(horizontal: scale.px(12), vertical: scale.px(8)),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                item.userName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: scale.font(
+                                                  TvTextSize.body,
+                                                  weight: FontWeight.w600,
+                                                  color: palette.onSelected,
+                                                ),
+                                              ),
+                                            ),
+                                            SizedBox(width: scale.px(8)),
+                                            Text(
+                                              _priceLabel(item),
+                                              style: scale
+                                                  .font(
+                                                    TvTextSize.small,
+                                                    weight: FontWeight.w600,
+                                                    color: palette.accent,
+                                                  )
+                                                  .tabular,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: EdgeInsets.all(scale.px(12)),
+                                        child: _buildSuperChatMessageBody(scale, palette, item, host),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
                           ),
-                        ),
-                ),
-                Padding(
-                  padding: EdgeInsets.only(top: scale.px(8)),
-                  child: Text(
-                    i18n('tv_play_settings_hint'),
-                    style: scale.font(TvTextSize.small, color: palette.textSecondary),
                   ),
-                ),
-              ],
-            );
-          },
+                  Padding(
+                    padding: EdgeInsets.only(top: scale.px(8)),
+                    child: Text(
+                      i18n('tv_play_settings_hint'),
+                      style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

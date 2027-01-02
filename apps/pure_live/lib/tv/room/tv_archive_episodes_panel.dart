@@ -101,146 +101,149 @@ class _TvArchiveEpisodesPanelState extends State<TvArchiveEpisodesPanel> {
     final palette = TvTheme.of(context);
     final scale = TvScale.of(context);
     final drawerWidth = math.min(scale.px(TvArchiveEpisodesPanel.width), MediaQuery.sizeOf(context).width * 0.46);
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: (_, event) {
-        final back = RoomBackChannel.instance.handleKeyBack(event, widget.onClose);
-        if (back == KeyEventResult.handled) return back;
-        if (event is KeyUpEvent) return KeyEventResult.ignored;
-        if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-          widget.onClose();
-          return KeyEventResult.handled;
-        }
-        return KeyEventResult.ignored;
-      },
-      child: FocusTraversalGroup(
-        child: Container(
-          key: const ValueKey('tv-replay-episodes-panel'),
-          width: drawerWidth,
-          color: palette.drawerSurface,
-          padding: EdgeInsets.fromLTRB(
-            scale.px(20),
-            scale.px(TvOverscan.vertical),
-            scale.px(20),
-            scale.px(TvOverscan.vertical),
-          ),
-          child: ListenableBuilder(
-            listenable: widget.controller,
-            builder: (context, _) {
-              final controller = widget.controller;
-              final archive = controller.archive;
-              final selection = controller.archiveSelection;
-              final busy = controller.archiveChanging || archive == null || archive.busy;
-              final parts = archive?.segments ?? const <ArchiveVideo>[];
-              final recordings = selection == null
-                  ? const <ArchiveRecording>[]
-                  : selection.recordings.isEmpty
-                  ? [selection.recording]
-                  : selection.recordings;
-              final activeVideoId = archive?.video?.id;
-              final activePartIndex = parts.indexWhere((part) => part.id == activeVideoId);
-              final focusPartIndex = activePartIndex >= 0 ? activePartIndex : 0;
-              final activeRecIndex = selection == null
-                  ? -1
-                  : recordings.indexWhere((item) => item.id == selection.recording.id);
-              final focusRecIndex = activeRecIndex >= 0 ? activeRecIndex : 0;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    i18n('archive_scenes'),
-                    style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
-                  ),
-                  if (controller.archiveTitle.trim().isNotEmpty) ...[
-                    SizedBox(height: scale.px(4)),
+    return TvOverlayFocusScope(
+      debugLabel: 'tv replay episodes scope',
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (_, event) {
+          final back = RoomBackChannel.instance.handleKeyBack(event, widget.onClose);
+          if (back == KeyEventResult.handled) return back;
+          if (event is KeyUpEvent) return KeyEventResult.ignored;
+          if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+            widget.onClose();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: FocusTraversalGroup(
+          child: Container(
+            key: const ValueKey('tv-replay-episodes-panel'),
+            width: drawerWidth,
+            color: palette.drawerSurface,
+            padding: EdgeInsets.fromLTRB(
+              scale.px(20),
+              scale.px(TvOverscan.vertical),
+              scale.px(20),
+              scale.px(TvOverscan.vertical),
+            ),
+            child: ListenableBuilder(
+              listenable: widget.controller,
+              builder: (context, _) {
+                final controller = widget.controller;
+                final archive = controller.archive;
+                final selection = controller.archiveSelection;
+                final busy = controller.archiveChanging || archive == null || archive.busy;
+                final parts = archive?.segments ?? const <ArchiveVideo>[];
+                final recordings = selection == null
+                    ? const <ArchiveRecording>[]
+                    : selection.recordings.isEmpty
+                    ? [selection.recording]
+                    : selection.recordings;
+                final activeVideoId = archive?.video?.id;
+                final activePartIndex = parts.indexWhere((part) => part.id == activeVideoId);
+                final focusPartIndex = activePartIndex >= 0 ? activePartIndex : 0;
+                final activeRecIndex = selection == null
+                    ? -1
+                    : recordings.indexWhere((item) => item.id == selection.recording.id);
+                final focusRecIndex = activeRecIndex >= 0 ? activeRecIndex : 0;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Text(
-                      controller.archiveTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                      i18n('archive_scenes'),
+                      style: scale.font(TvTextSize.title, weight: FontWeight.w600, color: palette.text),
                     ),
-                  ],
-                  SizedBox(height: scale.px(12)),
-                  Expanded(
-                    child: Focus(
-                      focusNode: _listFocus,
-                      canRequestFocus: false,
-                      skipTraversal: true,
-                      child: _rows([
-                        if (parts.length > 1) ...[
-                          Padding(
-                            padding: EdgeInsets.only(bottom: scale.px(6)),
-                            child: Text(
-                              i18n('archive_parts', args: {'count': '${parts.length}'}),
-                              style: scale.font(
-                                TvTextSize.small,
-                                weight: FontWeight.w600,
-                                color: palette.textSecondary,
+                    if (controller.archiveTitle.trim().isNotEmpty) ...[
+                      SizedBox(height: scale.px(4)),
+                      Text(
+                        controller.archiveTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: scale.font(TvTextSize.small, color: palette.textSecondary),
+                      ),
+                    ],
+                    SizedBox(height: scale.px(12)),
+                    Expanded(
+                      child: Focus(
+                        focusNode: _listFocus,
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        child: _rows([
+                          if (parts.length > 1) ...[
+                            Padding(
+                              padding: EdgeInsets.only(bottom: scale.px(6)),
+                              child: Text(
+                                i18n('archive_parts', args: {'count': '${parts.length}'}),
+                                style: scale.font(
+                                  TvTextSize.small,
+                                  weight: FontWeight.w600,
+                                  color: palette.textSecondary,
+                                ),
                               ),
                             ),
-                          ),
-                          for (final (index, part) in parts.indexed)
-                            TvOptionRow(
-                              key: ValueKey('tv-replay-part-${part.id}'),
-                              focusNode: index == focusPartIndex ? _initialFocus : null,
-                              label:
-                                  '${(index + 1).toString().padLeft(2, '0')}  '
-                                  '${part is BilibiliArchivePart ? part.part.title : part.title}',
-                              description: part.duration > Duration.zero ? vodTime(part.duration) : null,
-                              current: part.id == activeVideoId,
-                              onTap: busy || part.id == activeVideoId ? null : () => widget.onSelectPart(part),
-                            ),
-                          SizedBox(height: scale.px(14)),
-                        ],
-                        if (recordings.isNotEmpty) ...[
-                          Padding(
-                            padding: EdgeInsets.only(bottom: scale.px(6)),
-                            child: Text(
-                              i18n('archive_creator_replays'),
-                              style: scale.font(
-                                TvTextSize.small,
-                                weight: FontWeight.w600,
-                                color: palette.textSecondary,
+                            for (final (index, part) in parts.indexed)
+                              TvOptionRow(
+                                key: ValueKey('tv-replay-part-${part.id}'),
+                                focusNode: index == focusPartIndex ? _initialFocus : null,
+                                label:
+                                    '${(index + 1).toString().padLeft(2, '0')}  '
+                                    '${part is BilibiliArchivePart ? part.part.title : part.title}',
+                                description: part.duration > Duration.zero ? vodTime(part.duration) : null,
+                                current: part.id == activeVideoId,
+                                onTap: busy || part.id == activeVideoId ? null : () => widget.onSelectPart(part),
+                              ),
+                            SizedBox(height: scale.px(14)),
+                          ],
+                          if (recordings.isNotEmpty) ...[
+                            Padding(
+                              padding: EdgeInsets.only(bottom: scale.px(6)),
+                              child: Text(
+                                i18n('archive_creator_replays'),
+                                style: scale.font(
+                                  TvTextSize.small,
+                                  weight: FontWeight.w600,
+                                  color: palette.textSecondary,
+                                ),
                               ),
                             ),
-                          ),
-                          for (final (index, item) in recordings.indexed)
-                            TvOptionRow(
-                              key: ValueKey('tv-replay-recording-${item.id}'),
-                              focusNode: parts.length <= 1 && index == focusRecIndex ? _initialFocus : null,
-                              label: archiveDisplayTitle(item.title, author: item.author),
-                              description: _subtitle(item),
-                              current: item.id == selection?.recording.id,
-                              onTap: busy || item.id == selection?.recording.id
-                                  ? null
-                                  : () => widget.onSelectRecording(item),
-                            ),
-                        ],
-                        SizedBox(height: scale.px(12)),
-                      ]),
-                    ),
-                  ),
-                  if (controller.canReturnToLive && widget.onLeaveArchive != null) ...[
-                    Divider(height: scale.px(1), thickness: scale.px(1), color: palette.divider),
-                    Padding(
-                      padding: EdgeInsets.only(top: scale.px(12)),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: TvButton(
-                          key: const ValueKey('tv-replay-episodes-return-live'),
-                          small: true,
-                          icon: TvIcons.modeLive,
-                          kind: TvButtonKind.primary,
-                          label: i18n('archive_return_live'),
-                          onTap: busy ? null : widget.onLeaveArchive,
-                        ),
+                            for (final (index, item) in recordings.indexed)
+                              TvOptionRow(
+                                key: ValueKey('tv-replay-recording-${item.id}'),
+                                focusNode: parts.length <= 1 && index == focusRecIndex ? _initialFocus : null,
+                                label: archiveDisplayTitle(item.title, author: item.author),
+                                description: _subtitle(item),
+                                current: item.id == selection?.recording.id,
+                                onTap: busy || item.id == selection?.recording.id
+                                    ? null
+                                    : () => widget.onSelectRecording(item),
+                              ),
+                          ],
+                          SizedBox(height: scale.px(12)),
+                        ]),
                       ),
                     ),
+                    if (controller.canReturnToLive && widget.onLeaveArchive != null) ...[
+                      Divider(height: scale.px(1), thickness: scale.px(1), color: palette.divider),
+                      Padding(
+                        padding: EdgeInsets.only(top: scale.px(12)),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: TvButton(
+                            key: const ValueKey('tv-replay-episodes-return-live'),
+                            small: true,
+                            icon: TvIcons.modeLive,
+                            kind: TvButtonKind.primary,
+                            label: i18n('archive_return_live'),
+                            onTap: busy ? null : widget.onLeaveArchive,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
