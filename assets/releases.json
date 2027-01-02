@@ -1,5 +1,104 @@
 [
   {
+    "version": "6.1.8",
+    "build_number": 6109,
+    "title": "PureLive v6.1.8（构建 6109）",
+    "date": "2027-01-02",
+    "github": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.8",
+    "author": {
+      "name": "wzgrx",
+      "avatar": "https://avatars.githubusercontent.com/u/39661556?v=4",
+      "profile": "https://github.com/wzgrx"
+    },
+    "changelog": "# PureLive 6.1.8 (`6.1.8+6109`)\n\n## Highlights\n\n- **Android TV Update & Download Modal Focus Rings and 2D Traversal (`#398` `ACCEPTED`, thanks `@pmkarl00`)**\n  - Fixed `NewVersionDialog` (`发现新版本`) on Android TV (`NavigationMode.directional`) starting on the invisible outer `DialogKeys` `FocusScope` instead of the primary **`下载并安装`** button.\n  - Eliminated the duplicate nested focus (`InkWell` + `Checkbox`) on **`不再提醒这个版本`**, painted `2.5px` high-contrast white `TvColors.focusRing` frames across `本软件开源免费`, `不再提醒这个版本`, and all modal dialog buttons (`DialogButtonsTheme` & `TvAppFrame`), and replaced cross-row geometric hysteresis (`3 -> 1 -> 2` loop) with deterministic 2D band routing (`本软件开源免费 ↕ 更新内容 ↕ [不再提醒这个版本 ↔ 其他下载方式 ↔ 取消 ↔ 下载并安装]`).\n  - Added phase-aware primary focus rebinding in `UpdateDownloadDialog` (`正在下载 -> 已下载待安装 / 下载未完成`) so **`安装`** (or **`重试`**) automatically acquires focus with a crisp white focus frame as soon as download completes.\n- **Android TV Two-Stage Browse/Edit Text Fields in LAN Remote (`#399` `ACCEPTED`, thanks `@m26nop`)**\n  - Extracted `RemoteTextField` (`apps/pure_live/lib/features/remote_receiver/remote_text_field.dart`) so D-Pad Up/Down browsing through **`局域网遥控`** (`接收地址`, `6位配对码`, `直播间链接`, `在受控端当前输入框中输入`) glides smoothly all the way to **`同网画面共享`** at the bottom without auto-popping the Android TV IME.\n  - Pressing `OK` / Confirm opens `TvTextInput.prompt` (preserving URL, 6-digit numeric, 4096-character, secret-mask, and stale-target guards), and pressing Back cancels editing and restores focus onto that field row without popping `PlaybackRemotePage` (touch/desktop inline `TextField` behavior remains unchanged).\n- **Android TV Portrait-Monitor In-Room Play Settings Focus Containment (`#400` `ACCEPTED`, thanks `@m26nop`)**\n  - Marked `TvLivePlayPage`'s full-screen `_keys` listener `skipTraversal: true` and wrapped `TvRoomSettingsPanel` plus sibling TV room drawers (`TvRoomList`, `TvArchiveEpisodesPanel`, `TvSuperChatPanel`, `TvChatPanel`) in `TvOverlayFocusScope` (`TraversalEdgeBehavior.stop`).\n  - Eliminated the portrait-display (`1080×1920`) focus escape where pressing `↓` at the bottom of short tabs (`弹幕屏蔽`, `录制`, `直播工具`) jumped onto the invisible full-screen `_keys` node (`center.dy = 960 >= target.bottom`), hid the cursor ring, and deadlocked 4-direction D-Pad input.\n- **Dependency Maintenance & Governance**\n  - Upgraded `sqlite3` to `3.9.6` (`91` tracked toolchain/package items, `0` behind).\n  - Evaluated and closed `#401` (`DECLINED`) against cold-start autoplay audio/data shock, stale-stream crash-loop resilience, and settings IA budget redlines.\n\n## Verification\n\n- Full 16-package `bash scripts/gate.sh --all`, Rust `purelive_tinyasr` (`36 + 2`), Python CI/governance checks, Astra 6.3 `xhigh` `-ReleaseSignOff` (`ALL_SHARDS_NO_BLOCKING_DEFECTS`), and Redmi K90 ARM64 real-device `6.1.7 -> 6.1.8` in-place upgrade + `pm clear` cold start (canonical 5.8 / 5.9 / 6.0 V2 signing certificate). Physical Android TV & local Apple hardware remain `[未实测]`.\n",
+    "files": [
+      {
+        "name": "SHA256SUMS-apple.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.8/SHA256SUMS-apple.txt"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": "0.00mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.8/SHA256SUMS.txt"
+      },
+      {
+        "name": "PureLive-6.1.8-6109-android-arm64-v8a-release.apk",
+        "size": "221.57mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.8/PureLive-6.1.8-6109-android-arm64-v8a-release.apk",
+        "size_bytes": 232335015,
+        "sha256": "f2881495459f5dbf9135427033ba420dfbb4dd313d86780331909fdb5bf410ff"
+      },
+      {
+        "name": "PureLive-6.1.8-6109-android-armeabi-v7a-release.apk",
+        "size": "142.63mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.8/PureLive-6.1.8-6109-android-armeabi-v7a-release.apk",
+        "size_bytes": 149562051,
+        "sha256": "74b3ba338a871608d1d229f85217f8545aad90ce8e9b5e99176b563bfbb426c5"
+      },
+      {
+        "name": "PureLive-6.1.8-6109-ios-trollstore.ipa",
+        "size": "68.28mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.8/PureLive-6.1.8-6109-ios-trollstore.ipa",
+        "size_bytes": 71595425,
+        "sha256": "9aacaa79a2e50c1e7e4a1efd6139b6738d958d254b1ce749aa44ffb98efdd168"
+      },
+      {
+        "name": "PureLive-6.1.8-6109-ios-unsigned.ipa",
+        "size": "67.97mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.8/PureLive-6.1.8-6109-ios-unsigned.ipa",
+        "size_bytes": 71274633,
+        "sha256": "b6f5363e25d9e0395be90f97f845b59419f73763df0cdc4fcf05a1de3d11499f"
+      },
+      {
+        "name": "PureLive-6.1.8-6109-linux-x64.tar.gz",
+        "size": "103.01mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.8/PureLive-6.1.8-6109-linux-x64.tar.gz",
+        "size_bytes": 108018796,
+        "sha256": "f9d3a054d4869ad40dc3bcb68e20fa99e70998e2d55c1a22841230fbe55f1aab"
+      },
+      {
+        "name": "PureLive-6.1.8-6109-macos-universal.dmg",
+        "size": "184.33mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.8/PureLive-6.1.8-6109-macos-universal.dmg",
+        "size_bytes": 193289213,
+        "sha256": "29a007f3342ea25b7af3af631dfe07f65e87385bb79d886371926b4ff7e0d95d"
+      },
+      {
+        "name": "PureLive-6.1.8-6109-macos-universal.zip",
+        "size": "165.44mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.8/PureLive-6.1.8-6109-macos-universal.zip",
+        "size_bytes": 173473198,
+        "sha256": "d5304e8b897fb3709df9a156219a96e9d1afdd425d77b8f7783d2586cb64bc8f"
+      },
+      {
+        "name": "PureLive-6.1.8-6109-windows-x64-portable.zip",
+        "size": "140.02mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.8/PureLive-6.1.8-6109-windows-x64-portable.zip",
+        "size_bytes": 146822229,
+        "sha256": "01557ba3d3b5942faaee03b4cb5a24a55cb192787e6fe78e2592c8ba8d7ed1bf"
+      },
+      {
+        "name": "PureLive-6.1.8-6109-windows-x64-setup.exe",
+        "size": "99.42mb",
+        "downloads": 0,
+        "url": "https://github.com/wzgrx/PureLive/releases/download/v6.1.8/PureLive-6.1.8-6109-windows-x64-setup.exe",
+        "size_bytes": 104254573,
+        "sha256": "8ba33a4648144989d2f42dcbae457fe899d76bae06ce040dd60a3e23d727aafe"
+      }
+    ]
+  },
+  {
     "version": "6.1.7",
     "build_number": 6108,
     "title": "PureLive v6.1.7（构建 6108）",

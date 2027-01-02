@@ -1,59 +1,59 @@
 {
-  "version": "6.1.7",
-  "build_number": 6108,
-  "version_num": 601076108,
-  "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
+  "version": "6.1.8",
+  "build_number": 6109,
+  "version_num": 601086109,
+  "version_desc": "- Android TV「发现新版本 / 下载待安装」全弹窗白色焦点框与分层左右直达修复（#398，感谢 @pmkarl00）：TV 遥控器模式下默认聚焦「下载并安装」，下载完成后自动重绑焦点至「安装」；为 DialogButtonsTheme、TvAppFrame、「本软件开源免费」与「不再提醒这个版本」（消除内层 Checkbox 双重焦点）统一补齐 TvColors.focusRing 白色焦点框，并建立确定性分层路由彻底消除 3 -> 1 -> 2 左右历史栈回跳。\n- Android TV「局域网遥控」输入框两阶段无阻断浏览与敏感遮罩透传（#399，感谢 @m26nop）：页内 4 处输入框在 TV 遥控器模式下统一为带白色焦点框的单焦点浏览行，上下浏览直达底部「同网画面共享」不再自动弹出输入法；按确认键才打开独立 TV 输入层（完整保留密码遮罩、6 位数字与过期目标保护），按返回键仅退出输入并留在当前页。\n- Android TV 竖屏显示器直播间「播放设置」抽屉边界焦点封闭（#400，感谢 @m26nop）：为全屏 _keys 标记 skipTraversal: true 并为全部直播间侧边抽屉建立 TvOverlayFocusScope 封闭焦点作用域，彻底修复竖屏显示器下短列表（弹幕屏蔽 / 录制 / 直播工具）到底继续按 ↓ 焦点消失与四向死锁问题。\n- 升级 sqlite3 至 3.9.6（全仓 91 项依赖与工具链保持最新稳定版）。",
   "prerelease": false,
-  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7",
+  "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.8",
   "android_abis": [
     "arm64-v8a",
     "armeabi-v7a"
   ],
   "platforms": {
     "android": {
-      "version": "6.1.7",
-      "build_number": 6108,
-      "version_num": 601076108,
-      "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
+      "version": "6.1.8",
+      "build_number": 6109,
+      "version_num": 601086109,
+      "version_desc": "- Android TV「发现新版本 / 下载待安装」全弹窗白色焦点框与分层左右直达修复（#398，感谢 @pmkarl00）：TV 遥控器模式下默认聚焦「下载并安装」，下载完成后自动重绑焦点至「安装」；为 DialogButtonsTheme、TvAppFrame、「本软件开源免费」与「不再提醒这个版本」（消除内层 Checkbox 双重焦点）统一补齐 TvColors.focusRing 白色焦点框，并建立确定性分层路由彻底消除 3 -> 1 -> 2 左右历史栈回跳。\n- Android TV「局域网遥控」输入框两阶段无阻断浏览与敏感遮罩透传（#399，感谢 @m26nop）：页内 4 处输入框在 TV 遥控器模式下统一为带白色焦点框的单焦点浏览行，上下浏览直达底部「同网画面共享」不再自动弹出输入法；按确认键才打开独立 TV 输入层（完整保留密码遮罩、6 位数字与过期目标保护），按返回键仅退出输入并留在当前页。\n- Android TV 竖屏显示器直播间「播放设置」抽屉边界焦点封闭（#400，感谢 @m26nop）：为全屏 _keys 标记 skipTraversal: true 并为全部直播间侧边抽屉建立 TvOverlayFocusScope 封闭焦点作用域，彻底修复竖屏显示器下短列表（弹幕屏蔽 / 录制 / 直播工具）到底继续按 ↓ 焦点消失与四向死锁问题。\n- 升级 sqlite3 至 3.9.6（全仓 91 项依赖与工具链保持最新稳定版）。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.8",
       "android_abis": [
         "arm64-v8a",
         "armeabi-v7a"
       ]
     },
     "windows": {
-      "version": "6.1.7",
-      "build_number": 6108,
-      "version_num": 601076108,
-      "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
+      "version": "6.1.8",
+      "build_number": 6109,
+      "version_num": 601086109,
+      "version_desc": "- Android TV「发现新版本 / 下载待安装」全弹窗白色焦点框与分层左右直达修复（#398，感谢 @pmkarl00）：TV 遥控器模式下默认聚焦「下载并安装」，下载完成后自动重绑焦点至「安装」；为 DialogButtonsTheme、TvAppFrame、「本软件开源免费」与「不再提醒这个版本」（消除内层 Checkbox 双重焦点）统一补齐 TvColors.focusRing 白色焦点框，并建立确定性分层路由彻底消除 3 -> 1 -> 2 左右历史栈回跳。\n- Android TV「局域网遥控」输入框两阶段无阻断浏览与敏感遮罩透传（#399，感谢 @m26nop）：页内 4 处输入框在 TV 遥控器模式下统一为带白色焦点框的单焦点浏览行，上下浏览直达底部「同网画面共享」不再自动弹出输入法；按确认键才打开独立 TV 输入层（完整保留密码遮罩、6 位数字与过期目标保护），按返回键仅退出输入并留在当前页。\n- Android TV 竖屏显示器直播间「播放设置」抽屉边界焦点封闭（#400，感谢 @m26nop）：为全屏 _keys 标记 skipTraversal: true 并为全部直播间侧边抽屉建立 TvOverlayFocusScope 封闭焦点作用域，彻底修复竖屏显示器下短列表（弹幕屏蔽 / 录制 / 直播工具）到底继续按 ↓ 焦点消失与四向死锁问题。\n- 升级 sqlite3 至 3.9.6（全仓 91 项依赖与工具链保持最新稳定版）。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7",
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.8",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "6.1.7",
-      "build_number": 6108,
-      "version_num": 601076108,
-      "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
+      "version": "6.1.8",
+      "build_number": 6109,
+      "version_num": 601086109,
+      "version_desc": "- Android TV「发现新版本 / 下载待安装」全弹窗白色焦点框与分层左右直达修复（#398，感谢 @pmkarl00）：TV 遥控器模式下默认聚焦「下载并安装」，下载完成后自动重绑焦点至「安装」；为 DialogButtonsTheme、TvAppFrame、「本软件开源免费」与「不再提醒这个版本」（消除内层 Checkbox 双重焦点）统一补齐 TvColors.focusRing 白色焦点框，并建立确定性分层路由彻底消除 3 -> 1 -> 2 左右历史栈回跳。\n- Android TV「局域网遥控」输入框两阶段无阻断浏览与敏感遮罩透传（#399，感谢 @m26nop）：页内 4 处输入框在 TV 遥控器模式下统一为带白色焦点框的单焦点浏览行，上下浏览直达底部「同网画面共享」不再自动弹出输入法；按确认键才打开独立 TV 输入层（完整保留密码遮罩、6 位数字与过期目标保护），按返回键仅退出输入并留在当前页。\n- Android TV 竖屏显示器直播间「播放设置」抽屉边界焦点封闭（#400，感谢 @m26nop）：为全屏 _keys 标记 skipTraversal: true 并为全部直播间侧边抽屉建立 TvOverlayFocusScope 封闭焦点作用域，彻底修复竖屏显示器下短列表（弹幕屏蔽 / 录制 / 直播工具）到底继续按 ↓ 焦点消失与四向死锁问题。\n- 升级 sqlite3 至 3.9.6（全仓 91 项依赖与工具链保持最新稳定版）。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.8"
     },
     "macos": {
-      "version": "6.1.7",
-      "build_number": 6108,
-      "version_num": 601076108,
-      "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
+      "version": "6.1.8",
+      "build_number": 6109,
+      "version_num": 601086109,
+      "version_desc": "- Android TV「发现新版本 / 下载待安装」全弹窗白色焦点框与分层左右直达修复（#398，感谢 @pmkarl00）：TV 遥控器模式下默认聚焦「下载并安装」，下载完成后自动重绑焦点至「安装」；为 DialogButtonsTheme、TvAppFrame、「本软件开源免费」与「不再提醒这个版本」（消除内层 Checkbox 双重焦点）统一补齐 TvColors.focusRing 白色焦点框，并建立确定性分层路由彻底消除 3 -> 1 -> 2 左右历史栈回跳。\n- Android TV「局域网遥控」输入框两阶段无阻断浏览与敏感遮罩透传（#399，感谢 @m26nop）：页内 4 处输入框在 TV 遥控器模式下统一为带白色焦点框的单焦点浏览行，上下浏览直达底部「同网画面共享」不再自动弹出输入法；按确认键才打开独立 TV 输入层（完整保留密码遮罩、6 位数字与过期目标保护），按返回键仅退出输入并留在当前页。\n- Android TV 竖屏显示器直播间「播放设置」抽屉边界焦点封闭（#400，感谢 @m26nop）：为全屏 _keys 标记 skipTraversal: true 并为全部直播间侧边抽屉建立 TvOverlayFocusScope 封闭焦点作用域，彻底修复竖屏显示器下短列表（弹幕屏蔽 / 录制 / 直播工具）到底继续按 ↓ 焦点消失与四向死锁问题。\n- 升级 sqlite3 至 3.9.6（全仓 91 项依赖与工具链保持最新稳定版）。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.8"
     },
     "ios": {
-      "version": "6.1.7",
-      "build_number": 6108,
-      "version_num": 601076108,
-      "version_desc": "- Android TV「实时字幕与翻译」遥控器焦点体验统一（#393，感谢 `@pmkarl00`）：全部开关统一为 `SettingsSwitchRow` `3px` 白色焦点框，全部数值滑块统一为“白框聚焦 -> 按确认键进入左右调值”两阶段 `SettingsSliderRow`，并为测速行、分段切换栏、预设胶囊与颜色色板全面补齐高对比白色焦点环。\n- Android TV「版本更新」页遥控器焦点顺序修复（#396，感谢 `@pmkarl00`）：移除包裹整页 `Scaffold` 的全屏白框抢焦容器，打通「刷新 <-> 打开发布页面/下载并安装 <-> 更新日志独立滚动卡片」线性上下遍历。\n- Windows Release 恢复补发 `PureLive-6.1.7-6108-windows-x64-setup.exe`（Inno Setup `7.1.1`，#394 `SCOPED_ACCEPT`，感谢 `@limitcool`）：与 `portable.zip` 双发，打通 Windows 应用内一键下载校验并拉起安装器升级闭环（保留 `UserData` / `AppData`）。\n- 多端同网更新检测防 CDN 陈旧缓存加固（#395，感谢 `@pmkarl00`）：默认更新源并发竞速 GitHub 官方第一方 `/releases/latest` 实时元数据与 SHA-256 资产摘要，并新增 `.github/workflows/purge-update-cdn.yml` 自动秒级刷新 jsDelivr 缓存。\n- 飞行弹幕 GPU 位图烘焙与抗抖动渲染升级（PR #397，感谢 `@LuomingXu`）：在共享 24 MiB 显存预算与跨分屏空闲回收机制下异步烘焙描边字形并对齐设备像素网格，在屏 120 条弹幕下 Impeller raster P50 耗时下降 64%–68%，彻底消除小数步进滚动闪烁。\n- 固化发版打标前开放 Issues / PRs 二次复查清零门禁（Gate 7），91 项依赖保持最新稳定版。",
+      "version": "6.1.8",
+      "build_number": 6109,
+      "version_num": 601086109,
+      "version_desc": "- Android TV「发现新版本 / 下载待安装」全弹窗白色焦点框与分层左右直达修复（#398，感谢 @pmkarl00）：TV 遥控器模式下默认聚焦「下载并安装」，下载完成后自动重绑焦点至「安装」；为 DialogButtonsTheme、TvAppFrame、「本软件开源免费」与「不再提醒这个版本」（消除内层 Checkbox 双重焦点）统一补齐 TvColors.focusRing 白色焦点框，并建立确定性分层路由彻底消除 3 -> 1 -> 2 左右历史栈回跳。\n- Android TV「局域网遥控」输入框两阶段无阻断浏览与敏感遮罩透传（#399，感谢 @m26nop）：页内 4 处输入框在 TV 遥控器模式下统一为带白色焦点框的单焦点浏览行，上下浏览直达底部「同网画面共享」不再自动弹出输入法；按确认键才打开独立 TV 输入层（完整保留密码遮罩、6 位数字与过期目标保护），按返回键仅退出输入并留在当前页。\n- Android TV 竖屏显示器直播间「播放设置」抽屉边界焦点封闭（#400，感谢 @m26nop）：为全屏 _keys 标记 skipTraversal: true 并为全部直播间侧边抽屉建立 TvOverlayFocusScope 封闭焦点作用域，彻底修复竖屏显示器下短列表（弹幕屏蔽 / 录制 / 直播工具）到底继续按 ↓ 焦点消失与四向死锁问题。\n- 升级 sqlite3 至 3.9.6（全仓 91 项依赖与工具链保持最新稳定版）。",
       "prerelease": false,
-      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.7"
+      "download_url": "https://github.com/wzgrx/PureLive/releases/tag/v6.1.8"
     }
   },
   "windows_msix_available": false
