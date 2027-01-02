@@ -18,8 +18,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>下载 6.1.7 正式版</b></a>
-  &nbsp;·&nbsp; <a href="docs/releases/6.1.7.md">更新说明</a>
+  <a href="https://github.com/wzgrx/PureLive/releases/latest"><b>下载 6.1.8 正式版</b></a>
+  &nbsp;·&nbsp; <a href="docs/releases/6.1.8.md">更新说明</a>
   &nbsp;·&nbsp; <a href="#亮点">亮点</a>
   &nbsp;·&nbsp; <a href="#截图与真机演示">截图与演示</a>
   &nbsp;·&nbsp; <a href="#功能详解">功能详解</a>
@@ -41,7 +41,7 @@
 
 - **4.0 – 5.x 架构重塑**：从 4.0 起，网络层、34 平台适配器、弹幕、播放（统一为 `libmpv`）、录制（FFmpeg）、存储（SQLite）和全部界面彻底重写，推出 Android 手机/平板、Android 电视、Windows、Linux、macOS 与 iOS/iPadOS 全端客户端，补齐 8 平台官方登录、15 种界面语言、无级缩放小窗、多画面、公开回放、WebDAV 与局域网同步。
 - **6.0 现代原生媒体中心重塑**：全端完成 Wave 0–3 界面重构，引入 120Hz 帧预算、不压黑半屏透视抽屉、底部悬浮胶囊导航、OLED 纯黑与影院强制深色保护、合并清晰度/线路单胶囊，以及 4 分组 × 12 入口的清爽设置目录。
-- **6.1.3 – 6.1.7 TV 遥控器全链路焦点统一、Windows 一键安装更新、实时更新源防陈旧缓存、专精 MT 协议、系统代理与全端 Kick 支持**：统一 Android TV「实时字幕与翻译」白色焦点框、两阶段确认调值滑块与全控件焦点环（#393）及「版本更新」线性上下焦点顺序（#396），Windows Release 恢复双发 Inno Setup `setup.exe` 与 `portable.zip` 打通应用内一键升级（#394），在线更新并发接入官方 `/releases/latest` 实时源与自动 CDN 刷新（#395）；连同云端专精 MT 纯净协议（#391）、「跟随系统代理」与只读桥接（#389）、局域网增量合并同步（#390）、Apple/Linux 全端开放 Kick（#392）、四层语音字幕优先抢占调度（#388）、斗鱼六端口故障转移（#385 / PR #386）及严格自动化治理门禁（91 项依赖全部最新）。详见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.7 更新说明](docs/releases/6.1.7.md)。
+- **6.1.3 – 6.1.8 TV 遥控器全链路焦点闭环、Windows 一键安装更新、实时更新源防陈旧缓存、专精 MT 协议、系统代理与全端 Kick 支持**：完善 Android TV「发现新版本 / 下载待安装」全弹窗白色焦点框与分层左右直达（#398）、「局域网遥控」输入框两阶段无阻断浏览（#399）、竖屏电视直播间侧边抽屉封闭焦点边界（#400），统一「实时字幕与翻译」焦点环与两阶段滑块（#393）及「版本更新」线性焦点链（#396），Windows Release 双发 Inno Setup `setup.exe` 与 `portable.zip`（#394），在线更新并发接入官方 `/releases/latest` 实时源与自动 CDN 刷新（#395），弹幕字形 GPU 位图烘焙缓存大幅降低光栅化开销（PR #397）；连同云端专精 MT 纯净协议（#391）、「跟随系统代理」（#389）、局域网增量合并同步（#390）、Apple/Linux 全端开放 Kick（#392）及四层语音字幕优先抢占调度（#388）（91 项依赖全部最新）。详见 [更新历史](docs/releases/CHANGELOG.md) 与 [6.1.8 更新说明](docs/releases/6.1.8.md)。
 
 > 从 5.0.0 起项目在独立仓库 [wzgrx/PureLive](https://github.com/wzgrx/PureLive) 持续维护；Android 正式版与测试版沿用与 5.8 / 5.9 / 6.0 完全一致的发布签名证书，支持老版本直接无损覆盖安装，所有关注、设置、历史和本地录像均完整保留。
 
